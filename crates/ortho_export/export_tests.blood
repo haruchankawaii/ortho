@@ -10,10 +10,10 @@ test "exported PDF 1.7 passes pkg/pdf structural check and text extraction" {
 
     let parsed = pdf.parse_doc(pdf_bytes.view_of())?
     let summary = pdf.check_doc(pdf_bytes.view_of(), mut parsed)?
-    assert summary.pages == 2
+    assert summary.pages == 3
 
     let pages = pdf.collect_pages(pdf_bytes.view_of(), mut parsed)?
-    assert pages.len() == 2
+    assert pages.len() == 3
 
     let text_buf = std.bytes.Bytes.new()
     pdf.extract_all_text(pdf_bytes.view_of(), mut parsed, pages.view_of(), mut text_buf)?
@@ -21,6 +21,7 @@ test "exported PDF 1.7 passes pkg/pdf structural check and text extraction" {
     assert extracted.contains("ORTHO BLUEPRINT")
     assert extracted.contains("Kamar Tidur Utama")
     assert extracted.contains("JADWAL BUKAAN")
+    assert extracted.contains("ORTHO MEP PLAN")
     assert extracted.contains("Rp ")
 }
 
@@ -57,6 +58,8 @@ test "exported DXF R12 contains standard CAD sections and entities" {
     assert dxf.contains("A-DOOR")
     assert dxf.contains("S-COLS")
     assert dxf.contains("A-NOTE")
+    assert dxf.contains("E-LITE")
+    assert dxf.contains("P-WATR")
     assert dxf.contains("ARC")
     assert dxf.contains("EOF")
 }

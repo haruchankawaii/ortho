@@ -122,6 +122,34 @@ pub fn lookup_item(sku: str, zone: str) -> PriceItem {
             sku: "roof_bajaringan", category: "Atap", label: "Rangka Atap Baja Ringan + Genteng Metal",
             unit: "m2", unit_price_idr: 295_000, waste_pct: 0, pack_cov_cm2: 10_000,
         }
+        "mep_light_pt" => PriceItem {
+            sku: "mep_light_pt", category: "Listrik", label: "Instalasi Titik Lampu + Kabel NYM 3x1.5",
+            unit: "titik", unit_price_idr: 210_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "mep_outlet_pt" => PriceItem {
+            sku: "mep_outlet_pt", category: "Listrik", label: "Instalasi Stop Kontak + Arde",
+            unit: "titik", unit_price_idr: 235_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "mep_switch_pt" => PriceItem {
+            sku: "mep_switch_pt", category: "Listrik", label: "Saklar Inbow Tunggal/Ganda + Pasang",
+            unit: "titik", unit_price_idr: 145_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "mep_mcb_panel" => PriceItem {
+            sku: "mep_mcb_panel", category: "Listrik", label: "Box Panel MCB 4 Group + Grounding",
+            unit: "unit", unit_price_idr: 1_450_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "mep_plumb_pt" => PriceItem {
+            sku: "mep_plumb_pt", category: "Plumbing", label: "Titik Kran Air Bersih / Floor Drain",
+            unit: "titik", unit_price_idr: 385_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "mep_septic" => PriceItem {
+            sku: "mep_septic", category: "Plumbing", label: "Septictank Bio + Sumur Resapan",
+            unit: "unit", unit_price_idr: 4_850_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "mep_pipe_run" => PriceItem {
+            sku: "mep_pipe_run", category: "Plumbing", label: "Jalur Pipa PVC Air Bersih & Buangan",
+            unit: "m'", unit_price_idr: 85_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
         _ => PriceItem {
             sku: sku.clone(), category: "Lainnya", label: "Material Standar",
             unit: "m2", unit_price_idr: 150_000, waste_pct: 10, pack_cov_cm2: 10_000,

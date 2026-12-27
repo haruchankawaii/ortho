@@ -28,15 +28,15 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Ekspor tabel RAB & Jadwal Bukaan ke `.csv` via `pkg/csv` (`ortho export ... csv`, Wasm bridge, dan tombol `CSV` di Web Studio).
 
 ### #004 — Milestone 3: Layer MEP (Kelistrikan & Plumbing) + PDF Lembar 3
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Model `MepNode` (lampu, saklar tunggal/ganda, stop kontak, MCB, kran air, floor drain, septictank) & `MepRun` (jalur kabel/pipa) di `PlanDoc`.
-  - [ ] Simbol teknis MEP di Canvas, SVG/PNG, DXF, dan **Lembar 3/3 PDF** (*Denah Titik Lampu & Plumbing*).
-  - [ ] Aturan linter baru: `ARCH007` (ruang tanpa titik lampu/stop kontak) & `ARCH008` (kamar mandi tanpa floor drain).
-  - [ ] Hitungan titik instalasi listrik & plumbing otomatis di RAB.
+  - [x] Model `MepNode` (lampu, saklar tunggal/ganda, stop kontak, MCB, kran air, floor drain, septictank) & `MepRun` (jalur kabel/pipa) di `PlanDoc`.
+  - [x] Simbol teknis MEP di Canvas, DXF (`E-LITE`/`E-WIRE`/`P-WATR`/`P-WAST`), dan **Lembar 3/3 PDF** (*Denah Kelistrikan & Plumbing*).
+  - [x] Aturan linter baru: `ARCH007` (ruang tanpa titik lampu/stop kontak) & `ARCH008` (kamar mandi tanpa floor drain).
+  - [x] Hitungan titik instalasi listrik & plumbing otomatis di RAB.
 
 ### #005 — Milestone 4: Multi-Lantai & Preview Isometrik 2.5D
-- **Status:** Planned
+- **Status:** In Progress
 - **Target:**
   - [ ] Dukungan multi-lantai (`Lantai 1`, `Lantai 2`, `Atap`) dengan ghost underlay lantai di bawahnya untuk keselarasan kolom & tangga.
   - [ ] Total RAB gabungan lintas lantai + switcher lantai di topbar Web Studio.

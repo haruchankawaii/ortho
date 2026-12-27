@@ -60,7 +60,7 @@
         <input id="file-open-input" type="file" accept=".json,.ortho.json" hidden />
 
         <div class="export-strip">
-          <button id="btn-export-pdf" type="button" class="btn-vermilion" title="Unduh Paket Tukang PDF 2 Lembar (A4)">Export PDF</button>
+          <button id="btn-export-pdf" type="button" class="btn-vermilion" title="Unduh Paket Tukang PDF 3 Lembar: Denah, RAB, &amp; MEP (A4)">Export PDF</button>
           <button id="btn-export-pdf-a3" type="button" class="btn-ink" title="Unduh PDF A3 Landscape">A3</button>
           <button id="btn-export-png" type="button" class="btn-outline" title="Unduh PNG HD Siap WhatsApp">PNG</button>
           <button id="btn-export-svg" type="button" class="btn-outline" title="Unduh Vektor SVG">SVG</button>
@@ -144,6 +144,14 @@
           <kbd>C</kbd>
         </button>
 
+        <button type="button" class="tool-btn" data-tool="mep" title="Layer MEP: Listrik & Plumbing (L / MEP)" aria-label="MEP electrical and plumbing tool (L)">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M9.5 2L4.5 9H8.5L6.5 14L11.5 7H7.5L9.5 2Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="miter" />
+          </svg>
+          <span class="tool-lbl mono">MEP</span>
+          <kbd>L</kbd>
+        </button>
+
         <div class="rail-rule" aria-hidden="true"></div>
 
         <button type="button" class="tool-btn" data-tool="dim" title="Dimensi Interior Manual (I / DIM)" aria-label="Manual dimension tool (I)">
@@ -223,6 +231,7 @@
             <div id="tool-extra-controls" class="tool-extra"></div>
             <div class="layer-strip mono" aria-label="Visibilitas Layer">
               <button id="layer-cols" type="button" class="layer-btn active" title="Tampilkan / Sembunyikan Kolom Struktur">COLS</button>
+              <button id="layer-mep" type="button" class="layer-btn active" title="Tampilkan / Sembunyikan Layer MEP Listrik &amp; Plumbing">MEP</button>
               <button id="layer-furn" type="button" class="layer-btn active" title="Tampilkan / Sembunyikan Furnitur">FURN</button>
               <button id="layer-dims" type="button" class="layer-btn active" title="Tampilkan / Sembunyikan Dimensi">DIMS</button>
               <button id="layer-notes" type="button" class="layer-btn active" title="Tampilkan / Sembunyikan Elevasi &amp; Catatan">NOTE</button>

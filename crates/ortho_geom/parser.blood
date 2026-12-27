@@ -164,6 +164,7 @@ pub fn parse_command_line(
         "MI" | "MIRROR" => .SelectTool { tool: "mirror", param_mm: 0 }
         "DIM" => .SelectTool { tool: "dim", param_mm: 350 }
         "TXT" | "NOTE" | "EL" | "ELEV" => .SelectTool { tool: "note", param_mm: 0 }
+        "MEP" | "LAMP" | "PIPE" => .SelectTool { tool: "mep", param_mm: 0 }
         "TR" | "TRIM" | "DEL" | "E" => .SelectTool { tool: "delete", param_mm: 0 }
         "DI" | "DIST" | "M" => .SelectTool { tool: "measure", param_mm: 0 }
         "SEL" | "S" | "ESC" => .Cancel

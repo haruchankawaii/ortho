@@ -9,6 +9,7 @@ type Tool =
   | "vent"
   | "fixture"
   | "column"
+  | "mep"
   | "dim"
   | "note"
   | "offset"
@@ -51,6 +52,7 @@ let orthoLock = true
 let osnapEnabled = true
 let showGrid = true
 let showCols = true
+let showMep = true
 let showFurn = true
 let showDims = true
 let showNotes = true
@@ -67,6 +69,8 @@ let ventWidthMm = 600
 let fixtureKind = "BedQueen"
 let fixtureRotDeg = 0
 let columnKind: "Praktis150" | "Struktur200" | "Struktur250" = "Praktis150"
+let mepToolItem = "LightPoint" // MepNodeKind OR "run:Wire" | "run:CleanWater" | "run:WasteWater"
+let mepRunStart: PtMm | null = null
 let noteKind: "Elevation" | "Text" = "Elevation"
 let noteText = "+/-0.00"
 let offsetDistMm = 3000
@@ -94,6 +98,8 @@ let selectedFixtureId: number | null = null
 let selectedColumnId: number | null = null
 let selectedNoteId: number | null = null
 let selectedManualDimId: number | null = null
+let selectedMepNodeId: number | null = null
+let selectedMepRunId: number | null = null
 let selectedRoomId: number | null = null
 
 let pointerWorld: PtMm = { x: 0, y: 0 }
@@ -145,6 +151,8 @@ function normalizeDoc(raw: PlanDoc): PlanDoc {
   if (!Array.isArray(raw.manual_dims)) raw.manual_dims = []
   if (!Array.isArray(raw.notes)) raw.notes = []
   if (!Array.isArray(raw.price_overrides)) raw.price_overrides = []
+  if (!Array.isArray(raw.mep_nodes)) raw.mep_nodes = []
+  if (!Array.isArray(raw.mep_runs)) raw.mep_runs = []
   return raw
 }
 
@@ -155,17 +163,21 @@ function clearSelection() {
   selectedColumnId = null
   selectedNoteId = null
   selectedManualDimId = null
+  selectedMepNodeId = null
+  selectedMepRunId = null
   selectedRoomId = null
   syncEntityEditors()
 }
 
-function selectEntity(kind: "wall" | "opening" | "fixture" | "room" | "column" | "note" | "dim", id: number, openPropsTab = true) {
+function selectEntity(kind: "wall" | "opening" | "fixture" | "room" | "column" | "note" | "dim" | "mep_node" | "mep_run", id: number, openPropsTab = true) {
   selectedWallId = kind === "wall" ? id : null
   selectedOpeningId = kind === "opening" ? id : null
   selectedFixtureId = kind === "fixture" ? id : null
   selectedColumnId = kind === "column" ? id : null
   selectedNoteId = kind === "note" ? id : null
   selectedManualDimId = kind === "dim" ? id : null
+  selectedMepNodeId = kind === "mep_node" ? id : null
+  selectedMepRunId = kind === "mep_run" ? id : null
   selectedRoomId = kind === "room" ? id : null
   syncEntityEditors()
   if (openPropsTab && (kind === "wall" || kind === "opening" || kind === "fixture" || kind === "room")) switchTab("props")
@@ -190,6 +202,7 @@ function setTool(next: Tool) {
   wallAnchor = null
   rectStart = null
   dimStart = null
+  mepRunStart = null
   filletFirstWallId = null
   dynamicInput = ""
   measureStart = null
@@ -266,6 +279,40 @@ function renderToolOptions() {
     $<HTMLSelectElement>("opt-col-kind").onchange = e => { columnKind = (e.target as HTMLSelectElement).value as any; renderCanvas() }
     $("opt-autocol-btn").onclick = () => {
       runCmd({ AutoPlaceColumns: { kind: columnKind, max_span_mm: 3500 } })
+    }
+  } else if (tool === "mep") {
+    const isRun = mepToolItem.startsWith("run:")
+    hint.textContent = isRun
+      ? (mepRunStart ? "MEP Jalur: klik titik tujuan kabel/pipa (klik kanan untuk selesai)." : "MEP Jalur: klik titik awal lalu titik akhir untuk menarik kabel/pipa.")
+      : "MEP Titik (L): klik di kanvas untuk memasang titik lampu, saklar, stop kontak, atau plumbing."
+    extra.innerHTML = `
+      <select id="opt-mep-item">
+        <optgroup label="Titik Listrik">
+          <option value="LightPoint" ${mepToolItem === "LightPoint" ? "selected" : ""}>[LP] Titik Lampu</option>
+          <option value="SwitchSingle" ${mepToolItem === "SwitchSingle" ? "selected" : ""}>[S1] Saklar Tunggal</option>
+          <option value="SwitchDouble" ${mepToolItem === "SwitchDouble" ? "selected" : ""}>[S2] Saklar Ganda</option>
+          <option value="Outlet" ${mepToolItem === "Outlet" ? "selected" : ""}>[SK] Stop Kontak</option>
+          <option value="McbPanel" ${mepToolItem === "McbPanel" ? "selected" : ""}>[MCB] Panel MCB</option>
+        </optgroup>
+        <optgroup label="Titik Plumbing">
+          <option value="WaterTap" ${mepToolItem === "WaterTap" ? "selected" : ""}>[KR] Kran Air Bersih</option>
+          <option value="FloorDrain" ${mepToolItem === "FloorDrain" ? "selected" : ""}>[FD] Floor Drain</option>
+          <option value="SepticTank" ${mepToolItem === "SepticTank" ? "selected" : ""}>[ST] Septictank Bio</option>
+        </optgroup>
+        <optgroup label="Jalur Kabel & Pipa">
+          <option value="run:Wire" ${mepToolItem === "run:Wire" ? "selected" : ""}>-- Jalur Kabel Listrik</option>
+          <option value="run:CleanWater" ${mepToolItem === "run:CleanWater" ? "selected" : ""}>-- Pipa Air Bersih (Biru)</option>
+          <option value="run:WasteWater" ${mepToolItem === "run:WasteWater" ? "selected" : ""}>-- Pipa Air Kotor (Coklat)</option>
+        </optgroup>
+      </select>
+    `
+    $<HTMLSelectElement>("opt-mep-item").onchange = e => {
+      mepToolItem = (e.target as HTMLSelectElement).value
+      mepRunStart = null
+      showMep = true
+      syncStatusChips()
+      renderToolOptions()
+      renderCanvas()
     }
   } else if (tool === "dim") {
     hint.textContent = dimStart
@@ -359,6 +406,8 @@ function recomputeAndRender() {
   if (selectedColumnId != null && !doc.columns.some(c => c.id === selectedColumnId)) selectedColumnId = null
   if (selectedNoteId != null && !doc.notes.some(n => n.id === selectedNoteId)) selectedNoteId = null
   if (selectedManualDimId != null && !doc.manual_dims.some(d => d.id === selectedManualDimId)) selectedManualDimId = null
+  if (selectedMepNodeId != null && !doc.mep_nodes.some(m => m.id === selectedMepNodeId)) selectedMepNodeId = null
+  if (selectedMepRunId != null && !doc.mep_runs.some(r => r.id === selectedMepRunId)) selectedMepRunId = null
   if (selectedRoomId != null && !snap.rooms.some(r => r.id === selectedRoomId)) selectedRoomId = null
   updatePanels()
   syncEntityEditors()
@@ -613,6 +662,29 @@ function hitTestManualDim(worldPt: PtMm): number | null {
     const t = Math.max(0, Math.min(1, ((worldPt.x - ax) * (bx - ax) + (worldPt.y - ay) * (by - ay)) / (len * len)))
     const px = ax + (bx - ax) * t, py = ay + (by - ay) * t
     if (Math.hypot(worldPt.x - px, worldPt.y - py) <= thresh) return md.id
+  }
+  return null
+}
+
+function hitTestMepNode(worldPt: PtMm): number | null {
+  const rad = Math.max(220, 16 / zoom)
+  for (let i = doc.mep_nodes.length - 1; i >= 0; i--) {
+    const m = doc.mep_nodes[i]
+    if (Math.hypot(worldPt.x - m.pos.x, worldPt.y - m.pos.y) <= rad) return m.id
+  }
+  return null
+}
+
+function hitTestMepRun(worldPt: PtMm): number | null {
+  const thresh = Math.max(160, 12 / zoom)
+  for (let i = doc.mep_runs.length - 1; i >= 0; i--) {
+    const r = doc.mep_runs[i]
+    const dx = r.b.x - r.a.x, dy = r.b.y - r.a.y
+    const len2 = dx * dx + dy * dy
+    if (len2 < 1) continue
+    const t = Math.max(0, Math.min(1, ((worldPt.x - r.a.x) * dx + (worldPt.y - r.a.y) * dy) / len2))
+    const px = r.a.x + dx * t, py = r.a.y + dy * t
+    if (Math.hypot(worldPt.x - px, worldPt.y - py) <= thresh) return r.id
   }
   return null
 }
@@ -942,6 +1014,104 @@ function renderCanvas() {
     }
   }
 
+  // 6c. MEP Electrical & Plumbing Layer (Runs + Nodes)
+  if (showMep && (doc.mep_runs.length > 0 || doc.mep_nodes.length > 0)) {
+    for (const mr of doc.mep_runs) {
+      const a = worldToScreen(mr.a), b = worldToScreen(mr.b)
+      const isSel = mr.id === selectedMepRunId
+      ctx.save()
+      if (mr.kind === "Wire") {
+        ctx.strokeStyle = isSel ? "#111111" : "rgba(217, 95, 2, 0.78)"
+        ctx.setLineDash([5, 4])
+        ctx.lineWidth = isSel ? 2.4 : 1.3
+      } else if (mr.kind === "CleanWater") {
+        ctx.strokeStyle = isSel ? "#111111" : "rgba(14, 116, 196, 0.85)"
+        ctx.lineWidth = isSel ? 2.6 : 1.6
+      } else {
+        ctx.strokeStyle = isSel ? "#111111" : "rgba(122, 74, 38, 0.85)"
+        ctx.setLineDash([6, 3])
+        ctx.lineWidth = isSel ? 2.6 : 1.6
+      }
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke()
+      ctx.restore()
+    }
+
+    const MEP_CODE: Record<string, string> = {
+      LightPoint: "LP", SwitchSingle: "S1", SwitchDouble: "S2", Outlet: "SK",
+      McbPanel: "MCB", WaterTap: "KR", FloorDrain: "FD", SepticTank: "ST",
+    }
+    for (const mn of doc.mep_nodes) {
+      const s = worldToScreen(mn.pos)
+      const isSel = mn.id === selectedMepNodeId
+      const isElec = mn.kind === "LightPoint" || mn.kind === "SwitchSingle" || mn.kind === "SwitchDouble" || mn.kind === "Outlet" || mn.kind === "McbPanel"
+      ctx.save()
+      if (mn.kind === "LightPoint") {
+        ctx.fillStyle = "#FFF7E6"
+        ctx.strokeStyle = isSel ? "#111111" : "#D95F02"
+        ctx.lineWidth = isSel ? 2 : 1.4
+        ctx.beginPath(); ctx.arc(s.x, s.y, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+        ctx.beginPath()
+        ctx.moveTo(s.x - 4.2, s.y - 4.2); ctx.lineTo(s.x + 4.2, s.y + 4.2)
+        ctx.moveTo(s.x + 4.2, s.y - 4.2); ctx.lineTo(s.x - 4.2, s.y + 4.2)
+        ctx.stroke()
+      } else if (mn.kind === "SwitchSingle" || mn.kind === "SwitchDouble") {
+        ctx.fillStyle = "#FFFFFF"
+        ctx.strokeStyle = isSel ? "#111111" : "#D95F02"
+        ctx.lineWidth = 1.4
+        ctx.beginPath(); ctx.arc(s.x, s.y, 3.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+        ctx.beginPath(); ctx.moveTo(s.x + 2.5, s.y - 2.5); ctx.lineTo(s.x + 8, s.y - 8); ctx.stroke()
+        if (mn.kind === "SwitchDouble") {
+          ctx.beginPath(); ctx.moveTo(s.x + 5, s.y - 8); ctx.lineTo(s.x + 10, s.y - 5); ctx.stroke()
+        }
+      } else if (mn.kind === "Outlet") {
+        ctx.fillStyle = "#FFFFFF"
+        ctx.strokeStyle = isSel ? "#111111" : "#C82A0D"
+        ctx.lineWidth = 1.4
+        ctx.fillRect(s.x - 4.5, s.y - 4.5, 9, 9)
+        ctx.strokeRect(s.x - 4.5, s.y - 4.5, 9, 9)
+        ctx.beginPath()
+        ctx.moveTo(s.x - 1.5, s.y - 2); ctx.lineTo(s.x - 1.5, s.y + 2)
+        ctx.moveTo(s.x + 1.5, s.y - 2); ctx.lineTo(s.x + 1.5, s.y + 2)
+        ctx.stroke()
+      } else if (mn.kind === "McbPanel") {
+        ctx.fillStyle = "#111111"
+        ctx.strokeStyle = "#E63312"
+        ctx.lineWidth = 1.5
+        ctx.fillRect(s.x - 8, s.y - 5, 16, 10)
+        ctx.strokeRect(s.x - 8, s.y - 5, 16, 10)
+      } else if (mn.kind === "WaterTap") {
+        ctx.fillStyle = "#0E74C4"
+        ctx.strokeStyle = isSel ? "#111111" : "#FFFFFF"
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.moveTo(s.x, s.y - 5.5); ctx.lineTo(s.x + 5.5, s.y); ctx.lineTo(s.x, s.y + 5.5); ctx.lineTo(s.x - 5.5, s.y)
+        ctx.closePath(); ctx.fill(); ctx.stroke()
+      } else if (mn.kind === "FloorDrain") {
+        ctx.fillStyle = "#FFFFFF"
+        ctx.strokeStyle = isSel ? "#111111" : "#7A4A26"
+        ctx.lineWidth = 1.4
+        ctx.fillRect(s.x - 5, s.y - 5, 10, 10)
+        ctx.strokeRect(s.x - 5, s.y - 5, 10, 10)
+        ctx.beginPath()
+        ctx.moveTo(s.x - 5, s.y); ctx.lineTo(s.x + 5, s.y)
+        ctx.moveTo(s.x, s.y - 5); ctx.lineTo(s.x, s.y + 5)
+        ctx.stroke()
+      } else if (mn.kind === "SepticTank") {
+        ctx.fillStyle = "rgba(122, 74, 38, 0.14)"
+        ctx.strokeStyle = isSel ? "#111111" : "#7A4A26"
+        ctx.setLineDash([3, 2])
+        ctx.lineWidth = 1.4
+        ctx.fillRect(s.x - 16, s.y - 11, 32, 22)
+        ctx.strokeRect(s.x - 16, s.y - 11, 32, 22)
+      }
+      ctx.fillStyle = isSel ? "#111111" : isElec ? "#C2410C" : "#0E74C4"
+      ctx.font = '700 8.5px "IBM Plex Mono", Consolas, monospace'
+      ctx.textAlign = "left"
+      ctx.fillText(MEP_CODE[mn.kind] ?? "MEP", s.x + 8, s.y + 3)
+      ctx.restore()
+    }
+  }
+
   // 7. Room Labels (with translucent paper halo for crisp legibility over symbols)
   for (const r of snap.rooms) {
     const c = worldToScreen(r.centroid)
@@ -1108,6 +1278,27 @@ function renderGhostPreviews() {
     ctx.restore()
   }
 
+  // MEP point or run ghost
+  if (tool === "mep") {
+    ctx.save()
+    if (mepToolItem.startsWith("run:") && mepRunStart) {
+      const a = worldToScreen(mepRunStart)
+      const rk = mepToolItem.slice(4)
+      ctx.strokeStyle = rk === "CleanWater" ? "#0E74C4" : rk === "WasteWater" ? "#7A4A26" : "#D95F02"
+      ctx.setLineDash([4, 3])
+      ctx.lineWidth = 1.8
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(sp.x, sp.y); ctx.stroke()
+      const d = Math.round(Math.hypot(currentSnap.pos.x - mepRunStart.x, currentSnap.pos.y - mepRunStart.y))
+      drawTooltip((a.x + sp.x) * 0.5, (a.y + sp.y) * 0.5 - 14, `${rk} ${(d / 1000).toFixed(2)} m`)
+    } else {
+      ctx.strokeStyle = "#D95F02"
+      ctx.lineWidth = 1.4
+      ctx.beginPath(); ctx.arc(sp.x, sp.y, 6, 0, Math.PI * 2); ctx.stroke()
+      drawTooltip(sp.x, sp.y - 18, `MEP: ${mepToolItem.replace("run:", "")}`)
+    }
+    ctx.restore()
+  }
+
   // Door / Window / Vent live snapped wall ghost
   if ((tool === "door" || tool === "window" || tool === "vent") && currentSnap.wall_id != null && currentSnap.offset_on_wall_mm != null) {
     const w = doc.walls.find(x => x.id === currentSnap.wall_id)
@@ -1257,6 +1448,14 @@ function deleteSelectedEntity() {
     const id = selectedManualDimId
     selectedManualDimId = null
     runCmd({ DeleteManualDim: { dim_id: id } })
+  } else if (selectedMepNodeId != null) {
+    const id = selectedMepNodeId
+    selectedMepNodeId = null
+    runCmd({ DeleteMepNode: { node_id: id } })
+  } else if (selectedMepRunId != null) {
+    const id = selectedMepRunId
+    selectedMepRunId = null
+    runCmd({ DeleteMepRun: { run_id: id } })
   } else if (selectedFixtureId != null) {
     const id = selectedFixtureId
     selectedFixtureId = null
@@ -1463,6 +1662,7 @@ function syncStatusChips() {
   g.textContent = `GRID: ${showGrid ? "ON" : "OFF"}`
 
   $("layer-cols").classList.toggle("active", showCols)
+  $("layer-mep").classList.toggle("active", showMep)
   $("layer-furn").classList.toggle("active", showFurn)
   $("layer-dims").classList.toggle("active", showDims)
   $("layer-notes").classList.toggle("active", showNotes)
@@ -1540,6 +1740,12 @@ function bindEvents() {
         const hitDim = hitTestManualDim(pointerWorld)
         if (hitDim != null) { selectEntity("dim", hitDim, false); setFeedback(`Dimensi #${hitDim} dipilih (tekan Del untuk hapus).`); return }
       }
+      if (showMep) {
+        const hitMn = hitTestMepNode(pointerWorld)
+        if (hitMn != null) { selectEntity("mep_node", hitMn, false); setFeedback(`Titik MEP #${hitMn} dipilih (tekan Del untuk hapus).`); return }
+        const hitMr = hitTestMepRun(pointerWorld)
+        if (hitMr != null) { selectEntity("mep_run", hitMr, false); setFeedback(`Jalur MEP #${hitMr} dipilih (tekan Del untuk hapus).`); return }
+      }
       const hitOp = hitTestOpening(pointerWorld)
       if (hitOp != null) {
         selectEntity("opening", hitOp)
@@ -1607,6 +1813,25 @@ function bindEvents() {
 
     if (tool === "column") {
       runCmd({ PlaceColumn: { pos: worldPt, width_mm: 0, depth_mm: 0, height_mm: 3200, kind: columnKind } })
+      return
+    }
+
+    if (tool === "mep") {
+      if (mepToolItem.startsWith("run:")) {
+        const rk = mepToolItem.slice(4)
+        if (!mepRunStart) {
+          mepRunStart = worldPt
+          renderToolOptions()
+        } else {
+          if (runCmd({ AddMepRun: { a: mepRunStart, b: worldPt, kind: rk } })) {
+            mepRunStart = worldPt
+          }
+          renderToolOptions()
+        }
+        renderCanvas()
+      } else {
+        runCmd({ PlaceMepNode: { pos: worldPt, kind: mepToolItem, circuit: "G1" } })
+      }
       return
     }
 
@@ -1721,6 +1946,10 @@ function bindEvents() {
     }
 
     if (tool === "delete") {
+      const hitMn = hitTestMepNode(pointerWorld)
+      if (hitMn != null) { runCmd({ DeleteMepNode: { node_id: hitMn } }); return }
+      const hitMr = hitTestMepRun(pointerWorld)
+      if (hitMr != null) { runCmd({ DeleteMepRun: { run_id: hitMr } }); return }
       const hitCol = hitTestColumn(pointerWorld)
       if (hitCol != null) { runCmd({ DeleteColumn: { column_id: hitCol } }); return }
       const hitNote = hitTestNote(pointerWorld)
@@ -1853,7 +2082,8 @@ function bindEvents() {
     if (e.key === "Delete" || e.key === "Backspace") {
       if (
         selectedWallId != null || selectedOpeningId != null || selectedFixtureId != null ||
-        selectedColumnId != null || selectedNoteId != null || selectedManualDimId != null
+        selectedColumnId != null || selectedNoteId != null || selectedManualDimId != null ||
+        selectedMepNodeId != null || selectedMepRunId != null
       ) {
         e.preventDefault()
         deleteSelectedEntity()
@@ -1871,6 +2101,7 @@ function bindEvents() {
     else if (k === "v") setTool("vent")
     else if (k === "f") setTool("fixture")
     else if (k === "c") setTool("column")
+    else if (k === "l") setTool("mep")
     else if (k === "i") setTool("dim")
     else if (k === "n") setTool("note")
     else if (k === "o") setTool("offset")
@@ -1908,6 +2139,7 @@ function bindEvents() {
   })
 
   $("layer-cols").onclick = () => { showCols = !showCols; syncStatusChips(); renderCanvas() }
+  $("layer-mep").onclick = () => { showMep = !showMep; syncStatusChips(); renderCanvas() }
   $("layer-furn").onclick = () => { showFurn = !showFurn; syncStatusChips(); renderCanvas() }
   $("layer-dims").onclick = () => { showDims = !showDims; syncStatusChips(); renderCanvas() }
   $("layer-notes").onclick = () => { showNotes = !showNotes; syncStatusChips(); renderCanvas() }
@@ -2085,8 +2317,8 @@ async function boot() {
     if (saved) {
       try {
         const parsed = normalizeDoc(JSON.parse(saved) as PlanDoc)
-        // If user never edited from old default tipe45 (without columns), upgrade seamlessly
-        if (parsed.rev === 1 && parsed.columns.length === 0 && parsed.title.includes("Tipe 45")) {
+        // If user never edited from old default tipe45 (without columns or MEP), upgrade seamlessly
+        if (parsed.rev === 1 && (parsed.columns.length === 0 || parsed.mep_nodes.length === 0) && parsed.title.includes("Tipe 45")) {
           doc = engine.preset("tipe45")
         } else {
           doc = parsed

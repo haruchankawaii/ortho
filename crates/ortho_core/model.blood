@@ -270,6 +270,63 @@ pub struct PriceOverride {
     pub unit_price_idr: i64
 }
 
+/// Electrical & Plumbing (MEP) point symbol kind.
+@derive(Copy, Eq, Hash, Show, std.Json)
+pub enum MepNodeKind {
+    LightPoint
+    SwitchSingle
+    SwitchDouble
+    Outlet
+    McbPanel
+    WaterTap
+    FloorDrain
+    SepticTank
+}
+
+pub fn MepNodeKind.code(k: MepNodeKind) -> str {
+    match k {
+        .LightPoint => "LP"
+        .SwitchSingle => "S1"
+        .SwitchDouble => "S2"
+        .Outlet => "SK"
+        .McbPanel => "MCB"
+        .WaterTap => "KR"
+        .FloorDrain => "FD"
+        .SepticTank => "ST"
+    }
+}
+
+pub fn MepNodeKind.is_electrical(k: MepNodeKind) -> bool {
+    match k {
+        .LightPoint | .SwitchSingle | .SwitchDouble | .Outlet | .McbPanel => true
+        _ => false
+    }
+}
+
+@derive(Eq, Show, std.Json)
+pub struct MepNode {
+    pub id: u64
+    pub pos: PtMm
+    pub kind: MepNodeKind
+    pub circuit: str = ""
+}
+
+/// Electrical cable or plumbing pipe segment kind.
+@derive(Copy, Eq, Hash, Show, std.Json)
+pub enum MepRunKind {
+    Wire
+    CleanWater
+    WasteWater
+}
+
+@derive(Copy, Eq, Hash, Show, std.Json)
+pub struct MepRun {
+    pub id: u64
+    pub a: PtMm
+    pub b: PtMm
+    pub kind: MepRunKind
+}
+
 /// Complete serializable Ortho floor-plan document (`.ortho.json`).
 @derive(Eq, Show, std.Json)
 pub struct PlanDoc {
@@ -293,6 +350,8 @@ pub struct PlanDoc {
     pub manual_dims: Vec<ManualDim> = []
     pub notes: Vec<Note> = []
     pub price_overrides: Vec<PriceOverride> = []
+    pub mep_nodes: Vec<MepNode> = []
+    pub mep_runs: Vec<MepRun> = []
 }
 
 pub fn PlanDoc.empty(title: str, lot_w_mm: i64, lot_d_mm: i64) -> PlanDoc {
@@ -361,6 +420,20 @@ pub fn PlanDoc.find_manual_dim_idx(doc: PlanDoc, id: u64) -> Option<u64> {
 pub fn PlanDoc.find_note_idx(doc: PlanDoc, id: u64) -> Option<u64> {
     for i in 0..doc.notes.len() {
         if doc.notes[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+pub fn PlanDoc.find_mep_node_idx(doc: PlanDoc, id: u64) -> Option<u64> {
+    for i in 0..doc.mep_nodes.len() {
+        if doc.mep_nodes[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+pub fn PlanDoc.find_mep_run_idx(doc: PlanDoc, id: u64) -> Option<u64> {
+    for i in 0..doc.mep_runs.len() {
+        if doc.mep_runs[i].id == id { return .Some(i) }
     }
     .None
 }
@@ -483,6 +556,30 @@ pub fn PlanDoc.add_note_raw(
 ) -> u64 {
     let id = doc.alloc_id()
     doc.notes.push(Note { id, pos, text: text.clone(), kind })
+    doc.rev += 1
+    id
+}
+
+pub fn PlanDoc.add_mep_node_raw(
+    mut doc: PlanDoc,
+    pos: PtMm,
+    kind: MepNodeKind,
+    circuit: str,
+) -> u64 {
+    let id = doc.alloc_id()
+    doc.mep_nodes.push(MepNode { id, pos, kind, circuit: circuit.clone() })
+    doc.rev += 1
+    id
+}
+
+pub fn PlanDoc.add_mep_run_raw(
+    mut doc: PlanDoc,
+    a: PtMm,
+    b: PtMm,
+    kind: MepRunKind,
+) -> u64 {
+    let id = doc.alloc_id()
+    doc.mep_runs.push(MepRun { id, a, b, kind })
     doc.rev += 1
     id
 }

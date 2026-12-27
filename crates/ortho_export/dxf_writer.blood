@@ -158,6 +158,24 @@ pub fn export_dxf(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> str 
         dxf_text(mut out, "A-NOTE", n.pos.x.to_f64(), n.pos.y.to_f64(), 120.0, n.text)
     }
 
+    // MEP electrical & plumbing runs + point markers
+    for mr in doc.mep_runs {
+        let layer = match mr.kind {
+            .Wire => "E-WIRE"
+            .CleanWater => "P-WATR"
+            .WasteWater => "P-WAST"
+        }
+        dxf_line(mut out, layer, mr.a.x.to_f64(), mr.a.y.to_f64(), mr.b.x.to_f64(), mr.b.y.to_f64())
+    }
+    for mn in doc.mep_nodes {
+        let layer = if mn.kind.is_electrical() { "E-LITE" } else { "P-WATR" }
+        let cx = mn.pos.x.to_f64()
+        let cy = mn.pos.y.to_f64()
+        dxf_line(mut out, layer, cx - 90.0, cy - 90.0, cx + 90.0, cy + 90.0)
+        dxf_line(mut out, layer, cx + 90.0, cy - 90.0, cx - 90.0, cy + 90.0)
+        dxf_text(mut out, layer, cx + 110.0, cy, 110.0, mn.kind.code())
+    }
+
     out.push_str("0\nENDSEC\n0\nEOF\n")
     out.to_str() ?? ""
 }

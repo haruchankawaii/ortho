@@ -277,6 +277,50 @@ pub fn check_plan(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> Lint
         }
     }
 
+    // 7 & 8. ARCH007 & ARCH008: MEP lighting/outlet and bathroom floor drain checks
+    if !doc.mep_nodes.is_empty() {
+        for r in rooms {
+            let lower_name = ascii_lower(r.name)
+            let has_light = false
+            let has_outlet = false
+            let has_drain = false
+            for m in doc.mep_nodes {
+                if ortho_geom.point_in_polygon(m.pos, r.polygon.view_of()) {
+                    if m.kind is .LightPoint { has_light = true }
+                    if m.kind is .Outlet { has_outlet = true }
+                    if m.kind is .FloorDrain { has_drain = true }
+                }
+            }
+            if !has_light {
+                diags.push(LintDiag {
+                    code: "ARCH007"
+                    severity: .Warning
+                    message: "Ruang '${r.name}' belum memiliki titik lampu (LP) pada layer MEP."
+                    at: r.centroid
+                    related_id: r.id
+                })
+            }
+            if !lower_name.contains("mandi") && !lower_name.contains("gudang") && !has_outlet {
+                diags.push(LintDiag {
+                    code: "ARCH007"
+                    severity: .Warning
+                    message: "Ruang '${r.name}' belum memiliki titik stop kontak (SK)."
+                    at: r.centroid
+                    related_id: r.id
+                })
+            }
+            if lower_name.contains("mandi") && !has_drain {
+                diags.push(LintDiag {
+                    code: "ARCH008"
+                    severity: .Warning
+                    message: "Ruang basah '${r.name}' belum memiliki Floor Drain (FD)."
+                    at: r.centroid
+                    related_id: r.id
+                })
+            }
+        }
+    }
+
     let errors: u64 = 0
     let warnings: u64 = 0
     for d in diags {

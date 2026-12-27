@@ -43,3 +43,25 @@ test "door swing colliding with bed triggers ARCH001" {
     }
     assert found_crash
 }
+
+test "MEP linter catches missing light/outlet (ARCH007) and bathroom floor drain (ARCH008)" {
+    let doc = ortho_core.preset_tipe45()
+    // Baseline tipe45 passes with 0 errors and 0 warnings including MEP checks
+    let base_report = check_plan(doc, ortho_geom.detect_rooms(doc).view_of())
+    assert base_report.error_count == 0
+    assert base_report.warning_count == 0
+
+    // Remove all FloorDrain & LightPoint nodes except 1 MCB so MEP lint runs and catches missing items
+    let only_mcb: Vec<ortho_core.MepNode> = []
+    only_mcb.push(ortho_core.MepNode { id: 999, pos: ortho_core.PtMm.new(3200, 3850), kind: .McbPanel, circuit: "MCB" })
+    doc.mep_nodes = move only_mcb
+
+    let rep = check_plan(doc, ortho_geom.detect_rooms(doc).view_of())
+    let saw_007 = false
+    let saw_008 = false
+    for d in rep.diagnostics {
+        if d.code == "ARCH007" { saw_007 = true }
+        if d.code == "ARCH008" { saw_008 = true }
+    }
+    assert saw_007 && saw_008
+}

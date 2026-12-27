@@ -30,6 +30,10 @@ pub enum EditCmd {
     SetLotSize { width_mm: i64, depth_mm: i64 }
     SetPriceOverride { sku: str, unit_price_idr: i64 }
     ClearPriceOverrides
+    PlaceMepNode { pos: PtMm, kind: MepNodeKind, circuit: str }
+    DeleteMepNode { node_id: u64 }
+    AddMepRun { a: PtMm, b: PtMm, kind: MepRunKind }
+    DeleteMepRun { run_id: u64 }
 }
 
 /// Deterministic snapshot-based Undo/Redo history bounded by `max_depth`.

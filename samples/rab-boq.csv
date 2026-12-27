@@ -1,5 +1,5 @@
 ﻿ORTHO RAB & BILL OF QUANTITIES,Rumah Tinggal Tipe 45 (6x12m)
-Klien,Bapak Hendra,Wilayah Harga,Jabodetabek (100%),Luas Lantai (m2),45.00,Estimasi Total,Rp 107.184.450
+Klien,Bapak Hendra,Wilayah Harga,Jabodetabek (100%),Luas Lantai (m2),45.00,Estimasi Total,Rp 118.463.200
 
 Kategori,SKU,Uraian Pekerjaan / Material,Volume,Satuan,Harga Satuan (IDR),Subtotal (IDR),Status Harga
 Dinding,wall_hebel_100,Pasangan Bata Ringan 10cm + Plester Aci,120.99,m2,215000,26012850,Standar Wilayah
@@ -17,7 +17,14 @@ Struktur,struct_sloof,Sloof Beton Bertulang 15x20cm,40.50,m',315000,12757500,Sta
 Struktur,struct_ring_balok,Ring Balok Beton Bertulang 15x15cm,40.50,m',265000,10732500,Standar Wilayah
 Plafon,ceiling_gypsum,Plafon Gypsum 9mm + Rangka Hollow,47.25,m2,155000,7323750,Standar Wilayah
 Atap,roof_bajaringan,Rangka Atap Baja Ringan + Genteng Metal,56.25,m2,295000,16593750,Standar Wilayah
-TOTAL,,TOTAL ESTIMASI MATERIAL & PASANG,45.00,m2,2381877,107184450,Rp 107.184.450
+Listrik,mep_light_pt,Instalasi Titik Lampu + Kabel NYM 3x1.5,5,titik,210000,1050000,Standar Wilayah
+Listrik,mep_outlet_pt,Instalasi Stop Kontak + Arde,4,titik,235000,940000,Standar Wilayah
+Listrik,mep_switch_pt,Saklar Inbow Tunggal/Ganda + Pasang,4,titik,145000,580000,Standar Wilayah
+Listrik,mep_mcb_panel,Box Panel MCB 4 Group + Grounding,1,unit,1450000,1450000,Standar Wilayah
+Plumbing,mep_plumb_pt,Titik Kran Air Bersih / Floor Drain,3,titik,385000,1155000,Standar Wilayah
+Plumbing,mep_septic,Septictank Bio + Sumur Resapan,1,unit,4850000,4850000,Standar Wilayah
+Plumbing,mep_pipe_run,Jalur Pipa PVC Air Bersih & Buangan,14.75,m',85000,1253750,Standar Wilayah
+TOTAL,,TOTAL ESTIMASI MATERIAL & PASANG,45.00,m2,2632516,118463200,Rp 118.463.200
 
 DAFTAR RUANGAN,Material Lantai,Luas (m2),Keliling (m)
 Kamar Tidur Utama,floor_granit_60,10.50,13.00

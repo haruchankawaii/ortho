@@ -305,6 +305,25 @@ pub fn apply_command(
                     ortho_core.PtMm.new(p.x, axis_y - p.y)
                 }
             }
+            for i in 0..doc.mep_nodes.len() {
+                let p = doc.mep_nodes[i].pos
+                doc.mep_nodes[i].pos = if horizontal {
+                    ortho_core.PtMm.new(axis_x - p.x, p.y)
+                } else {
+                    ortho_core.PtMm.new(p.x, axis_y - p.y)
+                }
+            }
+            for i in 0..doc.mep_runs.len() {
+                let a = doc.mep_runs[i].a
+                let b = doc.mep_runs[i].b
+                if horizontal {
+                    doc.mep_runs[i].a = ortho_core.PtMm.new(axis_x - a.x, a.y)
+                    doc.mep_runs[i].b = ortho_core.PtMm.new(axis_x - b.x, b.y)
+                } else {
+                    doc.mep_runs[i].a = ortho_core.PtMm.new(a.x, axis_y - a.y)
+                    doc.mep_runs[i].b = ortho_core.PtMm.new(b.x, axis_y - b.y)
+                }
+            }
             doc.rev += 1
             if horizontal { "Mirrored plan horizontally (kiri-kanan)" } else { "Mirrored plan vertically (depan-belakang)" }
         }
@@ -605,6 +624,41 @@ pub fn apply_command(
             doc.price_overrides.clear()
             doc.rev += 1
             "Seluruh harga kustom direset ke standar wilayah"
+        }
+        .PlaceMepNode { pos, kind, circuit } => {
+            let nid = doc.add_mep_node_raw(pos, kind, circuit)
+            "Placed MEP ${kind.code()} #${nid}"
+        }
+        .DeleteMepNode { node_id } => {
+            let .Some(_) = doc.find_mep_node_idx(node_id) else {
+                fail .NotFound { what: "mep_node", id: node_id }
+            }
+            let kept: Vec<ortho_core.MepNode> = []
+            for n in doc.mep_nodes {
+                if n.id != node_id { kept.push(n.clone()) }
+            }
+            doc.mep_nodes = move kept
+            doc.rev += 1
+            "Deleted MEP node #${node_id}"
+        }
+        .AddMepRun { a, b, kind } => {
+            if dist_mm(a, b) < 50 {
+                fail .InvalidParam { message: "Jalur kabel/pipa MEP terlalu pendek" }
+            }
+            let rid = doc.add_mep_run_raw(a, b, kind)
+            "Added MEP run #${rid}"
+        }
+        .DeleteMepRun { run_id } => {
+            let .Some(_) = doc.find_mep_run_idx(run_id) else {
+                fail .NotFound { what: "mep_run", id: run_id }
+            }
+            let kept: Vec<ortho_core.MepRun> = []
+            for r in doc.mep_runs {
+                if r.id != run_id { kept.push(r) }
+            }
+            doc.mep_runs = move kept
+            doc.rev += 1
+            "Deleted MEP run #${run_id}"
         }
     }
 }

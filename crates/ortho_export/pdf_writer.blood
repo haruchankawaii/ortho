@@ -361,7 +361,7 @@ priv fn build_sheet1_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 11.5, sb_x + 10.0, top_y - 17.0, "ORTHO BLUEPRINT")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 7.0, sb_x + 10.0, top_y - 30.0, "LEMBAR 1/2 - DENAH KERJA")
+    pdf_text(mut s, "F1", 7.0, sb_x + 10.0, top_y - 30.0, "LEMBAR 1/3 - DENAH KERJA")
 
     // Project fields
     let cur_y = top_y - 54.0
@@ -430,7 +430,7 @@ priv fn build_sheet2_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 13.0, margin + 16.0, top_y - 20.0, "ORTHO - JADWAL PINTU/JENDELA & ESTIMASI RAB")
     s.push_str("0.72 0.78 0.86 rg\n")
-    pdf_text(mut s, "F1", 8.5, margin + 16.0, top_y - 34.0, "Proyek: ${doc.title}  |  Wilayah Harga: ${rab.zone_label}  |  Lembar 2/2")
+    pdf_text(mut s, "F1", 8.5, margin + 16.0, top_y - 34.0, "Proyek: ${doc.title}  |  Wilayah Harga: ${rab.zone_label}  |  Lembar 2/3")
 
     // Section 1: Jadwal Pintu & Jendela
     let y = top_y - 68.0
@@ -452,64 +452,252 @@ priv fn build_sheet2_stream(
 
     for row in rab.schedule {
         s.push_str("0.15 0.18 0.24 rg\n")
-        pdf_text(mut s, "F2", 8.2, margin + 22.0, y, row.code)
-        pdf_text(mut s, "F1", 8.2, margin + 80.0, y, row.kind_label)
-        pdf_text(mut s, "F1", 8.2, margin + 250.0, y, "${row.width_mm / 10} cm")
-        pdf_text(mut s, "F1", 8.2, margin + 340.0, y, "${row.height_mm / 10} cm")
-        pdf_text(mut s, "F1", 8.2, margin + 430.0, y, "${row.sill_mm / 10} cm")
-        pdf_text(mut s, "F2", 8.2, margin + 520.0, y, "${row.count} unit")
-        s.push_str("0.88 0.90 0.92 RG 0.4 w\n")
-        pdf_line(mut s, margin + 16.0, y - 4.0, pw_pt - margin - 16.0, y - 4.0)
-        y -= 16.0
+        pdf_text(mut s, "F2", 7.6, margin + 22.0, y, row.code)
+        pdf_text(mut s, "F1", 7.6, margin + 80.0, y, row.kind_label)
+        pdf_text(mut s, "F1", 7.6, margin + 250.0, y, "${row.width_mm / 10} cm")
+        pdf_text(mut s, "F1", 7.6, margin + 340.0, y, "${row.height_mm / 10} cm")
+        pdf_text(mut s, "F1", 7.6, margin + 430.0, y, "${row.sill_mm / 10} cm")
+        pdf_text(mut s, "F2", 7.6, margin + 520.0, y, "${row.count} unit")
+        s.push_str("0.88 0.90 0.92 RG 0.35 w\n")
+        pdf_line(mut s, margin + 16.0, y - 3.0, pw_pt - margin - 16.0, y - 3.0)
+        y -= 13.0
     }
 
     // Section 2: Rincian Estimasi RAB (Exact Decimal Rupiah)
-    y -= 18.0
+    y -= 12.0
     s.push_str("0.06 0.08 0.12 rg\n")
-    pdf_text(mut s, "F2", 10.5, margin + 16.0, y, "2. ESTIMASI VOLUME MATERIAL & RAB KASAR (EXACT DECIMAL)")
-    y -= 18.0
+    pdf_text(mut s, "F2", 10.0, margin + 16.0, y, "2. ESTIMASI VOLUME MATERIAL & RAB KASAR (EXACT DECIMAL)")
+    y -= 16.0
 
     s.push_str("0.93 0.95 0.97 rg\n")
-    pdf_rect(mut s, margin + 16.0, y - 4.0, pw_pt - 2.0 * margin - 32.0, 18.0, "f")
+    pdf_rect(mut s, margin + 16.0, y - 4.0, pw_pt - 2.0 * margin - 32.0, 16.0, "f")
     s.push_str("0.08 0.10 0.15 rg\n")
-    pdf_text(mut s, "F2", 8.2, margin + 22.0, y + 2.0, "KATEGORI")
-    pdf_text(mut s, "F2", 8.2, margin + 95.0, y + 2.0, "URAIAN PEKERJAAN / MATERIAL")
-    pdf_text(mut s, "F2", 8.2, margin + 355.0, y + 2.0, "VOLUME")
-    pdf_text(mut s, "F2", 8.2, margin + 435.0, y + 2.0, "HARGA SATUAN")
-    pdf_text(mut s, "F2", 8.2, margin + 540.0, y + 2.0, "SUBTOTAL")
-    y -= 18.0
+    pdf_text(mut s, "F2", 7.8, margin + 22.0, y + 1.0, "KATEGORI")
+    pdf_text(mut s, "F2", 7.8, margin + 95.0, y + 1.0, "URAIAN PEKERJAAN / MATERIAL")
+    pdf_text(mut s, "F2", 7.8, margin + 355.0, y + 1.0, "VOLUME")
+    pdf_text(mut s, "F2", 7.8, margin + 435.0, y + 1.0, "HARGA SATUAN")
+    pdf_text(mut s, "F2", 7.8, margin + 540.0, y + 1.0, "SUBTOTAL")
+    y -= 15.0
 
-    let row_step: f64 = if rab.lines.len() > 11 { 12.5 } else { 15.5 }
-    let row_font: f64 = if rab.lines.len() > 11 { 7.4 } else { 8.0 }
+    let row_step: f64 = if rab.lines.len() > 16 { 10.6 } else if rab.lines.len() > 11 { 12.2 } else { 15.0 }
+    let row_font: f64 = if rab.lines.len() > 16 { 6.8 } else if rab.lines.len() > 11 { 7.4 } else { 8.0 }
     for line in rab.lines {
-        if y < margin + 46.0 { break }
+        if y < margin + 42.0 { break }
         s.push_str("0.15 0.18 0.24 rg\n")
         pdf_text(mut s, "F1", row_font, margin + 22.0, y, line.category)
         pdf_text(mut s, "F1", row_font, margin + 95.0, y, line.label)
         pdf_text(mut s, "F2", row_font, margin + 355.0, y, "${line.qty_display} ${line.unit}")
         pdf_text(mut s, "F1", row_font, margin + 435.0, y, ortho_rab.format_idr(line.unit_price_idr))
         pdf_text(mut s, "F2", row_font, margin + 540.0, y, line.subtotal_formatted)
-        s.push_str("0.88 0.90 0.92 RG 0.35 w\n")
-        pdf_line(mut s, margin + 16.0, y - 3.0, pw_pt - margin - 16.0, y - 3.0)
+        s.push_str("0.88 0.90 0.92 RG 0.3 w\n")
+        pdf_line(mut s, margin + 16.0, y - 2.4, pw_pt - margin - 16.0, y - 2.4)
         y -= row_step
     }
 
     // Grand Total Bar
-    y -= 6.0
+    y -= 5.0
     s.push_str("0.06 0.45 0.42 rg\n")
-    pdf_rect(mut s, margin + 16.0, y - 9.0, pw_pt - 2.0 * margin - 32.0, 24.0, "f")
+    pdf_rect(mut s, margin + 16.0, y - 8.0, pw_pt - 2.0 * margin - 32.0, 22.0, "f")
     s.push_str("1 1 1 rg\n")
-    pdf_text(mut s, "F2", 9.6, margin + 26.0, y, "TOTAL ESTIMASI MATERIAL & PASANG (${ortho_rab.format_x100(rab.total_floor_m2_x100)} m2)")
-    pdf_text(mut s, "F2", 11.0, margin + 530.0, y, rab.total_formatted)
+    pdf_text(mut s, "F2", 9.4, margin + 26.0, y, "TOTAL ESTIMASI MATERIAL & PASANG (${ortho_rab.format_x100(rab.total_floor_m2_x100)} m2)")
+    pdf_text(mut s, "F2", 10.8, margin + 530.0, y, rab.total_formatted)
 
     // Footer note
     s.push_str("0.42 0.47 0.54 rg\n")
-    pdf_text(mut s, "F1", 7.0, margin + 16.0, margin + 10.0, "Catatan: Estimasi mencakup struktur dasar (kolom, sloof, ring balok), dinding, lantai (+waste), plafon, atap, cat, dan bukaan. Dihasilkan oleh Ortho.")
+    pdf_text(mut s, "F1", 6.8, margin + 16.0, margin + 9.0, "Catatan: Estimasi mencakup struktur dasar (kolom, sloof, ring balok), dinding, lantai (+waste), plafon, atap, cat, bukaan, dan MEP. Dihasilkan oleh Ortho.")
 
     std.bytes.Bytes.into_vec(move s)
 }
 
-/// Emit a complete 2-page PDF 1.7 vector blueprint package ("Paket Tukang")
+/// Build Sheet 3 content stream: Dedicated MEP Electrical & Plumbing Plan + Legend.
+priv fn build_sheet3_mep_stream(
+    doc: ortho_core.PlanDoc,
+    rooms: [ortho_core.RoomFace],
+    pw_pt: f64,
+    ph_pt: f64,
+) -> Vec<u8> {
+    let s = std.bytes.Bytes.with_capacity(16_384)
+    let margin = 10.0 * MM_TO_PT
+    let sidebar_w = 68.0 * MM_TO_PT
+
+    // Outer double border
+    s.push_str("0.07 0.09 0.15 RG 1.4 w\n")
+    pdf_rect(mut s, margin, margin, pw_pt - 2.0 * margin, ph_pt - 2.0 * margin, "S")
+    s.push_str("0.5 w\n")
+    pdf_rect(mut s, margin + 2.5, margin + 2.5, pw_pt - 2.0 * margin - 5.0, ph_pt - 2.0 * margin - 5.0, "S")
+
+    let vp_x0 = margin + 12.0
+    let vp_y0 = margin + 12.0
+    let vp_w = pw_pt - 2.0 * margin - sidebar_w - 20.0
+    let vp_h = ph_pt - 2.0 * margin - 24.0
+
+    let bounds = ortho_geom.doc_bounds(doc)
+    let pad_mm: f64 = 1600.0
+    let w_min_x = bounds.min_x.to_f64() - pad_mm
+    let w_min_y = bounds.min_y.to_f64() - pad_mm
+    let w_span_x = std.num.max<f64>(1000.0, (bounds.max_x - bounds.min_x).to_f64() + 2.0 * pad_mm)
+    let w_span_y = std.num.max<f64>(1000.0, (bounds.max_y - bounds.min_y).to_f64() + 2.0 * pad_mm)
+    let target_pt_per_mm = MM_TO_PT / doc.scale_denom.to_f64()
+    let fit_pt_per_mm = std.num.min<f64>(vp_w / w_span_x, vp_h / w_span_y)
+    let pt_per_mm = std.num.min<f64>(target_pt_per_mm, fit_pt_per_mm)
+    let ox = vp_x0 + (vp_w - w_span_x * pt_per_mm) * 0.5
+    let oy = vp_y0 + (vp_h - w_span_y * pt_per_mm) * 0.5
+    let xf = PdfXform { ox, oy, w_min_x, w_min_y, pt_per_mm }
+
+    // 1. Ghosted architectural wall background underlay (muted light gray so MEP pops!)
+    let wall_polys = ortho_geom.build_wall_polygons(doc)
+    for wp in wall_polys {
+        if wp.corners.len() < 4 { continue }
+        s.push_str("0.94 0.95 0.96 rg 0.72 0.75 0.78 RG 0.5 w\n")
+        for i in 0..wp.corners.len() {
+            let p = wp.corners[i]
+            pdf_pt(mut s, xf.x(p.x.to_f64())); s.push_byte(' '); pdf_pt(mut s, xf.y(p.y.to_f64()))
+            if i == 0 { s.push_str(" m ") } else { s.push_str(" l ") }
+        }
+        s.push_str("h B\n")
+    }
+
+    // 2. Subtle room labels
+    s.push_str("0.55 0.58 0.63 rg\n")
+    for r in rooms {
+        let rx = xf.x(r.centroid.x.to_f64())
+        let ry = xf.y(r.centroid.y.to_f64())
+        pdf_text(mut s, "F1", 6.5, rx - r.name.len().to_f64() * 1.6, ry - 12.0, r.name)
+    }
+
+    // 3. MEP Runs (Wire = dashed orange-red, CleanWater = solid blue, WasteWater = dashed brown)
+    let wire_mm: i64 = 0
+    let clean_mm: i64 = 0
+    let waste_mm: i64 = 0
+    for mr in doc.mep_runs {
+        let dlen = ortho_geom.dist_mm(mr.a, mr.b)
+        match mr.kind {
+            .Wire => {
+                wire_mm += dlen
+                s.push_str("0.85 0.25 0.08 RG 0.9 w [4 2] 0 d\n")
+            }
+            .CleanWater => {
+                clean_mm += dlen
+                s.push_str("0.04 0.45 0.78 RG 1.1 w [] 0 d\n")
+            }
+            .WasteWater => {
+                waste_mm += dlen
+                s.push_str("0.45 0.26 0.12 RG 1.2 w [5 3] 0 d\n")
+            }
+        }
+        pdf_line(mut s, xf.x(mr.a.x.to_f64()), xf.y(mr.a.y.to_f64()), xf.x(mr.b.x.to_f64()), xf.y(mr.b.y.to_f64()))
+    }
+    s.push_str("[] 0 d\n")
+
+    // 4. MEP Point Symbols & Counts
+    let n_light: u64 = 0
+    let n_switch: u64 = 0
+    let n_outlet: u64 = 0
+    let n_mcb: u64 = 0
+    let n_tap: u64 = 0
+    let n_drain: u64 = 0
+    let n_septic: u64 = 0
+
+    for mn in doc.mep_nodes {
+        let x = xf.x(mn.pos.x.to_f64())
+        let y = xf.y(mn.pos.y.to_f64())
+        match mn.kind {
+            .LightPoint => {
+                n_light += 1
+                s.push_str("1 0.96 0.85 rg 0.85 0.35 0.05 RG 0.9 w\n")
+                pdf_rect(mut s, x - 4.0, y - 4.0, 8.0, 8.0, "B")
+                pdf_line(mut s, x - 4.0, y - 4.0, x + 4.0, y + 4.0)
+                pdf_line(mut s, x - 4.0, y + 4.0, x + 4.0, y - 4.0)
+            }
+            .SwitchSingle | .SwitchDouble => {
+                n_switch += 1
+                s.push_str("0.85 0.25 0.08 RG 1.0 w\n")
+                pdf_rect(mut s, x - 2.5, y - 2.5, 5.0, 5.0, "S")
+                pdf_line(mut s, x + 2.5, y + 2.5, x + 7.0, y + 7.0)
+            }
+            .Outlet => {
+                n_outlet += 1
+                s.push_str("0.85 0.20 0.08 RG 1.0 w\n")
+                pdf_rect(mut s, x - 3.5, y - 3.5, 7.0, 7.0, "S")
+                pdf_line(mut s, x - 1.5, y - 1.5, x - 1.5, y + 1.5)
+                pdf_line(mut s, x + 1.5, y - 1.5, x + 1.5, y + 1.5)
+            }
+            .McbPanel => {
+                n_mcb += 1
+                s.push_str("0.10 0.12 0.16 rg 0.85 0.20 0.08 RG 1.0 w\n")
+                pdf_rect(mut s, x - 6.0, y - 4.0, 12.0, 8.0, "B")
+            }
+            .WaterTap => {
+                n_tap += 1
+                s.push_str("0.04 0.45 0.78 rg 0.04 0.45 0.78 RG 0.9 w\n")
+                pdf_rect(mut s, x - 3.0, y - 3.0, 6.0, 6.0, "B")
+            }
+            .FloorDrain => {
+                n_drain += 1
+                s.push_str("0.45 0.26 0.12 RG 0.9 w\n")
+                pdf_rect(mut s, x - 4.0, y - 4.0, 8.0, 8.0, "S")
+                pdf_line(mut s, x - 4.0, y, x + 4.0, y)
+                pdf_line(mut s, x, y - 4.0, x, y + 4.0)
+            }
+            .SepticTank => {
+                n_septic += 1
+                s.push_str("0.95 0.92 0.88 rg 0.45 0.26 0.12 RG 1.0 w [3 2] 0 d\n")
+                pdf_rect(mut s, x - 12.0, y - 8.0, 24.0, 16.0, "B")
+                s.push_str("[] 0 d\n")
+            }
+        }
+        if mn.kind.is_electrical() {
+            s.push_str("0.75 0.18 0.05 rg\n")
+        } else {
+            s.push_str("0.04 0.35 0.65 rg\n")
+        }
+        pdf_text(mut s, "F2", 5.8, x + 6.0, y - 2.0, mn.kind.code())
+    }
+
+    // 5. Right-hand MEP Legend & Quantity Sidebar
+    let sb_x = pw_pt - margin - sidebar_w
+    let sb_y = margin + 2.5
+    let sb_h = ph_pt - 2.0 * margin - 5.0
+    s.push_str("0.97 0.98 0.99 rg 0.10 0.12 0.18 RG 0.9 w\n")
+    pdf_rect(mut s, sb_x, sb_y, sidebar_w - 2.5, sb_h, "B")
+
+    let top_y = sb_y + sb_h
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_rect(mut s, sb_x, top_y - 38.0, sidebar_w - 2.5, 38.0, "f")
+    s.push_str("1 1 1 rg\n")
+    pdf_text(mut s, "F2", 11.0, sb_x + 10.0, top_y - 17.0, "ORTHO MEP PLAN")
+    s.push_str("0.65 0.72 0.80 rg\n")
+    pdf_text(mut s, "F1", 6.8, sb_x + 10.0, top_y - 30.0, "LEMBAR 3/3 - DENAH KELISTRIKAN & PLUMBING")
+
+    let cy = top_y - 56.0
+    s.push_str("0.06 0.08 0.12 rg\n")
+    pdf_text(mut s, "F2", 8.0, sb_x + 10.0, cy, "REKAP INSTALASI LISTRIK")
+    s.push_str("0.22 0.27 0.34 rg\n")
+    pdf_text(mut s, "F1", 7.6, sb_x + 10.0, cy - 16.0, "[LP] Titik Lampu: ${n_light} titik")
+    pdf_text(mut s, "F1", 7.6, sb_x + 10.0, cy - 30.0, "[S1/S2] Saklar: ${n_switch} titik")
+    pdf_text(mut s, "F1", 7.6, sb_x + 10.0, cy - 44.0, "[SK] Stop Kontak: ${n_outlet} titik")
+    pdf_text(mut s, "F1", 7.6, sb_x + 10.0, cy - 58.0, "[MCB] Panel MCB: ${n_mcb} unit")
+    pdf_text(mut s, "F1", 7.6, sb_x + 10.0, cy - 72.0, "Estimasi Jalur Kabel: ${format_mm_as_m(wire_mm)} m'")
+
+    let py = cy - 102.0
+    s.push_str("0.80 0.84 0.88 RG 0.5 w\n")
+    pdf_line(mut s, sb_x + 8.0, py + 12.0, pw_pt - margin - 10.0, py + 12.0)
+    s.push_str("0.06 0.08 0.12 rg\n")
+    pdf_text(mut s, "F2", 8.0, sb_x + 10.0, py, "REKAP INSTALASI PLUMBING")
+    s.push_str("0.22 0.27 0.34 rg\n")
+    pdf_text(mut s, "F1", 7.6, sb_x + 10.0, py - 16.0, "[KR] Kran Air Bersih: ${n_tap} titik")
+    pdf_text(mut s, "F1", 7.6, sb_x + 10.0, py - 30.0, "[FD] Floor Drain: ${n_drain} titik")
+    pdf_text(mut s, "F1", 7.6, sb_x + 10.0, py - 44.0, "[ST] Septictank Bio: ${n_septic} unit")
+    pdf_text(mut s, "F1", 7.6, sb_x + 10.0, py - 58.0, "Pipa Air Bersih (Biru): ${format_mm_as_m(clean_mm)} m'")
+    pdf_text(mut s, "F1", 7.6, sb_x + 10.0, py - 72.0, "Pipa Air Kotor (Coklat): ${format_mm_as_m(waste_mm)} m'")
+
+    s.push_str("0.42 0.47 0.54 rg\n")
+    pdf_text(mut s, "F1", 6.8, sb_x + 10.0, sb_y + 16.0, "Proyek: ${doc.title}")
+
+    std.bytes.Bytes.into_vec(move s)
+}
+
+/// Emit a complete 3-page PDF 1.7 vector blueprint package ("Paket Tukang")
 /// compressed with `FlateDecode` (`std.compress.deflate`).
 pub fn export_pdf(
     doc: ortho_core.PlanDoc,
@@ -523,10 +711,12 @@ pub fn export_pdf(
 
     let raw_s1 = build_sheet1_stream(doc, rooms, rab, pw, ph)
     let raw_s2 = build_sheet2_stream(doc, rab, pw, ph)
+    let raw_s3 = build_sheet3_mep_stream(doc, rooms, pw, ph)
     let z1 = std.compress.deflate.deflate_zlib_level(raw_s1.view_of(), 6u8)
     let z2 = std.compress.deflate.deflate_zlib_level(raw_s2.view_of(), 6u8)
+    let z3 = std.compress.deflate.deflate_zlib_level(raw_s3.view_of(), 6u8)
 
-    let out = std.bytes.Bytes.with_capacity(z1.len() + z2.len() + 4096)
+    let out = std.bytes.Bytes.with_capacity(z1.len() + z2.len() + z3.len() + 4096)
     let offsets: Vec<u64> = []
     offsets.push(0) // obj 0 free
 
@@ -538,9 +728,9 @@ pub fn export_pdf(
     offsets.push(out.len())
     out.push_str("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
 
-    // Obj 2: Pages
+    // Obj 2: Pages (3 sheets)
     offsets.push(out.len())
-    out.push_str("2 0 obj\n<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >>\nendobj\n")
+    out.push_str("2 0 obj\n<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R] /Count 3 >>\nendobj\n")
 
     // Obj 3: Font F1 (Helvetica)
     offsets.push(out.len())
@@ -572,6 +762,18 @@ pub fn export_pdf(
     offsets.push(out.len())
     out.push_str("8 0 obj\n<< /Length ${z2.len()} /Filter /FlateDecode >>\nstream\n")
     out.push_bytes(z2.view_of())
+    out.push_str("\nendstream\nendobj\n")
+
+    // Obj 9: Page 3 (MEP Electrical & Plumbing Plan)
+    offsets.push(out.len())
+    out.push_str("9 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ")
+    pdf_pt(mut out, pw); out.push_byte(' '); pdf_pt(mut out, ph)
+    out.push_str("] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 10 0 R >>\nendobj\n")
+
+    // Obj 10: Content Stream 3 (FlateDecode)
+    offsets.push(out.len())
+    out.push_str("10 0 obj\n<< /Length ${z3.len()} /Filter /FlateDecode >>\nstream\n")
+    out.push_bytes(z3.view_of())
     out.push_str("\nendstream\nendobj\n")
 
     // Classic xref table

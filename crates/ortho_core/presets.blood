@@ -107,6 +107,37 @@ pub fn preset_tipe45() -> PlanDoc {
     let _ = doc.add_note_raw(PtMm.new(2100, 7600), "-0.05", .Elevation)
     let _ = doc.add_note_raw(PtMm.new(1500, 1800), "-0.20", .Elevation)
 
+    // Layer MEP: Titik Kelistrikan (MCB, Lampu, Saklar, Stop Kontak)
+    let _ = doc.add_mep_node_raw(PtMm.new(3200, 3850), .McbPanel, "MCB")
+    let _ = doc.add_mep_node_raw(PtMm.new(1500, 5600), .LightPoint, "G1")
+    let _ = doc.add_mep_node_raw(PtMm.new(1500, 8100), .LightPoint, "G1")
+    let _ = doc.add_mep_node_raw(PtMm.new(1500, 10000), .LightPoint, "G1")
+    let _ = doc.add_mep_node_raw(PtMm.new(4500, 6200), .LightPoint, "G2")
+    let _ = doc.add_mep_node_raw(PtMm.new(4500, 9750), .LightPoint, "G2")
+    let _ = doc.add_mep_node_raw(PtMm.new(2800, 5400), .SwitchSingle, "G1")
+    let _ = doc.add_mep_node_raw(PtMm.new(2800, 7250), .SwitchSingle, "G1")
+    let _ = doc.add_mep_node_raw(PtMm.new(2800, 9150), .SwitchSingle, "G1")
+    let _ = doc.add_mep_node_raw(PtMm.new(3250, 4300), .SwitchDouble, "G2")
+    let _ = doc.add_mep_node_raw(PtMm.new(250, 4800), .Outlet, "P1")
+    let _ = doc.add_mep_node_raw(PtMm.new(250, 10000), .Outlet, "P1")
+    let _ = doc.add_mep_node_raw(PtMm.new(5750, 5600), .Outlet, "P2")
+    let _ = doc.add_mep_node_raw(PtMm.new(5750, 9900), .Outlet, "P2")
+    // Jalur Kabel Listrik (MCB -> Lampu Utama)
+    let _ = doc.add_mep_run_raw(PtMm.new(3200, 3850), PtMm.new(4500, 6200), .Wire)
+    let _ = doc.add_mep_run_raw(PtMm.new(4500, 6200), PtMm.new(4500, 9750), .Wire)
+    let _ = doc.add_mep_run_raw(PtMm.new(3200, 3850), PtMm.new(1500, 5600), .Wire)
+    let _ = doc.add_mep_run_raw(PtMm.new(1500, 5600), PtMm.new(1500, 8100), .Wire)
+    let _ = doc.add_mep_run_raw(PtMm.new(1500, 8100), PtMm.new(1500, 10000), .Wire)
+
+    // Layer MEP: Plumbing (Air Bersih, Floor Drain, Septictank)
+    let _ = doc.add_mep_node_raw(PtMm.new(250, 8450), .WaterTap, "AB")
+    let _ = doc.add_mep_node_raw(PtMm.new(5750, 10350), .WaterTap, "AB")
+    let _ = doc.add_mep_node_raw(PtMm.new(1250, 8450), .FloorDrain, "AK")
+    let _ = doc.add_mep_node_raw(PtMm.new(1200, 1100), .SepticTank, "ST")
+    let _ = doc.add_mep_run_raw(PtMm.new(250, 8450), PtMm.new(250, 10350), .CleanWater)
+    let _ = doc.add_mep_run_raw(PtMm.new(250, 10350), PtMm.new(5750, 10350), .CleanWater)
+    let _ = doc.add_mep_run_raw(PtMm.new(1250, 8450), PtMm.new(1200, 1100), .WasteWater)
+
     doc
 }
 

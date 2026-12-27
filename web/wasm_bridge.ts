@@ -53,6 +53,28 @@ export interface PriceOverride {
   sku: string
   unit_price_idr: number
 }
+export type MepNodeKind =
+  | "LightPoint"
+  | "SwitchSingle"
+  | "SwitchDouble"
+  | "Outlet"
+  | "McbPanel"
+  | "WaterTap"
+  | "FloorDrain"
+  | "SepticTank"
+export interface MepNode {
+  id: number
+  pos: PtMm
+  kind: MepNodeKind
+  circuit: string
+}
+export type MepRunKind = "Wire" | "CleanWater" | "WasteWater"
+export interface MepRun {
+  id: number
+  a: PtMm
+  b: PtMm
+  kind: MepRunKind
+}
 
 export interface PlanDoc {
   schema_version: number
@@ -75,6 +97,8 @@ export interface PlanDoc {
   manual_dims: ManualDim[]
   notes: Note[]
   price_overrides: PriceOverride[]
+  mep_nodes: MepNode[]
+  mep_runs: MepRun[]
 }
 
 export interface RoomFace {

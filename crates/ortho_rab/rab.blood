@@ -397,6 +397,67 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         })
     }
 
+    // 8. MEP Electrical & Plumbing points + pipe runs
+    let mep_skus: [str; 6] = [
+        "mep_light_pt", "mep_outlet_pt", "mep_switch_pt", "mep_mcb_panel", "mep_plumb_pt", "mep_septic",
+    ]
+    let mep_counts: [i64; 6] = [0, 0, 0, 0, 0, 0]
+    for m in doc.mep_nodes {
+        let idx: u64 = match m.kind {
+            .LightPoint => 0
+            .Outlet => 1
+            .SwitchSingle | .SwitchDouble => 2
+            .McbPanel => 3
+            .WaterTap | .FloorDrain => 4
+            .SepticTank => 5
+        }
+        mep_counts[idx] += 1
+    }
+    for i in 0..6u64 {
+        if mep_counts[i] <= 0 { continue }
+        let (item, def_p, is_ov) = resolve_item(doc, mep_skus[i], zone)
+        let qty_dec = decimal.Decimal.from_i64(mep_counts[i])
+        let sub = calc_idr(qty_dec, item.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(sub))
+        lines.push(RabLine {
+            category: item.category
+            sku: item.sku
+            label: item.label
+            qty_display: "${mep_counts[i]}"
+            unit: item.unit
+            unit_price_idr: item.unit_price_idr
+            default_unit_price_idr: def_p
+            is_overridden: is_ov
+            subtotal_idr: sub
+            subtotal_formatted: format_idr(sub)
+        })
+    }
+
+    let pipe_len_mm: i64 = 0
+    for mr in doc.mep_runs {
+        if mr.kind is .CleanWater | .WasteWater {
+            pipe_len_mm += ortho_geom.dist_mm(mr.a, mr.b)
+        }
+    }
+    if pipe_len_mm > 0 {
+        let pipe_m = decimal.Decimal.from_i64(pipe_len_mm).div_rounded(thousand, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
+        let (p_item, p_def, p_ov) = resolve_item(doc, "mep_pipe_run", zone)
+        let p_sub = calc_idr(pipe_m, p_item.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(p_sub))
+        lines.push(RabLine {
+            category: p_item.category
+            sku: p_item.sku
+            label: p_item.label
+            qty_display: pipe_m.to_str()
+            unit: p_item.unit
+            unit_price_idr: p_item.unit_price_idr
+            default_unit_price_idr: p_def
+            is_overridden: p_ov
+            subtotal_idr: p_sub
+            subtotal_formatted: format_idr(p_sub)
+        })
+    }
+
     let grand_dec = decimal.Decimal.sum(line_totals.view_of()) catch { _ => decimal.Decimal.ZERO }
     let total_idr = grand_dec.to_i64_trunc() catch { _ => 0 }
 
