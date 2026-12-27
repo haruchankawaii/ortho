@@ -1,0 +1,10 @@
+Package {
+    name: "ortho_lint"
+    caps: []
+    test_caps: []
+    deps: [
+        Dep { name: "ortho_core" }
+        Dep { name: "ortho_geom" }
+        Dep { name: "graph", source: .Blood }
+    ]
+}

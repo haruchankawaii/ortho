@@ -1,0 +1,473 @@
+namespace ortho_geom
+
+priv const SNAP_MERGE_TOL_MM: i64 = 5
+
+/// Snap `p` to an existing vertex within `SNAP_MERGE_TOL_MM` if present.
+priv fn snap_existing_vertex(doc: ortho_core.PlanDoc, p: ortho_core.PtMm) -> ortho_core.PtMm {
+    let best = p
+    let best_d = SNAP_MERGE_TOL_MM + 1
+    for v in doc.vertices {
+        let d = dist_mm(v.pos, p)
+        if d < best_d {
+            best_d = d
+            best = v.pos
+        }
+    }
+    best
+}
+
+/// True if a wall already connects vertex `va` and vertex `vb` in either direction.
+priv fn wall_exists_between(doc: ortho_core.PlanDoc, va: u64, vb: u64) -> bool {
+    for w in doc.walls {
+        if (w.a == va && w.b == vb) || (w.a == vb && w.b == va) {
+            return true
+        }
+    }
+    false
+}
+
+/// Split existing wall `wall_id` at interior point `split_pt`, migrating all hosted openings
+/// cleanly into whichever child segment contains them.
+priv fn split_wall_at(
+    mut doc: ortho_core.PlanDoc,
+    wall_id: u64,
+    split_pt: ortho_core.PtMm,
+) {
+    let .Some(wi) = doc.find_wall_idx(wall_id) else { return }
+    let w = doc.walls[wi]
+    let .Some((pa, pb)) = wall_endpoints(doc, w) else { return }
+    if !point_strictly_on_seg(split_pt, pa, pb, SNAP_MERGE_TOL_MM) { return }
+
+    let split_dist = dist_mm(pa, split_pt)
+    let vx = doc.get_or_add_vertex(split_pt)
+    if vx == w.a || vx == w.b { return }
+
+    // Shorten original wall to A -> X, create new wall X -> B
+    doc.walls[wi] = ortho_core.Wall { b: vx, ..w }
+    let w2_id = doc.alloc_id()
+    doc.walls.push(ortho_core.Wall {
+        id: w2_id
+        a: vx
+        b: w.b
+        thickness_mm: w.thickness_mm
+        height_mm: w.height_mm
+        kind: w.kind
+    })
+
+    // Migrate hosted openings to the appropriate half
+    for i in 0..doc.openings.len() {
+        if doc.openings[i].wall_id == wall_id {
+            let op_start = doc.openings[i].offset_mm
+            let op_mid = op_start + doc.openings[i].width_mm / 2
+            if op_mid >= split_dist {
+                let new_off = op_start - split_dist
+                doc.openings[i].wall_id = w2_id
+                doc.openings[i].offset_mm = if new_off < 0 { 0 } else { new_off }
+            }
+        }
+    }
+}
+
+/// Insert a new wall with automatic planar splitting of both the new wall and any
+/// crossed existing walls so the wall graph stays strictly planar.
+pub fn insert_wall_planar(
+    mut doc: ortho_core.PlanDoc,
+    raw_a: ortho_core.PtMm,
+    raw_b: ortho_core.PtMm,
+    thickness_mm: i64,
+    height_mm: i64,
+    kind: ortho_core.WallKind,
+) -> Vec<u64> fails { GeomError } {
+    let a = snap_existing_vertex(doc, raw_a)
+    let b = snap_existing_vertex(doc, raw_b)
+    if dist_mm(a, b) < 10 { fail .ZeroLengthWall }
+
+    // 1. Collect all split points along new segment A -> B AND splits required on existing walls.
+    let new_splits: Vec<ortho_core.PtMm> = [a, b]
+    let existing_splits: Vec<(u64, ortho_core.PtMm)> = []
+
+    // Existing vertices lying strictly on A -> B
+    for v in doc.vertices {
+        if point_strictly_on_seg(v.pos, a, b, SNAP_MERGE_TOL_MM) {
+            new_splits.push(v.pos)
+        }
+    }
+
+    // Intersections with existing walls
+    for w in doc.walls {
+        if wall_endpoints(doc, w) is .Some((wa, wb)) {
+            if point_strictly_on_seg(a, wa, wb, SNAP_MERGE_TOL_MM) {
+                existing_splits.push((w.id, a))
+            }
+            if point_strictly_on_seg(b, wa, wb, SNAP_MERGE_TOL_MM) {
+                existing_splits.push((w.id, b))
+            }
+            if seg_proper_intersect(a, b, wa, wb) is .Some(ix) {
+                if point_strictly_on_seg(ix, a, b, SNAP_MERGE_TOL_MM) {
+                    new_splits.push(ix)
+                }
+                if point_strictly_on_seg(ix, wa, wb, SNAP_MERGE_TOL_MM) {
+                    existing_splits.push((w.id, ix))
+                }
+            }
+        }
+    }
+
+    // 2. Apply splits on existing walls (repeatedly resolving by point on wall chain).
+    for pair in existing_splits {
+        let split_pt = pair.1
+        // Find whichever current wall contains split_pt strictly
+        let target_ids: Vec<u64> = []
+        for w in doc.walls {
+            if wall_endpoints(doc, w) is .Some((wa, wb)) {
+                if point_strictly_on_seg(split_pt, wa, wb, SNAP_MERGE_TOL_MM) {
+                    target_ids.push(w.id)
+                }
+            }
+        }
+        for tid in target_ids {
+            split_wall_at(mut doc, tid, split_pt)
+        }
+    }
+
+    // 3. Sort new_splits along A -> B by distance from A and deduplicate.
+    let keyed: Vec<(i64, ortho_core.PtMm)> = []
+    for p in new_splits {
+        keyed.push((dist_mm(a, p), p))
+    }
+    keyed.sort_by { x, y =>
+        if x.0 < y.0 { .Less } else if x.0 > y.0 { .Greater } else { .Equal }
+    }
+
+    let ordered: Vec<ortho_core.PtMm> = []
+    for item in keyed {
+        let p = item.1
+        if ordered.is_empty() || dist_mm(ordered[ordered.len() - 1], p) > SNAP_MERGE_TOL_MM {
+            ordered.push(p)
+        }
+    }
+
+    // 4. Insert each non-duplicate sub-segment.
+    let created: Vec<u64> = []
+    if ordered.len() >= 2 {
+        for i in 0..(ordered.len() - 1) {
+            let p0 = ordered[i]
+            let p1 = ordered[i + 1]
+            let va = doc.get_or_add_vertex(p0)
+            let vb = doc.get_or_add_vertex(p1)
+            if va != vb && !wall_exists_between(doc, va, vb) {
+                let wid = doc.alloc_id()
+                doc.walls.push(ortho_core.Wall {
+                    id: wid
+                    a: va
+                    b: vb
+                    thickness_mm
+                    height_mm
+                    kind
+                })
+                created.push(wid)
+            }
+        }
+    }
+    doc.rev += 1
+    created
+}
+
+/// Apply any `ortho_core.EditCmd` deterministically to `doc`.
+pub fn apply_command(
+    mut doc: ortho_core.PlanDoc,
+    cmd: ortho_core.EditCmd,
+) -> str fails { GeomError } {
+    match cmd {
+        .AddWall { a, b, thickness_mm, height_mm, kind } => {
+            let t = if thickness_mm <= 0 { kind.default_thickness_mm() } else { thickness_mm }
+            let h = if height_mm <= 0 { 3000 } else { height_mm }
+            let ids = insert_wall_planar(mut doc, a, b, t, h, kind)?
+            "Added ${ids.len()} wall segment(s)"
+        }
+        .MoveVertex { vertex_id, to } => {
+            let .Some(vi) = doc.find_vertex_idx(vertex_id) else {
+                fail .NotFound { what: "vertex", id: vertex_id }
+            }
+            doc.vertices[vi].pos = to
+            // Clamp hosted openings on adjacent walls so none exceed updated length
+            for i in 0..doc.openings.len() {
+                let wid = doc.openings[i].wall_id
+                if doc.find_wall_idx(wid) is .Some(wi) {
+                    let wlen = wall_length_mm(doc, doc.walls[wi])
+                    if doc.openings[i].offset_mm + doc.openings[i].width_mm > wlen {
+                        let clamped = wlen - doc.openings[i].width_mm
+                        doc.openings[i].offset_mm = if clamped < 0 { 0 } else { clamped }
+                    }
+                }
+            }
+            doc.rev += 1
+            "Moved vertex #${vertex_id}"
+        }
+        .DeleteWall { wall_id } => {
+            let .Some(_) = doc.find_wall_idx(wall_id) else {
+                fail .NotFound { what: "wall", id: wall_id }
+            }
+            let next_walls: Vec<ortho_core.Wall> = []
+            for w in doc.walls {
+                if w.id != wall_id { next_walls.push(w) }
+            }
+            doc.walls = move next_walls
+
+            let next_ops: Vec<ortho_core.Opening> = []
+            for o in doc.openings {
+                if o.wall_id != wall_id { next_ops.push(o.clone()) }
+            }
+            doc.openings = move next_ops
+            doc.prune_orphan_vertices()
+            doc.rev += 1
+            "Deleted wall #${wall_id}"
+        }
+        .UpdateWall { wall_id, thickness_mm, height_mm, kind } => {
+            let .Some(wi) = doc.find_wall_idx(wall_id) else {
+                fail .NotFound { what: "wall", id: wall_id }
+            }
+            doc.walls[wi].thickness_mm = if thickness_mm > 0 { thickness_mm } else { kind.default_thickness_mm() }
+            doc.walls[wi].height_mm = if height_mm > 0 { height_mm } else { 3000 }
+            doc.walls[wi].kind = kind
+            doc.rev += 1
+            "Updated wall #${wall_id}"
+        }
+        .PlaceOpening { wall_id, offset_mm, width_mm, height_mm, code, kind } => {
+            let .Some(wi) = doc.find_wall_idx(wall_id) else {
+                fail .NotFound { what: "wall", id: wall_id }
+            }
+            let wlen = wall_length_mm(doc, doc.walls[wi])
+            if width_mm <= 0 || offset_mm < 0 || offset_mm + width_mm > wlen {
+                fail .OpeningOutOfBounds { wall_id, offset_mm, width_mm, wall_len_mm: wlen }
+            }
+            for o in doc.openings {
+                if o.wall_id == wall_id {
+                    let s0 = o.offset_mm
+                    let e0 = o.offset_mm + o.width_mm
+                    let s1 = offset_mm
+                    let e1 = offset_mm + width_mm
+                    if s1 < e0 && e1 > s0 {
+                        fail .OpeningOverlap { wall_id }
+                    }
+                }
+            }
+            let oid = doc.add_opening_raw(wall_id, offset_mm, width_mm, height_mm, code.clone(), kind)
+            "Placed opening #${oid}"
+        }
+        .DeleteOpening { opening_id } => {
+            let .Some(_) = doc.find_opening_idx(opening_id) else {
+                fail .NotFound { what: "opening", id: opening_id }
+            }
+            let kept: Vec<ortho_core.Opening> = []
+            for o in doc.openings {
+                if o.id != opening_id { kept.push(o.clone()) }
+            }
+            doc.openings = move kept
+            doc.rev += 1
+            "Deleted opening #${opening_id}"
+        }
+        .PlaceFixture { pos, width_mm, depth_mm, rot_deg, label, kind } => {
+            let (dw, dd) = kind.default_size_mm()
+            let w = if width_mm > 0 { width_mm } else { dw }
+            let d = if depth_mm > 0 { depth_mm } else { dd }
+            let fid = doc.add_fixture_raw(pos, w, d, rot_deg, label.clone(), kind)
+            "Placed fixture #${fid}"
+        }
+        .MoveFixture { fixture_id, to, rot_deg } => {
+            let .Some(fi) = doc.find_fixture_idx(fixture_id) else {
+                fail .NotFound { what: "fixture", id: fixture_id }
+            }
+            doc.fixtures[fi].pos = to
+            doc.fixtures[fi].rot_deg = rot_deg
+            doc.rev += 1
+            "Moved fixture #${fixture_id}"
+        }
+        .DeleteFixture { fixture_id } => {
+            let .Some(_) = doc.find_fixture_idx(fixture_id) else {
+                fail .NotFound { what: "fixture", id: fixture_id }
+            }
+            let kept: Vec<ortho_core.Fixture> = []
+            for f in doc.fixtures {
+                if f.id != fixture_id { kept.push(f.clone()) }
+            }
+            doc.fixtures = move kept
+            doc.rev += 1
+            "Deleted fixture #${fixture_id}"
+        }
+        .SetRoomMeta { anchor, name, floor_sku } => {
+            doc.set_room_meta(anchor, name.clone(), floor_sku.clone())
+            "Updated room metadata"
+        }
+        .SetProjectInfo { title, client_name, architect_name, scale_denom, zone } => {
+            doc.title = title.clone()
+            doc.client_name = client_name.clone()
+            doc.architect_name = architect_name.clone()
+            doc.scale_denom = if scale_denom == 50 || scale_denom == 100 || scale_denom == 200 { scale_denom } else { 100 }
+            doc.zone = zone.clone()
+            doc.rev += 1
+            "Updated project info"
+        }
+        .SetLotSize { width_mm, depth_mm } => {
+            if width_mm < 1000 || depth_mm < 1000 {
+                fail .InvalidParam { message: "Lot size must be at least 1000x1000 mm" }
+            }
+            doc.lot_width_mm = width_mm
+            doc.lot_depth_mm = depth_mm
+            doc.rev += 1
+            "Updated lot size"
+        }
+    }
+}
+
+/// Directed half-edge used for planar room face extraction.
+@derive(Copy, Eq)
+priv struct HalfEdge {
+    priv from_v: u64
+    priv to_v: u64
+    priv wall_id: u64
+    priv angle_mrad: i64     // atan2 in milliradians for deterministic integer sorting
+}
+
+/// Detect all minimal interior closed rooms from structural walls via planar
+/// half-edge face traversal (CCW faces with positive signed area).
+pub fn detect_rooms(doc: ortho_core.PlanDoc) -> Vec<ortho_core.RoomFace> {
+    let edges: Vec<HalfEdge> = []
+    for w in doc.walls {
+        if !w.kind.is_structural() { continue }
+        if wall_endpoints(doc, w) is .Some((pa, pb)) {
+            if pa == pb { continue }
+            let ang_ab = std.f64.round(std.f64.atan2((pb.y - pa.y).to_f64(), (pb.x - pa.x).to_f64()) * 1_000_000.0).to_i64()
+            let ang_ba = std.f64.round(std.f64.atan2((pa.y - pb.y).to_f64(), (pa.x - pb.x).to_f64()) * 1_000_000.0).to_i64()
+            edges.push(HalfEdge { from_v: w.a, to_v: w.b, wall_id: w.id, angle_mrad: ang_ab })
+            edges.push(HalfEdge { from_v: w.b, to_v: w.a, wall_id: w.id, angle_mrad: ang_ba })
+        }
+    }
+    if edges.is_empty() { return [] }
+
+    // Build outgoing half-edge index lists per vertex id, sorted CCW by angle.
+    let v_ids: Vec<u64> = []
+    for v in doc.vertices { v_ids.push(v.id) }
+    let v_count = v_ids.len()
+    let out_adj: Vec<Vec<u64>> = []
+    for _ in 0..v_count { out_adj.push([]) }
+
+    for ei in 0..edges.len() {
+        let from_id = edges[ei].from_v
+        for vi in 0..v_count {
+            if v_ids[vi] == from_id {
+                out_adj[vi].push(ei)
+                break
+            }
+        }
+    }
+
+    for vi in 0..v_count {
+        let list = out_adj[vi].clone()
+        list.sort_by { a_ix, b_ix =>
+            let aa = edges[a_ix].angle_mrad
+            let bb = edges[b_ix].angle_mrad
+            if aa < bb { .Less } else if aa > bb { .Greater } else { .Equal }
+        }
+        out_adj[vi] = move list
+    }
+
+    let visited: Vec<bool> = Vec.filled(edges.len(), false)
+    let rooms: Vec<ortho_core.RoomFace> = []
+    let room_counter: u64 = 1
+
+    for start_e in 0..edges.len() {
+        if visited[start_e] { continue }
+        let cycle_pts: Vec<ortho_core.PtMm> = []
+        let cycle_walls: Vec<u64> = []
+        let cur = start_e
+        let steps: u64 = 0
+        let closed = false
+
+        while steps <= edges.len() {
+            if visited[cur] {
+                if cur == start_e { closed = true }
+                break
+            }
+            visited[cur] = true
+            let he = edges[cur]
+            if doc.find_vertex_pos(he.from_v) is .Some(pos) {
+                cycle_pts.push(pos)
+            }
+            cycle_walls.push(he.wall_id)
+
+            // Twin half-edge index: even -> +1, odd -> -1
+            let twin: u64 = if cur % 2 == 0 { cur + 1 } else { cur - 1 }
+            // Find `to_v` index
+            let to_vi: Option<u64> = .None
+            for vi in 0..v_count {
+                if v_ids[vi] == he.to_v {
+                    to_vi = .Some(vi)
+                    break
+                }
+            }
+            let .Some(tvi) = to_vi else { break }
+            let adj = out_adj[tvi].view_of()
+            if adj.is_empty() { break }
+
+            // Find twin in adj and step one position clockwise (`(idx + len - 1) % len`)
+            // which traces minimal interior faces in CCW orientation!
+            let twin_pos: u64 = 0
+            for k in 0..adj.len() {
+                if adj[k] == twin {
+                    twin_pos = k
+                    break
+                }
+            }
+            let next_pos = (twin_pos + adj.len() - 1) % adj.len()
+            cur = adj[next_pos]
+            steps += 1
+        }
+
+        if !closed || cycle_pts.len() < 3 { continue }
+        let area2 = signed_area_2x(cycle_pts.view_of())
+        // Positive area2 > 200_000 mm2 (0.1 m2) corresponds to an interior room cycle.
+        if area2 <= 200_000 { continue }
+
+        let area_mm2 = area2 / 2
+        let perim = polygon_perimeter_mm(cycle_pts.view_of())
+        let centroid = polygon_centroid(cycle_pts.view_of())
+
+        // Resolve room name & floor SKU from doc.room_metas via point-in-polygon.
+        let r_name = "Ruang ${room_counter}"
+        let r_sku = "floor_keramik_40"
+        for meta in doc.room_metas {
+            if point_in_polygon(meta.anchor, cycle_pts.view_of()) {
+                r_name = meta.name.clone()
+                r_sku = meta.floor_sku.clone()
+                break
+            }
+        }
+
+        rooms.push(ortho_core.RoomFace {
+            id: room_counter
+            name: r_name
+            floor_sku: r_sku
+            polygon: move cycle_pts
+            wall_ids: move cycle_walls
+            centroid
+            area_mm2
+            perimeter_mm: perim
+            is_exterior: false
+        })
+        room_counter += 1
+    }
+
+    // Sort rooms deterministically top-to-bottom, left-to-right by centroid
+    rooms.sort_by { a, b =>
+        if a.centroid.y < b.centroid.y { .Less }
+        else if a.centroid.y > b.centroid.y { .Greater }
+        else if a.centroid.x < b.centroid.x { .Less }
+        else if a.centroid.x > b.centroid.x { .Greater }
+        else { .Equal }
+    }
+    for i in 0..rooms.len() {
+        rooms[i].id = i + 1
+    }
+    rooms
+}

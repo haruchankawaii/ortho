@@ -1,0 +1,35 @@
+namespace ortho_export
+
+@derive(Eq, Show)
+pub enum ExportError {
+    SvgRenderFailed { detail: str }
+    ImageEncodeFailed { detail: str }
+}
+
+/// Render a sharp high-DPI PNG directly in pure Blood (`pkg/svg` -> `pkg/image.png_encode`)
+/// using the SHX stroke font so every measurement, room name, and RAB line renders cleanly
+/// without OS font dependencies. Ready to send via WhatsApp to clients & contractors.
+pub fn export_png(
+    doc: ortho_core.PlanDoc,
+    rooms: [ortho_core.RoomFace],
+    rab: ortho_rab.RabReport,
+    width_px: u64,
+) -> Vec<u8> fails { ExportError } {
+    let w = if width_px < 600 { 1600 } else if width_px > 4096 { 4096 } else { width_px }
+    // A4 landscape ratio 1188 : 840
+    let h = (w * 840) / 1188
+    let svg_str = export_svg(doc, rooms, rab, true)
+    let svg_bytes: [u8] = svg_str
+    let white = svg.Rgba8 { r: 255u8, g: 255u8, b: 255u8, a: 255u8 }
+    let surf = svg.render_with_background(svg_bytes, w, h, white) catch {
+        e => fail .SvgRenderFailed { detail: "$e" }
+    }
+    let img = image.Image {
+        w: surf.width.to_u32()
+        h: surf.height.to_u32()
+        pixels: move surf.pixels
+    }
+    image.png_encode(img) catch {
+        e => fail .ImageEncodeFailed { detail: "$e" }
+    }
+}

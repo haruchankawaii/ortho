@@ -1,0 +1,15 @@
+Package {
+    name: "ortho_export"
+    caps: []
+    test_caps: []
+    deps: [
+        Dep { name: "ortho_core" }
+        Dep { name: "ortho_geom" }
+        Dep { name: "ortho_rab" }
+        Dep { name: "svg", source: .Blood }
+        Dep { name: "image", source: .Blood }
+    ]
+    test_deps: [
+        Dep { name: "pdf", source: .Blood }
+    ]
+}

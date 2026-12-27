@@ -1,0 +1,18 @@
+namespace ortho_mcp
+
+test "MCP tool catalog builds cleanly and handles preset + inspect + export in MemFs" {
+    provide { std.sys.MemFs } {
+        let cat = build_catalog()?
+        let _ = cat
+
+        let r1 = handle_tool("plan_preset", r#"{"preset":"tipe45","out_path":"house.ortho.json"}"#)
+        assert !r1.is_error()
+
+        let r2 = handle_tool("plan_inspect", r#"{"path":"house.ortho.json"}"#)
+        assert !r2.is_error()
+
+        let r3 = handle_tool("plan_export", r#"{"path":"house.ortho.json","format":"pdf","out_path":"house.pdf","paper":"A4"}"#)
+        assert !r3.is_error()
+        assert std.sys.Fs.exists("house.pdf")?
+    }
+}

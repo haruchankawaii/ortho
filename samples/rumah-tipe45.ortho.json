@@ -1,0 +1,591 @@
+{
+  "schema_version": 1,
+  "rev": 47,
+  "title": "Rumah Tinggal Tipe 45 (6x12m)",
+  "client_name": "Bapak Hendra",
+  "architect_name": "Studio Ortho",
+  "scale_denom": 100,
+  "north_deg": 0,
+  "lot_width_mm": 6000,
+  "lot_depth_mm": 12000,
+  "zone": "jabodetabek",
+  "next_id": 58,
+  "vertices": [
+    {
+      "id": 1,
+      "pos": {
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "id": 2,
+      "pos": {
+        "x": 6000,
+        "y": 0
+      }
+    },
+    {
+      "id": 4,
+      "pos": {
+        "x": 6000,
+        "y": 3500
+      }
+    },
+    {
+      "id": 6,
+      "pos": {
+        "x": 0,
+        "y": 3500
+      }
+    },
+    {
+      "id": 8,
+      "pos": {
+        "x": 0,
+        "y": 11000
+      }
+    },
+    {
+      "id": 9,
+      "pos": {
+        "x": 0,
+        "y": 12000
+      }
+    },
+    {
+      "id": 11,
+      "pos": {
+        "x": 6000,
+        "y": 12000
+      }
+    },
+    {
+      "id": 13,
+      "pos": {
+        "x": 6000,
+        "y": 11000
+      }
+    },
+    {
+      "id": 15,
+      "pos": {
+        "x": 3000,
+        "y": 3500
+      }
+    },
+    {
+      "id": 18,
+      "pos": {
+        "x": 0,
+        "y": 7000
+      }
+    },
+    {
+      "id": 20,
+      "pos": {
+        "x": 0,
+        "y": 9000
+      }
+    },
+    {
+      "id": 23,
+      "pos": {
+        "x": 3000,
+        "y": 11000
+      }
+    },
+    {
+      "id": 26,
+      "pos": {
+        "x": 6000,
+        "y": 8500
+      }
+    },
+    {
+      "id": 29,
+      "pos": {
+        "x": 3000,
+        "y": 7000
+      }
+    },
+    {
+      "id": 31,
+      "pos": {
+        "x": 3000,
+        "y": 8500
+      }
+    },
+    {
+      "id": 33,
+      "pos": {
+        "x": 3000,
+        "y": 9000
+      }
+    }
+  ],
+  "walls": [
+    {
+      "id": 3,
+      "a": 1,
+      "b": 2,
+      "thickness_mm": 50,
+      "height_mm": 1000,
+      "kind": "SiteBoundary"
+    },
+    {
+      "id": 5,
+      "a": 2,
+      "b": 4,
+      "thickness_mm": 50,
+      "height_mm": 1000,
+      "kind": "SiteBoundary"
+    },
+    {
+      "id": 7,
+      "a": 1,
+      "b": 6,
+      "thickness_mm": 50,
+      "height_mm": 1000,
+      "kind": "SiteBoundary"
+    },
+    {
+      "id": 10,
+      "a": 8,
+      "b": 9,
+      "thickness_mm": 50,
+      "height_mm": 1000,
+      "kind": "SiteBoundary"
+    },
+    {
+      "id": 12,
+      "a": 9,
+      "b": 11,
+      "thickness_mm": 50,
+      "height_mm": 1000,
+      "kind": "SiteBoundary"
+    },
+    {
+      "id": 14,
+      "a": 13,
+      "b": 11,
+      "thickness_mm": 50,
+      "height_mm": 1000,
+      "kind": "SiteBoundary"
+    },
+    {
+      "id": 16,
+      "a": 6,
+      "b": 15,
+      "thickness_mm": 150,
+      "height_mm": 3200,
+      "kind": "Hebel100"
+    },
+    {
+      "id": 17,
+      "a": 15,
+      "b": 4,
+      "thickness_mm": 150,
+      "height_mm": 3200,
+      "kind": "Hebel100"
+    },
+    {
+      "id": 19,
+      "a": 6,
+      "b": 18,
+      "thickness_mm": 150,
+      "height_mm": 3200,
+      "kind": "Hebel100"
+    },
+    {
+      "id": 21,
+      "a": 18,
+      "b": 20,
+      "thickness_mm": 150,
+      "height_mm": 3200,
+      "kind": "Hebel100"
+    },
+    {
+      "id": 22,
+      "a": 20,
+      "b": 8,
+      "thickness_mm": 150,
+      "height_mm": 3200,
+      "kind": "Hebel100"
+    },
+    {
+      "id": 24,
+      "a": 8,
+      "b": 23,
+      "thickness_mm": 150,
+      "height_mm": 3200,
+      "kind": "Hebel100"
+    },
+    {
+      "id": 25,
+      "a": 23,
+      "b": 13,
+      "thickness_mm": 150,
+      "height_mm": 3200,
+      "kind": "Hebel100"
+    },
+    {
+      "id": 27,
+      "a": 4,
+      "b": 26,
+      "thickness_mm": 150,
+      "height_mm": 3200,
+      "kind": "Hebel100"
+    },
+    {
+      "id": 28,
+      "a": 26,
+      "b": 13,
+      "thickness_mm": 150,
+      "height_mm": 3200,
+      "kind": "Hebel100"
+    },
+    {
+      "id": 30,
+      "a": 15,
+      "b": 29,
+      "thickness_mm": 120,
+      "height_mm": 3200,
+      "kind": "Hebel100"
+    },
+    {
+      "id": 32,
+      "a": 29,
+      "b": 31,
+      "thickness_mm": 120,
+      "height_mm": 3200,
+      "kind": "Hebel100"
+    },
+    {
+      "id": 34,
+      "a": 31,
+      "b": 33,
+      "thickness_mm": 120,
+      "height_mm": 3200,
+      "kind": "Hebel100"
+    },
+    {
+      "id": 35,
+      "a": 33,
+      "b": 23,
+      "thickness_mm": 120,
+      "height_mm": 3200,
+      "kind": "Hebel100"
+    },
+    {
+      "id": 36,
+      "a": 18,
+      "b": 29,
+      "thickness_mm": 120,
+      "height_mm": 3200,
+      "kind": "Hebel100"
+    },
+    {
+      "id": 37,
+      "a": 20,
+      "b": 33,
+      "thickness_mm": 120,
+      "height_mm": 3200,
+      "kind": "Hebel100"
+    },
+    {
+      "id": 38,
+      "a": 31,
+      "b": 26,
+      "thickness_mm": 120,
+      "height_mm": 3200,
+      "kind": "Partition90"
+    }
+  ],
+  "openings": [
+    {
+      "id": 39,
+      "wall_id": 17,
+      "offset_mm": 400,
+      "width_mm": 900,
+      "height_mm": 2100,
+      "code": "P1",
+      "kind": {
+        "DoorSingle": {
+          "swing_left": false,
+          "swing_out": false
+        }
+      }
+    },
+    {
+      "id": 40,
+      "wall_id": 17,
+      "offset_mm": 1550,
+      "width_mm": 1200,
+      "height_mm": 1400,
+      "code": "J1",
+      "kind": {
+        "Window": {
+          "sill_mm": 800
+        }
+      }
+    },
+    {
+      "id": 41,
+      "wall_id": 16,
+      "offset_mm": 900,
+      "width_mm": 1200,
+      "height_mm": 1400,
+      "code": "J1",
+      "kind": {
+        "Window": {
+          "sill_mm": 800
+        }
+      }
+    },
+    {
+      "id": 42,
+      "wall_id": 21,
+      "offset_mm": 700,
+      "width_mm": 600,
+      "height_mm": 400,
+      "code": "BV1",
+      "kind": {
+        "Vent": {
+          "sill_mm": 2100
+        }
+      }
+    },
+    {
+      "id": 43,
+      "wall_id": 30,
+      "offset_mm": 2400,
+      "width_mm": 800,
+      "height_mm": 2100,
+      "code": "P2",
+      "kind": {
+        "DoorSingle": {
+          "swing_left": true,
+          "swing_out": false
+        }
+      }
+    },
+    {
+      "id": 44,
+      "wall_id": 32,
+      "offset_mm": 350,
+      "width_mm": 700,
+      "height_mm": 2000,
+      "code": "P3",
+      "kind": {
+        "DoorSingle": {
+          "swing_left": false,
+          "swing_out": false
+        }
+      }
+    },
+    {
+      "id": 45,
+      "wall_id": 35,
+      "offset_mm": 300,
+      "width_mm": 800,
+      "height_mm": 2100,
+      "code": "P2",
+      "kind": {
+        "DoorSingle": {
+          "swing_left": false,
+          "swing_out": false
+        }
+      }
+    },
+    {
+      "id": 46,
+      "wall_id": 38,
+      "offset_mm": 250,
+      "width_mm": 1800,
+      "height_mm": 2400,
+      "code": "A1",
+      "kind": "Archway"
+    },
+    {
+      "id": 47,
+      "wall_id": 24,
+      "offset_mm": 900,
+      "width_mm": 1200,
+      "height_mm": 1200,
+      "code": "J2",
+      "kind": {
+        "Window": {
+          "sill_mm": 900
+        }
+      }
+    },
+    {
+      "id": 48,
+      "wall_id": 25,
+      "offset_mm": 400,
+      "width_mm": 800,
+      "height_mm": 2100,
+      "code": "P2",
+      "kind": {
+        "DoorSingle": {
+          "swing_left": true,
+          "swing_out": false
+        }
+      }
+    },
+    {
+      "id": 49,
+      "wall_id": 25,
+      "offset_mm": 1500,
+      "width_mm": 1000,
+      "height_mm": 1000,
+      "code": "J3",
+      "kind": {
+        "Window": {
+          "sill_mm": 1100
+        }
+      }
+    }
+  ],
+  "fixtures": [
+    {
+      "id": 50,
+      "pos": {
+        "x": 1100,
+        "y": 4900
+      },
+      "width_mm": 1600,
+      "depth_mm": 2000,
+      "rot_deg": 0,
+      "label": "Kasur Queen",
+      "kind": "BedQueen"
+    },
+    {
+      "id": 51,
+      "pos": {
+        "x": 1300,
+        "y": 10000
+      },
+      "width_mm": 1000,
+      "depth_mm": 2000,
+      "rot_deg": 90,
+      "label": "Kasur Single",
+      "kind": "BedSingle"
+    },
+    {
+      "id": 52,
+      "pos": {
+        "x": 600,
+        "y": 7600
+      },
+      "width_mm": 450,
+      "depth_mm": 700,
+      "rot_deg": 0,
+      "label": "Kloset",
+      "kind": "ToiletSeated"
+    },
+    {
+      "id": 53,
+      "pos": {
+        "x": 700,
+        "y": 8450
+      },
+      "width_mm": 900,
+      "depth_mm": 900,
+      "rot_deg": 0,
+      "label": "Shower",
+      "kind": "ShowerTray"
+    },
+    {
+      "id": 54,
+      "pos": {
+        "x": 4750,
+        "y": 6200
+      },
+      "width_mm": 2100,
+      "depth_mm": 850,
+      "rot_deg": 90,
+      "label": "Sofa 3-Seat",
+      "kind": "Sofa3Seat"
+    },
+    {
+      "id": 55,
+      "pos": {
+        "x": 5400,
+        "y": 9500
+      },
+      "width_mm": 750,
+      "depth_mm": 550,
+      "rot_deg": 90,
+      "label": "Kompor",
+      "kind": "KitchenStove"
+    },
+    {
+      "id": 56,
+      "pos": {
+        "x": 5400,
+        "y": 10350
+      },
+      "width_mm": 800,
+      "depth_mm": 550,
+      "rot_deg": 90,
+      "label": "Sink",
+      "kind": "KitchenSink"
+    },
+    {
+      "id": 57,
+      "pos": {
+        "x": 4500,
+        "y": 1750
+      },
+      "width_mm": 1800,
+      "depth_mm": 3200,
+      "rot_deg": 0,
+      "label": "Carport",
+      "kind": "CarportCar"
+    }
+  ],
+  "room_metas": [
+    {
+      "anchor": {
+        "x": 1500,
+        "y": 5200
+      },
+      "name": "Kamar Tidur Utama",
+      "floor_sku": "floor_granit_60"
+    },
+    {
+      "anchor": {
+        "x": 1500,
+        "y": 8000
+      },
+      "name": "Kamar Mandi",
+      "floor_sku": "floor_keramik_km_30"
+    },
+    {
+      "anchor": {
+        "x": 1500,
+        "y": 10000
+      },
+      "name": "Kamar Tidur 2",
+      "floor_sku": "floor_granit_60"
+    },
+    {
+      "anchor": {
+        "x": 4500,
+        "y": 6000
+      },
+      "name": "Ruang Keluarga",
+      "floor_sku": "floor_granit_60"
+    },
+    {
+      "anchor": {
+        "x": 4500,
+        "y": 9750
+      },
+      "name": "Dapur & Makan",
+      "floor_sku": "floor_keramik_40"
+    }
+  ]
+}

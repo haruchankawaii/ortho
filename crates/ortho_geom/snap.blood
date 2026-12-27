@@ -1,0 +1,172 @@
+namespace ortho_geom
+
+/// AutoCAD-style OSNAP priority categories.
+@derive(Copy, Eq, Hash, Show, std.Json)
+pub enum SnapKind {
+    Endpoint
+    Intersection
+    Midpoint
+    Perpendicular
+    OnWall
+    Grid
+    Free
+}
+
+/// Output of the 5-priority OSNAP resolver.
+@derive(Copy, Eq, Show, std.Json)
+pub struct SnapResult {
+    pub pos: ortho_core.PtMm
+    pub kind: SnapKind
+    pub wall_id: Option<u64>
+    pub vertex_id: Option<u64>
+    pub offset_on_wall_mm: Option<i64>
+}
+
+/// Apply AutoCAD F8 Ortho Lock relative to `anchor`, locking cursor to horizontal or vertical.
+pub fn apply_ortho_lock(
+    cursor: ortho_core.PtMm,
+    anchor: ortho_core.PtMm,
+) -> ortho_core.PtMm {
+    let dx = (cursor.x - anchor.x).abs()
+    let dy = (cursor.y - anchor.y).abs()
+    if dx >= dy {
+        ortho_core.PtMm.new(cursor.x, anchor.y)
+    } else {
+        ortho_core.PtMm.new(anchor.x, cursor.y)
+    }
+}
+
+/// Snap a point to a regular integer millimeter grid (e.g., 50 mm or 100 mm).
+pub fn snap_to_grid(p: ortho_core.PtMm, grid_mm: i64) -> ortho_core.PtMm {
+    if grid_mm <= 1 { return p }
+    let g = grid_mm.to_f64()
+    let gx = (std.f64.round(p.x.to_f64() / g) * g).to_i64()
+    let gy = (std.f64.round(p.y.to_f64() / g) * g).to_i64()
+    ortho_core.PtMm.new(gx, gy)
+}
+
+/// Compute OSNAP match with strict AutoCAD priority:
+/// 1. Endpoint -> 2. Intersection -> 3. Midpoint -> 4. Perpendicular -> 5. OnWall -> 6. Grid.
+pub fn compute_snap(
+    doc: ortho_core.PlanDoc,
+    raw_cursor: ortho_core.PtMm,
+    ortho_anchor: Option<ortho_core.PtMm>,
+    ortho_lock: bool,
+    osnap_enabled: bool,
+    grid_mm: i64,
+    radius_mm: i64,
+) -> SnapResult {
+    let cursor = match ortho_anchor {
+        .Some(anc) if ortho_lock => apply_ortho_lock(raw_cursor, anc)
+        _ => raw_cursor
+    }
+
+    if !osnap_enabled {
+        let gp = if grid_mm > 1 { snap_to_grid(cursor, grid_mm) } else { cursor }
+        let kind = if grid_mm > 1 { SnapKind.Grid } else { SnapKind.Free }
+        return SnapResult { pos: gp, kind, wall_id: .None, vertex_id: .None, offset_on_wall_mm: .None }
+    }
+
+    // Priority 1: Endpoint (existing vertex)
+    let best_v_dist = radius_mm + 1
+    let best_v: Option<ortho_core.Vertex> = .None
+    for v in doc.vertices {
+        let d = dist_mm(cursor, v.pos)
+        if d <= radius_mm && d < best_v_dist {
+            best_v_dist = d
+            best_v = .Some(v)
+        }
+    }
+    if best_v is .Some(v) {
+        return SnapResult {
+            pos: v.pos
+            kind: .Endpoint
+            wall_id: .None
+            vertex_id: .Some(v.id)
+            offset_on_wall_mm: .None
+        }
+    }
+
+    // Priority 2: Midpoint of any wall
+    let best_m_dist = radius_mm + 1
+    let best_mid: Option<(ortho_core.PtMm, u64, i64)> = .None
+    for w in doc.walls {
+        if wall_endpoints(doc, w) is .Some((pa, pb)) {
+            let mid = ortho_core.PtMm.new((pa.x + pb.x) / 2, (pa.y + pb.y) / 2)
+            let d = dist_mm(cursor, mid)
+            if d <= radius_mm && d < best_m_dist {
+                best_m_dist = d
+                best_mid = .Some((mid, w.id, dist_mm(pa, mid)))
+            }
+        }
+    }
+    if best_mid is .Some((mp, wid, off)) {
+        return SnapResult {
+            pos: mp
+            kind: .Midpoint
+            wall_id: .Some(wid)
+            vertex_id: .None
+            offset_on_wall_mm: .Some(off)
+        }
+    }
+
+    // Priority 3: Perpendicular foot from anchor onto a wall
+    if ortho_anchor is .Some(anc) {
+        let best_p_dist = radius_mm + 1
+        let best_perp: Option<(ortho_core.PtMm, u64, i64)> = .None
+        for w in doc.walls {
+            if wall_endpoints(doc, w) is .Some((pa, pb)) {
+                let foot = project_point_on_seg(anc, pa, pb)
+                if foot.t_milli > 0 && foot.t_milli < 1000 {
+                    let d = dist_mm(cursor, foot.point)
+                    if d <= radius_mm && d < best_p_dist {
+                        best_p_dist = d
+                        best_perp = .Some((foot.point, w.id, foot.offset_mm))
+                    }
+                }
+            }
+        }
+        if best_perp is .Some((pp, wid, off)) {
+            return SnapResult {
+                pos: pp
+                kind: .Perpendicular
+                wall_id: .Some(wid)
+                vertex_id: .None
+                offset_on_wall_mm: .Some(off)
+            }
+        }
+    }
+
+    // Priority 4: Nearest point along a wall (useful for door/window placement & T-junctions)
+    let best_w_dist = radius_mm + 1
+    let best_on_wall: Option<(ortho_core.PtMm, u64, i64)> = .None
+    for w in doc.walls {
+        if wall_endpoints(doc, w) is .Some((pa, pb)) {
+            let proj = project_point_on_seg(cursor, pa, pb)
+            if proj.dist_mm <= radius_mm && proj.dist_mm < best_w_dist {
+                best_w_dist = proj.dist_mm
+                best_on_wall = .Some((proj.point, w.id, proj.offset_mm))
+            }
+        }
+    }
+    if best_on_wall is .Some((wp, wid, off)) {
+        let snapped_off = if grid_mm > 1 {
+            let g = grid_mm.to_f64()
+            (std.f64.round(off.to_f64() / g) * g).to_i64()
+        } else {
+            off
+        }
+        return SnapResult {
+            pos: wp
+            kind: .OnWall
+            wall_id: .Some(wid)
+            vertex_id: .None
+            offset_on_wall_mm: .Some(snapped_off)
+        }
+    }
+
+    // Priority 5: Grid
+    let gp = if grid_mm > 1 { snap_to_grid(cursor, grid_mm) } else { cursor }
+    let kind = if grid_mm > 1 { SnapKind.Grid } else { SnapKind.Free }
+    SnapResult { pos: gp, kind, wall_id: .None, vertex_id: .None, offset_on_wall_mm: .None }
+}

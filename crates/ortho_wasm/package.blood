@@ -1,0 +1,25 @@
+Package {
+    name: "ortho_wasm"
+    caps: []
+    test_caps: []
+    ffi: Ffi {
+        symbols: [
+            "ortho_wasm_preset",
+            "ortho_wasm_evaluate",
+            "ortho_wasm_apply",
+            "ortho_wasm_snap",
+            "ortho_wasm_parse_cmd",
+            "ortho_wasm_export_pdf",
+            "ortho_wasm_export_svg",
+            "ortho_wasm_export_png",
+            "ortho_wasm_export_dxf",
+        ]
+    }
+    deps: [
+        Dep { name: "ortho_core" }
+        Dep { name: "ortho_geom" }
+        Dep { name: "ortho_lint" }
+        Dep { name: "ortho_rab" }
+        Dep { name: "ortho_export" }
+    ]
+}

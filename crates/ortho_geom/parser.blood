@@ -1,0 +1,179 @@
+namespace ortho_geom
+
+/// Parsed result of an AutoCAD-style command line entry.
+/// Numeric input defaults to centimeters (e.g., `300` = 3000 mm = 3.0 m) for fast residential drafting.
+@derive(Eq, Show, std.Json)
+pub enum ParsedCommand {
+    SelectTool { tool: str, param_mm: i64 }
+    AddWallSegment { a: ortho_core.PtMm, b: ortho_core.PtMm }
+    ExtendWallTo { target: ortho_core.PtMm }
+    ToggleOrtho
+    ToggleOsnap
+    Undo
+    Redo
+    Cancel
+    Export { format: str }
+    Error { message: str }
+}
+
+/// Parse a centimeter number string (e.g. `"350"` or `"3.5m"`) into millimeters.
+pub fn parse_length_to_mm(raw: str) -> Option<i64> {
+    let s = raw.trim()
+    if s.is_empty() { return .None }
+    if s.ends_with("mm") {
+        let core = s[0..(s.len() - 2)].trim()
+        let v = std.num.parse_f64(core) catch { _ => return .None }
+        return .Some(std.f64.round(v).to_i64())
+    }
+    if s.ends_with("cm") {
+        let core = s[0..(s.len() - 2)].trim()
+        let v = std.num.parse_f64(core) catch { _ => return .None }
+        return .Some(std.f64.round(v * 10.0).to_i64())
+    }
+    if s.ends_with("m") {
+        let core = s[0..(s.len() - 1)].trim()
+        let v = std.num.parse_f64(core) catch { _ => return .None }
+        return .Some(std.f64.round(v * 1000.0).to_i64())
+    }
+    // Bare number defaults to centimeters (Indonesian drafting convention: 300 = 3m)
+    let v = std.num.parse_f64(s) catch { _ => return .None }
+    .Some(std.f64.round(v * 10.0).to_i64())
+}
+
+/// Parse a coordinate token:
+/// - `x,y` (absolute cm)
+/// - `@dx,dy` (relative cm from anchor)
+/// - `len<deg` (polar cm + degrees from anchor)
+/// - `len` (along `cursor_deg` from anchor)
+pub fn parse_coord_token(
+    token: str,
+    anchor: ortho_core.PtMm,
+    cursor_deg: f64,
+) -> Option<ortho_core.PtMm> {
+    let s = token.trim()
+    if s.is_empty() { return .None }
+
+    // Polar syntax: `len<deg` or `@len<deg`
+    if (try s.find("<")).ok() is .Some(lt) {
+        let left_raw = if s.starts_with("@") { s[1..lt] } else { s[0..lt] }
+        let right_raw = s[(lt + 1)..s.len()]
+        let .Some(len_mm) = parse_length_to_mm(left_raw) else { return .None }
+        let deg = std.num.parse_f64(right_raw.trim()) catch { _ => return .None }
+        return .Some(polar_offset_mm(anchor, len_mm, deg))
+    }
+
+    // Relative Cartesian: `@dx,dy`
+    if s.starts_with("@") {
+        let body = s[1..s.len()].clone()
+        let parts = body.split(",")
+        if parts.len() != 2 { return .None }
+        let .Some(dx) = parse_length_to_mm(parts[0]) else { return .None }
+        let .Some(dy) = parse_length_to_mm(parts[1]) else { return .None }
+        return .Some(ortho_core.PtMm.new(anchor.x + dx, anchor.y + dy))
+    }
+
+    // Absolute Cartesian: `x,y`
+    if s.contains(",") {
+        let parts = s.split(",")
+        if parts.len() != 2 { return .None }
+        let .Some(x) = parse_length_to_mm(parts[0]) else { return .None }
+        let .Some(y) = parse_length_to_mm(parts[1]) else { return .None }
+        return .Some(ortho_core.PtMm.new(x, y))
+    }
+
+    // Bare length along active direction
+    let .Some(len_mm) = parse_length_to_mm(s) else { return .None }
+    .Some(polar_offset_mm(anchor, len_mm, cursor_deg))
+}
+
+priv fn ascii_upper(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let raw: [u8] = s
+    for b in raw {
+        if b >= 'a' && b <= 'z' {
+            out.push_byte(b - 32)
+        } else {
+            out.push_byte(b)
+        }
+    }
+    out.to_str() ?? s.clone()
+}
+
+/// Parse an AutoCAD-style command string typed into Ortho's command bar.
+pub fn parse_command_line(
+    line: str,
+    anchor: Option<ortho_core.PtMm>,
+    cursor_deg: f64,
+) -> ParsedCommand {
+    let trimmed = line.trim()
+    if trimmed.is_empty() { return .Cancel }
+
+    let raw_parts = trimmed.split(" ")
+    let parts: Vec<str> = []
+    for p in raw_parts {
+        let t = p.trim()
+        if !t.is_empty() { parts.push(t) }
+    }
+    if parts.is_empty() { return .Cancel }
+
+    let head = ascii_upper(parts[0])
+    let anc = anchor ?? ortho_core.PtMm.new(0, 0)
+
+    match head {
+        "W" | "WALL" | "L" | "LINE" => {
+            if parts.len() == 1 {
+                return .SelectTool { tool: "wall", param_mm: 150 }
+            }
+            if parts.len() == 2 {
+                if parse_coord_token(parts[1], anc, cursor_deg) is .Some(target) {
+                    return .ExtendWallTo { target }
+                }
+                return .Error { message: "Format koordinat tidak valid. Contoh: W 400<0 atau W @300,0" }
+            }
+            if parts.len() >= 3 {
+                let .Some(p0) = parse_coord_token(parts[1], anc, cursor_deg) else {
+                    return .Error { message: "Titik awal tidak valid. Contoh: W 0,0 400,0" }
+                }
+                let .Some(p1) = parse_coord_token(parts[2], p0, cursor_deg) else {
+                    return .Error { message: "Titik akhir tidak valid. Contoh: W 0,0 400,0" }
+                }
+                return .AddWallSegment { a: p0, b: p1 }
+            }
+            .SelectTool { tool: "wall", param_mm: 150 }
+        }
+        "D" | "DOOR" | "P" => {
+            let w = if parts.len() >= 2 { parse_length_to_mm(parts[1]) ?? 800 } else { 800 }
+            .SelectTool { tool: "door", param_mm: w }
+        }
+        "WN" | "WIN" | "WINDOW" | "J" => {
+            let w = if parts.len() >= 2 { parse_length_to_mm(parts[1]) ?? 1200 } else { 1200 }
+            .SelectTool { tool: "window", param_mm: w }
+        }
+        "V" | "VENT" | "BV" => {
+            let w = if parts.len() >= 2 { parse_length_to_mm(parts[1]) ?? 600 } else { 600 }
+            .SelectTool { tool: "vent", param_mm: w }
+        }
+        "O" | "OFFSET" => {
+            let d = if parts.len() >= 2 { parse_length_to_mm(parts[1]) ?? 3000 } else { 3000 }
+            .SelectTool { tool: "offset", param_mm: d }
+        }
+        "TR" | "TRIM" | "DEL" | "E" => .SelectTool { tool: "delete", param_mm: 0 }
+        "DI" | "DIST" | "M" => .SelectTool { tool: "measure", param_mm: 0 }
+        "SEL" | "S" | "ESC" => .Cancel
+        "F8" | "ORTHO" => .ToggleOrtho
+        "F3" | "OSNAP" => .ToggleOsnap
+        "U" | "UNDO" => .Undo
+        "REDO" => .Redo
+        "PDF" => .Export { format: "pdf" }
+        "PNG" => .Export { format: "png" }
+        "SVG" => .Export { format: "svg" }
+        "DXF" => .Export { format: "dxf" }
+        _ => {
+            // Try direct numeric/relative/polar input while chaining walls
+            if parse_coord_token(parts[0], anc, cursor_deg) is .Some(target) {
+                return .ExtendWallTo { target }
+            }
+            .Error { message: "Perintah tidak dikenal: ${parts[0]}. Coba W, D, WN, O, TR, DI, PDF, atau angka (cm)." }
+        }
+    }
+}

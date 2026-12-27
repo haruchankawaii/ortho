@@ -1,0 +1,139 @@
+namespace ortho_export
+
+/// One automatic dimension segment in world millimeters (rendered with architectural ticks).
+@derive(Eq, Show, std.Json)
+pub struct AutoDim {
+    pub a: ortho_core.PtMm
+    pub b: ortho_core.PtMm
+    pub ext_a: ortho_core.PtMm
+    pub ext_b: ortho_core.PtMm
+    pub label: str
+    pub is_horizontal: bool
+    pub is_total: bool
+}
+
+/// Format millimeter length cleanly in meters (e.g. `3000` -> `"3.00"`, `1500` -> `"1.50"`).
+pub fn format_mm_as_m(mm: i64) -> str {
+    let cm = (mm.abs() + 5) / 10
+    ortho_rab.format_x100(cm)
+}
+
+priv fn push_unique_sorted(mut vals: Vec<i64>, v: i64) {
+    for cur in vals {
+        if (cur - v).abs() <= 20 { return }
+    }
+    vals.push(v)
+}
+
+/// Generate 2-tier outer architectural dimension chains (bay-by-bay + overall) around structural walls.
+pub fn build_auto_dimensions(doc: ortho_core.PlanDoc) -> Vec<AutoDim> {
+    let xs: Vec<i64> = []
+    let ys: Vec<i64> = []
+    let has_wall = false
+    let min_x: i64 = 0
+    let min_y: i64 = 0
+    let max_x: i64 = 0
+    let max_y: i64 = 0
+
+    for w in doc.walls {
+        if !w.kind.is_structural() { continue }
+        if ortho_geom.wall_endpoints(doc, w) is .Some((pa, pb)) {
+            if !has_wall {
+                min_x = std.num.min<i64>(pa.x, pb.x)
+                max_x = std.num.max<i64>(pa.x, pb.x)
+                min_y = std.num.min<i64>(pa.y, pb.y)
+                max_y = std.num.max<i64>(pa.y, pb.y)
+                has_wall = true
+            } else {
+                min_x = std.num.min<i64>(min_x, std.num.min<i64>(pa.x, pb.x))
+                max_x = std.num.max<i64>(max_x, std.num.max<i64>(pa.x, pb.x))
+                min_y = std.num.min<i64>(min_y, std.num.min<i64>(pa.y, pb.y))
+                max_y = std.num.max<i64>(max_y, std.num.max<i64>(pa.y, pb.y))
+            }
+            push_unique_sorted(mut xs, pa.x)
+            push_unique_sorted(mut xs, pb.x)
+            push_unique_sorted(mut ys, pa.y)
+            push_unique_sorted(mut ys, pb.y)
+        }
+    }
+    if !has_wall { return [] }
+
+    xs.sort()
+    ys.sort()
+
+    let dims: Vec<AutoDim> = []
+    let inner_off: i64 = 650
+    let outer_off: i64 = 1250
+
+    // Bottom horizontal bay chain (Y = min_y - inner_off)
+    if xs.len() >= 2 {
+        let y_in = min_y - inner_off
+        for i in 0..(xs.len() - 1) {
+            let x0 = xs[i]
+            let x1 = xs[i + 1]
+            let span = x1 - x0
+            if span >= 200 {
+                dims.push(AutoDim {
+                    a: ortho_core.PtMm.new(x0, y_in)
+                    b: ortho_core.PtMm.new(x1, y_in)
+                    ext_a: ortho_core.PtMm.new(x0, min_y - 120)
+                    ext_b: ortho_core.PtMm.new(x1, min_y - 120)
+                    label: format_mm_as_m(span)
+                    is_horizontal: true
+                    is_total: false
+                })
+            }
+        }
+        // Bottom total width chain
+        let y_out = min_y - outer_off
+        let total_w = max_x - min_x
+        if total_w > 0 {
+            dims.push(AutoDim {
+                a: ortho_core.PtMm.new(min_x, y_out)
+                b: ortho_core.PtMm.new(max_x, y_out)
+                ext_a: ortho_core.PtMm.new(min_x, y_in)
+                ext_b: ortho_core.PtMm.new(max_x, y_in)
+                label: format_mm_as_m(total_w)
+                is_horizontal: true
+                is_total: true
+            })
+        }
+    }
+
+    // Left vertical bay chain (X = min_x - inner_off)
+    if ys.len() >= 2 {
+        let x_in = min_x - inner_off
+        for i in 0..(ys.len() - 1) {
+            let y0 = ys[i]
+            let y1 = ys[i + 1]
+            let span = y1 - y0
+            if span >= 200 {
+                dims.push(AutoDim {
+                    a: ortho_core.PtMm.new(x_in, y0)
+                    b: ortho_core.PtMm.new(x_in, y1)
+                    ext_a: ortho_core.PtMm.new(min_x - 120, y0)
+                    ext_b: ortho_core.PtMm.new(min_x - 120, y1)
+                    label: format_mm_as_m(span)
+                    is_horizontal: false
+                    is_total: false
+                })
+            }
+        }
+        // Left total depth chain
+        let x_out = min_x - outer_off
+        let total_d = max_y - min_y
+        if total_d > 0 {
+            dims.push(AutoDim {
+                a: ortho_core.PtMm.new(x_out, min_y)
+                b: ortho_core.PtMm.new(x_out, max_y)
+                ext_a: ortho_core.PtMm.new(x_in, min_y)
+                ext_b: ortho_core.PtMm.new(x_in, max_y)
+                label: format_mm_as_m(total_d)
+                is_horizontal: false
+                is_total: true
+            })
+        }
+    }
+
+    dims
+}

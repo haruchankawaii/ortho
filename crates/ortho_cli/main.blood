@@ -1,0 +1,156 @@
+namespace ortho_cli
+
+priv fn print_usage() needs { std.sys.Stdio } {
+    let _ = try std.sys.Stdio.write_out(
+        "Ortho v0.1.0 — Architectural Drafting, Live RAB, Linter & AI-Native CAD (Blood)\n\n"
+    )
+    let _ = try std.sys.Stdio.write_out("Usage:\n")
+    let _ = try std.sys.Stdio.write_out("  ortho preset <tipe45|tipe36|studio|empty> <out.ortho.json>\n")
+    let _ = try std.sys.Stdio.write_out("  ortho inspect <file.ortho.json>\n")
+    let _ = try std.sys.Stdio.write_out("  ortho lint <file.ortho.json>\n")
+    let _ = try std.sys.Stdio.write_out("  ortho rab <file.ortho.json> [region]\n")
+    let _ = try std.sys.Stdio.write_out("  ortho export <file.ortho.json> <pdf|svg|png|dxf> <out_file> [A4|A3]\n")
+    let _ = try std.sys.Stdio.write_out("  ortho mcp\n")
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
+    let args = std.os.args()
+    if args.is_empty() {
+        print_usage()
+        return 0u8
+    }
+
+    let sub = args[0]
+    match sub {
+        "mcp" => ortho_mcp.run_stdio()
+        "preset" => {
+            if args.len() < 3 {
+                std.sys.Stdio.eprintln("usage: ortho preset <tipe45|tipe36|studio|empty> <out.ortho.json>")
+                return 2u8
+            }
+            let doc = ortho_core.preset_by_name(args[1])
+            let pretty = std.json.format_pretty(doc.to_json()) ?? doc.to_json()
+            try {
+                std.sys.write_text(args[2], pretty)?
+                let rooms = ortho_geom.detect_rooms(doc)
+                std.sys.Stdio.write_out("Created preset '${args[1]}' -> ${args[2]} (${rooms.len()} rooms, ${doc.walls.len()} walls)\n")?
+                0u8
+            } catch {
+                _ => { std.sys.Stdio.eprintln("ortho: failed writing ${args[2]}"); 1u8 }
+            }
+        }
+        "inspect" => {
+            if args.len() < 2 {
+                std.sys.Stdio.eprintln("usage: ortho inspect <file.ortho.json>")
+                return 2u8
+            }
+            try {
+                let text = std.sys.Fs.read_text(args[1])?
+                let doc = ortho_core.PlanDoc.from_json(text)?
+                let rooms = ortho_geom.detect_rooms(doc)
+                let lint = ortho_lint.check_plan(doc, rooms.view_of())
+                let rab = ortho_rab.estimate(doc, rooms.view_of())
+                std.sys.Stdio.write_out("Proyek : ${doc.title}\n")?
+                std.sys.Stdio.write_out("Lahan  : ${ortho_export.format_mm_as_m(doc.lot_width_mm)} x ${ortho_export.format_mm_as_m(doc.lot_depth_mm)} m\n")?
+                std.sys.Stdio.write_out("Ruang  : ${rooms.len()} ruang (${ortho_rab.format_x100(rab.total_floor_m2_x100)} m2)\n")?
+                for r in rooms {
+                    std.sys.Stdio.write_out("  - ${r.name}: ${ortho_rab.format_x100(r.area_mm2 / 10_000)} m2\n")?
+                }
+                std.sys.Stdio.write_out("Linter : ${lint.error_count} error, ${lint.warning_count} warning\n")?
+                std.sys.Stdio.write_out("RAB    : ${rab.total_formatted} (${rab.cost_per_m2_formatted}/m2)\n")?
+                0u8
+            } catch {
+                _ => { std.sys.Stdio.eprintln("ortho: failed reading ${args[1]}"); 1u8 }
+            }
+        }
+        "lint" => {
+            if args.len() < 2 {
+                std.sys.Stdio.eprintln("usage: ortho lint <file.ortho.json>")
+                return 2u8
+            }
+            try {
+                let doc = ortho_core.PlanDoc.from_json(std.sys.Fs.read_text(args[1])?)?
+                let rooms = ortho_geom.detect_rooms(doc)
+                let report = ortho_lint.check_plan(doc, rooms.view_of())
+                std.sys.Stdio.write_out("Ortho Linter: ${report.error_count} error(s), ${report.warning_count} warning(s)\n")?
+                for d in report.diagnostics {
+                    let sev = match d.severity { .Error => "ERROR", .Warning => "WARN ", .Info => "INFO " }
+                    std.sys.Stdio.write_out("[${sev}] ${d.code}: ${d.message}\n")?
+                }
+                if report.error_count > 0 { 1u8 } else { 0u8 }
+            } catch {
+                _ => { std.sys.Stdio.eprintln("ortho: failed linting ${args[1]}"); 1u8 }
+            }
+        }
+        "rab" => {
+            if args.len() < 2 {
+                std.sys.Stdio.eprintln("usage: ortho rab <file.ortho.json> [region]")
+                return 2u8
+            }
+            try {
+                let doc = ortho_core.PlanDoc.from_json(std.sys.Fs.read_text(args[1])?)?
+                if args.len() >= 3 { doc.zone = args[2].clone() }
+                let rooms = ortho_geom.detect_rooms(doc)
+                let rab = ortho_rab.estimate(doc, rooms.view_of())
+                std.sys.Stdio.write_out("RAB Proyek: ${doc.title} (${rab.zone_label})\n")?
+                for line in rab.lines {
+                    std.sys.Stdio.write_out("  [${line.category}] ${line.label}: ${line.qty_display} ${line.unit} -> ${line.subtotal_formatted}\n")?
+                }
+                std.sys.Stdio.write_out("TOTAL: ${rab.total_formatted} (${rab.cost_per_m2_formatted}/m2)\n")?
+                0u8
+            } catch {
+                _ => { std.sys.Stdio.eprintln("ortho: failed calculating RAB for ${args[1]}"); 1u8 }
+            }
+        }
+        "export" => {
+            if args.len() < 4 {
+                std.sys.Stdio.eprintln("usage: ortho export <file.ortho.json> <pdf|svg|png|dxf> <out_file> [A4|A3]")
+                return 2u8
+            }
+            let fmt = args[2]
+            let out_path = args[3]
+            let paper = if args.len() >= 5 && args[4] == "A3" { ortho_export.PaperSize.A3Landscape } else { ortho_export.PaperSize.A4Landscape }
+            try {
+                let doc = ortho_core.PlanDoc.from_json(std.sys.Fs.read_text(args[1])?)?
+                let rooms = ortho_geom.detect_rooms(doc)
+                let rab = ortho_rab.estimate(doc, rooms.view_of())
+                match fmt {
+                    "pdf" => {
+                        let bytes = ortho_export.export_pdf(doc, rooms.view_of(), rab, paper)
+                        std.sys.Fs.write(out_path, bytes)?
+                        std.sys.Stdio.write_out("Exported PDF -> ${out_path} (${bytes.len()} bytes)\n")?
+                        0u8
+                    }
+                    "svg" => {
+                        let svg_s = ortho_export.export_svg(doc, rooms.view_of(), rab, false)
+                        std.sys.write_text(out_path, svg_s)?
+                        std.sys.Stdio.write_out("Exported SVG -> ${out_path} (${svg_s.len()} bytes)\n")?
+                        0u8
+                    }
+                    "png" => {
+                        let png_b = ortho_export.export_png(doc, rooms.view_of(), rab, 2400)?
+                        std.sys.Fs.write(out_path, png_b)?
+                        std.sys.Stdio.write_out("Exported PNG -> ${out_path} (${png_b.len()} bytes)\n")?
+                        0u8
+                    }
+                    "dxf" => {
+                        let dxf_s = ortho_export.export_dxf(doc, rooms.view_of())
+                        std.sys.write_text(out_path, dxf_s)?
+                        std.sys.Stdio.write_out("Exported DXF R12 -> ${out_path} (${dxf_s.len()} bytes)\n")?
+                        0u8
+                    }
+                    _ => {
+                        std.sys.Stdio.eprintln("Unknown format '${fmt}'. Expected pdf, svg, png, or dxf.")
+                        2u8
+                    }
+                }
+            } catch {
+                _ => { std.sys.Stdio.eprintln("ortho: export failed"); 1u8 }
+            }
+        }
+        _ => {
+            print_usage()
+            2u8
+        }
+    }
+}

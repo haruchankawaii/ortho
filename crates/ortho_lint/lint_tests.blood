@@ -1,0 +1,45 @@
+namespace ortho_lint
+
+test "tipe45 preset passes all error checks (0 errors, accessible rooms)" {
+    let doc = ortho_core.preset_tipe45()
+    let rooms = ortho_geom.detect_rooms(doc)
+    let report = check_plan(doc, rooms.view_of())
+    assert report.error_count == 0
+}
+
+test "unreachable room without door triggers ARCH002 via pkg/graph" {
+    let doc = ortho_core.PlanDoc.empty("Sealed Room", 4000, 4000)
+    let _ = doc.add_wall_raw(ortho_core.PtMm.new(0, 0), ortho_core.PtMm.new(4000, 0), 150, 3000, .Hebel100)
+    let _ = doc.add_wall_raw(ortho_core.PtMm.new(4000, 0), ortho_core.PtMm.new(4000, 4000), 150, 3000, .Hebel100)
+    let _ = doc.add_wall_raw(ortho_core.PtMm.new(4000, 4000), ortho_core.PtMm.new(0, 4000), 150, 3000, .Hebel100)
+    let _ = doc.add_wall_raw(ortho_core.PtMm.new(0, 4000), ortho_core.PtMm.new(0, 0), 150, 3000, .Hebel100)
+    doc.set_room_meta(ortho_core.PtMm.new(2000, 2000), "Kamar Tidur 1", "floor_granit_60")
+
+    let rooms = ortho_geom.detect_rooms(doc)
+    let report = check_plan(doc, rooms.view_of())
+    assert report.error_count >= 1
+    let found_iso = false
+    for d in report.diagnostics {
+        if d.code == "ARCH002" { found_iso = true }
+    }
+    assert found_iso
+}
+
+test "door swing colliding with bed triggers ARCH001" {
+    let doc = ortho_core.PlanDoc.empty("Door Crash", 4000, 4000)
+    let w_bottom = doc.add_wall_raw(ortho_core.PtMm.new(0, 0), ortho_core.PtMm.new(4000, 0), 150, 3000, .Hebel100)
+    let _ = doc.add_wall_raw(ortho_core.PtMm.new(4000, 0), ortho_core.PtMm.new(4000, 4000), 150, 3000, .Hebel100)
+    let _ = doc.add_wall_raw(ortho_core.PtMm.new(4000, 4000), ortho_core.PtMm.new(0, 4000), 150, 3000, .Hebel100)
+    let _ = doc.add_wall_raw(ortho_core.PtMm.new(0, 4000), ortho_core.PtMm.new(0, 0), 150, 3000, .Hebel100)
+    let _ = doc.add_opening_raw(w_bottom, 500, 900, 2100, "P1", .DoorSingle { swing_left: false, swing_out: false })
+    // Place bed directly inside the door swing arc
+    let _ = doc.add_fixture_raw(ortho_core.PtMm.new(800, 800), 1600, 2000, 0, "Kasur", .BedQueen)
+
+    let rooms = ortho_geom.detect_rooms(doc)
+    let report = check_plan(doc, rooms.view_of())
+    let found_crash = false
+    for d in report.diagnostics {
+        if d.code == "ARCH001" { found_crash = true }
+    }
+    assert found_crash
+}

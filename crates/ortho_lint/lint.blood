@@ -1,0 +1,290 @@
+namespace ortho_lint
+
+@derive(Copy, Eq, Hash, Show, std.Json)
+pub enum Severity {
+    Error
+    Warning
+    Info
+}
+
+@derive(Eq, Show, std.Json)
+pub struct LintDiag {
+    pub code: str
+    pub severity: Severity
+    pub message: str
+    pub at: ortho_core.PtMm
+    pub related_id: u64
+}
+
+@derive(Eq, Show, std.Json)
+pub struct LintReport {
+    pub error_count: u64
+    pub warning_count: u64
+    pub diagnostics: Vec<LintDiag>
+}
+
+priv fn ascii_lower(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let raw: [u8] = s
+    for b in raw {
+        if b >= 'A' && b <= 'Z' {
+            out.push_byte(b + 32)
+        } else {
+            out.push_byte(b)
+        }
+    }
+    out.to_str() ?? s.clone()
+}
+
+/// Approximate midpoint of a door swing swept area (at 45 deg between closed & open).
+priv fn door_sweep_mid(o: ortho_geom.OpeningRender) -> ortho_core.PtMm {
+    let mid_closed_x = (o.p_start.x + o.p_end.x).to_f64() * 0.5
+    let mid_closed_y = (o.p_start.y + o.p_end.y).to_f64() * 0.5
+    let mx = (mid_closed_x + o.leaf_tip.x.to_f64()) * 0.5
+    let my = (mid_closed_y + o.leaf_tip.y.to_f64()) * 0.5
+    ortho_core.PtMm.new(std.f64.round(mx).to_i64(), std.f64.round(my).to_i64())
+}
+
+/// Check if point `p` falls within a fixture's rotated bounding box (conservative margin).
+priv fn fixture_contains(f: ortho_core.Fixture, p: ortho_core.PtMm, pad_mm: i64) -> bool {
+    let rad = -(f.rot_deg.to_f64() * std.f64.PI / 180.0)
+    let c = std.f64.cos(rad)
+    let s = std.f64.sin(rad)
+    let dx = (p.x - f.pos.x).to_f64()
+    let dy = (p.y - f.pos.y).to_f64()
+    let lx = dx * c - dy * s
+    let ly = dx * s + dy * c
+    let hw = (f.width_mm / 2 + pad_mm).to_f64()
+    let hd = (f.depth_mm / 2 + pad_mm).to_f64()
+    lx.abs() < hw && ly.abs() < hd
+}
+
+priv fn room_has_wall(r: ortho_core.RoomFace, wall_id: u64) -> bool {
+    for wid in r.wall_ids {
+        if wid == wall_id { return true }
+    }
+    false
+}
+
+/// Run all real-time architectural & ergonomic lint rules against a `PlanDoc`.
+pub fn check_plan(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> LintReport {
+    let diags: Vec<LintDiag> = []
+    let op_renders = ortho_geom.build_opening_renders(doc)
+
+    // 1. ARCH003: Opening bounds and overlap check
+    for i in 0..doc.openings.len() {
+        let o = doc.openings[i]
+        let .Some(wi) = doc.find_wall_idx(o.wall_id) else {
+            diags.push(LintDiag {
+                code: "ARCH003"
+                severity: .Error
+                message: "Bukaan ${o.code} merujuk ke dinding #${o.wall_id} yang tidak ada."
+                at: ortho_core.PtMm.new(0, 0)
+                related_id: o.id
+            })
+            continue
+        }
+        let w = doc.walls[wi]
+        let wlen = ortho_geom.wall_length_mm(doc, w)
+        let pos = match ortho_geom.wall_endpoints(doc, w) {
+            .Some((pa, pb)) => ortho_core.PtMm.new((pa.x + pb.x) / 2, (pa.y + pb.y) / 2)
+            .None => ortho_core.PtMm.new(0, 0)
+        }
+        if o.offset_mm < 0 || o.width_mm <= 0 || o.offset_mm + o.width_mm > wlen {
+            diags.push(LintDiag {
+                code: "ARCH003"
+                severity: .Error
+                message: "Bukaan ${o.code} (${o.width_mm}mm) keluar batas dinding #${w.id} (${wlen}mm)."
+                at: pos
+                related_id: o.id
+            })
+        }
+        for j in (i + 1)..doc.openings.len() {
+            let o2 = doc.openings[j]
+            if o2.wall_id == o.wall_id {
+                if o.offset_mm < o2.offset_mm + o2.width_mm && o2.offset_mm < o.offset_mm + o.width_mm {
+                    diags.push(LintDiag {
+                        code: "ARCH003"
+                        severity: .Error
+                        message: "Bukaan ${o.code} bertumpukan dengan ${o2.code} pada dinding #${w.id}."
+                        at: pos
+                        related_id: o.id
+                    })
+                }
+            }
+        }
+    }
+
+    // 2. ARCH001: Door swing collision (door vs door AND door vs furniture)
+    for i in 0..op_renders.len() {
+        let a = op_renders[i]
+        if a.swing_radius_mm <= 0 { continue }
+        let mid_a = door_sweep_mid(a)
+
+        for j in (i + 1)..op_renders.len() {
+            let b = op_renders[j]
+            if b.swing_radius_mm <= 0 { continue }
+            let mid_b = door_sweep_mid(b)
+            let d_mid = ortho_geom.dist_mm(mid_a, mid_b)
+            let r_thresh = (a.swing_radius_mm + b.swing_radius_mm) * 45 / 100
+            if d_mid < r_thresh {
+                diags.push(LintDiag {
+                    code: "ARCH001"
+                    severity: .Error
+                    message: "Bukaan pintu ${a.code} berpotensi bertabrakan dengan ayunan pintu ${b.code}."
+                    at: mid_a
+                    related_id: a.opening_id
+                })
+            }
+        }
+
+        // Check door leaf tip & sweep mid against fixtures
+        for f in doc.fixtures {
+            if f.kind is .CarportCar { continue }
+            if fixture_contains(f, a.leaf_tip, 0) || fixture_contains(f, mid_a, 0) {
+                diags.push(LintDiag {
+                    code: "ARCH001"
+                    severity: .Error
+                    message: "Ayunan pintu ${a.code} menabrak furnitur '${f.label}'."
+                    at: a.leaf_tip
+                    related_id: a.opening_id
+                })
+            }
+        }
+    }
+
+    // 3. ARCH002: Room accessibility via pkg/graph UnGraph (exterior node 0 -> every room)
+    if !rooms.is_empty() {
+        let n_nodes = rooms.len() + 1
+        let g: graph.UnGraph<u64, u64> = graph.UnGraph.with_capacity<u64, u64>(n_nodes, doc.openings.len() + 4)
+        let nodes: Vec<graph.NodeId> = []
+        for idx in 0..n_nodes {
+            if (try g.add_node(idx)).ok() is .Some(nid) {
+                nodes.push(nid)
+            }
+        }
+        if nodes.len() == n_nodes {
+            for o in doc.openings {
+                if !o.kind.is_passable() { continue }
+                let adj_rooms: Vec<u64> = []
+                for ri in 0..rooms.len() {
+                    if room_has_wall(rooms[ri], o.wall_id) {
+                        adj_rooms.push(ri + 1)
+                    }
+                }
+                if adj_rooms.len() == 1 {
+                    let _ = try g.add_edge(nodes[0], nodes[adj_rooms[0]], 1u64)
+                } else if adj_rooms.len() >= 2 {
+                    let _ = try g.add_edge(nodes[adj_rooms[0]], nodes[adj_rooms[1]], 1u64)
+                }
+            }
+
+            for ri in 0..rooms.len() {
+                let reachable = (try g.has_path(nodes[0], nodes[ri + 1])).ok() ?? false
+                if !reachable {
+                    diags.push(LintDiag {
+                        code: "ARCH002"
+                        severity: .Error
+                        message: "Ruang '${rooms[ri].name}' terisolasi (tidak ada akses pintu dari luar)."
+                        at: rooms[ri].centroid
+                        related_id: rooms[ri].id
+                    })
+                }
+            }
+        }
+    }
+
+    // 4. ARCH004: Natural ventilation / daylight check per interior room
+    for ri in 0..rooms.len() {
+        let r = rooms[ri]
+        let lower_name = ascii_lower(r.name)
+        if lower_name.contains("gudang") { continue }
+        let vent_area_mm2: i64 = 0
+        let has_ext_vent = false
+        for o in doc.openings {
+            if !o.kind.is_ventilation() { continue }
+            if !room_has_wall(r, o.wall_id) { continue }
+            // Check if this wall touches exterior (only 1 room owns this wall)
+            let owners: u64 = 0
+            for rk in 0..rooms.len() {
+                if room_has_wall(rooms[rk], o.wall_id) { owners += 1 }
+            }
+            if owners == 1 {
+                has_ext_vent = true
+                vent_area_mm2 += o.width_mm * o.height_mm
+            }
+        }
+        if !has_ext_vent {
+            diags.push(LintDiag {
+                code: "ARCH004"
+                severity: .Warning
+                message: "Ruang '${r.name}' belum memiliki jendela atau bovenlight ke sisi luar."
+                at: r.centroid
+                related_id: r.id
+            })
+        } else if lower_name.contains("kamar tidur") && vent_area_mm2 * 10 < r.area_mm2 {
+            diags.push(LintDiag {
+                code: "ARCH004"
+                severity: .Warning
+                message: "Bukaan cahaya/udara di '${r.name}' kurang dari 10% luas lantai (saran SNI)."
+                at: r.centroid
+                related_id: r.id
+            })
+        }
+    }
+
+    // 5. ARCH005: Ergonomic minimum door width
+    for o in doc.openings {
+        if o.kind is .DoorSingle { .. } | .DoorSliding {
+            if o.width_mm < 700 {
+                let pos = match doc.find_wall_idx(o.wall_id) {
+                    .Some(wi) => match ortho_geom.wall_endpoints(doc, doc.walls[wi]) {
+                        .Some((pa, pb)) => ortho_core.PtMm.new((pa.x + pb.x) / 2, (pa.y + pb.y) / 2)
+                        .None => ortho_core.PtMm.new(0, 0)
+                    }
+                    .None => ortho_core.PtMm.new(0, 0)
+                }
+                diags.push(LintDiag {
+                    code: "ARCH005"
+                    severity: .Warning
+                    message: "Lebar pintu ${o.code} (${o.width_mm}mm) di bawah standar minimum 700mm."
+                    at: pos
+                    related_id: o.id
+                })
+            }
+        }
+    }
+
+    // 6. ARCH006: Minimum comfortable room area check
+    for r in rooms {
+        let lower_name = ascii_lower(r.name)
+        if lower_name.contains("kamar tidur") && r.area_mm2 < 6_000_000 {
+            diags.push(LintDiag {
+                code: "ARCH006"
+                severity: .Warning
+                message: "Luas '${r.name}' di bawah 6.0 m2 (kurang ideal untuk kamar tidur)."
+                at: r.centroid
+                related_id: r.id
+            })
+        } else if lower_name.contains("mandi") && r.area_mm2 < 1_800_000 {
+            diags.push(LintDiag {
+                code: "ARCH006"
+                severity: .Warning
+                message: "Luas '${r.name}' di bawah 1.8 m2 (sempit untuk kloset + shower)."
+                at: r.centroid
+                related_id: r.id
+            })
+        }
+    }
+
+    let errors: u64 = 0
+    let warnings: u64 = 0
+    for d in diags {
+        match d.severity {
+            .Error => errors += 1
+            .Warning => warnings += 1
+            .Info => ()
+        }
+    }
+    LintReport { error_count: errors, warning_count: warnings, diagnostics: move diags }
+}

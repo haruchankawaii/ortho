@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ortho — Architectural Drafting, Live RAB &amp; Linter (Blood Wasm)</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Top Header Bar -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M4 4V20H20" stroke="#22d3ee" stroke-width="2.6" stroke-linecap="square" />
+            <path d="M4 13H11V20" stroke="#94a3b8" stroke-width="1.6" />
+            <rect x="14" y="4" width="6" height="6" stroke="#22d3ee" stroke-width="1.6" />
+          </svg>
+          <span class="brand-name">ORTHO</span>
+          <span class="brand-badge">BLOOD WASM</span>
+        </div>
+
+        <div class="divider-v"></div>
+
+        <label class="field-inline">
+          <span>Preset</span>
+          <select id="preset-select">
+            <option value="tipe45" selected>Tipe 45 (6×12m)</option>
+            <option value="tipe36">Tipe 36 (6×10m)</option>
+            <option value="studio">Studio (4×6m)</option>
+            <option value="empty">Kosong (6×12m)</option>
+          </select>
+        </label>
+
+        <label class="field-inline">
+          <span>Wilayah</span>
+          <select id="zone-select">
+            <option value="jabodetabek" selected>Jabodetabek</option>
+            <option value="jateng">Jateng / DIY</option>
+            <option value="jatim">Jawa Timur</option>
+            <option value="bali">Bali</option>
+            <option value="sumatera">Sumatera</option>
+          </select>
+        </label>
+
+        <label class="field-inline">
+          <span>Skala</span>
+          <select id="scale-select">
+            <option value="100" selected>1:100</option>
+            <option value="50">1:50</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="topbar-right">
+        <button id="btn-undo" class="btn-ghost" title="Undo (Ctrl+Z)">Undo</button>
+        <button id="btn-redo" class="btn-ghost" title="Redo (Ctrl+Y)">Redo</button>
+        <button id="btn-fit" class="btn-ghost" title="Fit View (Z)">Fit</button>
+        <div class="divider-v"></div>
+        <button id="btn-save-json" class="btn-ghost" title="Simpan .ortho.json">Simpan</button>
+        <button id="btn-load-json" class="btn-ghost" title="Buka .ortho.json">Buka</button>
+        <input id="file-open-input" type="file" accept=".json,.ortho.json" hidden />
+
+        <div class="export-group">
+          <button id="btn-export-pdf" class="btn-primary" title="Unduh Paket Tukang PDF 2 Lembar (A4)">Export PDF</button>
+          <button id="btn-export-pdf-a3" class="btn-secondary" title="Unduh PDF A3 Landscape">A3</button>
+          <button id="btn-export-png" class="btn-secondary" title="Unduh PNG HD Siap WhatsApp">PNG</button>
+          <button id="btn-export-svg" class="btn-secondary" title="Unduh Vektor SVG">SVG</button>
+          <button id="btn-export-dxf" class="btn-secondary" title="Unduh AutoCAD DXF R12">DXF</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main 3-Column Workspace -->
+    <main class="workspace">
+      <!-- Left Tool Rail -->
+      <aside class="toolrail" aria-label="Drafting Tools">
+        <button class="tool-btn active" data-tool="select" title="Select / Edit Ruang & Vertex (S)">
+          <span class="tool-icon">↖</span><span class="tool-lbl">Select</span><kbd>S</kbd>
+        </button>
+        <button class="tool-btn" data-tool="wall" title="Gambar Dinding Berantai (W)">
+          <span class="tool-icon">▬</span><span class="tool-lbl">Wall</span><kbd>W</kbd>
+        </button>
+        <button class="tool-btn" data-tool="door" title="Pasang Pintu pada Dinding (D) — tekan R untuk balik ayun">
+          <span class="tool-icon">◷</span><span class="tool-lbl">Door</span><kbd>D</kbd>
+        </button>
+        <button class="tool-btn" data-tool="window" title="Pasang Jendela pada Dinding (J)">
+          <span class="tool-icon">⊞</span><span class="tool-lbl">Win</span><kbd>J</kbd>
+        </button>
+        <button class="tool-btn" data-tool="vent" title="Pasang Bovenlight / Ventilasi (V)">
+          <span class="tool-icon">⊟</span><span class="tool-lbl">Vent</span><kbd>V</kbd>
+        </button>
+        <button class="tool-btn" data-tool="fixture" title="Taruh Furnitur / Sanitair (F) — tekan R untuk putar 90°">
+          <span class="tool-icon">⬚</span><span class="tool-lbl">Furn</span><kbd>F</kbd>
+        </button>
+        <div class="divider-h"></div>
+        <button class="tool-btn" data-tool="offset" title="Offset Dinding Sejajar ala AutoCAD (O)">
+          <span class="tool-icon">∥</span><span class="tool-lbl">Offset</span><kbd>O</kbd>
+        </button>
+        <button class="tool-btn" data-tool="measure" title="Ukur Jarak Antar Titik (M / DI)">
+          <span class="tool-icon">↔</span><span class="tool-lbl">Dist</span><kbd>M</kbd>
+        </button>
+        <button class="tool-btn danger" data-tool="delete" title="Hapus Dinding / Bukaan / Furnitur (T / TR)">
+          <span class="tool-icon">✕</span><span class="tool-lbl">Trim</span><kbd>T</kbd>
+        </button>
+      </aside>
+
+      <!-- Center CAD Viewport -->
+      <section class="viewport-wrap">
+        <!-- Contextual Tool Options Strip -->
+        <div id="tool-options" class="tool-options">
+          <span id="tool-hint">Mode Select: klik ruangan untuk ubah nama &amp; keramik, atau drag titik sudut dinding.</span>
+          <div id="tool-extra-controls" class="tool-extra"></div>
+        </div>
+
+        <canvas id="cad-canvas"></canvas>
+
+        <!-- Floating Live KPI Pill -->
+        <div class="viewport-hud">
+          <div class="hud-chip">
+            <span class="hud-k">LUAS</span>
+            <span id="hud-area" class="hud-v mono">45.00 m²</span>
+          </div>
+          <div class="hud-chip">
+            <span class="hud-k">ESTIMASI RAB</span>
+            <span id="hud-rab" class="hud-v mono accent">Rp 0</span>
+          </div>
+          <div class="hud-chip" id="hud-lint-chip">
+            <span class="hud-k">LINTER</span>
+            <span id="hud-lint" class="hud-v mono">0 ERR</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Inspector / Live RAB / Architectural Linter -->
+      <aside class="inspector">
+        <div class="tabs" role="tablist">
+          <button class="tab-btn active" data-tab="rab">RAB Live</button>
+          <button class="tab-btn" data-tab="lint">Linter <span id="lint-badge" class="pill-count">0</span></button>
+          <button class="tab-btn" data-tab="props">Properti</button>
+        </div>
+
+        <!-- TAB 1: Live Parametric RAB -->
+        <div id="tab-rab" class="tab-pane active">
+          <div class="rab-hero">
+            <div class="rab-hero-label">ESTIMASI BIAYA MATERIAL &amp; PASANG</div>
+            <div id="rab-total" class="rab-hero-value mono">Rp 0</div>
+            <div class="rab-hero-sub">
+              <span id="rab-per-m2" class="mono">Rp 0/m²</span>
+              <span>·</span>
+              <span id="rab-zone-lbl">Jabodetabek</span>
+            </div>
+            <div class="rab-metrics">
+              <div><span>Luas Lantai</span><strong id="rab-floor-m2" class="mono">0.00 m²</strong></div>
+              <div><span>Dinding Neto</span><strong id="rab-wall-m2" class="mono">0.00 m²</strong></div>
+            </div>
+          </div>
+
+          <div class="section-hdr">RINCIAN VOLUME &amp; MATERIAL</div>
+          <div id="rab-lines" class="rab-list"></div>
+
+          <div class="section-hdr">JADWAL PINTU &amp; JENDELA</div>
+          <div id="rab-schedule" class="schedule-list"></div>
+        </div>
+
+        <!-- TAB 2: Architectural Linter -->
+        <div id="tab-lint" class="tab-pane">
+          <div class="section-hdr">AUDIT ARSITEKTUR &amp; ERGONOMI (REAL-TIME)</div>
+          <div id="lint-list" class="lint-list"></div>
+        </div>
+
+        <!-- TAB 3: Properties & Room Metadata -->
+        <div id="tab-props" class="tab-pane">
+          <div class="section-hdr">INFORMASI PROYEK (KOP GAMBAR)</div>
+          <div class="prop-form">
+            <label>Nama Proyek <input id="prop-title" type="text" /></label>
+            <label>Nama Klien <input id="prop-client" type="text" /></label>
+            <label>Perancang <input id="prop-arch" type="text" /></label>
+            <div class="prop-row-2">
+              <label>Lebar Lahan (cm) <input id="prop-lot-w" type="number" step="50" /></label>
+              <label>Panjang Lahan (cm) <input id="prop-lot-d" type="number" step="50" /></label>
+            </div>
+            <button id="btn-apply-props" class="btn-secondary full">Terapkan Info Proyek</button>
+          </div>
+
+          <div class="section-hdr">DAFTAR RUANGAN (KLIK UNTUK EDIT)</div>
+          <div id="rooms-list" class="rooms-list"></div>
+
+          <div id="room-editor" class="prop-form hidden">
+            <div class="section-hdr">EDIT RUANG TERPILIH</div>
+            <label>Nama Ruang <input id="room-edit-name" type="text" /></label>
+            <label>Material Lantai
+              <select id="room-edit-sku">
+                <option value="floor_granit_60">Granit Tile 60×60 (1.44 m²/dus)</option>
+                <option value="floor_keramik_40">Keramik 40×40 (1.00 m²/dus)</option>
+                <option value="floor_keramik_km_30">Keramik Anti-Slip KM 30×30</option>
+              </select>
+            </label>
+            <button id="btn-save-room" class="btn-primary full">Simpan Ruang</button>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Bottom AutoCAD Command Line + Status Bar -->
+    <footer class="cmdbar">
+      <div class="cmd-input-wrap">
+        <span class="cmd-prompt mono">CMD &gt;</span>
+        <input
+          id="cmd-input"
+          class="mono"
+          type="text"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder="Ketik perintah AutoCAD: W 400<0 | @0,300 | D 90 | WN 120 | O 300 | TR | PDF | PNG..."
+        />
+        <span id="cmd-feedback" class="cmd-feedback">Siap.</span>
+      </div>
+
+      <div class="status-chips mono">
+        <span id="status-coords">X: 0  Y: 0 mm</span>
+        <span id="status-snap" class="chip">SNAP: -</span>
+        <button id="toggle-ortho" class="chip active" title="F8 Ortho Lock (0°/90°)">F8 ORTHO: ON</button>
+        <button id="toggle-osnap" class="chip active" title="F3 Object Snap">F3 OSNAP: ON</button>
+        <button id="toggle-grid" class="chip active" title="G Grid">GRID: ON</button>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+# Blood build caches & local store
+.blood/
+target/
+dist/
+
+# Compiled Web Studio bundles (regenerated via blood build & bun web/server.ts)
+web/public/
+node_modules/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.tmp
+*.log

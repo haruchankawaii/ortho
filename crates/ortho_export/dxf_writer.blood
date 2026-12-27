@@ -1,0 +1,124 @@
+namespace ortho_export
+
+priv fn dxf_line(mut out: std.bytes.Bytes, layer: str, x0: f64, y0: f64, x1: f64, y1: f64) {
+    out.push_str("0\nLINE\n8\n")
+    out.push_str(layer)
+    out.push_str("\n10\n")
+    push_f64_2(mut out, x0)
+    out.push_str("\n20\n")
+    push_f64_2(mut out, y0)
+    out.push_str("\n11\n")
+    push_f64_2(mut out, x1)
+    out.push_str("\n21\n")
+    push_f64_2(mut out, y1)
+    out.push_byte('\n')
+}
+
+priv fn dxf_arc(mut out: std.bytes.Bytes, layer: str, cx: f64, cy: f64, r: f64, a0: f64, a1: f64) {
+    out.push_str("0\nARC\n8\n")
+    out.push_str(layer)
+    out.push_str("\n10\n")
+    push_f64_2(mut out, cx)
+    out.push_str("\n20\n")
+    push_f64_2(mut out, cy)
+    out.push_str("\n40\n")
+    push_f64_2(mut out, r)
+    out.push_str("\n50\n")
+    push_f64_2(mut out, a0)
+    out.push_str("\n51\n")
+    push_f64_2(mut out, a1)
+    out.push_byte('\n')
+}
+
+priv fn dxf_text(mut out: std.bytes.Bytes, layer: str, x: f64, y: f64, h: f64, text: str) {
+    out.push_str("0\nTEXT\n8\n")
+    out.push_str(layer)
+    out.push_str("\n10\n")
+    push_f64_2(mut out, x)
+    out.push_str("\n20\n")
+    push_f64_2(mut out, y)
+    out.push_str("\n40\n")
+    push_f64_2(mut out, h)
+    out.push_str("\n1\n")
+    out.push_str(text)
+    out.push_byte('\n')
+}
+
+/// Export a clean ASCII DXF R12 file (in millimeters) compatible with AutoCAD, QCAD,
+/// LibreCAD, FreeCAD, and SketchUp.
+pub fn export_dxf(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> str {
+    let out = std.bytes.Bytes.with_capacity(16_384)
+    out.push_str("0\nSECTION\n2\nHEADER\n9\n$$INSUNITS\n70\n4\n0\nENDSEC\n")
+    out.push_str("0\nSECTION\n2\nENTITIES\n")
+
+    // Walls (solid edge outlines)
+    let wall_polys = ortho_geom.build_wall_polygons(doc)
+    for wp in wall_polys {
+        let layer = if wp.kind is .SiteBoundary { "A-SITE" } else { "A-WALL" }
+        let n = wp.corners.len()
+        if n < 2 { continue }
+        for i in 0..n {
+            let p0 = wp.corners[i]
+            let p1 = wp.corners[(i + 1) % n]
+            dxf_line(mut out, layer, p0.x.to_f64(), p0.y.to_f64(), p1.x.to_f64(), p1.y.to_f64())
+        }
+    }
+
+    // Openings
+    let ops = ortho_geom.build_opening_renders(doc)
+    for op in ops {
+        match op.kind {
+            .DoorSingle { .. } | .DoorDouble { .. } => {
+                dxf_line(mut out, "A-DOOR", op.hinge.x.to_f64(), op.hinge.y.to_f64(), op.leaf_tip.x.to_f64(), op.leaf_tip.y.to_f64())
+                let a0 = if op.arc_start_deg < 0.0 { op.arc_start_deg + 360.0 } else { op.arc_start_deg }
+                let a1 = if op.arc_end_deg < 0.0 { op.arc_end_deg + 360.0 } else { op.arc_end_deg }
+                dxf_arc(mut out, "A-DOOR", op.hinge.x.to_f64(), op.hinge.y.to_f64(), op.swing_radius_mm.to_f64(), a0, a1)
+            }
+            .Window { .. } | .Vent { .. } => {
+                dxf_line(mut out, "A-WIND", op.p_start.x.to_f64(), op.p_start.y.to_f64(), op.p_end.x.to_f64(), op.p_end.y.to_f64())
+            }
+            _ => {
+                dxf_line(mut out, "A-DOOR", op.p_start.x.to_f64(), op.p_start.y.to_f64(), op.p_end.x.to_f64(), op.p_end.y.to_f64())
+            }
+        }
+        dxf_text(mut out, "A-TEXT", ((op.p_start.x + op.p_end.x) / 2).to_f64(), ((op.p_start.y + op.p_end.y) / 2).to_f64(), 120.0, op.code)
+    }
+
+    // Fixtures
+    for f in doc.fixtures {
+        let rad = f.rot_deg.to_f64() * std.f64.PI / 180.0
+        let c = std.f64.cos(rad)
+        let s = std.f64.sin(rad)
+        let hw = f.width_mm.to_f64() * 0.5
+        let hd = f.depth_mm.to_f64() * 0.5
+        let pts: [(f64, f64); 4] = [(-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)]
+        for i in 0..4u64 {
+            let p0 = pts[i]
+            let p1 = pts[(i + 1) % 4]
+            let x0 = f.pos.x.to_f64() + p0.0 * c - p0.1 * s
+            let y0 = f.pos.y.to_f64() + p0.0 * s + p0.1 * c
+            let x1 = f.pos.x.to_f64() + p1.0 * c - p1.1 * s
+            let y1 = f.pos.y.to_f64() + p1.0 * s + p1.1 * c
+            dxf_line(mut out, "A-FURN", x0, y0, x1, y1)
+        }
+    }
+
+    // Room labels
+    for r in rooms {
+        dxf_text(mut out, "A-TEXT", r.centroid.x.to_f64(), r.centroid.y.to_f64(), 160.0, r.name)
+        let area_str = "${ortho_rab.format_x100(r.area_mm2 / 10_000)} m2"
+        dxf_text(mut out, "A-TEXT", r.centroid.x.to_f64(), (r.centroid.y - 220).to_f64(), 130.0, area_str)
+    }
+
+    // Auto-dimensions
+    let dims = build_auto_dimensions(doc)
+    for dm in dims {
+        dxf_line(mut out, "A-DIMS", dm.ext_a.x.to_f64(), dm.ext_a.y.to_f64(), dm.a.x.to_f64(), dm.a.y.to_f64())
+        dxf_line(mut out, "A-DIMS", dm.ext_b.x.to_f64(), dm.ext_b.y.to_f64(), dm.b.x.to_f64(), dm.b.y.to_f64())
+        dxf_line(mut out, "A-DIMS", dm.a.x.to_f64(), dm.a.y.to_f64(), dm.b.x.to_f64(), dm.b.y.to_f64())
+        dxf_text(mut out, "A-DIMS", ((dm.a.x + dm.b.x) / 2).to_f64(), ((dm.a.y + dm.b.y) / 2 + 120).to_f64(), 130.0, dm.label)
+    }
+
+    out.push_str("0\nENDSEC\n0\nEOF\n")
+    out.to_str() ?? ""
+}

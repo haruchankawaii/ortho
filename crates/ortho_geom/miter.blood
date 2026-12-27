@@ -1,0 +1,185 @@
+namespace ortho_geom
+
+/// Thickened wall solid polygon (4 corners CCW) split cleanly around openings.
+@derive(Eq, Show, std.Json)
+pub struct WallSegmentPoly {
+    pub wall_id: u64
+    pub kind: ortho_core.WallKind
+    pub corners: Vec<ortho_core.PtMm>
+}
+
+/// Exact geometric rendering specification for a door, window, vent, or archway.
+@derive(Eq, Show, std.Json)
+pub struct OpeningRender {
+    pub opening_id: u64
+    pub wall_id: u64
+    pub code: str
+    pub kind: ortho_core.OpeningKind
+    pub p_start: ortho_core.PtMm
+    pub p_end: ortho_core.PtMm
+    pub hinge: ortho_core.PtMm
+    pub leaf_tip: ortho_core.PtMm
+    pub swing_radius_mm: i64
+    pub arc_start_deg: f64
+    pub arc_end_deg: f64
+    pub thickness_mm: i64
+}
+
+/// Compute clean thickened wall quads with corner extension / miter overlap and opening cutouts.
+pub fn build_wall_polygons(doc: ortho_core.PlanDoc) -> Vec<WallSegmentPoly> {
+    let result: Vec<WallSegmentPoly> = []
+    for w in doc.walls {
+        let .Some((pa, pb)) = wall_endpoints(doc, w) else { continue }
+        let dx = (pb.x - pa.x).to_f64()
+        let dy = (pb.y - pa.y).to_f64()
+        let len = std.f64.sqrt(dx * dx + dy * dy)
+        if len < 1.0 { continue }
+        let ux = dx / len
+        let uy = dy / len
+        let nx = -uy
+        let ny = ux
+        let half_t = w.thickness_mm.to_f64() * 0.5
+
+        // Collect openings on this wall sorted by offset_mm
+        let gaps: Vec<(i64, i64)> = []
+        for o in doc.openings {
+            if o.wall_id == w.id {
+                let s = std.num.max<i64>(0, o.offset_mm)
+                let e = std.num.min<i64>(std.f64.round(len).to_i64(), o.offset_mm + o.width_mm)
+                if e > s { gaps.push((s, e)) }
+            }
+        }
+        gaps.sort_by { a, b =>
+            if a.0 < b.0 { .Less } else if a.0 > b.0 { .Greater } else { .Equal }
+        }
+
+        // Extend wall caps by half_t at junctions so orthogonal L/T/X corners join solidly without notches
+        let ext_a: f64 = if w.kind.is_structural() { half_t } else { 0.0 }
+        let ext_b: f64 = if w.kind.is_structural() { half_t } else { 0.0 }
+
+        // Build solid sub-intervals [t0, t1] avoiding opening gaps
+        let spans: Vec<(f64, f64)> = []
+        let cursor: f64 = -ext_a
+        for g in gaps {
+            let gs = g.0.to_f64()
+            let ge = g.1.to_f64()
+            if gs > cursor + 1.0 {
+                spans.push((cursor, gs))
+            }
+            if ge > cursor { cursor = ge }
+        }
+        let end_cap = len + ext_b
+        if end_cap > cursor + 1.0 {
+            spans.push((cursor, end_cap))
+        }
+
+        for sp in spans {
+            let s0 = sp.0
+            let s1 = sp.1
+            let x0 = pa.x.to_f64() + ux * s0
+            let y0 = pa.y.to_f64() + uy * s0
+            let x1 = pa.x.to_f64() + ux * s1
+            let y1 = pa.y.to_f64() + uy * s1
+            let corners: Vec<ortho_core.PtMm> = [
+                ortho_core.PtMm.new(std.f64.round(x0 - nx * half_t).to_i64(), std.f64.round(y0 - ny * half_t).to_i64()),
+                ortho_core.PtMm.new(std.f64.round(x1 - nx * half_t).to_i64(), std.f64.round(y1 - ny * half_t).to_i64()),
+                ortho_core.PtMm.new(std.f64.round(x1 + nx * half_t).to_i64(), std.f64.round(y1 + ny * half_t).to_i64()),
+                ortho_core.PtMm.new(std.f64.round(x0 + nx * half_t).to_i64(), std.f64.round(y0 + ny * half_t).to_i64()),
+            ]
+            result.push(WallSegmentPoly { wall_id: w.id, kind: w.kind, corners })
+        }
+    }
+    result
+}
+
+/// Compute exact door swing geometry and window jamb coordinates for all openings.
+pub fn build_opening_renders(doc: ortho_core.PlanDoc) -> Vec<OpeningRender> {
+    let out: Vec<OpeningRender> = []
+    for o in doc.openings {
+        let .Some(wi) = doc.find_wall_idx(o.wall_id) else { continue }
+        let w = doc.walls[wi]
+        let .Some((pa, pb)) = wall_endpoints(doc, w) else { continue }
+        let dx = (pb.x - pa.x).to_f64()
+        let dy = (pb.y - pa.y).to_f64()
+        let len = std.f64.sqrt(dx * dx + dy * dy)
+        if len < 1.0 { continue }
+        let ux = dx / len
+        let uy = dy / len
+        let nx = -uy
+        let ny = ux
+
+        let s = o.offset_mm.to_f64()
+        let e = (o.offset_mm + o.width_mm).to_f64()
+        let p_start = ortho_core.PtMm.new(
+            std.f64.round(pa.x.to_f64() + ux * s).to_i64(),
+            std.f64.round(pa.y.to_f64() + uy * s).to_i64(),
+        )
+        let p_end = ortho_core.PtMm.new(
+            std.f64.round(pa.x.to_f64() + ux * e).to_i64(),
+            std.f64.round(pa.y.to_f64() + uy * e).to_i64(),
+        )
+
+        let wall_deg = std.f64.atan2(uy, ux) * 180.0 / std.f64.PI
+        let hinge = p_start
+        let leaf_tip = p_end
+        let radius = o.width_mm
+        let a0 = wall_deg
+        let a1 = wall_deg + 90.0
+
+        match o.kind {
+            .DoorSingle { swing_left, swing_out } => {
+                let sign_n: f64 = if swing_out { -1.0 } else { 1.0 }
+                if swing_left {
+                    hinge = p_end
+                    let tx = p_end.x.to_f64() + nx * sign_n * o.width_mm.to_f64()
+                    let ty = p_end.y.to_f64() + ny * sign_n * o.width_mm.to_f64()
+                    leaf_tip = ortho_core.PtMm.new(std.f64.round(tx).to_i64(), std.f64.round(ty).to_i64())
+                    let closed_deg = std.f64.atan2(-uy, -ux) * 180.0 / std.f64.PI
+                    let open_deg = std.f64.atan2(ny * sign_n, nx * sign_n) * 180.0 / std.f64.PI
+                    a0 = closed_deg
+                    a1 = open_deg
+                } else {
+                    hinge = p_start
+                    let tx = p_start.x.to_f64() + nx * sign_n * o.width_mm.to_f64()
+                    let ty = p_start.y.to_f64() + ny * sign_n * o.width_mm.to_f64()
+                    leaf_tip = ortho_core.PtMm.new(std.f64.round(tx).to_i64(), std.f64.round(ty).to_i64())
+                    let closed_deg = wall_deg
+                    let open_deg = std.f64.atan2(ny * sign_n, nx * sign_n) * 180.0 / std.f64.PI
+                    a0 = closed_deg
+                    a1 = open_deg
+                }
+            }
+            .DoorDouble { swing_out } => {
+                let sign_n: f64 = if swing_out { -1.0 } else { 1.0 }
+                radius = o.width_mm / 2
+                hinge = p_start
+                let tx = p_start.x.to_f64() + nx * sign_n * radius.to_f64()
+                let ty = p_start.y.to_f64() + ny * sign_n * radius.to_f64()
+                leaf_tip = ortho_core.PtMm.new(std.f64.round(tx).to_i64(), std.f64.round(ty).to_i64())
+                a0 = wall_deg
+                a1 = std.f64.atan2(ny * sign_n, nx * sign_n) * 180.0 / std.f64.PI
+            }
+            _ => {
+                radius = 0
+                a0 = wall_deg
+                a1 = wall_deg
+            }
+        }
+
+        out.push(OpeningRender {
+            opening_id: o.id
+            wall_id: o.wall_id
+            code: o.code.clone()
+            kind: o.kind
+            p_start
+            p_end
+            hinge
+            leaf_tip
+            swing_radius_mm: radius
+            arc_start_deg: a0
+            arc_end_deg: a1
+            thickness_mm: w.thickness_mm
+        })
+    }
+    out
+}

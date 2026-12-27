@@ -1,0 +1,173 @@
+namespace ortho_wasm
+
+/// Full evaluated snapshot returned to the browser UI on every document update.
+@derive(std.Json)
+pub struct EvalSnapshot {
+    pub rev: u64
+    pub bounds: ortho_geom.BoundsMm
+    pub wall_polys: Vec<ortho_geom.WallSegmentPoly>
+    pub opening_renders: Vec<ortho_geom.OpeningRender>
+    pub rooms: Vec<ortho_core.RoomFace>
+    pub auto_dims: Vec<ortho_export.AutoDim>
+    pub lint: ortho_lint.LintReport
+    pub rab: ortho_rab.RabReport
+}
+
+@derive(std.Json)
+priv struct ApplyReq {
+    pub doc: ortho_core.PlanDoc
+    pub cmd: ortho_core.EditCmd
+}
+
+@derive(std.Json)
+priv struct ApplyResp {
+    pub ok: bool
+    pub message: str
+    pub doc: ortho_core.PlanDoc
+}
+
+@derive(std.Json)
+priv struct SnapReq {
+    pub doc: ortho_core.PlanDoc
+    pub cursor: ortho_core.PtMm
+    pub ortho_anchor: Option<ortho_core.PtMm>
+    pub ortho_lock: bool
+    pub osnap_enabled: bool
+    pub grid_mm: i64
+    pub radius_mm: i64
+}
+
+@derive(std.Json)
+priv struct ParseCmdReq {
+    pub line: str
+    pub anchor: Option<ortho_core.PtMm>
+    pub cursor_deg: f64
+}
+
+@derive(std.Json)
+priv struct ExportPdfReq {
+    pub doc: ortho_core.PlanDoc
+    pub paper: str
+}
+
+@derive(std.Json)
+priv struct ExportPngReq {
+    pub doc: ortho_core.PlanDoc
+    pub width_px: u64
+}
+
+priv fn write_bytes(mut dest: [u8], data: [u8]) -> u32 {
+    if data.len() > dest.len() { return 0u32 }
+    for i in 0..data.len() {
+        dest[i] = data[i]
+    }
+    data.len().to_u32()
+}
+
+priv fn write_str(mut dest: [u8], text: str) -> u32 {
+    let raw: [u8] = text
+    write_bytes(mut dest, raw)
+}
+
+@export("ortho_wasm_preset")
+pub fn wasm_preset(mut out: [u8], name_bytes: [u8]) -> u32 {
+    let name = std.text.from_utf8_lossy(name_bytes)
+    let doc = ortho_core.preset_by_name(name)
+    write_str(mut out, doc.to_json())
+}
+
+@export("ortho_wasm_evaluate")
+pub fn wasm_evaluate(mut out: [u8], doc_bytes: [u8]) -> u32 {
+    let src = std.text.from_utf8_lossy(doc_bytes)
+    let doc = ortho_core.PlanDoc.from_json(src) catch { _ => return 0u32 }
+    let rooms = ortho_geom.detect_rooms(doc)
+    let snap = EvalSnapshot {
+        rev: doc.rev
+        bounds: ortho_geom.doc_bounds(doc)
+        wall_polys: ortho_geom.build_wall_polygons(doc)
+        opening_renders: ortho_geom.build_opening_renders(doc)
+        auto_dims: ortho_export.build_auto_dimensions(doc)
+        lint: ortho_lint.check_plan(doc, rooms.view_of())
+        rab: ortho_rab.estimate(doc, rooms.view_of())
+        rooms: move rooms
+    }
+    write_str(mut out, std.json.encode<EvalSnapshot>(snap))
+}
+
+@export("ortho_wasm_apply")
+pub fn wasm_apply(mut out: [u8], req_bytes: [u8]) -> u32 {
+    let src = std.text.from_utf8_lossy(req_bytes)
+    let req = std.json.decode<ApplyReq>(src) catch { _ => return 0u32 }
+    let doc = req.doc
+    let resp = try {
+        let msg = ortho_geom.apply_command(mut doc, req.cmd)?
+        ApplyResp { ok: true, message: msg, doc }
+    } catch {
+        e => ApplyResp { ok: false, message: "$e", doc }
+    }
+    write_str(mut out, std.json.encode<ApplyResp>(resp))
+}
+
+@export("ortho_wasm_snap")
+pub fn wasm_snap(mut out: [u8], req_bytes: [u8]) -> u32 {
+    let src = std.text.from_utf8_lossy(req_bytes)
+    let req = std.json.decode<SnapReq>(src) catch { _ => return 0u32 }
+    let res = ortho_geom.compute_snap(
+        req.doc,
+        req.cursor,
+        req.ortho_anchor,
+        req.ortho_lock,
+        req.osnap_enabled,
+        req.grid_mm,
+        req.radius_mm,
+    )
+    write_str(mut out, std.json.encode<ortho_geom.SnapResult>(res))
+}
+
+@export("ortho_wasm_parse_cmd")
+pub fn wasm_parse_cmd(mut out: [u8], req_bytes: [u8]) -> u32 {
+    let src = std.text.from_utf8_lossy(req_bytes)
+    let req = std.json.decode<ParseCmdReq>(src) catch { _ => return 0u32 }
+    let parsed = ortho_geom.parse_command_line(req.line, req.anchor, req.cursor_deg)
+    write_str(mut out, std.json.encode<ortho_geom.ParsedCommand>(parsed))
+}
+
+@export("ortho_wasm_export_pdf")
+pub fn wasm_export_pdf(mut out: [u8], req_bytes: [u8]) -> u32 {
+    let src = std.text.from_utf8_lossy(req_bytes)
+    let req = std.json.decode<ExportPdfReq>(src) catch { _ => return 0u32 }
+    let rooms = ortho_geom.detect_rooms(req.doc)
+    let rab = ortho_rab.estimate(req.doc, rooms.view_of())
+    let paper = if req.paper == "A3" { ortho_export.PaperSize.A3Landscape } else { ortho_export.PaperSize.A4Landscape }
+    let pdf_bytes = ortho_export.export_pdf(req.doc, rooms.view_of(), rab, paper)
+    write_bytes(mut out, pdf_bytes.view_of())
+}
+
+@export("ortho_wasm_export_svg")
+pub fn wasm_export_svg(mut out: [u8], doc_bytes: [u8]) -> u32 {
+    let src = std.text.from_utf8_lossy(doc_bytes)
+    let doc = ortho_core.PlanDoc.from_json(src) catch { _ => return 0u32 }
+    let rooms = ortho_geom.detect_rooms(doc)
+    let rab = ortho_rab.estimate(doc, rooms.view_of())
+    let svg_text = ortho_export.export_svg(doc, rooms.view_of(), rab, false)
+    write_str(mut out, svg_text)
+}
+
+@export("ortho_wasm_export_png")
+pub fn wasm_export_png(mut out: [u8], req_bytes: [u8]) -> u32 {
+    let src = std.text.from_utf8_lossy(req_bytes)
+    let req = std.json.decode<ExportPngReq>(src) catch { _ => return 0u32 }
+    let rooms = ortho_geom.detect_rooms(req.doc)
+    let rab = ortho_rab.estimate(req.doc, rooms.view_of())
+    let png_bytes = ortho_export.export_png(req.doc, rooms.view_of(), rab, req.width_px) catch { _ => return 0u32 }
+    write_bytes(mut out, png_bytes.view_of())
+}
+
+@export("ortho_wasm_export_dxf")
+pub fn wasm_export_dxf(mut out: [u8], doc_bytes: [u8]) -> u32 {
+    let src = std.text.from_utf8_lossy(doc_bytes)
+    let doc = ortho_core.PlanDoc.from_json(src) catch { _ => return 0u32 }
+    let rooms = ortho_geom.detect_rooms(doc)
+    let dxf_text = ortho_export.export_dxf(doc, rooms.view_of())
+    write_str(mut out, dxf_text)
+}

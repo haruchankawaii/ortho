@@ -1,0 +1,86 @@
+namespace ortho_core
+
+/// All edit operations routed through a single deterministic command type
+/// shared by GUI, AutoCAD command line, CLI, and MCP Server.
+@derive(Eq, Show, std.Json)
+pub enum EditCmd {
+    AddWall { a: PtMm, b: PtMm, thickness_mm: i64, height_mm: i64, kind: WallKind }
+    MoveVertex { vertex_id: u64, to: PtMm }
+    DeleteWall { wall_id: u64 }
+    UpdateWall { wall_id: u64, thickness_mm: i64, height_mm: i64, kind: WallKind }
+    PlaceOpening { wall_id: u64, offset_mm: i64, width_mm: i64, height_mm: i64, code: str, kind: OpeningKind }
+    DeleteOpening { opening_id: u64 }
+    PlaceFixture { pos: PtMm, width_mm: i64, depth_mm: i64, rot_deg: i32, label: str, kind: FixtureKind }
+    MoveFixture { fixture_id: u64, to: PtMm, rot_deg: i32 }
+    DeleteFixture { fixture_id: u64 }
+    SetRoomMeta { anchor: PtMm, name: str, floor_sku: str }
+    SetProjectInfo { title: str, client_name: str, architect_name: str, scale_denom: u32, zone: str }
+    SetLotSize { width_mm: i64, depth_mm: i64 }
+}
+
+/// Deterministic snapshot-based Undo/Redo history bounded by `max_depth`.
+pub struct History {
+    pub current: PlanDoc
+    priv undo_stack: Vec<PlanDoc>
+    priv redo_stack: Vec<PlanDoc>
+    pub max_depth: u64
+}
+
+pub fn History.new(move initial: PlanDoc, max_depth: u64) -> History {
+    let cap = if max_depth == 0 { 1 } else { max_depth }
+    History {
+        current: move initial
+        undo_stack: []
+        redo_stack: []
+        max_depth: cap
+    }
+}
+
+pub fn History.can_undo(h: History) -> bool {
+    !h.undo_stack.is_empty()
+}
+
+pub fn History.can_redo(h: History) -> bool {
+    !h.redo_stack.is_empty()
+}
+
+pub fn History.undo_len(h: History) -> u64 {
+    h.undo_stack.len()
+}
+
+pub fn History.redo_len(h: History) -> u64 {
+    h.redo_stack.len()
+}
+
+/// Commit a new document state, clearing redo history and enforcing `max_depth`.
+pub fn History.commit(mut h: History, move next: PlanDoc) {
+    let prev = std.mem.replace(mut h.current, move next)
+    h.undo_stack.push(move prev)
+    if h.undo_stack.len() > h.max_depth {
+        let trimmed: Vec<PlanDoc> = []
+        let start = h.undo_stack.len() - h.max_depth
+        for i in start..h.undo_stack.len() {
+            trimmed.push(h.undo_stack[i].clone())
+        }
+        h.undo_stack = move trimmed
+    }
+    h.redo_stack.clear()
+}
+
+/// Step one revision backward. Returns true when a state was restored.
+pub fn History.undo(mut h: History) -> bool {
+    if h.undo_stack.is_empty() { return false }
+    let prev = h.undo_stack.pop() catch { _ => return false }
+    let cur = std.mem.replace(mut h.current, move prev)
+    h.redo_stack.push(move cur)
+    true
+}
+
+/// Step one revision forward. Returns true when a state was restored.
+pub fn History.redo(mut h: History) -> bool {
+    if h.redo_stack.is_empty() { return false }
+    let next = h.redo_stack.pop() catch { _ => return false }
+    let cur = std.mem.replace(mut h.current, move next)
+    h.undo_stack.push(move cur)
+    true
+}

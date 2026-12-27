@@ -1,0 +1,251 @@
+namespace ortho_geom
+
+/// Geometry and editing error type returned by `ortho_geom`.
+@derive(Eq, Show)
+pub enum GeomError {
+    ZeroLengthWall
+    NotFound { what: str, id: u64 }
+    OpeningOutOfBounds { wall_id: u64, offset_mm: i64, width_mm: i64, wall_len_mm: i64 }
+    OpeningOverlap { wall_id: u64 }
+    InvalidParam { message: str }
+}
+
+/// Axis-aligned bounding box in integer millimeters.
+@derive(Copy, Eq, Show, std.Json)
+pub struct BoundsMm {
+    pub min_x: i64
+    pub min_y: i64
+    pub max_x: i64
+    pub max_y: i64
+}
+
+pub fn BoundsMm.empty() -> BoundsMm {
+    BoundsMm { min_x: 0, min_y: 0, max_x: 0, max_y: 0 }
+}
+
+pub fn BoundsMm.width(b: BoundsMm) -> i64 { b.max_x - b.min_x }
+pub fn BoundsMm.height(b: BoundsMm) -> i64 { b.max_y - b.min_y }
+
+/// Compute exact Euclidean distance between two millimeter points (in mm as f64).
+pub fn dist_f64(a: ortho_core.PtMm, b: ortho_core.PtMm) -> f64 {
+    let dx = (b.x - a.x).to_f64()
+    let dy = (b.y - a.y).to_f64()
+    std.f64.sqrt(dx * dx + dy * dy)
+}
+
+/// Rounded millimeter distance between two points.
+pub fn dist_mm(a: ortho_core.PtMm, b: ortho_core.PtMm) -> i64 {
+    std.f64.round(dist_f64(a, b)).to_i64()
+}
+
+/// 2D cross product `(b - a) x (c - a)` in `f64` to avoid `i64` overflow for large coordinates.
+pub fn cross_f64(a: ortho_core.PtMm, b: ortho_core.PtMm, c: ortho_core.PtMm) -> f64 {
+    let abx = (b.x - a.x).to_f64()
+    let aby = (b.y - a.y).to_f64()
+    let acx = (c.x - a.x).to_f64()
+    let acy = (c.y - a.y).to_f64()
+    abx * acy - aby * acx
+}
+
+/// Dot product `(b - a) . (c - a)` in `f64`.
+pub fn dot_f64(a: ortho_core.PtMm, b: ortho_core.PtMm, c: ortho_core.PtMm) -> f64 {
+    let abx = (b.x - a.x).to_f64()
+    let aby = (b.y - a.y).to_f64()
+    let acx = (c.x - a.x).to_f64()
+    let acy = (c.y - a.y).to_f64()
+    abx * acx + aby * acy
+}
+
+/// Result of projecting point `p` onto segment `a -> b`.
+@derive(Copy, Eq, Show)
+pub struct Projection {
+    pub point: ortho_core.PtMm
+    pub dist_mm: i64
+    pub offset_mm: i64
+    pub t_milli: i64    // parameter t in [0..1000]
+}
+
+pub fn project_point_on_seg(
+    p: ortho_core.PtMm,
+    a: ortho_core.PtMm,
+    b: ortho_core.PtMm,
+) -> Projection {
+    let dx = (b.x - a.x).to_f64()
+    let dy = (b.y - a.y).to_f64()
+    let len2 = dx * dx + dy * dy
+    if len2 <= 1e-6 {
+        return Projection { point: a, dist_mm: dist_mm(p, a), offset_mm: 0, t_milli: 0 }
+    }
+    let raw_t = (((p.x - a.x).to_f64() * dx) + ((p.y - a.y).to_f64() * dy)) / len2
+    let t = if raw_t < 0.0 { 0.0 } else if raw_t > 1.0 { 1.0 } else { raw_t }
+    let px = std.f64.round(a.x.to_f64() + dx * t).to_i64()
+    let py = std.f64.round(a.y.to_f64() + dy * t).to_i64()
+    let pt = ortho_core.PtMm.new(px, py)
+    let len = std.f64.sqrt(len2)
+    Projection {
+        point: pt
+        dist_mm: dist_mm(p, pt)
+        offset_mm: std.f64.round(len * t).to_i64()
+        t_milli: std.f64.round(t * 1000.0).to_i64()
+    }
+}
+
+/// Strict interior or boundary intersection point of two segments `a-b` and `c-d`.
+/// Returns `.None` if parallel/collinear or disjoint.
+pub fn seg_proper_intersect(
+    a: ortho_core.PtMm,
+    b: ortho_core.PtMm,
+    c: ortho_core.PtMm,
+    d: ortho_core.PtMm,
+) -> Option<ortho_core.PtMm> {
+    let r_x = (b.x - a.x).to_f64()
+    let r_y = (b.y - a.y).to_f64()
+    let s_x = (d.x - c.x).to_f64()
+    let s_y = (d.y - c.y).to_f64()
+    let denom = r_x * s_y - r_y * s_x
+    if denom.abs() < 1e-6 { return .None }
+    let qp_x = (c.x - a.x).to_f64()
+    let qp_y = (c.y - a.y).to_f64()
+    let t = (qp_x * s_y - qp_y * s_x) / denom
+    let u = (qp_x * r_y - qp_y * r_x) / denom
+    let eps = 1e-6
+    if t >= -eps && t <= 1.0 + eps && u >= -eps && u <= 1.0 + eps {
+        let ix = std.f64.round(a.x.to_f64() + t * r_x).to_i64()
+        let iy = std.f64.round(a.y.to_f64() + t * r_y).to_i64()
+        return .Some(ortho_core.PtMm.new(ix, iy))
+    }
+    .None
+}
+
+/// True when point `p` lies strictly on the interior of segment `a-b` within `tol_mm`.
+pub fn point_strictly_on_seg(
+    p: ortho_core.PtMm,
+    a: ortho_core.PtMm,
+    b: ortho_core.PtMm,
+    tol_mm: i64,
+) -> bool {
+    if dist_mm(p, a) <= tol_mm || dist_mm(p, b) <= tol_mm { return false }
+    let proj = project_point_on_seg(p, a, b)
+    proj.dist_mm <= tol_mm && proj.t_milli > 0 && proj.t_milli < 1000
+}
+
+/// Twice the signed area of a closed polygon via Shoelace formula (positive = CCW).
+pub fn signed_area_2x(poly: [ortho_core.PtMm]) -> i64 {
+    let n = poly.len()
+    if n < 3 { return 0 }
+    let sum: i64 = 0
+    for i in 0..n {
+        let p = poly[i]
+        let q = poly[(i + 1) % n]
+        sum += p.x * q.y - q.x * p.y
+    }
+    sum
+}
+
+/// Exact perimeter in millimeters of a closed polygon.
+pub fn polygon_perimeter_mm(poly: [ortho_core.PtMm]) -> i64 {
+    let n = poly.len()
+    if n < 2 { return 0 }
+    let total: f64 = 0.0
+    for i in 0..n {
+        total += dist_f64(poly[i], poly[(i + 1) % n])
+    }
+    std.f64.round(total).to_i64()
+}
+
+/// Area-weighted centroid of a simple polygon (falls back to vertex average if degenerate).
+pub fn polygon_centroid(poly: [ortho_core.PtMm]) -> ortho_core.PtMm {
+    let n = poly.len()
+    if n == 0 { return ortho_core.PtMm.new(0, 0) }
+    let a2 = signed_area_2x(poly)
+    if a2 == 0 {
+        let sx: i64 = 0
+        let sy: i64 = 0
+        for p in poly {
+            sx += p.x
+            sy += p.y
+        }
+        return ortho_core.PtMm.new(sx / n.to_i64(), sy / n.to_i64())
+    }
+    let cx: f64 = 0.0
+    let cy: f64 = 0.0
+    for i in 0..n {
+        let p = poly[i]
+        let q = poly[(i + 1) % n]
+        let f = (p.x * q.y - q.x * p.y).to_f64()
+        cx += (p.x + q.x).to_f64() * f
+        cy += (p.y + q.y).to_f64() * f
+    }
+    let denom = 3.0 * a2.to_f64()
+    ortho_core.PtMm.new(std.f64.round(cx / denom).to_i64(), std.f64.round(cy / denom).to_i64())
+}
+
+/// Standard ray-casting point-in-polygon test.
+pub fn point_in_polygon(p: ortho_core.PtMm, poly: [ortho_core.PtMm]) -> bool {
+    let n = poly.len()
+    if n < 3 { return false }
+    let inside = false
+    let py = p.y.to_f64()
+    let px = p.x.to_f64()
+    for i in 0..n {
+        let a = poly[i]
+        let b = poly[(i + 1) % n]
+        let ay = a.y.to_f64()
+        let by = b.y.to_f64()
+        let crosses = (ay > py) != (by > py)
+        if crosses {
+            let ax = a.x.to_f64()
+            let bx = b.x.to_f64()
+            let x_int = ax + (py - ay) * (bx - ax) / (by - ay)
+            if px < x_int {
+                inside = !inside
+            }
+        }
+    }
+    inside
+}
+
+/// Compute world bounding box covering all walls, lot, and fixtures.
+pub fn doc_bounds(doc: ortho_core.PlanDoc) -> BoundsMm {
+    let min_x: i64 = 0
+    let min_y: i64 = 0
+    let max_x: i64 = doc.lot_width_mm
+    let max_y: i64 = doc.lot_depth_mm
+    for v in doc.vertices {
+        if v.pos.x < min_x { min_x = v.pos.x }
+        if v.pos.y < min_y { min_y = v.pos.y }
+        if v.pos.x > max_x { max_x = v.pos.x }
+        if v.pos.y > max_y { max_y = v.pos.y }
+    }
+    for f in doc.fixtures {
+        let half = std.num.max<i64>(f.width_mm, f.depth_mm) / 2
+        if f.pos.x - half < min_x { min_x = f.pos.x - half }
+        if f.pos.y - half < min_y { min_y = f.pos.y - half }
+        if f.pos.x + half > max_x { max_x = f.pos.x + half }
+        if f.pos.y + half > max_y { max_y = f.pos.y + half }
+    }
+    BoundsMm { min_x, min_y, max_x, max_y }
+}
+
+/// Offset point `origin` by polar distance `len_mm` at angle `deg` (0 = +X, 90 = +Y).
+pub fn polar_offset_mm(origin: ortho_core.PtMm, len_mm: i64, deg: f64) -> ortho_core.PtMm {
+    let rad = deg * std.f64.PI / 180.0
+    let dx = std.f64.round(len_mm.to_f64() * std.f64.cos(rad)).to_i64()
+    let dy = std.f64.round(len_mm.to_f64() * std.f64.sin(rad)).to_i64()
+    ortho_core.PtMm.new(origin.x + dx, origin.y + dy)
+}
+
+/// Wall endpoints helper returning `.Some((pa, pb))`.
+pub fn wall_endpoints(doc: ortho_core.PlanDoc, w: ortho_core.Wall) -> Option<(ortho_core.PtMm, ortho_core.PtMm)> {
+    let .Some(pa) = doc.find_vertex_pos(w.a) else { return .None }
+    let .Some(pb) = doc.find_vertex_pos(w.b) else { return .None }
+    .Some((pa, pb))
+}
+
+/// Wall length in rounded millimeters.
+pub fn wall_length_mm(doc: ortho_core.PlanDoc, w: ortho_core.Wall) -> i64 {
+    match wall_endpoints(doc, w) {
+        .Some((pa, pb)) => dist_mm(pa, pb)
+        .None => 0
+    }
+}

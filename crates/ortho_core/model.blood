@@ -1,0 +1,353 @@
+namespace ortho_core
+
+/// Exact 2D world coordinate in integer millimeters (`1000 = 1.00 m`).
+@derive(Copy, Eq, Hash, Show, std.Json)
+pub struct PtMm {
+    pub x: i64
+    pub y: i64
+}
+
+pub fn PtMm.new(x: i64, y: i64) -> PtMm {
+    PtMm { x, y }
+}
+
+/// Construction material profile of a wall segment.
+@derive(Copy, Eq, Hash, Show, std.Json)
+pub enum WallKind {
+    Brick150
+    Hebel100
+    Concrete200
+    Partition90
+    SiteBoundary
+}
+
+pub fn WallKind.default_thickness_mm(k: WallKind) -> i64 {
+    match k {
+        .Brick150 => 150
+        .Hebel100 => 100
+        .Concrete200 => 200
+        .Partition90 => 90
+        .SiteBoundary => 50
+    }
+}
+
+pub fn WallKind.sku(k: WallKind) -> str {
+    match k {
+        .Brick150 => "wall_brick_150"
+        .Hebel100 => "wall_hebel_100"
+        .Concrete200 => "wall_concrete_200"
+        .Partition90 => "wall_partition_90"
+        .SiteBoundary => "none"
+    }
+}
+
+pub fn WallKind.label(k: WallKind) -> str {
+    match k {
+        .Brick150 => "Bata Merah 15 cm + Plester Aci"
+        .Hebel100 => "Bata Ringan (Hebel) 10 cm + Plester Aci"
+        .Concrete200 => "Beton Bertulang 20 cm"
+        .Partition90 => "Partisi Gypsum 9 cm"
+        .SiteBoundary => "Garis Batas Lahan"
+    }
+}
+
+pub fn WallKind.is_structural(k: WallKind) -> bool {
+    !(k is .SiteBoundary)
+}
+
+/// Node in the planar architectural wall graph.
+@derive(Copy, Eq, Hash, Show, std.Json)
+pub struct Vertex {
+    pub id: u64
+    pub pos: PtMm
+}
+
+/// Parametric wall edge connecting two vertices.
+@derive(Copy, Eq, Hash, Show, std.Json)
+pub struct Wall {
+    pub id: u64
+    pub a: u64
+    pub b: u64
+    pub thickness_mm: i64 = 150
+    pub height_mm: i64 = 3000
+    pub kind: WallKind = .Hebel100
+}
+
+/// Architectural opening hosted on a wall segment.
+@derive(Copy, Eq, Hash, Show, std.Json)
+pub enum OpeningKind {
+    DoorSingle { swing_left: bool, swing_out: bool }
+    DoorDouble { swing_out: bool }
+    DoorSliding
+    Window { sill_mm: i64 }
+    Vent { sill_mm: i64 }
+    Archway
+}
+
+pub fn OpeningKind.is_passable(k: OpeningKind) -> bool {
+    match k {
+        .DoorSingle { .. } | .DoorDouble { .. } | .DoorSliding | .Archway => true
+        .Window { .. } | .Vent { .. } => false
+    }
+}
+
+pub fn OpeningKind.is_ventilation(k: OpeningKind) -> bool {
+    match k {
+        .Window { .. } | .Vent { .. } => true
+        _ => false
+    }
+}
+
+pub fn OpeningKind.sku(k: OpeningKind) -> str {
+    match k {
+        .DoorSingle { .. } => "door_single"
+        .DoorDouble { .. } => "door_double"
+        .DoorSliding => "door_sliding"
+        .Window { .. } => "window_std"
+        .Vent { .. } => "vent_boven"
+        .Archway => "archway_finish"
+    }
+}
+
+@derive(Eq, Show, std.Json)
+pub struct Opening {
+    pub id: u64
+    pub wall_id: u64
+    pub offset_mm: i64
+    pub width_mm: i64
+    pub height_mm: i64
+    pub code: str
+    pub kind: OpeningKind
+}
+
+/// Standard 2D architectural furniture and sanitary symbols.
+@derive(Copy, Eq, Hash, Show, std.Json)
+pub enum FixtureKind {
+    BedSingle
+    BedQueen
+    BedKing
+    Sofa3Seat
+    DiningTable4
+    KitchenStove
+    KitchenSink
+    ToiletSeated
+    ShowerTray
+    Washbasin
+    CarportCar
+    StairsStraight
+}
+
+pub fn FixtureKind.default_size_mm(k: FixtureKind) -> (i64, i64) {
+    match k {
+        .BedSingle => (1000, 2000)
+        .BedQueen => (1600, 2000)
+        .BedKing => (1800, 2000)
+        .Sofa3Seat => (2100, 850)
+        .DiningTable4 => (1200, 800)
+        .KitchenStove => (750, 550)
+        .KitchenSink => (800, 550)
+        .ToiletSeated => (450, 700)
+        .ShowerTray => (900, 900)
+        .Washbasin => (550, 450)
+        .CarportCar => (1800, 4200)
+        .StairsStraight => (1000, 2800)
+    }
+}
+
+@derive(Eq, Show, std.Json)
+pub struct Fixture {
+    pub id: u64
+    pub pos: PtMm
+    pub width_mm: i64
+    pub depth_mm: i64
+    pub rot_deg: i32
+    pub label: str
+    pub kind: FixtureKind
+}
+
+/// User-assigned room metadata anchored to an interior point so room names
+/// and floor materials survive wall edits and room re-detection.
+@derive(Eq, Show, std.Json)
+pub struct RoomMeta {
+    pub anchor: PtMm
+    pub name: str
+    pub floor_sku: str
+}
+
+/// Derived closed room polygon detected automatically from the wall graph.
+@derive(Eq, Show, std.Json)
+pub struct RoomFace {
+    pub id: u64
+    pub name: str
+    pub floor_sku: str
+    pub polygon: Vec<PtMm>
+    pub wall_ids: Vec<u64>
+    pub centroid: PtMm
+    pub area_mm2: i64
+    pub perimeter_mm: i64
+    pub is_exterior: bool
+}
+
+/// Complete serializable Ortho floor-plan document (`.ortho.json`).
+@derive(Eq, Show, std.Json)
+pub struct PlanDoc {
+    pub schema_version: u32 = 1
+    pub rev: u64 = 1
+    pub title: str = "Denah Rumah Baru"
+    pub client_name: str = ""
+    pub architect_name: str = ""
+    pub scale_denom: u32 = 100
+    pub north_deg: i32 = 0
+    pub lot_width_mm: i64 = 6000
+    pub lot_depth_mm: i64 = 12000
+    pub zone: str = "jabodetabek"
+    pub next_id: u64 = 1
+    pub vertices: Vec<Vertex> = []
+    pub walls: Vec<Wall> = []
+    pub openings: Vec<Opening> = []
+    pub fixtures: Vec<Fixture> = []
+    pub room_metas: Vec<RoomMeta> = []
+}
+
+pub fn PlanDoc.empty(title: str, lot_w_mm: i64, lot_d_mm: i64) -> PlanDoc {
+    PlanDoc {
+        title: title.clone()
+        lot_width_mm: lot_w_mm
+        lot_depth_mm: lot_d_mm
+    }
+}
+
+pub fn PlanDoc.alloc_id(mut doc: PlanDoc) -> u64 {
+    let id = doc.next_id
+    doc.next_id += 1
+    id
+}
+
+pub fn PlanDoc.find_vertex_pos(doc: PlanDoc, id: u64) -> Option<PtMm> {
+    for v in doc.vertices {
+        if v.id == id { return .Some(v.pos) }
+    }
+    .None
+}
+
+pub fn PlanDoc.find_vertex_idx(doc: PlanDoc, id: u64) -> Option<u64> {
+    for i in 0..doc.vertices.len() {
+        if doc.vertices[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+pub fn PlanDoc.find_wall_idx(doc: PlanDoc, id: u64) -> Option<u64> {
+    for i in 0..doc.walls.len() {
+        if doc.walls[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+pub fn PlanDoc.find_opening_idx(doc: PlanDoc, id: u64) -> Option<u64> {
+    for i in 0..doc.openings.len() {
+        if doc.openings[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+pub fn PlanDoc.find_fixture_idx(doc: PlanDoc, id: u64) -> Option<u64> {
+    for i in 0..doc.fixtures.len() {
+        if doc.fixtures[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+pub fn PlanDoc.get_or_add_vertex(mut doc: PlanDoc, pos: PtMm) -> u64 {
+    for v in doc.vertices {
+        if v.pos == pos { return v.id }
+    }
+    let id = doc.alloc_id()
+    doc.vertices.push(Vertex { id, pos })
+    id
+}
+
+pub fn PlanDoc.add_wall_raw(
+    mut doc: PlanDoc,
+    a: PtMm,
+    b: PtMm,
+    thickness_mm: i64,
+    height_mm: i64,
+    kind: WallKind,
+) -> u64 {
+    let va = doc.get_or_add_vertex(a)
+    let vb = doc.get_or_add_vertex(b)
+    let id = doc.alloc_id()
+    doc.walls.push(Wall { id, a: va, b: vb, thickness_mm, height_mm, kind })
+    doc.rev += 1
+    id
+}
+
+pub fn PlanDoc.add_opening_raw(
+    mut doc: PlanDoc,
+    wall_id: u64,
+    offset_mm: i64,
+    width_mm: i64,
+    height_mm: i64,
+    code: str,
+    kind: OpeningKind,
+) -> u64 {
+    let id = doc.alloc_id()
+    doc.openings.push(Opening { id, wall_id, offset_mm, width_mm, height_mm, code: code.clone(), kind })
+    doc.rev += 1
+    id
+}
+
+pub fn PlanDoc.add_fixture_raw(
+    mut doc: PlanDoc,
+    pos: PtMm,
+    width_mm: i64,
+    depth_mm: i64,
+    rot_deg: i32,
+    label: str,
+    kind: FixtureKind,
+) -> u64 {
+    let id = doc.alloc_id()
+    doc.fixtures.push(Fixture { id, pos, width_mm, depth_mm, rot_deg, label: label.clone(), kind })
+    doc.rev += 1
+    id
+}
+
+pub fn PlanDoc.set_room_meta(mut doc: PlanDoc, anchor: PtMm, name: str, floor_sku: str) {
+    for i in 0..doc.room_metas.len() {
+        let m = doc.room_metas[i]
+        let dx = (m.anchor.x - anchor.x).abs()
+        let dy = (m.anchor.y - anchor.y).abs()
+        if dx <= 300 && dy <= 300 {
+            doc.room_metas[i] = RoomMeta { anchor, name: name.clone(), floor_sku: floor_sku.clone() }
+            doc.rev += 1
+            return
+        }
+    }
+    doc.room_metas.push(RoomMeta { anchor, name: name.clone(), floor_sku: floor_sku.clone() })
+    doc.rev += 1
+}
+
+/// Remove vertices not referenced by any wall.
+pub fn PlanDoc.prune_orphan_vertices(mut doc: PlanDoc) {
+    let kept: Vec<Vertex> = []
+    for v in doc.vertices {
+        let used = false
+        for w in doc.walls {
+            if w.a == v.id || w.b == v.id {
+                used = true
+                break
+            }
+        }
+        if used { kept.push(v) }
+    }
+    doc.vertices = move kept
+}
+
+pub fn PlanDoc.to_json(doc: PlanDoc) -> str {
+    std.json.encode<PlanDoc>(doc)
+}
+
+pub fn PlanDoc.from_json(src: str) -> PlanDoc fails { std.json.Bad } {
+    std.json.decode<PlanDoc>(src)?
+}

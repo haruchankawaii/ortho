@@ -1,0 +1,105 @@
+namespace ortho_rab
+
+/// Regional construction price catalog item (prices stored in exact integer Rupiah).
+@derive(Eq, Show, std.Json)
+pub struct PriceItem {
+    pub sku: str
+    pub category: str
+    pub label: str
+    pub unit: str
+    pub unit_price_idr: i64
+    pub waste_pct: i64          // e.g., 10 = 10%
+    pub pack_cov_cm2: i64       // e.g., 14400 = 1.44 m2 per box (granit 60x60)
+}
+
+/// Regional multiplier in percent (`100` = Jabodetabek baseline).
+pub fn zone_factor_pct(zone: str) -> i64 {
+    match zone {
+        "jabodetabek" => 100
+        "bali" => 108
+        "jateng" => 84
+        "jatim" => 88
+        "sumatera" => 95
+        _ => 100
+    }
+}
+
+pub fn zone_label(zone: str) -> str {
+    match zone {
+        "jabodetabek" => "Jabodetabek (100%)"
+        "bali" => "Bali (108%)"
+        "jateng" => "Jawa Tengah & DIY (84%)"
+        "jatim" => "Jawa Timur (88%)"
+        "sumatera" => "Sumatera (95%)"
+        _ => "Standar Nasional (100%)"
+    }
+}
+
+/// Built-in Indonesian residential material & labor catalog (AHSP-inspired baseline).
+pub fn lookup_item(sku: str, zone: str) -> PriceItem {
+    let base = match sku {
+        "wall_hebel_100" => PriceItem {
+            sku: "wall_hebel_100", category: "Dinding", label: "Pasangan Bata Ringan 10cm + Plester Aci",
+            unit: "m2", unit_price_idr: 215_000, waste_pct: 5, pack_cov_cm2: 10_000,
+        }
+        "wall_brick_150" => PriceItem {
+            sku: "wall_brick_150", category: "Dinding", label: "Pasangan Bata Merah 15cm + Plester Aci",
+            unit: "m2", unit_price_idr: 245_000, waste_pct: 5, pack_cov_cm2: 10_000,
+        }
+        "wall_concrete_200" => PriceItem {
+            sku: "wall_concrete_200", category: "Struktur", label: "Dinding Beton Bertulang 20cm",
+            unit: "m2", unit_price_idr: 520_000, waste_pct: 5, pack_cov_cm2: 10_000,
+        }
+        "wall_partition_90" => PriceItem {
+            sku: "wall_partition_90", category: "Dinding", label: "Partisi Gypsum Rangka Hollow 9cm",
+            unit: "m2", unit_price_idr: 165_000, waste_pct: 5, pack_cov_cm2: 10_000,
+        }
+        "floor_granit_60" => PriceItem {
+            sku: "floor_granit_60", category: "Lantai", label: "Granit Tile 60x60 + Pasang (1.44 m2/dus)",
+            unit: "dus", unit_price_idr: 285_000, waste_pct: 10, pack_cov_cm2: 14_400,
+        }
+        "floor_keramik_40" => PriceItem {
+            sku: "floor_keramik_40", category: "Lantai", label: "Keramik Lantai 40x40 + Pasang (1.00 m2/dus)",
+            unit: "dus", unit_price_idr: 145_000, waste_pct: 10, pack_cov_cm2: 10_000,
+        }
+        "floor_keramik_km_30" => PriceItem {
+            sku: "floor_keramik_km_30", category: "Lantai", label: "Keramik Anti-Slip KM 30x30 + Pasang (1.00 m2/dus)",
+            unit: "dus", unit_price_idr: 155_000, waste_pct: 12, pack_cov_cm2: 10_000,
+        }
+        "paint_interior" => PriceItem {
+            sku: "paint_interior", category: "Finishing", label: "Cat Tembok Interior 2 Lapis + Sealer (10 m2/L)",
+            unit: "liter", unit_price_idr: 65_000, waste_pct: 5, pack_cov_cm2: 100_000,
+        }
+        "door_single" => PriceItem {
+            sku: "door_single", category: "Bukaan", label: "Pintu Panel + Kusen + Engsel/Handle",
+            unit: "unit", unit_price_idr: 1_850_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "door_double" => PriceItem {
+            sku: "door_double", category: "Bukaan", label: "Pintu Ganda + Kusen + Hardware",
+            unit: "unit", unit_price_idr: 3_400_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "door_sliding" => PriceItem {
+            sku: "door_sliding", category: "Bukaan", label: "Pintu Sliding Aluminium + Rel",
+            unit: "unit", unit_price_idr: 2_650_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "window_std" => PriceItem {
+            sku: "window_std", category: "Bukaan", label: "Jendela Aluminium + Kaca 5mm",
+            unit: "unit", unit_price_idr: 1_250_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "vent_boven" => PriceItem {
+            sku: "vent_boven", category: "Bukaan", label: "Bovenlight / Ventilasi Aluminium",
+            unit: "unit", unit_price_idr: 480_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "archway_finish" => PriceItem {
+            sku: "archway_finish", category: "Bukaan", label: "Finishing Tali Air & Sudut Bukaan",
+            unit: "unit", unit_price_idr: 320_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        _ => PriceItem {
+            sku: sku.clone(), category: "Lainnya", label: "Material Standar",
+            unit: "m2", unit_price_idr: 150_000, waste_pct: 10, pack_cov_cm2: 10_000,
+        }
+    }
+    let factor = zone_factor_pct(zone)
+    let adj = (base.unit_price_idr * factor) / 100
+    PriceItem { unit_price_idr: adj, ..base }
+}

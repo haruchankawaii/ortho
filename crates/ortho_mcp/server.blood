@@ -1,0 +1,210 @@
+namespace ortho_mcp
+
+@derive(std.Json)
+priv struct PathArgs {
+    pub path: str
+}
+
+@derive(std.Json)
+priv struct PresetArgs {
+    pub preset: str
+    pub out_path: str
+}
+
+@derive(std.Json)
+priv struct ApplyArgs {
+    pub path: str
+    pub cmd: ortho_core.EditCmd
+}
+
+@derive(std.Json)
+priv struct RabArgs {
+    pub path: str
+    pub zone: str = ""
+}
+
+@derive(std.Json)
+priv struct ExportArgs {
+    pub path: str
+    pub format: str
+    pub out_path: str
+    pub paper: str = "A4"
+}
+
+@derive(std.Json)
+priv struct InspectOut {
+    pub title: str
+    pub lot_width_mm: i64
+    pub lot_depth_mm: i64
+    pub wall_count: u64
+    pub opening_count: u64
+    pub fixture_count: u64
+    pub rooms: Vec<ortho_core.RoomFace>
+    pub lint: ortho_lint.LintReport
+    pub rab: ortho_rab.RabReport
+}
+
+priv fn load_plan(path: str) -> ortho_core.PlanDoc needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let text = std.sys.Fs.read_text(path)?
+    ortho_core.PlanDoc.from_json(text)?
+}
+
+priv fn save_plan(path: str, doc: ortho_core.PlanDoc) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let encoded = doc.to_json()
+    let pretty = std.json.format_pretty(encoded) ?? encoded
+    std.sys.write_text(path, pretty)?
+}
+
+/// Build the Ortho MCP tool catalog.
+pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
+    let s_path = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}"#)?
+    let s_path_lint = s_path.clone()
+    let s_preset = mcp.Schema.parse(r#"{"type":"object","properties":{"preset":{"type":"string"},"out_path":{"type":"string"}},"required":["preset","out_path"]}"#)?
+    let s_apply = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"cmd":{"type":"object"}},"required":["path","cmd"]}"#)?
+    let s_rab = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"zone":{"type":"string"}},"required":["path"]}"#)?
+    let s_export = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"format":{"type":"string"},"out_path":{"type":"string"},"paper":{"type":"string"}},"required":["path","format","out_path"]}"#)?
+
+    mcp.Catalog.new(tools: [
+        mcp.Tool.new("plan_preset", "Create a new Ortho floor plan file from a residential preset (tipe45, tipe36, studio, empty).", move s_preset),
+        mcp.Tool.new("plan_inspect", "Inspect an Ortho floor plan: returns detected rooms with m2 areas, architectural lint report, and exact Rupiah RAB.", move s_path),
+        mcp.Tool.new("plan_apply", "Apply an EditCmd (AddWall, PlaceOpening, PlaceFixture, MoveVertex, SetRoomMeta, etc.) to an Ortho plan file.", move s_apply),
+        mcp.Tool.new("plan_lint", "Run Ortho's real-time architectural & ergonomic linter (door collisions, unreachable rooms, ventilation).", move s_path_lint),
+        mcp.Tool.new("plan_rab", "Calculate parametric BOQ & exact Rupiah RAB estimate for an Ortho plan.", move s_rab),
+        mcp.Tool.new("plan_export", "Export Paket Tukang deliverables (pdf, svg, png, dxf) from an Ortho plan file.", move s_export),
+    ])?
+}
+
+/// Dispatch one MCP `CallTool` payload and return a structured `mcp.Tool.Result`.
+pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys.Fs } {
+    match name {
+        "plan_preset" => {
+            try {
+                let a = std.json.decode<PresetArgs>(args_json)?
+                let doc = ortho_core.preset_by_name(a.preset)
+                save_plan(a.out_path, doc.clone())?
+                let rooms = ortho_geom.detect_rooms(doc)
+                mcp.Tool.Result.text("Created preset '${a.preset}' at ${a.out_path} (${rooms.len()} rooms, ${doc.walls.len()} walls).")
+            } catch {
+                std.json.Bad { .. } => mcp.Tool.Result.error("Invalid JSON arguments for plan_preset.")
+                std.sys.IoError { .. } => mcp.Tool.Result.error("Failed to write plan file.")
+            }
+        }
+        "plan_inspect" => {
+            try {
+                let a = std.json.decode<PathArgs>(args_json)?
+                let doc = load_plan(a.path)?
+                let rooms = ortho_geom.detect_rooms(doc)
+                let lint = ortho_lint.check_plan(doc, rooms.view_of())
+                let rab = ortho_rab.estimate(doc, rooms.view_of())
+                let out = InspectOut {
+                    title: doc.title
+                    lot_width_mm: doc.lot_width_mm
+                    lot_depth_mm: doc.lot_depth_mm
+                    wall_count: doc.walls.len()
+                    opening_count: doc.openings.len()
+                    fixture_count: doc.fixtures.len()
+                    rooms: move rooms
+                    lint: move lint
+                    rab: move rab
+                }
+                mcp.Tool.Result.text(std.json.encode<InspectOut>(out))
+            } catch {
+                _ => mcp.Tool.Result.error("Failed to inspect plan.")
+            }
+        }
+        "plan_apply" => {
+            try {
+                let a = std.json.decode<ApplyArgs>(args_json)?
+                let doc = load_plan(a.path)?
+                let msg = ortho_geom.apply_command(mut doc, a.cmd)?
+                save_plan(a.path, doc.clone())?
+                let rooms = ortho_geom.detect_rooms(doc)
+                let lint = ortho_lint.check_plan(doc, rooms.view_of())
+                mcp.Tool.Result.text("${msg}. Rooms: ${rooms.len()}, Lint errors: ${lint.error_count}, warnings: ${lint.warning_count}.")
+            } catch {
+                _ => mcp.Tool.Result.error("Failed to apply command to plan.")
+            }
+        }
+        "plan_lint" => {
+            try {
+                let a = std.json.decode<PathArgs>(args_json)?
+                let doc = load_plan(a.path)?
+                let rooms = ortho_geom.detect_rooms(doc)
+                let lint = ortho_lint.check_plan(doc, rooms.view_of())
+                mcp.Tool.Result.text(std.json.encode<ortho_lint.LintReport>(lint))
+            } catch {
+                _ => mcp.Tool.Result.error("Failed to lint plan.")
+            }
+        }
+        "plan_rab" => {
+            try {
+                let a = std.json.decode<RabArgs>(args_json)?
+                let doc = load_plan(a.path)?
+                if !a.zone.is_empty() { doc.zone = a.zone }
+                let rooms = ortho_geom.detect_rooms(doc)
+                let rab = ortho_rab.estimate(doc, rooms.view_of())
+                mcp.Tool.Result.text(std.json.encode<ortho_rab.RabReport>(rab))
+            } catch {
+                _ => mcp.Tool.Result.error("Failed to calculate RAB.")
+            }
+        }
+        "plan_export" => {
+            try {
+                let a = std.json.decode<ExportArgs>(args_json)?
+                let doc = load_plan(a.path)?
+                let rooms = ortho_geom.detect_rooms(doc)
+                let rab = ortho_rab.estimate(doc, rooms.view_of())
+                match a.format {
+                    "pdf" => {
+                        let paper = if a.paper == "A3" { ortho_export.PaperSize.A3Landscape } else { ortho_export.PaperSize.A4Landscape }
+                        let bytes = ortho_export.export_pdf(doc, rooms.view_of(), rab, paper)
+                        std.sys.Fs.write(a.out_path, bytes)?
+                        mcp.Tool.Result.text("Exported vector PDF (${a.paper}) to ${a.out_path}.")
+                    }
+                    "svg" => {
+                        let text = ortho_export.export_svg(doc, rooms.view_of(), rab, false)
+                        std.sys.write_text(a.out_path, text)?
+                        mcp.Tool.Result.text("Exported SVG blueprint to ${a.out_path}.")
+                    }
+                    "png" => {
+                        let bytes = ortho_export.export_png(doc, rooms.view_of(), rab, 2400)?
+                        std.sys.Fs.write(a.out_path, bytes)?
+                        mcp.Tool.Result.text("Exported high-DPI PNG to ${a.out_path}.")
+                    }
+                    "dxf" => {
+                        let text = ortho_export.export_dxf(doc, rooms.view_of())
+                        std.sys.write_text(a.out_path, text)?
+                        mcp.Tool.Result.text("Exported ASCII DXF R12 to ${a.out_path}.")
+                    }
+                    _ => mcp.Tool.Result.error("Unsupported format '${a.format}'. Use pdf, svg, png, or dxf.")
+                }
+            } catch {
+                _ => mcp.Tool.Result.error("Failed to export plan.")
+            }
+        }
+        _ => mcp.Tool.Result.error("Unknown tool: ${name}")
+    }
+}
+
+/// Run the Ortho stdio MCP server loop.
+pub fn run_stdio() -> u8 needs { std.sys.Stdio, std.sys.Fs } {
+    try {
+        let catalog = build_catalog()?
+        let session = mcp.Session.new(mcp.Session.Config.new("ortho", "0.1.0"), move catalog)?
+        let runner = mcp.stdio.Runner.new()
+        while runner.next(mut session)? is .Some(event) {
+            match move event {
+                .CallTool(call) => {
+                    let args_str = call.arguments_raw
+                    let res = handle_tool(call.name, args_str)
+                    let _ = session.reply_tool(call.id, move res)
+                }
+                _ => ()
+            }
+        }
+        0u8
+    } catch {
+        mcp.Error { message, .. } => { std.sys.Stdio.eprintln("ortho mcp: $message"); 1u8 }
+        mcp.stdio.Error { message, .. } => { std.sys.Stdio.eprintln("ortho mcp: $message"); 1u8 }
+    }
+}

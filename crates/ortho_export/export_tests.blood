@@ -1,0 +1,60 @@
+namespace ortho_export
+
+test "exported PDF 1.7 passes pkg/pdf structural check and text extraction" {
+    let doc = ortho_core.preset_tipe45()
+    let rooms = ortho_geom.detect_rooms(doc)
+    let rab = ortho_rab.estimate(doc, rooms.view_of())
+
+    let pdf_bytes = export_pdf(doc, rooms.view_of(), rab, .A4Landscape)
+    assert pdf_bytes.len() > 500
+
+    let parsed = pdf.parse_doc(pdf_bytes.view_of())?
+    let summary = pdf.check_doc(pdf_bytes.view_of(), mut parsed)?
+    assert summary.pages == 2
+
+    let pages = pdf.collect_pages(pdf_bytes.view_of(), mut parsed)?
+    assert pages.len() == 2
+
+    let text_buf = std.bytes.Bytes.new()
+    pdf.extract_all_text(pdf_bytes.view_of(), mut parsed, pages.view_of(), mut text_buf)?
+    let extracted = text_buf.to_str()?
+    assert extracted.contains("ORTHO BLUEPRINT")
+    assert extracted.contains("Kamar Tidur Utama")
+    assert extracted.contains("JADWAL BUKAAN")
+    assert extracted.contains("Rp ")
+}
+
+test "exported SVG and PNG HD encode cleanly via pkg/svg and pkg/image" {
+    let doc = ortho_core.preset_tipe45()
+    let rooms = ortho_geom.detect_rooms(doc)
+    let rab = ortho_rab.estimate(doc, rooms.view_of())
+
+    let svg_str = export_svg(doc, rooms.view_of(), rab, false)
+    assert svg_str.starts_with("<svg")
+    assert svg_str.contains("Kamar Tidur Utama")
+    assert svg_str.contains("</svg>")
+
+    let png_bytes = export_png(doc, rooms.view_of(), rab, 800)?
+    assert png_bytes.len() > 1000
+    // PNG magic signature
+    assert png_bytes[0] == 137u8
+    assert png_bytes[1] == 80u8
+    assert png_bytes[2] == 78u8
+    assert png_bytes[3] == 71u8
+
+    let hdr = image.inspect(png_bytes.view_of(), image.Caps.default())?
+    assert hdr.format is .Png
+    assert hdr.w == 800
+}
+
+test "exported DXF R12 contains standard CAD sections and entities" {
+    let doc = ortho_core.preset_tipe45()
+    let rooms = ortho_geom.detect_rooms(doc)
+    let dxf = export_dxf(doc, rooms.view_of())
+    assert dxf.contains("SECTION")
+    assert dxf.contains("ENTITIES")
+    assert dxf.contains("A-WALL")
+    assert dxf.contains("A-DOOR")
+    assert dxf.contains("ARC")
+    assert dxf.contains("EOF")
+}

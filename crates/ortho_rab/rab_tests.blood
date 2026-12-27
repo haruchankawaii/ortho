@@ -1,0 +1,37 @@
+namespace ortho_rab
+
+test "format_idr formats Rupiah cleanly with dot separators" {
+    assert format_idr(0) == "Rp 0"
+    assert format_idr(1500) == "Rp 1.500"
+    assert format_idr(62_850_000) == "Rp 62.850.000"
+}
+
+test "tipe45 RAB produces exact non-zero Rupiah breakdown and opening schedule" {
+    let doc = ortho_core.preset_tipe45()
+    let rooms = ortho_geom.detect_rooms(doc)
+    let report = estimate(doc, rooms.view_of())
+
+    assert report.total_floor_m2_x100 == 4500
+    assert report.total_wall_net_m2_x100 > 0
+    assert report.total_idr > 10_000_000
+    assert report.lines.len() >= 4
+    assert report.schedule.len() >= 4
+
+    // Verify exact sum of line subtotals equals grand total (zero drift)
+    let sum: i64 = 0
+    for l in report.lines {
+        sum += l.subtotal_idr
+    }
+    assert sum == report.total_idr
+}
+
+test "regional pricing scales jabodetabek vs jateng accurately" {
+    let d1 = ortho_core.preset_tipe45()
+    let r1 = estimate(d1, ortho_geom.detect_rooms(d1).view_of())
+
+    let d2 = ortho_core.preset_tipe45()
+    d2.zone = "jateng"
+    let r2 = estimate(d2, ortho_geom.detect_rooms(d2).view_of())
+
+    assert r2.total_idr < r1.total_idr
+}

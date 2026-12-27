@@ -1,0 +1,10 @@
+Package {
+    name: "ortho_rab"
+    caps: []
+    test_caps: []
+    deps: [
+        Dep { name: "ortho_core" }
+        Dep { name: "ortho_geom" }
+        Dep { name: "decimal", source: .Blood }
+    ]
+}

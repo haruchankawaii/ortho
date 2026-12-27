@@ -1,0 +1,232 @@
+export interface PtMm { x: number; y: number }
+
+export interface Vertex { id: number; pos: PtMm }
+export interface Wall {
+  id: number
+  a: number
+  b: number
+  thickness_mm: number
+  height_mm: number
+  kind: string
+}
+export interface Opening {
+  id: number
+  wall_id: number
+  offset_mm: number
+  width_mm: number
+  height_mm: number
+  code: string
+  kind: any
+}
+export interface Fixture {
+  id: number
+  pos: PtMm
+  width_mm: number
+  depth_mm: number
+  rot_deg: number
+  label: string
+  kind: string
+}
+export interface RoomMeta { anchor: PtMm; name: string; floor_sku: string }
+
+export interface PlanDoc {
+  schema_version: number
+  rev: number
+  title: string
+  client_name: string
+  architect_name: string
+  scale_denom: number
+  north_deg: number
+  lot_width_mm: number
+  lot_depth_mm: number
+  zone: string
+  next_id: number
+  vertices: Vertex[]
+  walls: Wall[]
+  openings: Opening[]
+  fixtures: Fixture[]
+  room_metas: RoomMeta[]
+}
+
+export interface RoomFace {
+  id: number
+  name: string
+  floor_sku: string
+  polygon: PtMm[]
+  wall_ids: number[]
+  centroid: PtMm
+  area_mm2: number
+  perimeter_mm: number
+  is_exterior: boolean
+}
+
+export interface EvalSnapshot {
+  rev: number
+  bounds: { min_x: number; min_y: number; max_x: number; max_y: number }
+  wall_polys: { wall_id: number; kind: string; corners: PtMm[] }[]
+  opening_renders: {
+    opening_id: number
+    wall_id: number
+    code: string
+    kind: any
+    p_start: PtMm
+    p_end: PtMm
+    hinge: PtMm
+    leaf_tip: PtMm
+    swing_radius_mm: number
+    arc_start_deg: number
+    arc_end_deg: number
+    thickness_mm: number
+  }[]
+  rooms: RoomFace[]
+  auto_dims: {
+    a: PtMm
+    b: PtMm
+    ext_a: PtMm
+    ext_b: PtMm
+    label: string
+    is_horizontal: boolean
+    is_total: boolean
+  }[]
+  lint: {
+    error_count: number
+    warning_count: number
+    diagnostics: { code: string; severity: string; message: string; at: PtMm; related_id: number }[]
+  }
+  rab: {
+    zone: string
+    zone_label: string
+    total_floor_m2_x100: number
+    total_wall_net_m2_x100: number
+    total_idr: number
+    total_formatted: string
+    cost_per_m2_idr: number
+    cost_per_m2_formatted: string
+    lines: {
+      category: string
+      sku: string
+      label: string
+      qty_display: string
+      unit: string
+      unit_price_idr: number
+      subtotal_idr: number
+      subtotal_formatted: string
+    }[]
+    schedule: {
+      code: string
+      kind_label: string
+      width_mm: number
+      height_mm: number
+      sill_mm: number
+      count: number
+    }[]
+  }
+}
+
+export interface SnapResult {
+  pos: PtMm
+  kind: string
+  wall_id: number | null
+  vertex_id: number | null
+  offset_on_wall_mm: number | null
+}
+
+type WasmFn = (outPtr: number, outCap: number, inPtr: number, inLen: number) => number
+
+interface OrthoExports {
+  memory: WebAssembly.Memory
+  blood_alloc: (size: number, align: number) => number
+  ortho_wasm_preset: WasmFn
+  ortho_wasm_evaluate: WasmFn
+  ortho_wasm_apply: WasmFn
+  ortho_wasm_snap: WasmFn
+  ortho_wasm_parse_cmd: WasmFn
+  ortho_wasm_export_pdf: WasmFn
+  ortho_wasm_export_svg: WasmFn
+  ortho_wasm_export_png: WasmFn
+  ortho_wasm_export_dxf: WasmFn
+}
+
+const OUT_CAP = 6 * 1024 * 1024  // 6 MiB output buffer (fits high-DPI PNG & multi-page PDF)
+const IN_CAP = 1 * 1024 * 1024   // 1 MiB input buffer
+
+export class OrthoEngine {
+  private api: OrthoExports
+  private outAddr: number
+  private inAddr: number
+  private enc = new TextEncoder()
+  private dec = new TextDecoder()
+
+  private constructor(api: OrthoExports) {
+    this.api = api
+    this.outAddr = api.blood_alloc(OUT_CAP, 8)
+    this.inAddr = api.blood_alloc(IN_CAP, 8)
+  }
+
+  static async load(url = "/ortho.wasm"): Promise<OrthoEngine> {
+    const resp = await fetch(url)
+    if (!resp.ok) throw new Error(`Gagal memuat ${url}: HTTP ${resp.status}`)
+    const bytes = await resp.arrayBuffer()
+    const { instance } = await WebAssembly.instantiate(bytes, {})
+    return new OrthoEngine(instance.exports as unknown as OrthoExports)
+  }
+
+  private callRaw(fn: WasmFn, payload: string): Uint8Array {
+    const input = this.enc.encode(payload)
+    if (input.length > IN_CAP) throw new RangeError("Input terlalu besar untuk buffer Wasm")
+    new Uint8Array(this.api.memory.buffer, this.inAddr, input.length).set(input)
+    const written = fn(this.outAddr, OUT_CAP, this.inAddr, input.length) >>> 0
+    // Re-read memory.buffer after Wasm call in case memory grew
+    return new Uint8Array(this.api.memory.buffer, this.outAddr, written).slice()
+  }
+
+  private callJson<T>(fn: WasmFn, payload: string): T {
+    const raw = this.callRaw(fn, payload)
+    if (raw.length === 0) throw new Error("Blood Wasm mengembalikan respon kosong")
+    return JSON.parse(this.dec.decode(raw)) as T
+  }
+
+  preset(name: string): PlanDoc {
+    return this.callJson<PlanDoc>(this.api.ortho_wasm_preset, name)
+  }
+
+  evaluate(doc: PlanDoc): EvalSnapshot {
+    return this.callJson<EvalSnapshot>(this.api.ortho_wasm_evaluate, JSON.stringify(doc))
+  }
+
+  apply(doc: PlanDoc, cmd: any): { ok: boolean; message: string; doc: PlanDoc } {
+    return this.callJson(this.api.ortho_wasm_apply, JSON.stringify({ doc, cmd }))
+  }
+
+  snap(req: {
+    doc: PlanDoc
+    cursor: PtMm
+    ortho_anchor: PtMm | null
+    ortho_lock: boolean
+    osnap_enabled: boolean
+    grid_mm: number
+    radius_mm: number
+  }): SnapResult {
+    return this.callJson<SnapResult>(this.api.ortho_wasm_snap, JSON.stringify(req))
+  }
+
+  parseCmd(line: string, anchor: PtMm | null, cursorDeg: number): any {
+    return this.callJson(this.api.ortho_wasm_parse_cmd, JSON.stringify({ line, anchor, cursor_deg: cursorDeg }))
+  }
+
+  exportPdf(doc: PlanDoc, paper: "A4" | "A3" = "A4"): Uint8Array {
+    return this.callRaw(this.api.ortho_wasm_export_pdf, JSON.stringify({ doc, paper }))
+  }
+
+  exportSvg(doc: PlanDoc): string {
+    return this.dec.decode(this.callRaw(this.api.ortho_wasm_export_svg, JSON.stringify(doc)))
+  }
+
+  exportPng(doc: PlanDoc, widthPx = 2000): Uint8Array {
+    return this.callRaw(this.api.ortho_wasm_export_png, JSON.stringify({ doc, width_px: widthPx }))
+  }
+
+  exportDxf(doc: PlanDoc): string {
+    return this.dec.decode(this.callRaw(this.api.ortho_wasm_export_dxf, JSON.stringify(doc)))
+  }
+}

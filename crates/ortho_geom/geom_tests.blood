@@ -1,0 +1,75 @@
+namespace ortho_geom
+
+test "tipe45 preset detects all 5 interior rooms with exact m2 areas" {
+    let doc = ortho_core.preset_tipe45()
+    let rooms = detect_rooms(doc)
+    assert rooms.len() == 5
+
+    // Total building footprint 6m x 7.5m = 45.0 m2 = 45_000_000 mm2
+    let total_mm2: i64 = 0
+    for r in rooms {
+        assert r.area_mm2 > 0
+        total_mm2 += r.area_mm2
+    }
+    assert total_mm2 == 45_000_000
+}
+
+test "planar wall insertion splits crossed wall and creates 2 rooms" {
+    let doc = ortho_core.PlanDoc.empty("Split Test", 6000, 6000)
+    // Outer rectangle 6m x 4m
+    let _ = apply_command(mut doc, .AddWall { a: ortho_core.PtMm.new(0, 0), b: ortho_core.PtMm.new(6000, 0), thickness_mm: 150, height_mm: 3000, kind: .Hebel100 })?
+    let _ = apply_command(mut doc, .AddWall { a: ortho_core.PtMm.new(6000, 0), b: ortho_core.PtMm.new(6000, 4000), thickness_mm: 150, height_mm: 3000, kind: .Hebel100 })?
+    let _ = apply_command(mut doc, .AddWall { a: ortho_core.PtMm.new(6000, 4000), b: ortho_core.PtMm.new(0, 4000), thickness_mm: 150, height_mm: 3000, kind: .Hebel100 })?
+    let _ = apply_command(mut doc, .AddWall { a: ortho_core.PtMm.new(0, 4000), b: ortho_core.PtMm.new(0, 0), thickness_mm: 150, height_mm: 3000, kind: .Hebel100 })?
+
+    let r1 = detect_rooms(doc)
+    assert r1.len() == 1
+    assert r1[0].area_mm2 == 24_000_000
+
+    // Split vertically at X=2500 (from Y=0 to Y=4000) -> auto-splits top & bottom walls!
+    let _ = apply_command(mut doc, .AddWall { a: ortho_core.PtMm.new(2500, 0), b: ortho_core.PtMm.new(2500, 4000), thickness_mm: 120, height_mm: 3000, kind: .Hebel100 })?
+    let r2 = detect_rooms(doc)
+    assert r2.len() == 2
+    assert r2[0].area_mm2 + r2[1].area_mm2 == 24_000_000
+}
+
+test "OSNAP prioritizes endpoint over midpoint and grid" {
+    let doc = ortho_core.PlanDoc.empty("Snap Test", 6000, 6000)
+    let _ = apply_command(mut doc, .AddWall { a: ortho_core.PtMm.new(0, 0), b: ortho_core.PtMm.new(4000, 0), thickness_mm: 150, height_mm: 3000, kind: .Hebel100 })?
+
+    let s_end = compute_snap(doc, ortho_core.PtMm.new(4040, 20), .None, false, true, 100, 200)
+    assert s_end.kind is .Endpoint
+    assert s_end.pos == ortho_core.PtMm.new(4000, 0)
+
+    let s_mid = compute_snap(doc, ortho_core.PtMm.new(2030, 30), .None, false, true, 100, 200)
+    assert s_mid.kind is .Midpoint
+    assert s_mid.pos == ortho_core.PtMm.new(2000, 0)
+}
+
+test "AutoCAD command parser parses polar, relative, and tool commands" {
+    let anc: Option<ortho_core.PtMm> = .Some(ortho_core.PtMm.new(1000, 1000))
+    let c1 = parse_command_line("W 400<0", anc, 0.0)
+    assert c1 == .ExtendWallTo { target: ortho_core.PtMm.new(5000, 1000) }
+
+    let c2 = parse_command_line("@0,300", anc, 0.0)
+    assert c2 == .ExtendWallTo { target: ortho_core.PtMm.new(1000, 4000) }
+
+    let c3 = parse_command_line("D 90", anc, 0.0)
+    assert c3 == .SelectTool { tool: "door", param_mm: 900 }
+}
+
+test "property: arbitrary axis-aligned rectangle always has exact W*H room area" {
+    verify.property(seed: 42, trials: 40) { mut t =>
+        let w_m = t.int_span(2, 12)
+        let h_m = t.int_span(2, 12)
+        let w = w_m * 1000
+        let h = h_m * 1000
+        let doc = ortho_core.PlanDoc.empty("PBT", w, h)
+        let _ = doc.add_wall_raw(ortho_core.PtMm.new(0, 0), ortho_core.PtMm.new(w, 0), 150, 3000, .Hebel100)
+        let _ = doc.add_wall_raw(ortho_core.PtMm.new(w, 0), ortho_core.PtMm.new(w, h), 150, 3000, .Hebel100)
+        let _ = doc.add_wall_raw(ortho_core.PtMm.new(w, h), ortho_core.PtMm.new(0, h), 150, 3000, .Hebel100)
+        let _ = doc.add_wall_raw(ortho_core.PtMm.new(0, h), ortho_core.PtMm.new(0, 0), 150, 3000, .Hebel100)
+        let rooms = detect_rooms(doc)
+        rooms.len() == 1 && rooms[0].area_mm2 == w * h
+    }
+}

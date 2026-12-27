@@ -1,0 +1,44 @@
+namespace ortho_core
+
+test "PlanDoc JSON round-trip preserves tipe45 preset" {
+    let doc = preset_tipe45()
+    let encoded = doc.to_json()
+    let decoded = PlanDoc.from_json(encoded)?
+    assert decoded == doc
+    assert decoded.walls.len() == doc.walls.len()
+    assert decoded.openings.len() == doc.openings.len()
+    assert decoded.fixtures.len() == doc.fixtures.len()
+}
+
+test "History undo and redo preserve exact states" {
+    let d0 = PlanDoc.empty("Test", 6000, 12000)
+    let h = History.new(d0.clone(), 8)
+    assert !h.can_undo()
+    assert !h.can_redo()
+
+    let d1 = d0.clone()
+    let _ = d1.add_wall_raw(PtMm.new(0, 0), PtMm.new(4000, 0), 150, 3000, .Hebel100)
+    h.commit(d1.clone())
+    assert h.can_undo()
+    assert !h.can_redo()
+    assert h.current == d1
+
+    let d2 = d1.clone()
+    let _ = d2.add_wall_raw(PtMm.new(4000, 0), PtMm.new(4000, 3000), 150, 3000, .Hebel100)
+    h.commit(d2.clone())
+    assert h.undo_len() == 2
+
+    assert h.undo()
+    assert h.current == d1
+    assert h.can_redo()
+
+    assert h.undo()
+    assert h.current == d0
+    assert !h.can_undo()
+
+    assert h.redo()
+    assert h.current == d1
+    assert h.redo()
+    assert h.current == d2
+    assert !h.can_redo()
+}

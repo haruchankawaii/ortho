@@ -1,0 +1,10 @@
+Package {
+    name: "ortho"
+    version: "0.1.0"
+    entry: "ortho_cli.main"
+    caps: [.Fs, .Stdio, .Env]
+    test_caps: [.Fs, .Stdio, .Env]
+    deps: [
+        Dep { name: "ortho_cli", caps: [.Fs, .Stdio, .Env] }
+    ]
+}

@@ -1,0 +1,499 @@
+namespace ortho_export
+
+priv fn escape_xml(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let raw: [u8] = s
+    for b in raw {
+        if b == '&' { out.push_str("&amp;") }
+        else if b == '<' { out.push_str("&lt;") }
+        else if b == '>' { out.push_str("&gt;") }
+        else if b == '"' { out.push_str("&quot;") }
+        else { out.push_byte(b) }
+    }
+    out.to_str() ?? s.clone()
+}
+
+priv fn emit_text(
+    mut out: std.bytes.Bytes,
+    text: str,
+    x: f64,
+    y: f64,
+    size: f64,
+    align: u8,
+    color: str,
+    bold: bool,
+    stroke_text: bool,
+) {
+    if stroke_text {
+        let sw = if bold { size * 0.14 } else { size * 0.10 }
+        emit_svg_stroke_text(mut out, text, x, y, size * 0.85, align, color, sw)
+        return
+    }
+    let anchor = if align == 1 { "middle" } else if align == 2 { "end" } else { "start" }
+    let weight = if bold { "700" } else { "400" }
+    out.push_str("<text x=\"")
+    push_f64_2(mut out, x)
+    out.push_str("\" y=\"")
+    push_f64_2(mut out, y + size * 0.35)
+    out.push_str("\" font-family=\"Helvetica, Arial, sans-serif\" font-size=\"")
+    push_f64_2(mut out, size)
+    out.push_str("\" font-weight=\"")
+    out.push_str(weight)
+    out.push_str("\" text-anchor=\"")
+    out.push_str(anchor)
+    out.push_str("\" fill=\"")
+    out.push_str(color)
+    out.push_str("\">")
+    out.push_str(escape_xml(text))
+    out.push_str("</text>\n")
+}
+
+@derive(Copy)
+priv struct SvgXform {
+    priv off_x: f64
+    priv off_y: f64
+    priv world_min_x: f64
+    priv world_min_y: f64
+    priv safe_h: f64
+    priv scale: f64
+}
+
+priv fn SvgXform.x(xf: SvgXform, wx: f64) -> f64 {
+    xf.off_x + (wx - xf.world_min_x) * xf.scale
+}
+
+priv fn SvgXform.y(xf: SvgXform, wy: f64) -> f64 {
+    xf.off_y + (xf.safe_h - (wy - xf.world_min_y)) * xf.scale
+}
+
+/// Emit a complete high-contrast architectural SVG 1.1 blueprint (A4 landscape aspect 1188 x 840 px)
+/// complete with title block (Kop Gambar), room area summary, auto-dimensions, and North arrow.
+pub fn export_svg(
+    doc: ortho_core.PlanDoc,
+    rooms: [ortho_core.RoomFace],
+    rab: ortho_rab.RabReport,
+    stroke_text: bool,
+) -> str {
+    let sheet_w: f64 = 1188.0
+    let sheet_h: f64 = 840.0
+    let margin: f64 = 24.0
+    let sidebar_w: f64 = 250.0
+    let draw_x0 = margin + 12.0
+    let draw_y0 = margin + 12.0
+    let draw_w = sheet_w - 2.0 * margin - sidebar_w - 24.0
+    let draw_h = sheet_h - 2.0 * margin - 24.0
+
+    let bounds = ortho_geom.doc_bounds(doc)
+    let pad_mm: f64 = 1850.0
+    let world_min_x = bounds.min_x.to_f64() - pad_mm
+    let world_min_y = bounds.min_y.to_f64() - pad_mm
+    let world_w = (bounds.max_x - bounds.min_x).to_f64() + 2.0 * pad_mm
+    let world_h = (bounds.max_y - bounds.min_y).to_f64() + 2.0 * pad_mm
+    let safe_w = if world_w < 1000.0 { 1000.0 } else { world_w }
+    let safe_h = if world_h < 1000.0 { 1000.0 } else { world_h }
+
+    let scale = std.num.min<f64>(draw_w / safe_w, draw_h / safe_h)
+    let off_x = draw_x0 + (draw_w - safe_w * scale) * 0.5
+    let off_y = draw_y0 + (draw_h - safe_h * scale) * 0.5
+
+    let xf = SvgXform { off_x, off_y, world_min_x, world_min_y, safe_h, scale }
+
+    let out = std.bytes.Bytes.with_capacity(32_768)
+    out.push_str("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1188\" height=\"840\" viewBox=\"0 0 1188 840\">\n")
+    // Crisp white blueprint paper + outer engineering border
+    out.push_str("<rect x=\"0\" y=\"0\" width=\"1188\" height=\"840\" fill=\"#ffffff\"/>\n")
+    out.push_str("<rect x=\"24\" y=\"24\" width=\"1140\" height=\"792\" fill=\"none\" stroke=\"#111827\" stroke-width=\"2\"/>\n")
+    out.push_str("<rect x=\"28\" y=\"28\" width=\"1132\" height=\"784\" fill=\"none\" stroke=\"#111827\" stroke-width=\"0.8\"/>\n")
+
+    // Subtle 1m background grid inside lot
+    out.push_str("<g id=\"grid\" stroke=\"#e5e7eb\" stroke-width=\"0.6\">\n")
+    let gx: i64 = 0
+    while gx <= doc.lot_width_mm {
+        let sx = xf.x(gx.to_f64())
+        let sy0 = xf.y(0.0)
+        let sy1 = xf.y(doc.lot_depth_mm.to_f64())
+        out.push_str("<line x1=\"")
+        push_f64_2(mut out, sx)
+        out.push_str("\" y1=\"")
+        push_f64_2(mut out, sy0)
+        out.push_str("\" x2=\"")
+        push_f64_2(mut out, sx)
+        out.push_str("\" y2=\"")
+        push_f64_2(mut out, sy1)
+        out.push_str("\"/>\n")
+        gx += 1000
+    }
+    let gy: i64 = 0
+    while gy <= doc.lot_depth_mm {
+        let sy = xf.y(gy.to_f64())
+        let sx0 = xf.x(0.0)
+        let sx1 = xf.x(doc.lot_width_mm.to_f64())
+        out.push_str("<line x1=\"")
+        push_f64_2(mut out, sx0)
+        out.push_str("\" y1=\"")
+        push_f64_2(mut out, sy)
+        out.push_str("\" x2=\"")
+        push_f64_2(mut out, sx1)
+        out.push_str("\" y2=\"")
+        push_f64_2(mut out, sy)
+        out.push_str("\"/>\n")
+        gy += 1000
+    }
+    out.push_str("</g>\n")
+
+    // Room subtle floor tint fills
+    out.push_str("<g id=\"rooms\">\n")
+    for r in rooms {
+        if r.polygon.len() < 3 { continue }
+        let tint = if r.floor_sku == "floor_keramik_km_30" { "#eef6ff" }
+            else if r.floor_sku == "floor_granit_60" { "#fafaf7" }
+            else { "#f7f7f4" }
+        out.push_str("<polygon fill=\"")
+        out.push_str(tint)
+        out.push_str("\" stroke=\"none\" points=\"")
+        for p in r.polygon {
+            push_f64_2(mut out, xf.x(p.x.to_f64()))
+            out.push_byte(',')
+            push_f64_2(mut out, xf.y(p.y.to_f64()))
+            out.push_byte(' ')
+        }
+        out.push_str("\"/>\n")
+    }
+    out.push_str("</g>\n")
+
+    // Fixtures (subtle architectural symbols)
+    out.push_str("<g id=\"fixtures\" fill=\"#ffffff\" stroke=\"#6b7280\" stroke-width=\"1\">\n")
+    for f in doc.fixtures {
+        let rad = f.rot_deg.to_f64() * std.f64.PI / 180.0
+        let c = std.f64.cos(rad)
+        let s = std.f64.sin(rad)
+        let hw = f.width_mm.to_f64() * 0.5
+        let hd = f.depth_mm.to_f64() * 0.5
+        let corners: [(f64, f64); 4] = [(-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)]
+        out.push_str("<polygon points=\"")
+        for pt in corners {
+            let wx = f.pos.x.to_f64() + pt.0 * c - pt.1 * s
+            let wy = f.pos.y.to_f64() + pt.0 * s + pt.1 * c
+            push_f64_2(mut out, xf.x(wx))
+            out.push_byte(',')
+            push_f64_2(mut out, xf.y(wy))
+            out.push_byte(' ')
+        }
+        out.push_str("\"/>\n")
+        // Diagonal detail line for beds/shower/carport
+        let wx0 = f.pos.x.to_f64() + (-hw) * c - (-hd) * s
+        let wy0 = f.pos.y.to_f64() + (-hw) * s + (-hd) * c
+        let wx1 = f.pos.x.to_f64() + hw * c - hd * s
+        let wy1 = f.pos.y.to_f64() + hw * s + hd * c
+        out.push_str("<line stroke=\"#9ca3af\" stroke-width=\"0.6\" x1=\"")
+        push_f64_2(mut out, xf.x(wx0))
+        out.push_str("\" y1=\"")
+        push_f64_2(mut out, xf.y(wy0))
+        out.push_str("\" x2=\"")
+        push_f64_2(mut out, xf.x(wx1))
+        out.push_str("\" y2=\"")
+        push_f64_2(mut out, xf.y(wy1))
+        out.push_str("\"/>\n")
+    }
+    out.push_str("</g>\n")
+
+    // Thickened structural walls & site boundaries
+    let wall_polys = ortho_geom.build_wall_polygons(doc)
+    out.push_str("<g id=\"walls\">\n")
+    for wp in wall_polys {
+        if wp.corners.len() < 4 { continue }
+        let fill = match wp.kind {
+            .SiteBoundary => "none"
+            .Partition90 => "#6b7280"
+            .Concrete200 => "#0f172a"
+            _ => "#1f2937"
+        }
+        let stroke = match wp.kind {
+            .SiteBoundary => "#9ca3af"
+            _ => "#0f172a"
+        }
+        let sw = if wp.kind is .SiteBoundary { "1.0" } else { "1.4" }
+        out.push_str("<polygon fill=\"")
+        out.push_str(fill)
+        out.push_str("\" stroke=\"")
+        out.push_str(stroke)
+        out.push_str("\" stroke-width=\"")
+        out.push_str(sw)
+        out.push_str("\" points=\"")
+        for p in wp.corners {
+            push_f64_2(mut out, xf.x(p.x.to_f64()))
+            out.push_byte(',')
+            push_f64_2(mut out, xf.y(p.y.to_f64()))
+            out.push_byte(' ')
+        }
+        out.push_str("\"/>\n")
+    }
+    out.push_str("</g>\n")
+
+    // Openings: door leaf + swing arc, window glass lines, vent bars
+    let op_renders = ortho_geom.build_opening_renders(doc)
+    out.push_str("<g id=\"openings\">\n")
+    for op in op_renders {
+        let sx0 = xf.x(op.p_start.x.to_f64())
+        let sy0 = xf.y(op.p_start.y.to_f64())
+        let sx1 = xf.x(op.p_end.x.to_f64())
+        let sy1 = xf.y(op.p_end.y.to_f64())
+
+        match op.kind {
+            .DoorSingle { .. } | .DoorDouble { .. } => {
+                // Door leaf
+                let hx = xf.x(op.hinge.x.to_f64())
+                let hy = xf.y(op.hinge.y.to_f64())
+                let lx = xf.x(op.leaf_tip.x.to_f64())
+                let ly = xf.y(op.leaf_tip.y.to_f64())
+                out.push_str("<line stroke=\"#111827\" stroke-width=\"1.8\" x1=\"")
+                push_f64_2(mut out, hx)
+                out.push_str("\" y1=\"")
+                push_f64_2(mut out, hy)
+                out.push_str("\" x2=\"")
+                push_f64_2(mut out, lx)
+                out.push_str("\" y2=\"")
+                push_f64_2(mut out, ly)
+                out.push_str("\"/>\n")
+
+                // Door swing arc approximated cleanly as polyline (renders in every SVG/PNG engine!)
+                let r_px = op.swing_radius_mm.to_f64() * scale
+                let a0 = op.arc_start_deg * std.f64.PI / 180.0
+                let a1 = op.arc_end_deg * std.f64.PI / 180.0
+                let diff = a1 - a0
+                let adj_diff = if diff > std.f64.PI { diff - std.f64.TAU }
+                    else if diff < -std.f64.PI { diff + std.f64.TAU }
+                    else { diff }
+                out.push_str("<path fill=\"none\" stroke=\"#4b5563\" stroke-width=\"0.9\" d=\"")
+                for step in 0..=16u64 {
+                    let frac = step.to_f64() / 16.0
+                    let ang = a0 + adj_diff * frac
+                    let ax = op.hinge.x.to_f64() + op.swing_radius_mm.to_f64() * std.f64.cos(ang)
+                    let ay = op.hinge.y.to_f64() + op.swing_radius_mm.to_f64() * std.f64.sin(ang)
+                    if step == 0 { out.push_str("M") } else { out.push_str(" L") }
+                    push_f64_2(mut out, xf.x(ax))
+                    out.push_byte(' ')
+                    push_f64_2(mut out, xf.y(ay))
+                }
+                let _ = r_px
+                out.push_str("\"/>\n")
+            }
+            .Window { .. } | .Vent { .. } => {
+                // Window frame + crisp double glazing lines
+                out.push_str("<line stroke=\"#0284c7\" stroke-width=\"2.6\" x1=\"")
+                push_f64_2(mut out, sx0)
+                out.push_str("\" y1=\"")
+                push_f64_2(mut out, sy0)
+                out.push_str("\" x2=\"")
+                push_f64_2(mut out, sx1)
+                out.push_str("\" y2=\"")
+                push_f64_2(mut out, sy1)
+                out.push_str("\"/>\n")
+                out.push_str("<line stroke=\"#ffffff\" stroke-width=\"1.0\" x1=\"")
+                push_f64_2(mut out, sx0)
+                out.push_str("\" y1=\"")
+                push_f64_2(mut out, sy0)
+                out.push_str("\" x2=\"")
+                push_f64_2(mut out, sx1)
+                out.push_str("\" y2=\"")
+                push_f64_2(mut out, sy1)
+                out.push_str("\"/>\n")
+            }
+            .DoorSliding | .Archway => {
+                out.push_str("<line stroke=\"#6b7280\" stroke-width=\"1.1\" x1=\"")
+                push_f64_2(mut out, sx0)
+                out.push_str("\" y1=\"")
+                push_f64_2(mut out, sy0)
+                out.push_str("\" x2=\"")
+                push_f64_2(mut out, sx1)
+                out.push_str("\" y2=\"")
+                push_f64_2(mut out, sy1)
+                out.push_str("\"/>\n")
+            }
+        }
+
+        // Opening code tag (P1, J1, BV1)
+        let mx = (sx0 + sx1) * 0.5
+        let my = (sy0 + sy1) * 0.5
+        emit_text(mut out, op.code, mx, my - 8.0, 9.0, 1u8, "#1d4ed8", true, stroke_text)
+    }
+    out.push_str("</g>\n")
+
+    // Automatic 2-tier outer dimension chains
+    let dims = build_auto_dimensions(doc)
+    out.push_str("<g id=\"dimensions\">\n")
+    for dm in dims {
+        let ax = xf.x(dm.a.x.to_f64())
+        let ay = xf.y(dm.a.y.to_f64())
+        let bx = xf.x(dm.b.x.to_f64())
+        let by = xf.y(dm.b.y.to_f64())
+        let eax = xf.x(dm.ext_a.x.to_f64())
+        let eay = xf.y(dm.ext_a.y.to_f64())
+        let ebx = xf.x(dm.ext_b.x.to_f64())
+        let eby = xf.y(dm.ext_b.y.to_f64())
+
+        // Extension lines
+        out.push_str("<line stroke=\"#9ca3af\" stroke-width=\"0.7\" x1=\"")
+        push_f64_2(mut out, eax)
+        out.push_str("\" y1=\"")
+        push_f64_2(mut out, eay)
+        out.push_str("\" x2=\"")
+        push_f64_2(mut out, ax)
+        out.push_str("\" y2=\"")
+        push_f64_2(mut out, ay)
+        out.push_str("\"/>\n")
+        out.push_str("<line stroke=\"#9ca3af\" stroke-width=\"0.7\" x1=\"")
+        push_f64_2(mut out, ebx)
+        out.push_str("\" y1=\"")
+        push_f64_2(mut out, eby)
+        out.push_str("\" x2=\"")
+        push_f64_2(mut out, bx)
+        out.push_str("\" y2=\"")
+        push_f64_2(mut out, by)
+        out.push_str("\"/>\n")
+
+        // Main dimension line + 45-deg architectural ticks
+        out.push_str("<line stroke=\"#111827\" stroke-width=\"1.0\" x1=\"")
+        push_f64_2(mut out, ax)
+        out.push_str("\" y1=\"")
+        push_f64_2(mut out, ay)
+        out.push_str("\" x2=\"")
+        push_f64_2(mut out, bx)
+        out.push_str("\" y2=\"")
+        push_f64_2(mut out, by)
+        out.push_str("\"/>\n")
+        for tk in [(ax, ay), (bx, by)] {
+            out.push_str("<line stroke=\"#111827\" stroke-width=\"1.4\" x1=\"")
+            push_f64_2(mut out, tk.0 - 4.0)
+            out.push_str("\" y1=\"")
+            push_f64_2(mut out, tk.1 + 4.0)
+            out.push_str("\" x2=\"")
+            push_f64_2(mut out, tk.0 + 4.0)
+            out.push_str("\" y2=\"")
+            push_f64_2(mut out, tk.1 - 4.0)
+            out.push_str("\"/>\n")
+        }
+
+        let mx = (ax + bx) * 0.5
+        let my = (ay + by) * 0.5
+        let ly = if dm.is_horizontal { my - 9.0 } else { my }
+        let lx = if dm.is_horizontal { mx } else { mx - 24.0 }
+        // White pill backdrop behind dimension digits so lines never strike through text
+        out.push_str("<rect x=\"")
+        push_f64_2(mut out, lx - 17.0)
+        out.push_str("\" y=\"")
+        push_f64_2(mut out, ly - 6.5)
+        out.push_str("\" width=\"34.00\" height=\"13.00\" fill=\"#ffffff\"/>\n")
+        emit_text(mut out, dm.label, lx, ly, 9.5, 1u8, "#111827", dm.is_total, stroke_text)
+    }
+    out.push_str("</g>\n")
+
+    // Centered room names + exact areas (m2)
+    out.push_str("<g id=\"room_labels\">\n")
+    for r in rooms {
+        let rx = xf.x(r.centroid.x.to_f64())
+        let ry = xf.y(r.centroid.y.to_f64())
+        let area_str = "${ortho_rab.format_x100(r.area_mm2 / 10_000)} m2"
+        let title_sz: f64 = if r.name.len() > 14 { 9.2 } else { 10.5 }
+        emit_text(mut out, r.name, rx, ry - 7.0, title_sz, 1u8, "#0f172a", true, stroke_text)
+        emit_text(mut out, area_str, rx, ry + 8.0, 9.0, 1u8, "#475569", false, stroke_text)
+    }
+    out.push_str("</g>\n")
+
+    // Right-hand Engineering Title Block (Kop Gambar)
+    let sb_x = sheet_w - margin - sidebar_w
+    out.push_str("<g id=\"titleblock\">\n")
+    out.push_str("<rect x=\"")
+    push_f64_2(mut out, sb_x)
+    out.push_str("\" y=\"28\" width=\"")
+    push_f64_2(mut out, sidebar_w - 4.0)
+    out.push_str("\" height=\"784\" fill=\"#f8fafc\" stroke=\"#111827\" stroke-width=\"1.2\"/>\n")
+
+    // Brand header
+    out.push_str("<rect x=\"")
+    push_f64_2(mut out, sb_x)
+    out.push_str("\" y=\"28\" width=\"")
+    push_f64_2(mut out, sidebar_w - 4.0)
+    out.push_str("\" height=\"54\" fill=\"#0f172a\"/>\n")
+    emit_text(mut out, "ORTHO BLUEPRINT", sb_x + 14.0, 50.0, 14.0, 0u8, "#ffffff", true, stroke_text)
+    emit_text(mut out, "PAKET GAMBAR KERJA", sb_x + 14.0, 68.0, 9.0, 0u8, "#94a3b8", false, stroke_text)
+
+    // North Arrow placed cleanly inside the dark header bar (top-right, zero text collision)
+    let nx_c = sb_x + sidebar_w - 30.0
+    let ny_c = 55.0
+    out.push_str("<circle cx=\"")
+    push_f64_2(mut out, nx_c)
+    out.push_str("\" cy=\"")
+    push_f64_2(mut out, ny_c)
+    out.push_str("\" r=\"15\" fill=\"none\" stroke=\"#38bdf8\" stroke-width=\"1.2\"/>\n")
+    out.push_str("<polygon fill=\"#38bdf8\" points=\"")
+    push_f64_2(mut out, nx_c)
+    out.push_byte(',')
+    push_f64_2(mut out, ny_c - 12.0)
+    out.push_byte(' ')
+    push_f64_2(mut out, nx_c - 4.5)
+    out.push_byte(',')
+    push_f64_2(mut out, ny_c + 2.0)
+    out.push_byte(' ')
+    push_f64_2(mut out, nx_c + 4.5)
+    out.push_byte(',')
+    push_f64_2(mut out, ny_c + 2.0)
+    out.push_str("\"/>\n")
+    emit_text(mut out, "U", nx_c, ny_c + 8.5, 7.5, 1u8, "#ffffff", true, stroke_text)
+
+    // Project metadata
+    emit_text(mut out, "PROYEK:", sb_x + 14.0, 102.0, 8.5, 0u8, "#64748b", true, stroke_text)
+    emit_text(mut out, doc.title, sb_x + 14.0, 118.0, 10.5, 0u8, "#0f172a", true, stroke_text)
+    let client = if doc.client_name.is_empty() { "-" } else { doc.client_name.clone() }
+    emit_text(mut out, "KLIEN: ${client}", sb_x + 14.0, 140.0, 9.5, 0u8, "#334155", false, stroke_text)
+    emit_text(mut out, "SKALA: 1:${doc.scale_denom} (SATUAN METER)", sb_x + 14.0, 158.0, 9.5, 0u8, "#334155", false, stroke_text)
+    let lot_s = "LAHAN: ${format_mm_as_m(doc.lot_width_mm)} x ${format_mm_as_m(doc.lot_depth_mm)} m"
+    emit_text(mut out, lot_s, sb_x + 14.0, 176.0, 9.5, 0u8, "#334155", false, stroke_text)
+
+    // Divider + Room Area Table
+    out.push_str("<line stroke=\"#cbd5e1\" stroke-width=\"1\" x1=\"")
+    push_f64_2(mut out, sb_x + 12.0)
+    out.push_str("\" y1=\"194\" x2=\"")
+    push_f64_2(mut out, sheet_w - margin - 14.0)
+    out.push_str("\" y2=\"194\"/>\n")
+    emit_text(mut out, "DAFTAR LUAS RUANGAN", sb_x + 14.0, 212.0, 10.0, 0u8, "#0f172a", true, stroke_text)
+
+    let ry_tbl: f64 = 234.0
+    for r in rooms {
+        if ry_tbl > 480.0 { break }
+        emit_text(mut out, r.name, sb_x + 14.0, ry_tbl, 9.0, 0u8, "#334155", false, stroke_text)
+        let a_txt = "${ortho_rab.format_x100(r.area_mm2 / 10_000)} m2"
+        emit_text(mut out, a_txt, sheet_w - margin - 16.0, ry_tbl, 9.0, 2u8, "#0f172a", true, stroke_text)
+        ry_tbl += 20.0
+    }
+
+    // Total floor area & RAB Summary Box
+    let box_y: f64 = 515.0
+    out.push_str("<rect x=\"")
+    push_f64_2(mut out, sb_x + 10.0)
+    out.push_str("\" y=\"")
+    push_f64_2(mut out, box_y)
+    out.push_str("\" width=\"")
+    push_f64_2(mut out, sidebar_w - 24.0)
+    out.push_str("\" height=\"125\" fill=\"#ffffff\" stroke=\"#cbd5e1\" stroke-width=\"1\"/>\n")
+    emit_text(mut out, "RINGKASAN VOLUME & RAB", sb_x + 18.0, box_y + 20.0, 9.5, 0u8, "#0f172a", true, stroke_text)
+    let fl_s = "Luas Bangunan: ${ortho_rab.format_x100(rab.total_floor_m2_x100)} m2"
+    emit_text(mut out, fl_s, sb_x + 18.0, box_y + 42.0, 9.0, 0u8, "#334155", false, stroke_text)
+    let wl_s = "Dinding Neto: ${ortho_rab.format_x100(rab.total_wall_net_m2_x100)} m2"
+    emit_text(mut out, wl_s, sb_x + 18.0, box_y + 60.0, 9.0, 0u8, "#334155", false, stroke_text)
+    emit_text(mut out, "ESTIMASI TOTAL:", sb_x + 18.0, box_y + 84.0, 8.5, 0u8, "#64748b", true, stroke_text)
+    emit_text(mut out, rab.total_formatted, sb_x + 18.0, box_y + 104.0, 13.0, 0u8, "#0f766e", true, stroke_text)
+
+    // Opening Schedule Mini-Legend
+    emit_text(mut out, "JADWAL BUKAAN", sb_x + 14.0, 662.0, 9.5, 0u8, "#0f172a", true, stroke_text)
+    let sy_sch: f64 = 682.0
+    for row in rab.schedule {
+        if sy_sch > 792.0 { break }
+        let line = "${row.code} (${row.width_mm / 10}x${row.height_mm / 10}cm) x${row.count}"
+        emit_text(mut out, line, sb_x + 14.0, sy_sch, 8.5, 0u8, "#334155", false, stroke_text)
+        sy_sch += 16.0
+    }
+
+    out.push_str("</g>\n</svg>\n")
+    out.to_str() ?? ""
+}

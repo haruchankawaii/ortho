@@ -1,0 +1,526 @@
+namespace ortho_export
+
+/// Standard PDF points per millimeter (`72 / 25.4`).
+priv const MM_TO_PT: f64 = 2.834_645_669_291_339
+
+@derive(Copy, Eq, Show, std.Json)
+pub enum PaperSize {
+    A4Landscape
+    A3Landscape
+}
+
+priv fn paper_mm(p: PaperSize) -> (f64, f64) {
+    match p {
+        .A4Landscape => (297.0, 210.0)
+        .A3Landscape => (420.0, 297.0)
+    }
+}
+
+priv fn pdf_escape_str(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len() + 8)
+    let raw: [u8] = s
+    for b in raw {
+        if b == '(' || b == ')' || b == '\\' {
+            out.push_byte('\\')
+            out.push_byte(b)
+        } else if b >= 32 && b <= 126 {
+            out.push_byte(b)
+        } else {
+            out.push_byte(' ')
+        }
+    }
+    out.to_str() ?? ""
+}
+
+priv fn pdf_pt(mut s: std.bytes.Bytes, v: f64) {
+    push_f64_2(mut s, v)
+}
+
+priv fn pdf_line(mut s: std.bytes.Bytes, x0: f64, y0: f64, x1: f64, y1: f64) {
+    pdf_pt(mut s, x0); s.push_byte(' '); pdf_pt(mut s, y0); s.push_str(" m ")
+    pdf_pt(mut s, x1); s.push_byte(' '); pdf_pt(mut s, y1); s.push_str(" l S\n")
+}
+
+priv fn pdf_rect(mut s: std.bytes.Bytes, x: f64, y: f64, w: f64, h: f64, op: str) {
+    pdf_pt(mut s, x); s.push_byte(' '); pdf_pt(mut s, y); s.push_byte(' ')
+    pdf_pt(mut s, w); s.push_byte(' '); pdf_pt(mut s, h); s.push_str(" re ")
+    s.push_str(op); s.push_byte('\n')
+}
+
+priv fn pdf_text(mut s: std.bytes.Bytes, font: str, size: f64, x: f64, y: f64, text: str) {
+    s.push_str("BT /")
+    s.push_str(font)
+    s.push_byte(' ')
+    pdf_pt(mut s, size)
+    s.push_str(" Tf ")
+    pdf_pt(mut s, x)
+    s.push_byte(' ')
+    pdf_pt(mut s, y)
+    s.push_str(" Td (")
+    s.push_str(pdf_escape_str(text))
+    s.push_str(") Tj ET\n")
+}
+
+@derive(Copy)
+priv struct PdfXform {
+    priv ox: f64
+    priv oy: f64
+    priv w_min_x: f64
+    priv w_min_y: f64
+    priv pt_per_mm: f64
+}
+
+priv fn PdfXform.x(xf: PdfXform, wx: f64) -> f64 {
+    xf.ox + (wx - xf.w_min_x) * xf.pt_per_mm
+}
+
+priv fn PdfXform.y(xf: PdfXform, wy: f64) -> f64 {
+    xf.oy + (wy - xf.w_min_y) * xf.pt_per_mm
+}
+
+/// Build Sheet 1 content stream: Scale-accurate vector architectural floor plan + Kop Gambar.
+priv fn build_sheet1_stream(
+    doc: ortho_core.PlanDoc,
+    rooms: [ortho_core.RoomFace],
+    rab: ortho_rab.RabReport,
+    pw_pt: f64,
+    ph_pt: f64,
+) -> Vec<u8> {
+    let s = std.bytes.Bytes.with_capacity(24_576)
+    let margin = 10.0 * MM_TO_PT
+    let sidebar_w = 68.0 * MM_TO_PT
+
+    // Outer double border
+    s.push_str("0.07 0.09 0.15 RG 1.4 w\n")
+    pdf_rect(mut s, margin, margin, pw_pt - 2.0 * margin, ph_pt - 2.0 * margin, "S")
+    s.push_str("0.5 w\n")
+    pdf_rect(mut s, margin + 2.5, margin + 2.5, pw_pt - 2.0 * margin - 5.0, ph_pt - 2.0 * margin - 5.0, "S")
+
+    // Drawing viewport box
+    let vp_x0 = margin + 12.0
+    let vp_y0 = margin + 12.0
+    let vp_w = pw_pt - 2.0 * margin - sidebar_w - 20.0
+    let vp_h = ph_pt - 2.0 * margin - 24.0
+
+    let bounds = ortho_geom.doc_bounds(doc)
+    let pad_mm: f64 = 1800.0
+    let w_min_x = bounds.min_x.to_f64() - pad_mm
+    let w_min_y = bounds.min_y.to_f64() - pad_mm
+    let w_span_x = std.num.max<f64>(1000.0, (bounds.max_x - bounds.min_x).to_f64() + 2.0 * pad_mm)
+    let w_span_y = std.num.max<f64>(1000.0, (bounds.max_y - bounds.min_y).to_f64() + 2.0 * pad_mm)
+
+    // True architectural scale in PDF points per millimeter: (1 / scale_denom) * MM_TO_PT.
+    // Fit smoothly if the requested scale exceeds the sheet viewport.
+    let target_pt_per_mm = MM_TO_PT / doc.scale_denom.to_f64()
+    let fit_pt_per_mm = std.num.min<f64>(vp_w / w_span_x, vp_h / w_span_y)
+    let pt_per_mm = std.num.min<f64>(target_pt_per_mm, fit_pt_per_mm)
+    let effective_denom = std.f64.round(MM_TO_PT / pt_per_mm).to_u32()
+
+    let ox = vp_x0 + (vp_w - w_span_x * pt_per_mm) * 0.5
+    let oy = vp_y0 + (vp_h - w_span_y * pt_per_mm) * 0.5
+    let xf = PdfXform { ox, oy, w_min_x, w_min_y, pt_per_mm }
+
+    // 1. Subtle 1m lot grid
+    s.push_str("0.88 0.90 0.92 RG 0.35 w\n")
+    let gx: i64 = 0
+    while gx <= doc.lot_width_mm {
+        pdf_line(mut s, xf.x(gx.to_f64()), xf.y(0.0), xf.x(gx.to_f64()), xf.y(doc.lot_depth_mm.to_f64()))
+        gx += 1000
+    }
+    let gy: i64 = 0
+    while gy <= doc.lot_depth_mm {
+        pdf_line(mut s, xf.x(0.0), xf.y(gy.to_f64()), xf.x(doc.lot_width_mm.to_f64()), xf.y(gy.to_f64()))
+        gy += 1000
+    }
+
+    // 2. Room subtle fills
+    for r in rooms {
+        if r.polygon.len() < 3 { continue }
+        if r.floor_sku == "floor_keramik_km_30" {
+            s.push_str("0.93 0.96 0.99 rg\n")
+        } else {
+            s.push_str("0.98 0.98 0.96 rg\n")
+        }
+        for i in 0..r.polygon.len() {
+            let p = r.polygon[i]
+            pdf_pt(mut s, xf.x(p.x.to_f64())); s.push_byte(' '); pdf_pt(mut s, xf.y(p.y.to_f64()))
+            if i == 0 { s.push_str(" m\n") } else { s.push_str(" l\n") }
+        }
+        s.push_str("f\n")
+    }
+
+    // 3. Fixtures
+    s.push_str("0.45 0.50 0.56 RG 0.45 w\n")
+    for f in doc.fixtures {
+        let rad = f.rot_deg.to_f64() * std.f64.PI / 180.0
+        let c = std.f64.cos(rad)
+        let sn = std.f64.sin(rad)
+        let hw = f.width_mm.to_f64() * 0.5
+        let hd = f.depth_mm.to_f64() * 0.5
+        let pts: [(f64, f64); 4] = [(-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)]
+        for i in 0..4u64 {
+            let wx = f.pos.x.to_f64() + pts[i].0 * c - pts[i].1 * sn
+            let wy = f.pos.y.to_f64() + pts[i].0 * sn + pts[i].1 * c
+            pdf_pt(mut s, xf.x(wx)); s.push_byte(' '); pdf_pt(mut s, xf.y(wy))
+            if i == 0 { s.push_str(" m ") } else { s.push_str(" l ") }
+        }
+        s.push_str("h S\n")
+    }
+
+    // 4. Walls (high-contrast cut walls for crisp black-and-white photocopying)
+    let wall_polys = ortho_geom.build_wall_polygons(doc)
+    for wp in wall_polys {
+        if wp.corners.len() < 4 { continue }
+        match wp.kind {
+            .SiteBoundary => {
+                s.push_str("0.55 0.58 0.62 RG 0.6 w [4 3] 0 d\n")
+                for i in 0..wp.corners.len() {
+                    let p = wp.corners[i]
+                    pdf_pt(mut s, xf.x(p.x.to_f64())); s.push_byte(' '); pdf_pt(mut s, xf.y(p.y.to_f64()))
+                    if i == 0 { s.push_str(" m ") } else { s.push_str(" l ") }
+                }
+                s.push_str("h S [] 0 d\n")
+            }
+            _ => {
+                if wp.kind is .Partition90 {
+                    s.push_str("0.42 0.45 0.49 rg 0.08 0.10 0.14 RG 0.9 w\n")
+                } else {
+                    s.push_str("0.14 0.16 0.20 rg 0.05 0.06 0.09 RG 1.1 w\n")
+                }
+                for i in 0..wp.corners.len() {
+                    let p = wp.corners[i]
+                    pdf_pt(mut s, xf.x(p.x.to_f64())); s.push_byte(' '); pdf_pt(mut s, xf.y(p.y.to_f64()))
+                    if i == 0 { s.push_str(" m ") } else { s.push_str(" l ") }
+                }
+                s.push_str("h B\n")
+            }
+        }
+    }
+
+    // 5. Openings (door leaf + dashed swing arc + window lines + tags)
+    let op_renders = ortho_geom.build_opening_renders(doc)
+    for op in op_renders {
+        let sx0 = xf.x(op.p_start.x.to_f64())
+        let sy0 = xf.y(op.p_start.y.to_f64())
+        let sx1 = xf.x(op.p_end.x.to_f64())
+        let sy1 = xf.y(op.p_end.y.to_f64())
+        match op.kind {
+            .DoorSingle { .. } | .DoorDouble { .. } => {
+                s.push_str("0.05 0.05 0.08 RG 1.2 w [] 0 d\n")
+                pdf_line(mut s, xf.x(op.hinge.x.to_f64()), xf.y(op.hinge.y.to_f64()), xf.x(op.leaf_tip.x.to_f64()), xf.y(op.leaf_tip.y.to_f64()))
+                let a0 = op.arc_start_deg * std.f64.PI / 180.0
+                let a1 = op.arc_end_deg * std.f64.PI / 180.0
+                let diff = a1 - a0
+                let adj = if diff > std.f64.PI { diff - std.f64.TAU }
+                    else if diff < -std.f64.PI { diff + std.f64.TAU }
+                    else { diff }
+                s.push_str("0.35 0.38 0.42 RG 0.5 w [2 2] 0 d\n")
+                for step in 0..=16u64 {
+                    let ang = a0 + adj * (step.to_f64() / 16.0)
+                    let ax = op.hinge.x.to_f64() + op.swing_radius_mm.to_f64() * std.f64.cos(ang)
+                    let ay = op.hinge.y.to_f64() + op.swing_radius_mm.to_f64() * std.f64.sin(ang)
+                    pdf_pt(mut s, xf.x(ax)); s.push_byte(' '); pdf_pt(mut s, xf.y(ay))
+                    if step == 0 { s.push_str(" m ") } else { s.push_str(" l ") }
+                }
+                s.push_str("S [] 0 d\n")
+            }
+            .Window { .. } | .Vent { .. } => {
+                s.push_str("0.02 0.45 0.72 RG 1.8 w [] 0 d\n")
+                pdf_line(mut s, sx0, sy0, sx1, sy1)
+                s.push_str("1 1 1 RG 0.6 w\n")
+                pdf_line(mut s, sx0, sy0, sx1, sy1)
+            }
+            _ => {
+                s.push_str("0.45 0.48 0.52 RG 0.7 w [3 2] 0 d\n")
+                pdf_line(mut s, sx0, sy0, sx1, sy1)
+                s.push_str("[] 0 d\n")
+            }
+        }
+        s.push_str("0.10 0.25 0.65 rg\n")
+        pdf_text(mut s, "F2", 6.5, (sx0 + sx1) * 0.5 - 5.0, (sy0 + sy1) * 0.5 + 4.0, op.code)
+    }
+
+    // 6. 2-Tier outer dimensions
+    let dims = build_auto_dimensions(doc)
+    for dm in dims {
+        let ax = xf.x(dm.a.x.to_f64())
+        let ay = xf.y(dm.a.y.to_f64())
+        let bx = xf.x(dm.b.x.to_f64())
+        let by = xf.y(dm.b.y.to_f64())
+        s.push_str("0.60 0.64 0.69 RG 0.4 w\n")
+        pdf_line(mut s, xf.x(dm.ext_a.x.to_f64()), xf.y(dm.ext_a.y.to_f64()), ax, ay)
+        pdf_line(mut s, xf.x(dm.ext_b.x.to_f64()), xf.y(dm.ext_b.y.to_f64()), bx, by)
+        s.push_str("0.08 0.10 0.14 RG 0.7 w\n")
+        pdf_line(mut s, ax, ay, bx, by)
+        // 45-deg ticks
+        s.push_str("1.0 w\n")
+        pdf_line(mut s, ax - 3.0, ay - 3.0, ax + 3.0, ay + 3.0)
+        pdf_line(mut s, bx - 3.0, by - 3.0, bx + 3.0, by + 3.0)
+        let mx = (ax + bx) * 0.5
+        let my = (ay + by) * 0.5
+        let fnt = if dm.is_total { "F2" } else { "F1" }
+        if dm.is_horizontal {
+            s.push_str("1 1 1 rg\n")
+            pdf_rect(mut s, mx - 12.0, my + 2.5, 24.0, 9.5, "f")
+            s.push_str("0.08 0.10 0.14 rg\n")
+            pdf_text(mut s, fnt, 7.2, mx - 8.0, my + 4.5, dm.label)
+        } else {
+            s.push_str("1 1 1 rg\n")
+            pdf_rect(mut s, mx - 23.0, my - 4.5, 21.0, 9.5, "f")
+            s.push_str("0.08 0.10 0.14 rg\n")
+            pdf_text(mut s, fnt, 7.2, mx - 21.0, my - 2.0, dm.label)
+        }
+    }
+
+    // 7. Room names and m2 areas
+    for r in rooms {
+        let rx = xf.x(r.centroid.x.to_f64())
+        let ry = xf.y(r.centroid.y.to_f64())
+        let sz: f64 = if r.name.len() > 14 { 6.8 } else { 7.6 }
+        let approx_half = (r.name.len().to_f64() * sz * 0.25)
+        s.push_str("0.06 0.08 0.12 rg\n")
+        pdf_text(mut s, "F2", sz, rx - approx_half, ry + 3.0, r.name)
+        s.push_str("0.30 0.35 0.42 rg\n")
+        let area_txt = "${ortho_rab.format_x100(r.area_mm2 / 10_000)} m2"
+        pdf_text(mut s, "F1", 6.8, rx - 13.0, ry - 7.0, area_txt)
+    }
+
+    // 8. Title Block (Kop Gambar) on right panel
+    let sb_x = pw_pt - margin - sidebar_w
+    let sb_y = margin + 2.5
+    let sb_h = ph_pt - 2.0 * margin - 5.0
+    s.push_str("0.97 0.98 0.99 rg 0.10 0.12 0.18 RG 0.9 w\n")
+    pdf_rect(mut s, sb_x, sb_y, sidebar_w - 2.5, sb_h, "B")
+
+    // Dark header bar
+    let top_y = sb_y + sb_h
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_rect(mut s, sb_x, top_y - 38.0, sidebar_w - 2.5, 38.0, "f")
+    s.push_str("1 1 1 rg\n")
+    pdf_text(mut s, "F2", 11.5, sb_x + 10.0, top_y - 17.0, "ORTHO BLUEPRINT")
+    s.push_str("0.65 0.72 0.80 rg\n")
+    pdf_text(mut s, "F1", 7.0, sb_x + 10.0, top_y - 30.0, "LEMBAR 1/2 - DENAH KERJA")
+
+    // Project fields
+    let cur_y = top_y - 54.0
+    s.push_str("0.40 0.45 0.52 rg\n")
+    pdf_text(mut s, "F2", 6.8, sb_x + 10.0, cur_y, "NAMA PROYEK")
+    s.push_str("0.06 0.08 0.12 rg\n")
+    pdf_text(mut s, "F2", 9.0, sb_x + 10.0, cur_y - 12.0, doc.title)
+    let client = if doc.client_name.is_empty() { "-" } else { doc.client_name.clone() }
+    let arch = if doc.architect_name.is_empty() { "Ortho Studio" } else { doc.architect_name.clone() }
+    pdf_text(mut s, "F1", 7.8, sb_x + 10.0, cur_y - 28.0, "Klien: ${client}")
+    pdf_text(mut s, "F1", 7.8, sb_x + 10.0, cur_y - 40.0, "Perancang: ${arch}")
+    pdf_text(mut s, "F1", 7.8, sb_x + 10.0, cur_y - 52.0, "Skala Cetak: 1:${effective_denom} (Satuan m)")
+    pdf_text(mut s, "F1", 7.8, sb_x + 10.0, cur_y - 64.0, "Lahan: ${format_mm_as_m(doc.lot_width_mm)} x ${format_mm_as_m(doc.lot_depth_mm)} m")
+
+    // Room Area List
+    let tbl_y = cur_y - 86.0
+    s.push_str("0.80 0.84 0.88 RG 0.5 w\n")
+    pdf_line(mut s, sb_x + 8.0, tbl_y + 10.0, pw_pt - margin - 10.0, tbl_y + 10.0)
+    s.push_str("0.06 0.08 0.12 rg\n")
+    pdf_text(mut s, "F2", 7.8, sb_x + 10.0, tbl_y - 2.0, "DAFTAR LUAS RUANGAN")
+    let ry = tbl_y - 16.0
+    for r in rooms {
+        if ry < sb_y + 110.0 { break }
+        s.push_str("0.20 0.25 0.32 rg\n")
+        pdf_text(mut s, "F1", 7.5, sb_x + 10.0, ry, r.name)
+        s.push_str("0.06 0.08 0.12 rg\n")
+        pdf_text(mut s, "F2", 7.5, sb_x + sidebar_w - 50.0, ry, "${ortho_rab.format_x100(r.area_mm2 / 10_000)} m2")
+        ry -= 13.0
+    }
+
+    // Bottom RAB summary card on Sheet 1
+    let card_y = sb_y + 14.0
+    s.push_str("1 1 1 rg 0.78 0.82 0.87 RG 0.6 w\n")
+    pdf_rect(mut s, sb_x + 8.0, card_y, sidebar_w - 18.0, 82.0, "B")
+    s.push_str("0.06 0.08 0.12 rg\n")
+    pdf_text(mut s, "F2", 7.5, sb_x + 14.0, card_y + 68.0, "RINGKASAN VOLUME & RAB")
+    s.push_str("0.25 0.30 0.36 rg\n")
+    pdf_text(mut s, "F1", 7.4, sb_x + 14.0, card_y + 53.0, "Luas Lantai: ${ortho_rab.format_x100(rab.total_floor_m2_x100)} m2")
+    pdf_text(mut s, "F1", 7.4, sb_x + 14.0, card_y + 41.0, "Dinding Neto: ${ortho_rab.format_x100(rab.total_wall_net_m2_x100)} m2")
+    s.push_str("0.06 0.45 0.42 rg\n")
+    pdf_text(mut s, "F2", 10.0, sb_x + 14.0, card_y + 22.0, rab.total_formatted)
+    s.push_str("0.40 0.45 0.52 rg\n")
+    pdf_text(mut s, "F1", 6.8, sb_x + 14.0, card_y + 10.0, "Estimasi ${rab.cost_per_m2_formatted}/m2 (${rab.zone_label})")
+
+    std.bytes.Bytes.into_vec(move s)
+}
+
+/// Build Sheet 2 content stream: Opening Schedule (Jadwal Pintu & Jendela) + Detailed Parametric RAB.
+priv fn build_sheet2_stream(
+    doc: ortho_core.PlanDoc,
+    rab: ortho_rab.RabReport,
+    pw_pt: f64,
+    ph_pt: f64,
+) -> Vec<u8> {
+    let s = std.bytes.Bytes.with_capacity(16_384)
+    let margin = 10.0 * MM_TO_PT
+
+    // Outer frame
+    s.push_str("0.07 0.09 0.15 RG 1.4 w\n")
+    pdf_rect(mut s, margin, margin, pw_pt - 2.0 * margin, ph_pt - 2.0 * margin, "S")
+
+    // Top Header Banner
+    let top_y = ph_pt - margin
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_rect(mut s, margin, top_y - 44.0, pw_pt - 2.0 * margin, 44.0, "f")
+    s.push_str("1 1 1 rg\n")
+    pdf_text(mut s, "F2", 13.0, margin + 16.0, top_y - 20.0, "ORTHO - JADWAL PINTU/JENDELA & ESTIMASI RAB")
+    s.push_str("0.72 0.78 0.86 rg\n")
+    pdf_text(mut s, "F1", 8.5, margin + 16.0, top_y - 34.0, "Proyek: ${doc.title}  |  Wilayah Harga: ${rab.zone_label}  |  Lembar 2/2")
+
+    // Section 1: Jadwal Pintu & Jendela
+    let y = top_y - 68.0
+    s.push_str("0.06 0.08 0.12 rg\n")
+    pdf_text(mut s, "F2", 10.5, margin + 16.0, y, "1. JADWAL BUKAAN (PINTU, JENDELA & VENTILASI)")
+    y -= 18.0
+
+    // Table header
+    s.push_str("0.93 0.95 0.97 rg\n")
+    pdf_rect(mut s, margin + 16.0, y - 4.0, pw_pt - 2.0 * margin - 32.0, 18.0, "f")
+    s.push_str("0.08 0.10 0.15 rg\n")
+    pdf_text(mut s, "F2", 8.2, margin + 22.0, y + 2.0, "KODE")
+    pdf_text(mut s, "F2", 8.2, margin + 80.0, y + 2.0, "JENIS BUKAAN")
+    pdf_text(mut s, "F2", 8.2, margin + 250.0, y + 2.0, "LEBAR (cm)")
+    pdf_text(mut s, "F2", 8.2, margin + 340.0, y + 2.0, "TINGGI (cm)")
+    pdf_text(mut s, "F2", 8.2, margin + 430.0, y + 2.0, "AMBANG (cm)")
+    pdf_text(mut s, "F2", 8.2, margin + 520.0, y + 2.0, "JUMLAH")
+    y -= 18.0
+
+    for row in rab.schedule {
+        s.push_str("0.15 0.18 0.24 rg\n")
+        pdf_text(mut s, "F2", 8.2, margin + 22.0, y, row.code)
+        pdf_text(mut s, "F1", 8.2, margin + 80.0, y, row.kind_label)
+        pdf_text(mut s, "F1", 8.2, margin + 250.0, y, "${row.width_mm / 10} cm")
+        pdf_text(mut s, "F1", 8.2, margin + 340.0, y, "${row.height_mm / 10} cm")
+        pdf_text(mut s, "F1", 8.2, margin + 430.0, y, "${row.sill_mm / 10} cm")
+        pdf_text(mut s, "F2", 8.2, margin + 520.0, y, "${row.count} unit")
+        s.push_str("0.88 0.90 0.92 RG 0.4 w\n")
+        pdf_line(mut s, margin + 16.0, y - 4.0, pw_pt - margin - 16.0, y - 4.0)
+        y -= 16.0
+    }
+
+    // Section 2: Rincian Estimasi RAB (Exact Decimal Rupiah)
+    y -= 18.0
+    s.push_str("0.06 0.08 0.12 rg\n")
+    pdf_text(mut s, "F2", 10.5, margin + 16.0, y, "2. ESTIMASI VOLUME MATERIAL & RAB KASAR (EXACT DECIMAL)")
+    y -= 18.0
+
+    s.push_str("0.93 0.95 0.97 rg\n")
+    pdf_rect(mut s, margin + 16.0, y - 4.0, pw_pt - 2.0 * margin - 32.0, 18.0, "f")
+    s.push_str("0.08 0.10 0.15 rg\n")
+    pdf_text(mut s, "F2", 8.2, margin + 22.0, y + 2.0, "KATEGORI")
+    pdf_text(mut s, "F2", 8.2, margin + 95.0, y + 2.0, "URAIAN PEKERJAAN / MATERIAL")
+    pdf_text(mut s, "F2", 8.2, margin + 355.0, y + 2.0, "VOLUME")
+    pdf_text(mut s, "F2", 8.2, margin + 435.0, y + 2.0, "HARGA SATUAN")
+    pdf_text(mut s, "F2", 8.2, margin + 540.0, y + 2.0, "SUBTOTAL")
+    y -= 18.0
+
+    for line in rab.lines {
+        if y < margin + 55.0 { break }
+        s.push_str("0.15 0.18 0.24 rg\n")
+        pdf_text(mut s, "F1", 8.0, margin + 22.0, y, line.category)
+        pdf_text(mut s, "F1", 8.0, margin + 95.0, y, line.label)
+        pdf_text(mut s, "F2", 8.0, margin + 355.0, y, "${line.qty_display} ${line.unit}")
+        pdf_text(mut s, "F1", 8.0, margin + 435.0, y, ortho_rab.format_idr(line.unit_price_idr))
+        pdf_text(mut s, "F2", 8.0, margin + 540.0, y, line.subtotal_formatted)
+        s.push_str("0.88 0.90 0.92 RG 0.4 w\n")
+        pdf_line(mut s, margin + 16.0, y - 4.0, pw_pt - margin - 16.0, y - 4.0)
+        y -= 16.0
+    }
+
+    // Grand Total Bar
+    y -= 8.0
+    s.push_str("0.06 0.45 0.42 rg\n")
+    pdf_rect(mut s, margin + 16.0, y - 10.0, pw_pt - 2.0 * margin - 32.0, 26.0, "f")
+    s.push_str("1 1 1 rg\n")
+    pdf_text(mut s, "F2", 10.0, margin + 26.0, y, "TOTAL ESTIMASI MATERIAL & PASANG (${ortho_rab.format_x100(rab.total_floor_m2_x100)} m2)")
+    pdf_text(mut s, "F2", 11.5, margin + 530.0, y, rab.total_formatted)
+
+    // Footer note
+    s.push_str("0.42 0.47 0.54 rg\n")
+    pdf_text(mut s, "F1", 7.2, margin + 16.0, margin + 12.0, "Catatan: Estimasi mencakup dinding, keramik/granit (+waste), cat, dan bukaan. Belum termasuk pondasi, atap, dan MEP. Dihasilkan oleh Ortho.")
+
+    std.bytes.Bytes.into_vec(move s)
+}
+
+/// Emit a complete 2-page PDF 1.7 vector blueprint package ("Paket Tukang")
+/// compressed with `FlateDecode` (`std.compress.deflate`).
+pub fn export_pdf(
+    doc: ortho_core.PlanDoc,
+    rooms: [ortho_core.RoomFace],
+    rab: ortho_rab.RabReport,
+    paper: PaperSize,
+) -> Vec<u8> {
+    let (w_mm, h_mm) = paper_mm(paper)
+    let pw = w_mm * MM_TO_PT
+    let ph = h_mm * MM_TO_PT
+
+    let raw_s1 = build_sheet1_stream(doc, rooms, rab, pw, ph)
+    let raw_s2 = build_sheet2_stream(doc, rab, pw, ph)
+    let z1 = std.compress.deflate.deflate_zlib_level(raw_s1.view_of(), 6u8)
+    let z2 = std.compress.deflate.deflate_zlib_level(raw_s2.view_of(), 6u8)
+
+    let out = std.bytes.Bytes.with_capacity(z1.len() + z2.len() + 4096)
+    let offsets: Vec<u64> = []
+    offsets.push(0) // obj 0 free
+
+    // Header (PDF 1.7 + binary marker)
+    out.push_str("%PDF-1.7\n")
+    out.push_bytes([37u8, 226u8, 227u8, 207u8, 211u8, 10u8])
+
+    // Obj 1: Catalog
+    offsets.push(out.len())
+    out.push_str("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
+
+    // Obj 2: Pages
+    offsets.push(out.len())
+    out.push_str("2 0 obj\n<< /Type /Pages /Kids [5 0 R 7 0 R] /Count 2 >>\nendobj\n")
+
+    // Obj 3: Font F1 (Helvetica)
+    offsets.push(out.len())
+    out.push_str("3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n")
+
+    // Obj 4: Font F2 (Helvetica-Bold)
+    offsets.push(out.len())
+    out.push_str("4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n")
+
+    // Obj 5: Page 1 (Blueprint)
+    offsets.push(out.len())
+    out.push_str("5 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ")
+    pdf_pt(mut out, pw); out.push_byte(' '); pdf_pt(mut out, ph)
+    out.push_str("] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>\nendobj\n")
+
+    // Obj 6: Content Stream 1 (FlateDecode)
+    offsets.push(out.len())
+    out.push_str("6 0 obj\n<< /Length ${z1.len()} /Filter /FlateDecode >>\nstream\n")
+    out.push_bytes(z1.view_of())
+    out.push_str("\nendstream\nendobj\n")
+
+    // Obj 7: Page 2 (Opening Schedule + RAB)
+    offsets.push(out.len())
+    out.push_str("7 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ")
+    pdf_pt(mut out, pw); out.push_byte(' '); pdf_pt(mut out, ph)
+    out.push_str("] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >>\nendobj\n")
+
+    // Obj 8: Content Stream 2 (FlateDecode)
+    offsets.push(out.len())
+    out.push_str("8 0 obj\n<< /Length ${z2.len()} /Filter /FlateDecode >>\nstream\n")
+    out.push_bytes(z2.view_of())
+    out.push_str("\nendstream\nendobj\n")
+
+    // Classic xref table
+    let xref_pos = out.len()
+    out.push_str("xref\n0 ${offsets.len()}\n0000000000 65535 f \n")
+    for i in 1..offsets.len() {
+        let off_s = "${offsets[i]}"
+        let pad = if off_s.len() < 10 { 10 - off_s.len() } else { 0 }
+        for _ in 0..pad { out.push_byte('0') }
+        out.push_str(off_s)
+        out.push_str(" 00000 n \n")
+    }
+    out.push_str("trailer\n<< /Size ${offsets.len()} /Root 1 0 R >>\nstartxref\n${xref_pos}\n%%EOF\n")
+
+    std.bytes.Bytes.into_vec(move out)
+}
