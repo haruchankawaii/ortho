@@ -21,14 +21,14 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Layer toggle baru (`COLS`, `NOTE`) + unit test kernel + verifikasi browser.
 
 ### #003 — Milestone 2: RAB Pro & Ekspor CSV/Excel
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Override harga satuan material/upah per proyek (`price_overrides` tersimpan di `.ortho.json`) dengan edit inline langsung di tab RAB Web Studio + tombol reset ke standar wilayah.
-  - [ ] Item struktur & finishing tambahan di RAB: sloof beton, ring balok, plafon gypsum, dan estimasi luas atap.
-  - [ ] Ekspor tabel RAB & Jadwal Bukaan ke `.csv` via `pkg/csv` (`ortho export ... csv`, Wasm bridge, dan tombol `CSV` di Web Studio).
+  - [x] Override harga satuan material/upah per proyek (`price_overrides` tersimpan di `.ortho.json`) dengan edit inline langsung di tab RAB Web Studio + tombol reset ke standar wilayah.
+  - [x] Item struktur & finishing tambahan di RAB: sloof beton, ring balok, plafon gypsum, dan estimasi luas atap.
+  - [x] Ekspor tabel RAB & Jadwal Bukaan ke `.csv` via `pkg/csv` (`ortho export ... csv`, Wasm bridge, dan tombol `CSV` di Web Studio).
 
 ### #004 — Milestone 3: Layer MEP (Kelistrikan & Plumbing) + PDF Lembar 3
-- **Status:** Planned
+- **Status:** In Progress
 - **Target:**
   - [ ] Model `MepNode` (lampu, saklar tunggal/ganda, stop kontak, MCB, kran air, floor drain, septictank) & `MepRun` (jalur kabel/pipa) di `PlanDoc`.
   - [ ] Simbol teknis MEP di Canvas, SVG/PNG, DXF, dan **Lembar 3/3 PDF** (*Denah Titik Lampu & Plumbing*).

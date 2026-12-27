@@ -106,6 +106,22 @@ pub fn lookup_item(sku: str, zone: str) -> PriceItem {
             sku: "col_k2_25", category: "Struktur", label: "Kolom Struktur K2 25x25cm Beton K-250",
             unit: "titik", unit_price_idr: 1_150_000, waste_pct: 0, pack_cov_cm2: 1,
         }
+        "struct_sloof" => PriceItem {
+            sku: "struct_sloof", category: "Struktur", label: "Sloof Beton Bertulang 15x20cm",
+            unit: "m'", unit_price_idr: 315_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "struct_ring_balok" => PriceItem {
+            sku: "struct_ring_balok", category: "Struktur", label: "Ring Balok Beton Bertulang 15x15cm",
+            unit: "m'", unit_price_idr: 265_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "ceiling_gypsum" => PriceItem {
+            sku: "ceiling_gypsum", category: "Plafon", label: "Plafon Gypsum 9mm + Rangka Hollow",
+            unit: "m2", unit_price_idr: 155_000, waste_pct: 5, pack_cov_cm2: 10_000,
+        }
+        "roof_bajaringan" => PriceItem {
+            sku: "roof_bajaringan", category: "Atap", label: "Rangka Atap Baja Ringan + Genteng Metal",
+            unit: "m2", unit_price_idr: 295_000, waste_pct: 0, pack_cov_cm2: 10_000,
+        }
         _ => PriceItem {
             sku: sku.clone(), category: "Lainnya", label: "Material Standar",
             unit: "m2", unit_price_idr: 150_000, waste_pct: 10, pack_cov_cm2: 10_000,

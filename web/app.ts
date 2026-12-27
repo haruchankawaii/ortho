@@ -144,6 +144,7 @@ function normalizeDoc(raw: PlanDoc): PlanDoc {
   if (!Array.isArray(raw.columns)) raw.columns = []
   if (!Array.isArray(raw.manual_dims)) raw.manual_dims = []
   if (!Array.isArray(raw.notes)) raw.notes = []
+  if (!Array.isArray(raw.price_overrides)) raw.price_overrides = []
   return raw
 }
 
@@ -440,17 +441,46 @@ function updatePanels() {
   $("rab-floor-m2").textContent = areaStr
   $("rab-wall-m2").textContent = wallStr
 
+  const resetBtn = $("btn-reset-prices")
+  resetBtn.classList.toggle("hidden", !doc.price_overrides || doc.price_overrides.length === 0)
+
   const linesEl = $("rab-lines")
   linesEl.innerHTML = snap.rab.lines.map(l => `
     <div class="rab-row">
       <div class="rab-row-top">
-        <span class="rab-cat">${l.category}</span>
+        <span class="rab-cat">${l.category}${l.is_overridden ? ' <span class="rab-tag-custom mono">KUSTOM</span>' : ""}</span>
         <span class="rab-sub-amt mono">${l.subtotal_formatted}</span>
       </div>
       <div class="rab-lbl">${l.label}</div>
-      <div class="rab-qty mono">${l.qty_display} ${l.unit} x Rp ${l.unit_price_idr.toLocaleString("id-ID")}</div>
+      <div class="rab-price-edit mono">
+        <span>${l.qty_display} ${l.unit} x Rp</span>
+        <input type="number" class="rab-price-inp ${l.is_overridden ? "custom" : ""}" data-sku="${l.sku}" value="${l.unit_price_idr}" step="5000" min="0" aria-label="Harga satuan ${l.label}" title="Klik untuk edit harga satuan (Rp) per proyek" />
+        ${l.is_overridden ? `<button type="button" class="rab-reset-one mono" data-reset-sku="${l.sku}" title="Kembalikan ke Rp ${l.default_unit_price_idr.toLocaleString("id-ID")}">x</button>` : ""}
+      </div>
     </div>
   `).join("")
+
+  linesEl.querySelectorAll<HTMLInputElement>(".rab-price-inp").forEach(inp => {
+    const commitPrice = () => {
+      const sku = inp.dataset.sku!
+      const val = Math.round(Number(inp.value) || 0)
+      const cur = snap.rab.lines.find(x => x.sku === sku)
+      if (!cur || val === cur.unit_price_idr) return
+      const effective = val === cur.default_unit_price_idr ? 0 : val
+      runCmd({ SetPriceOverride: { sku, unit_price_idr: effective } })
+    }
+    inp.onchange = commitPrice
+    inp.onkeydown = e => {
+      if (e.key === "Enter") {
+        e.preventDefault()
+        commitPrice()
+        inp.blur()
+      }
+    }
+  })
+  linesEl.querySelectorAll<HTMLButtonElement>(".rab-reset-one").forEach(btn => {
+    btn.onclick = () => runCmd({ SetPriceOverride: { sku: btn.dataset.resetSku!, unit_price_idr: 0 } })
+  })
 
   const schedEl = $("rab-schedule")
   schedEl.innerHTML = snap.rab.schedule.length
@@ -1365,6 +1395,7 @@ function handleCommandLine(raw: string) {
     else if (fmt === "png") triggerExportPng()
     else if (fmt === "svg") triggerExportSvg()
     else if (fmt === "dxf") triggerExportDxf()
+    else if (fmt === "csv") triggerExportCsv()
   } else if (parsed.Error) {
     setFeedback(parsed.Error.message, true)
   }
@@ -1412,6 +1443,12 @@ function triggerExportDxf() {
   const dxf = engine.exportDxf(doc)
   downloadBlob(dxf, "ortho-denah.dxf", "application/dxf")
   setFeedback(`DXF R12 selesai (${(dxf.length / 1024).toFixed(1)} KB).`)
+}
+
+function triggerExportCsv() {
+  const csv = engine.exportCsv(doc)
+  downloadBlob(csv, "ortho-rab-boq.csv", "text/csv;charset=utf-8")
+  setFeedback(`RAB CSV selesai (${(csv.length / 1024).toFixed(1)} KB) — siap buka di Excel/Sheets.`)
 }
 
 function syncStatusChips() {
@@ -1916,6 +1953,8 @@ function bindEvents() {
   $("btn-export-png").onclick = triggerExportPng
   $("btn-export-svg").onclick = triggerExportSvg
   $("btn-export-dxf").onclick = triggerExportDxf
+  $("btn-export-csv").onclick = triggerExportCsv
+  $("btn-reset-prices").onclick = () => runCmd("ClearPriceOverrides")
 
   $("btn-save-json").onclick = () => {
     downloadBlob(JSON.stringify(doc, null, 2), "proyek.ortho.json", "application/json")

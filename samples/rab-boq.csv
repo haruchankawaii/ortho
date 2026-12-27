@@ -1,0 +1,37 @@
+﻿ORTHO RAB & BILL OF QUANTITIES,Rumah Tinggal Tipe 45 (6x12m)
+Klien,Bapak Hendra,Wilayah Harga,Jabodetabek (100%),Luas Lantai (m2),45.00,Estimasi Total,Rp 107.184.450
+
+Kategori,SKU,Uraian Pekerjaan / Material,Volume,Satuan,Harga Satuan (IDR),Subtotal (IDR),Status Harga
+Dinding,wall_hebel_100,Pasangan Bata Ringan 10cm + Plester Aci,120.99,m2,215000,26012850,Standar Wilayah
+Dinding,wall_partition_90,Partisi Gypsum Rangka Hollow 9cm,5.54,m2,165000,914100,Standar Wilayah
+Lantai,floor_granit_60,Granit Tile 60x60 + Pasang (1.44 m2/dus),25,dus,285000,7125000,Standar Wilayah
+Lantai,floor_keramik_40,Keramik Lantai 40x40 + Pasang (1.00 m2/dus),9,dus,145000,1305000,Standar Wilayah
+Lantai,floor_keramik_km_30,Keramik Anti-Slip KM 30x30 + Pasang (1.00 m2/dus),7,dus,155000,1085000,Standar Wilayah
+Finishing,paint_interior,Cat Tembok Interior 2 Lapis + Sealer (10 m2/L),49,liter,65000,3185000,Standar Wilayah
+Bukaan,door_single,Pintu Panel + Kusen + Engsel/Handle,5,unit,1850000,9250000,Standar Wilayah
+Bukaan,window_std,Jendela Aluminium + Kaca 5mm,4,unit,1250000,5000000,Standar Wilayah
+Bukaan,vent_boven,Bovenlight / Ventilasi Aluminium,1,unit,480000,480000,Standar Wilayah
+Bukaan,archway_finish,Finishing Tali Air & Sudut Bukaan,1,unit,320000,320000,Standar Wilayah
+Struktur,col_kp_15,Kolom Praktis 15x15cm Beton Bertulang,12,titik,425000,5100000,Standar Wilayah
+Struktur,struct_sloof,Sloof Beton Bertulang 15x20cm,40.50,m',315000,12757500,Standar Wilayah
+Struktur,struct_ring_balok,Ring Balok Beton Bertulang 15x15cm,40.50,m',265000,10732500,Standar Wilayah
+Plafon,ceiling_gypsum,Plafon Gypsum 9mm + Rangka Hollow,47.25,m2,155000,7323750,Standar Wilayah
+Atap,roof_bajaringan,Rangka Atap Baja Ringan + Genteng Metal,56.25,m2,295000,16593750,Standar Wilayah
+TOTAL,,TOTAL ESTIMASI MATERIAL & PASANG,45.00,m2,2381877,107184450,Rp 107.184.450
+
+DAFTAR RUANGAN,Material Lantai,Luas (m2),Keliling (m)
+Kamar Tidur Utama,floor_granit_60,10.50,13.00
+Ruang Keluarga,floor_granit_60,15.00,16.00
+Kamar Mandi,floor_keramik_km_30,6.00,10.00
+Dapur & Makan,floor_keramik_40,7.50,11.00
+Kamar Tidur 2,floor_granit_60,6.00,10.00
+
+JADWAL BUKAAN,Jenis,Lebar (cm),Tinggi (cm),Ambang (cm),Jumlah
+P1,Pintu Tunggal,90,210,0,1
+J1,Jendela Kaca,120,140,80,2
+BV1,Bovenlight,60,40,210,1
+P2,Pintu Tunggal,80,210,0,3
+P3,Pintu Tunggal,70,200,0,1
+A1,Bukaan / Archway,180,240,0,1
+J2,Jendela Kaca,120,120,90,1
+J3,Jendela Kaca,100,100,110,1

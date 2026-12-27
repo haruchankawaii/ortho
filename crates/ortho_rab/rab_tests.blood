@@ -35,3 +35,37 @@ test "regional pricing scales jabodetabek vs jateng accurately" {
 
     assert r2.total_idr < r1.total_idr
 }
+
+test "per-project price overrides update subtotal cleanly and reset accurately" {
+    let doc = ortho_core.preset_tipe45()
+    let rooms = ortho_geom.detect_rooms(doc)
+    let base = estimate(doc, rooms.view_of())
+
+    // Includes sloof, ring balok, plafon, and atap
+    let has_sloof = false
+    let has_roof = false
+    for l in base.lines {
+        if l.sku == "struct_sloof" { has_sloof = true }
+        if l.sku == "roof_bajaringan" { has_roof = true }
+    }
+    assert has_sloof && has_roof
+
+    doc.set_price_override("door_single", 2_500_000)
+    let custom = estimate(doc, rooms.view_of())
+    assert custom.total_idr > base.total_idr
+
+    let saw_override = false
+    for l in custom.lines {
+        if l.sku == "door_single" {
+            assert l.unit_price_idr == 2_500_000
+            assert l.is_overridden
+            saw_override = true
+        }
+    }
+    assert saw_override
+
+    // Clearing override reverts exactly to baseline
+    doc.set_price_override("door_single", 0)
+    let reverted = estimate(doc, rooms.view_of())
+    assert reverted.total_idr == base.total_idr
+}

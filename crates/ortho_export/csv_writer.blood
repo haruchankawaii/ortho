@@ -1,0 +1,110 @@
+namespace ortho_export
+
+priv fn push_csv_cell(mut out: std.bytes.Bytes, s: str, first: bool, opts: csv.Options) {
+    if !first { out.push_byte(',') }
+    let raw: [u8] = s
+    csv.write_field(mut out, raw, opts)
+}
+
+priv fn push_csv_nl(mut out: std.bytes.Bytes) {
+    out.push_byte('\n')
+}
+
+/// Export full RAB Bill of Quantities, Room Areas, and Opening Schedule as RFC-4180 UTF-8 CSV
+/// (with Excel-friendly UTF-8 BOM) encoded through Blood's `pkg/csv`.
+pub fn export_csv(
+    doc: ortho_core.PlanDoc,
+    rooms: [ortho_core.RoomFace],
+    rab: ortho_rab.RabReport,
+) -> str {
+    let opts = csv.Options.rfc4180()
+    let out = std.bytes.Bytes.with_capacity(8192)
+    // UTF-8 BOM so Microsoft Excel opens Indonesian Rupiah & labels cleanly
+    out.push_bytes([0xEFu8, 0xBBu8, 0xBFu8])
+
+    push_csv_cell(mut out, "ORTHO RAB & BILL OF QUANTITIES", true, opts)
+    push_csv_cell(mut out, doc.title, false, opts)
+    push_csv_nl(mut out)
+
+    let client = if doc.client_name.is_empty() { "-" } else { doc.client_name.clone() }
+    push_csv_cell(mut out, "Klien", true, opts)
+    push_csv_cell(mut out, client, false, opts)
+    push_csv_cell(mut out, "Wilayah Harga", false, opts)
+    push_csv_cell(mut out, rab.zone_label, false, opts)
+    push_csv_cell(mut out, "Luas Lantai (m2)", false, opts)
+    push_csv_cell(mut out, ortho_rab.format_x100(rab.total_floor_m2_x100), false, opts)
+    push_csv_cell(mut out, "Estimasi Total", false, opts)
+    push_csv_cell(mut out, rab.total_formatted, false, opts)
+    push_csv_nl(mut out)
+    push_csv_nl(mut out)
+
+    // Section 1: Detailed RAB BOQ
+    push_csv_cell(mut out, "Kategori", true, opts)
+    push_csv_cell(mut out, "SKU", false, opts)
+    push_csv_cell(mut out, "Uraian Pekerjaan / Material", false, opts)
+    push_csv_cell(mut out, "Volume", false, opts)
+    push_csv_cell(mut out, "Satuan", false, opts)
+    push_csv_cell(mut out, "Harga Satuan (IDR)", false, opts)
+    push_csv_cell(mut out, "Subtotal (IDR)", false, opts)
+    push_csv_cell(mut out, "Status Harga", false, opts)
+    push_csv_nl(mut out)
+
+    for l in rab.lines {
+        let status = if l.is_overridden { "Kustom" } else { "Standar Wilayah" }
+        push_csv_cell(mut out, l.category, true, opts)
+        push_csv_cell(mut out, l.sku, false, opts)
+        push_csv_cell(mut out, l.label, false, opts)
+        push_csv_cell(mut out, l.qty_display, false, opts)
+        push_csv_cell(mut out, l.unit, false, opts)
+        push_csv_cell(mut out, "${l.unit_price_idr}", false, opts)
+        push_csv_cell(mut out, "${l.subtotal_idr}", false, opts)
+        push_csv_cell(mut out, status, false, opts)
+        push_csv_nl(mut out)
+    }
+
+    push_csv_cell(mut out, "TOTAL", true, opts)
+    push_csv_cell(mut out, "", false, opts)
+    push_csv_cell(mut out, "TOTAL ESTIMASI MATERIAL & PASANG", false, opts)
+    push_csv_cell(mut out, ortho_rab.format_x100(rab.total_floor_m2_x100), false, opts)
+    push_csv_cell(mut out, "m2", false, opts)
+    push_csv_cell(mut out, "${rab.cost_per_m2_idr}", false, opts)
+    push_csv_cell(mut out, "${rab.total_idr}", false, opts)
+    push_csv_cell(mut out, rab.total_formatted, false, opts)
+    push_csv_nl(mut out)
+    push_csv_nl(mut out)
+
+    // Section 2: Room Area Table
+    push_csv_cell(mut out, "DAFTAR RUANGAN", true, opts)
+    push_csv_cell(mut out, "Material Lantai", false, opts)
+    push_csv_cell(mut out, "Luas (m2)", false, opts)
+    push_csv_cell(mut out, "Keliling (m)", false, opts)
+    push_csv_nl(mut out)
+    for r in rooms {
+        push_csv_cell(mut out, r.name, true, opts)
+        push_csv_cell(mut out, r.floor_sku, false, opts)
+        push_csv_cell(mut out, ortho_rab.format_x100(r.area_mm2 / 10_000), false, opts)
+        push_csv_cell(mut out, format_mm_as_m(r.perimeter_mm), false, opts)
+        push_csv_nl(mut out)
+    }
+    push_csv_nl(mut out)
+
+    // Section 3: Opening Schedule
+    push_csv_cell(mut out, "JADWAL BUKAAN", true, opts)
+    push_csv_cell(mut out, "Jenis", false, opts)
+    push_csv_cell(mut out, "Lebar (cm)", false, opts)
+    push_csv_cell(mut out, "Tinggi (cm)", false, opts)
+    push_csv_cell(mut out, "Ambang (cm)", false, opts)
+    push_csv_cell(mut out, "Jumlah", false, opts)
+    push_csv_nl(mut out)
+    for row in rab.schedule {
+        push_csv_cell(mut out, row.code, true, opts)
+        push_csv_cell(mut out, row.kind_label, false, opts)
+        push_csv_cell(mut out, "${row.width_mm / 10}", false, opts)
+        push_csv_cell(mut out, "${row.height_mm / 10}", false, opts)
+        push_csv_cell(mut out, "${row.sill_mm / 10}", false, opts)
+        push_csv_cell(mut out, "${row.count}", false, opts)
+        push_csv_nl(mut out)
+    }
+
+    out.to_str() ?? ""
+}

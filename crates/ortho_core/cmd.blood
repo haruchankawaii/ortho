@@ -28,6 +28,8 @@ pub enum EditCmd {
     SetRoomMeta { anchor: PtMm, name: str, floor_sku: str }
     SetProjectInfo { title: str, client_name: str, architect_name: str, scale_denom: u32, zone: str }
     SetLotSize { width_mm: i64, depth_mm: i64 }
+    SetPriceOverride { sku: str, unit_price_idr: i64 }
+    ClearPriceOverrides
 }
 
 /// Deterministic snapshot-based Undo/Redo history bounded by `max_depth`.

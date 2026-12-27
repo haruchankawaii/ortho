@@ -49,6 +49,10 @@ export interface Note {
   text: string
   kind: "Text" | "Elevation"
 }
+export interface PriceOverride {
+  sku: string
+  unit_price_idr: number
+}
 
 export interface PlanDoc {
   schema_version: number
@@ -70,6 +74,7 @@ export interface PlanDoc {
   columns: Column[]
   manual_dims: ManualDim[]
   notes: Note[]
+  price_overrides: PriceOverride[]
 }
 
 export interface RoomFace {
@@ -137,6 +142,8 @@ export interface EvalSnapshot {
       qty_display: string
       unit: string
       unit_price_idr: number
+      default_unit_price_idr: number
+      is_overridden: boolean
       subtotal_idr: number
       subtotal_formatted: string
     }[]
@@ -173,6 +180,7 @@ interface OrthoExports {
   ortho_wasm_export_svg: WasmFn
   ortho_wasm_export_png: WasmFn
   ortho_wasm_export_dxf: WasmFn
+  ortho_wasm_export_csv: WasmFn
 }
 
 const OUT_CAP = 6 * 1024 * 1024  // 6 MiB output buffer (fits high-DPI PNG & multi-page PDF)
@@ -256,5 +264,9 @@ export class OrthoEngine {
 
   exportDxf(doc: PlanDoc): string {
     return this.dec.decode(this.callRaw(this.api.ortho_wasm_export_dxf, JSON.stringify(doc)))
+  }
+
+  exportCsv(doc: PlanDoc): string {
+    return this.dec.decode(this.callRaw(this.api.ortho_wasm_export_csv, JSON.stringify(doc)))
   }
 }

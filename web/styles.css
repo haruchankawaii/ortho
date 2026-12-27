@@ -487,6 +487,63 @@ button:active { transform: translateY(0.5px); }
 }
 .section-hdr:first-child { margin-top: 0; }
 
+.section-hdr-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--ink);
+  padding: 8px 0 6px;
+  margin-top: 14px;
+  border-bottom: 1px solid var(--rule-strong);
+}
+.btn-link-reset {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--accent);
+  padding: 2px 5px;
+  border: 1px solid var(--accent);
+}
+.btn-link-reset:hover { background: var(--accent); color: #FFFFFF; }
+
+.rab-price-edit {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.rab-price-inp {
+  width: 88px;
+  padding: 2px 5px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--rule);
+}
+.rab-price-inp:focus { border-color: var(--accent); background: var(--surface); outline: none; }
+.rab-price-inp.custom { border-color: var(--accent); color: var(--accent); background: var(--accent-tint); }
+.rab-tag-custom {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #FFFFFF;
+  background: var(--accent);
+  padding: 1px 4px;
+}
+.rab-reset-one {
+  font-size: 10px;
+  color: var(--muted);
+  padding: 0 4px;
+  border: 1px solid var(--rule);
+}
+.rab-reset-one:hover { color: var(--accent); border-color: var(--accent); }
+
 /* Hairline Ledger Rows (Zero boxed cards!) */
 .ledger-list {
   display: flex;

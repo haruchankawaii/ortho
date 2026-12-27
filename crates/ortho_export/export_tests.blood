@@ -60,3 +60,20 @@ test "exported DXF R12 contains standard CAD sections and entities" {
     assert dxf.contains("ARC")
     assert dxf.contains("EOF")
 }
+
+test "exported CSV passes pkg/csv RFC-4180 parsing and contains RAB summary" {
+    let doc = ortho_core.preset_tipe45()
+    let rooms = ortho_geom.detect_rooms(doc)
+    let rab = ortho_rab.estimate(doc, rooms.view_of())
+    let csv_s = export_csv(doc, rooms.view_of(), rab)
+    assert csv_s.contains("ORTHO RAB")
+    assert csv_s.contains("TOTAL ESTIMASI")
+    assert csv_s.contains("struct_sloof")
+    assert csv_s.contains("JADWAL BUKAAN")
+
+    let raw: [u8] = csv_s
+    let skip = csv.bom_len(raw)
+    assert skip == 3
+    let rows = csv.count_rows(raw[skip..raw.len], csv.Options.rfc4180())?
+    assert rows >= 20
+}

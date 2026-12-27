@@ -175,6 +175,7 @@ pub fn parse_command_line(
         "PNG" => .Export { format: "png" }
         "SVG" => .Export { format: "svg" }
         "DXF" => .Export { format: "dxf" }
+        "CSV" => .Export { format: "csv" }
         _ => {
             // Try direct numeric/relative/polar input while chaining walls
             if parse_coord_token(parts[0], anc, cursor_deg) is .Some(target) {

@@ -8,6 +8,8 @@ pub struct RabLine {
     pub qty_display: str
     pub unit: str
     pub unit_price_idr: i64
+    pub default_unit_price_idr: i64
+    pub is_overridden: bool
     pub subtotal_idr: i64
     pub subtotal_formatted: str
 }
@@ -94,6 +96,16 @@ priv fn opening_sill_mm(k: ortho_core.OpeningKind) -> i64 {
     }
 }
 
+/// Resolve effective catalog item price for `doc`, applying any per-project custom price override.
+priv fn resolve_item(doc: ortho_core.PlanDoc, sku: str, zone: str) -> (PriceItem, i64, bool) {
+    let base = lookup_item(sku, zone)
+    let def_price = base.unit_price_idr
+    match doc.find_price_override(sku) {
+        .Some(custom) => (PriceItem { unit_price_idr: custom, ..base }, def_price, custom != def_price)
+        .None => (base, def_price, false)
+    }
+}
+
 /// Compute complete parametric RAB & Bill of Quantities using exact `pkg/decimal` arithmetic.
 pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabReport {
     let zone = doc.zone.clone()
@@ -109,10 +121,14 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
     ]
     let wall_mm2: [i64; 4] = [0, 0, 0, 0]
     let paintable_mm2: i64 = 0
+    let total_struct_wall_len_mm: i64 = 0
 
     for w in doc.walls {
         if !w.kind.is_structural() { continue }
         let wlen = ortho_geom.wall_length_mm(doc, w)
+        if !(w.kind is .Partition90) {
+            total_struct_wall_len_mm += wlen
+        }
         let gross = wlen * w.height_mm
         let opening_cut: i64 = 0
         for o in doc.openings {
@@ -134,12 +150,13 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
 
     let total_wall_net_mm2: i64 = 0
     let million = decimal.Decimal.from_i64(1_000_000)
+    let thousand = decimal.Decimal.from_i64(1000)
     let hundred = decimal.Decimal.from_i64(100)
 
     for i in 0..4u64 {
         if wall_mm2[i] <= 0 { continue }
         total_wall_net_mm2 += wall_mm2[i]
-        let item = lookup_item(wall_skus[i], zone)
+        let (item, def_p, is_ov) = resolve_item(doc, wall_skus[i], zone)
         let area_dec = decimal.Decimal.from_i64(wall_mm2[i]).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
         let waste_mul = decimal.Decimal.from_i64(100 + item.waste_pct).div_rounded(hundred, 2u8, .HalfEven) catch { _ => decimal.Decimal.ONE }
         let bill_area = area_dec.mul_rounded(waste_mul, 2u8, .HalfEven) catch { _ => area_dec }
@@ -152,6 +169,8 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
             qty_display: bill_area.to_str()
             unit: item.unit
             unit_price_idr: item.unit_price_idr
+            default_unit_price_idr: def_p
+            is_overridden: is_ov
             subtotal_idr: sub
             subtotal_formatted: format_idr(sub)
         })
@@ -176,7 +195,7 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
 
     for i in 0..3u64 {
         if floor_mm2[i] <= 0 { continue }
-        let item = lookup_item(floor_skus[i], zone)
+        let (item, def_p, is_ov) = resolve_item(doc, floor_skus[i], zone)
         // Convert mm2 -> cm2 (/ 100), apply waste, divide by pack_cov_cm2, take ceil!
         let area_cm2 = decimal.Decimal.from_i64(floor_mm2[i]).div_rounded(hundred, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
         let waste_mul = decimal.Decimal.from_i64(100 + item.waste_pct).div_rounded(hundred, 2u8, .HalfEven) catch { _ => decimal.Decimal.ONE }
@@ -194,6 +213,8 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
             qty_display: "${boxes_i}"
             unit: item.unit
             unit_price_idr: item.unit_price_idr
+            default_unit_price_idr: def_p
+            is_overridden: is_ov
             subtotal_idr: sub
             subtotal_formatted: format_idr(sub)
         })
@@ -201,7 +222,7 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
 
     // 3. Wall paint (2 sides x 2 coats, spread 10 m2/liter)
     if paintable_mm2 > 0 {
-        let item = lookup_item("paint_interior", zone)
+        let (item, def_p, is_ov) = resolve_item(doc, "paint_interior", zone)
         let wall_m2 = decimal.Decimal.from_i64(paintable_mm2).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
         // 2 sides * 2 coats / 10 m2 per liter = wall_m2 * 0.4
         let coeff = decimal.Decimal.from_i64_scale(4, 1u8) catch { _ => decimal.Decimal.ONE }
@@ -217,6 +238,8 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
             qty_display: "${liters_i}"
             unit: item.unit
             unit_price_idr: item.unit_price_idr
+            default_unit_price_idr: def_p
+            is_overridden: is_ov
             subtotal_idr: sub
             subtotal_formatted: format_idr(sub)
         })
@@ -263,7 +286,7 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
 
     for i in 0..6u64 {
         if op_counts[i] <= 0 { continue }
-        let item = lookup_item(op_skus[i], zone)
+        let (item, def_p, is_ov) = resolve_item(doc, op_skus[i], zone)
         let qty_dec = decimal.Decimal.from_i64(op_counts[i])
         let sub = calc_idr(qty_dec, item.unit_price_idr)
         line_totals.push(decimal.Decimal.from_i64(sub))
@@ -274,6 +297,8 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
             qty_display: "${op_counts[i]}"
             unit: item.unit
             unit_price_idr: item.unit_price_idr
+            default_unit_price_idr: def_p
+            is_overridden: is_ov
             subtotal_idr: sub
             subtotal_formatted: format_idr(sub)
         })
@@ -292,7 +317,7 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
     }
     for i in 0..3u64 {
         if col_counts[i] <= 0 { continue }
-        let item = lookup_item(col_skus[i], zone)
+        let (item, def_p, is_ov) = resolve_item(doc, col_skus[i], zone)
         let qty_dec = decimal.Decimal.from_i64(col_counts[i])
         let sub = calc_idr(qty_dec, item.unit_price_idr)
         line_totals.push(decimal.Decimal.from_i64(sub))
@@ -303,8 +328,72 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
             qty_display: "${col_counts[i]}"
             unit: item.unit
             unit_price_idr: item.unit_price_idr
+            default_unit_price_idr: def_p
+            is_overridden: is_ov
             subtotal_idr: sub
             subtotal_formatted: format_idr(sub)
+        })
+    }
+
+    // 6. Structural beams: Sloof & Ring Balok along non-partition structural walls
+    if total_struct_wall_len_mm > 0 {
+        let wall_m = decimal.Decimal.from_i64(total_struct_wall_len_mm).div_rounded(thousand, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
+        for bsku in ["struct_sloof", "struct_ring_balok"] {
+            let (item, def_p, is_ov) = resolve_item(doc, bsku, zone)
+            let sub = calc_idr(wall_m, item.unit_price_idr)
+            line_totals.push(decimal.Decimal.from_i64(sub))
+            lines.push(RabLine {
+                category: item.category
+                sku: item.sku
+                label: item.label
+                qty_display: wall_m.to_str()
+                unit: item.unit
+                unit_price_idr: item.unit_price_idr
+                default_unit_price_idr: def_p
+                is_overridden: is_ov
+                subtotal_idr: sub
+                subtotal_formatted: format_idr(sub)
+            })
+        }
+    }
+
+    // 7. Ceiling (Gypsum + Hollow) & Roof (Baja Ringan + Genteng Metal, 1.25x slope/overhang)
+    if total_floor_mm2 > 0 {
+        let floor_m2 = decimal.Decimal.from_i64(total_floor_mm2).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
+        let (c_item, c_def, c_ov) = resolve_item(doc, "ceiling_gypsum", zone)
+        let c_waste = decimal.Decimal.from_i64(100 + c_item.waste_pct).div_rounded(hundred, 2u8, .HalfEven) catch { _ => decimal.Decimal.ONE }
+        let c_qty = floor_m2.mul_rounded(c_waste, 2u8, .HalfEven) catch { _ => floor_m2 }
+        let c_sub = calc_idr(c_qty, c_item.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(c_sub))
+        lines.push(RabLine {
+            category: c_item.category
+            sku: c_item.sku
+            label: c_item.label
+            qty_display: c_qty.to_str()
+            unit: c_item.unit
+            unit_price_idr: c_item.unit_price_idr
+            default_unit_price_idr: c_def
+            is_overridden: c_ov
+            subtotal_idr: c_sub
+            subtotal_formatted: format_idr(c_sub)
+        })
+
+        let (r_item, r_def, r_ov) = resolve_item(doc, "roof_bajaringan", zone)
+        let slope_mul = decimal.Decimal.from_i64_scale(125, 2u8) catch { _ => decimal.Decimal.ONE }
+        let r_qty = floor_m2.mul_rounded(slope_mul, 2u8, .HalfEven) catch { _ => floor_m2 }
+        let r_sub = calc_idr(r_qty, r_item.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(r_sub))
+        lines.push(RabLine {
+            category: r_item.category
+            sku: r_item.sku
+            label: r_item.label
+            qty_display: r_qty.to_str()
+            unit: r_item.unit
+            unit_price_idr: r_item.unit_price_idr
+            default_unit_price_idr: r_def
+            is_overridden: r_ov
+            subtotal_idr: r_sub
+            subtotal_formatted: format_idr(r_sub)
         })
     }
 

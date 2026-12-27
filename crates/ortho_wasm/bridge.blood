@@ -194,3 +194,13 @@ pub fn wasm_export_dxf(mut out: [u8], doc_bytes: [u8]) -> u32 {
     let dxf_text = ortho_export.export_dxf(doc, rooms.view_of())
     write_str(mut out, dxf_text)
 }
+
+@export("ortho_wasm_export_csv")
+pub fn wasm_export_csv(mut out: [u8], doc_bytes: [u8]) -> u32 {
+    let src = std.text.from_utf8_lossy(doc_bytes)
+    let doc = ortho_core.PlanDoc.from_json(src) catch { _ => return 0u32 }
+    let rooms = ortho_geom.detect_rooms(doc)
+    let rab = ortho_rab.estimate(doc, rooms.view_of())
+    let csv_text = ortho_export.export_csv(doc, rooms.view_of(), rab)
+    write_str(mut out, csv_text)
+}

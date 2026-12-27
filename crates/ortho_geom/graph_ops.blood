@@ -590,6 +590,22 @@ pub fn apply_command(
             doc.rev += 1
             "Updated lot size"
         }
+        .SetPriceOverride { sku, unit_price_idr } => {
+            if sku.trim().is_empty() {
+                fail .InvalidParam { message: "SKU material tidak boleh kosong" }
+            }
+            doc.set_price_override(sku.trim().clone(), unit_price_idr)
+            if unit_price_idr <= 0 {
+                "Reset harga '${sku}' ke standar wilayah"
+            } else {
+                "Harga kustom '${sku}' disimpan"
+            }
+        }
+        .ClearPriceOverrides => {
+            doc.price_overrides.clear()
+            doc.rev += 1
+            "Seluruh harga kustom direset ke standar wilayah"
+        }
     }
 }
 

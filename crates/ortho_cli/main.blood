@@ -9,7 +9,7 @@ priv fn print_usage() needs { std.sys.Stdio } {
     let _ = try std.sys.Stdio.write_out("  ortho inspect <file.ortho.json>\n")
     let _ = try std.sys.Stdio.write_out("  ortho lint <file.ortho.json>\n")
     let _ = try std.sys.Stdio.write_out("  ortho rab <file.ortho.json> [region]\n")
-    let _ = try std.sys.Stdio.write_out("  ortho export <file.ortho.json> <pdf|svg|png|dxf> <out_file> [A4|A3]\n")
+    let _ = try std.sys.Stdio.write_out("  ortho export <file.ortho.json> <pdf|svg|png|dxf|csv> <out_file> [A4|A3]\n")
     let _ = try std.sys.Stdio.write_out("  ortho mcp\n")
 }
 
@@ -139,8 +139,14 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
                         std.sys.Stdio.write_out("Exported DXF R12 -> ${out_path} (${dxf_s.len()} bytes)\n")?
                         0u8
                     }
+                    "csv" => {
+                        let csv_s = ortho_export.export_csv(doc, rooms.view_of(), rab)
+                        std.sys.write_text(out_path, csv_s)?
+                        std.sys.Stdio.write_out("Exported RAB CSV -> ${out_path} (${csv_s.len()} bytes)\n")?
+                        0u8
+                    }
                     _ => {
-                        std.sys.Stdio.eprintln("Unknown format '${fmt}'. Expected pdf, svg, png, or dxf.")
+                        std.sys.Stdio.eprintln("Unknown format '${fmt}'. Expected pdf, svg, png, dxf, or csv.")
                         2u8
                     }
                 }

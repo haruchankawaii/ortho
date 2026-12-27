@@ -479,30 +479,32 @@ priv fn build_sheet2_stream(
     pdf_text(mut s, "F2", 8.2, margin + 540.0, y + 2.0, "SUBTOTAL")
     y -= 18.0
 
+    let row_step: f64 = if rab.lines.len() > 11 { 12.5 } else { 15.5 }
+    let row_font: f64 = if rab.lines.len() > 11 { 7.4 } else { 8.0 }
     for line in rab.lines {
-        if y < margin + 55.0 { break }
+        if y < margin + 46.0 { break }
         s.push_str("0.15 0.18 0.24 rg\n")
-        pdf_text(mut s, "F1", 8.0, margin + 22.0, y, line.category)
-        pdf_text(mut s, "F1", 8.0, margin + 95.0, y, line.label)
-        pdf_text(mut s, "F2", 8.0, margin + 355.0, y, "${line.qty_display} ${line.unit}")
-        pdf_text(mut s, "F1", 8.0, margin + 435.0, y, ortho_rab.format_idr(line.unit_price_idr))
-        pdf_text(mut s, "F2", 8.0, margin + 540.0, y, line.subtotal_formatted)
-        s.push_str("0.88 0.90 0.92 RG 0.4 w\n")
-        pdf_line(mut s, margin + 16.0, y - 4.0, pw_pt - margin - 16.0, y - 4.0)
-        y -= 16.0
+        pdf_text(mut s, "F1", row_font, margin + 22.0, y, line.category)
+        pdf_text(mut s, "F1", row_font, margin + 95.0, y, line.label)
+        pdf_text(mut s, "F2", row_font, margin + 355.0, y, "${line.qty_display} ${line.unit}")
+        pdf_text(mut s, "F1", row_font, margin + 435.0, y, ortho_rab.format_idr(line.unit_price_idr))
+        pdf_text(mut s, "F2", row_font, margin + 540.0, y, line.subtotal_formatted)
+        s.push_str("0.88 0.90 0.92 RG 0.35 w\n")
+        pdf_line(mut s, margin + 16.0, y - 3.0, pw_pt - margin - 16.0, y - 3.0)
+        y -= row_step
     }
 
     // Grand Total Bar
-    y -= 8.0
+    y -= 6.0
     s.push_str("0.06 0.45 0.42 rg\n")
-    pdf_rect(mut s, margin + 16.0, y - 10.0, pw_pt - 2.0 * margin - 32.0, 26.0, "f")
+    pdf_rect(mut s, margin + 16.0, y - 9.0, pw_pt - 2.0 * margin - 32.0, 24.0, "f")
     s.push_str("1 1 1 rg\n")
-    pdf_text(mut s, "F2", 10.0, margin + 26.0, y, "TOTAL ESTIMASI MATERIAL & PASANG (${ortho_rab.format_x100(rab.total_floor_m2_x100)} m2)")
-    pdf_text(mut s, "F2", 11.5, margin + 530.0, y, rab.total_formatted)
+    pdf_text(mut s, "F2", 9.6, margin + 26.0, y, "TOTAL ESTIMASI MATERIAL & PASANG (${ortho_rab.format_x100(rab.total_floor_m2_x100)} m2)")
+    pdf_text(mut s, "F2", 11.0, margin + 530.0, y, rab.total_formatted)
 
     // Footer note
     s.push_str("0.42 0.47 0.54 rg\n")
-    pdf_text(mut s, "F1", 7.2, margin + 16.0, margin + 12.0, "Catatan: Estimasi mencakup dinding, keramik/granit (+waste), cat, dan bukaan. Belum termasuk pondasi, atap, dan MEP. Dihasilkan oleh Ortho.")
+    pdf_text(mut s, "F1", 7.0, margin + 16.0, margin + 10.0, "Catatan: Estimasi mencakup struktur dasar (kolom, sloof, ring balok), dinding, lantai (+waste), plafon, atap, cat, dan bukaan. Dihasilkan oleh Ortho.")
 
     std.bytes.Bytes.into_vec(move s)
 }
