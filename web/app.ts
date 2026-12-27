@@ -1,6 +1,21 @@
 import { OrthoEngine, PlanDoc, EvalSnapshot, PtMm, SnapResult } from "./wasm_bridge"
 
-type Tool = "select" | "wall" | "door" | "window" | "vent" | "fixture" | "offset" | "measure" | "delete"
+type Tool =
+  | "select"
+  | "wall"
+  | "rect"
+  | "door"
+  | "window"
+  | "vent"
+  | "fixture"
+  | "column"
+  | "dim"
+  | "note"
+  | "offset"
+  | "fillet"
+  | "mirror"
+  | "measure"
+  | "delete"
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
@@ -35,8 +50,10 @@ let tool: Tool = "select"
 let orthoLock = true
 let osnapEnabled = true
 let showGrid = true
+let showCols = true
 let showFurn = true
 let showDims = true
+let showNotes = true
 let showHatch = true
 let showAudit = true
 
@@ -49,10 +66,17 @@ let winWidthMm = 1200
 let ventWidthMm = 600
 let fixtureKind = "BedQueen"
 let fixtureRotDeg = 0
+let columnKind: "Praktis150" | "Struktur200" | "Struktur250" = "Praktis150"
+let noteKind: "Elevation" | "Text" = "Elevation"
+let noteText = "+/-0.00"
 let offsetDistMm = 3000
 
 // Interactive workflow state
 let wallAnchor: PtMm | null = null
+let rectStart: PtMm | null = null
+let dimStart: PtMm | null = null
+let filletFirstWallId: number | null = null
+let dynamicInput = ""
 let measureStart: PtMm | null = null
 let offsetSourceWallId: number | null = null
 let draggingVertexId: number | null = null
@@ -67,6 +91,9 @@ let spaceHeld = false
 let selectedWallId: number | null = null
 let selectedOpeningId: number | null = null
 let selectedFixtureId: number | null = null
+let selectedColumnId: number | null = null
+let selectedNoteId: number | null = null
+let selectedManualDimId: number | null = null
 let selectedRoomId: number | null = null
 
 let pointerWorld: PtMm = { x: 0, y: 0 }
@@ -113,21 +140,34 @@ function runCmd(cmd: any): boolean {
   return true
 }
 
+function normalizeDoc(raw: PlanDoc): PlanDoc {
+  if (!Array.isArray(raw.columns)) raw.columns = []
+  if (!Array.isArray(raw.manual_dims)) raw.manual_dims = []
+  if (!Array.isArray(raw.notes)) raw.notes = []
+  return raw
+}
+
 function clearSelection() {
   selectedWallId = null
   selectedOpeningId = null
   selectedFixtureId = null
+  selectedColumnId = null
+  selectedNoteId = null
+  selectedManualDimId = null
   selectedRoomId = null
   syncEntityEditors()
 }
 
-function selectEntity(kind: "wall" | "opening" | "fixture" | "room", id: number, openPropsTab = true) {
+function selectEntity(kind: "wall" | "opening" | "fixture" | "room" | "column" | "note" | "dim", id: number, openPropsTab = true) {
   selectedWallId = kind === "wall" ? id : null
   selectedOpeningId = kind === "opening" ? id : null
   selectedFixtureId = kind === "fixture" ? id : null
+  selectedColumnId = kind === "column" ? id : null
+  selectedNoteId = kind === "note" ? id : null
+  selectedManualDimId = kind === "dim" ? id : null
   selectedRoomId = kind === "room" ? id : null
   syncEntityEditors()
-  if (openPropsTab) switchTab("props")
+  if (openPropsTab && (kind === "wall" || kind === "opening" || kind === "fixture" || kind === "room")) switchTab("props")
   renderCanvas()
 }
 
@@ -147,6 +187,10 @@ function fitToView() {
 function setTool(next: Tool) {
   tool = next
   wallAnchor = null
+  rectStart = null
+  dimStart = null
+  filletFirstWallId = null
+  dynamicInput = ""
   measureStart = null
   offsetSourceWallId = null
   draggingVertexId = null
@@ -176,7 +220,7 @@ function renderToolOptions() {
   if (tool === "select") {
     hint.textContent = "Select: klik dinding, pintu/jendela, furnitur, atau ruang untuk edit. Drag sudut/furnitur langsung (R putar, Del hapus)."
   } else if (tool === "wall") {
-    hint.textContent = "Wall: klik titik berantai atau ketik panjang (cm) di CMD. Klik kanan / Esc untuk selesai."
+    hint.textContent = "Wall: klik titik berantai; saat menarik langsung ketik panjang (cm) + Enter (Dynamic Input). Klik kanan / Esc selesai."
     extra.innerHTML = `
       <select id="opt-wall-kind">
         <option value="Hebel100" ${wallKind === "Hebel100" ? "selected" : ""}>Hebel 10cm</option>
@@ -195,6 +239,67 @@ function renderToolOptions() {
     $<HTMLInputElement>("opt-wall-thick").onchange = e => {
       wallThickMm = Math.max(50, Number((e.target as HTMLInputElement).value) || 150)
     }
+  } else if (tool === "rect") {
+    hint.textContent = rectStart
+      ? "Rect: klik sudut diagonal kedua atau langsung ketik ukuran mis. 300x400 + Enter (cm)."
+      : "Rect: klik sudut pertama untuk membuat ruang 4 dinding sekaligus (auto-split aktif)."
+    extra.innerHTML = `
+      <select id="opt-rect-kind">
+        <option value="Hebel100" ${wallKind === "Hebel100" ? "selected" : ""}>Hebel 10cm</option>
+        <option value="Brick150" ${wallKind === "Brick150" ? "selected" : ""}>Bata Merah 15cm</option>
+        <option value="Concrete200" ${wallKind === "Concrete200" ? "selected" : ""}>Beton 20cm</option>
+        <option value="Partition90" ${wallKind === "Partition90" ? "selected" : ""}>Partisi Gypsum</option>
+      </select>
+    `
+    $<HTMLSelectElement>("opt-rect-kind").onchange = e => { wallKind = (e.target as HTMLSelectElement).value }
+  } else if (tool === "column") {
+    hint.textContent = "Column: klik sudut dinding untuk pasang kolom, atau gunakan Auto-Kolom untuk semua sudut & bentang > 3.5m."
+    extra.innerHTML = `
+      <select id="opt-col-kind">
+        <option value="Praktis150" ${columnKind === "Praktis150" ? "selected" : ""}>KP 15x15cm</option>
+        <option value="Struktur200" ${columnKind === "Struktur200" ? "selected" : ""}>K1 20x20cm</option>
+        <option value="Struktur250" ${columnKind === "Struktur250" ? "selected" : ""}>K2 25x25cm</option>
+      </select>
+      <button id="opt-autocol-btn" type="button" class="btn-ink">Auto-Kolom</button>
+    `
+    $<HTMLSelectElement>("opt-col-kind").onchange = e => { columnKind = (e.target as HTMLSelectElement).value as any; renderCanvas() }
+    $("opt-autocol-btn").onclick = () => {
+      runCmd({ AutoPlaceColumns: { kind: columnKind, max_span_mm: 3500 } })
+    }
+  } else if (tool === "dim") {
+    hint.textContent = dimStart
+      ? "Dimensi Manual: klik titik akhir dimensi interior."
+      : "Dimensi Manual (DIM): klik titik awal lalu titik akhir untuk menaruh garis ukur permanen."
+  } else if (tool === "note") {
+    hint.textContent = "Anotasi (NOTE): klik di kanvas untuk menaruh penanda elevasi (+/-0.00, -0.05) atau catatan tukang."
+    extra.innerHTML = `
+      <select id="opt-note-kind">
+        <option value="Elevation" ${noteKind === "Elevation" ? "selected" : ""}>Elevasi</option>
+        <option value="Text" ${noteKind === "Text" ? "selected" : ""}>Catatan Teks</option>
+      </select>
+      <input id="opt-note-text" type="text" value="${noteText}" style="width:110px" placeholder="+/-0.00" />
+    `
+    $<HTMLSelectElement>("opt-note-kind").onchange = e => {
+      noteKind = (e.target as HTMLSelectElement).value as any
+      if (noteKind === "Elevation" && !noteText.startsWith("+") && !noteText.startsWith("-")) {
+        noteText = "+/-0.00"
+        $<HTMLInputElement>("opt-note-text").value = noteText
+      }
+      renderCanvas()
+    }
+    $<HTMLInputElement>("opt-note-text").oninput = e => { noteText = (e.target as HTMLInputElement).value; renderCanvas() }
+  } else if (tool === "fillet") {
+    hint.textContent = filletFirstWallId != null
+      ? `Fillet: dinding #${filletFirstWallId} dipilih — klik dinding kedua untuk menyambungkan sudut pertemuan.`
+      : "Fillet / Extend (FI): klik dinding pertama lalu dinding kedua agar bertemu rapat di sudut perpotongan."
+  } else if (tool === "mirror") {
+    hint.textContent = "Mirror Denah (MI): pilih sumbu pencerminan untuk membalik seluruh denah secara instan."
+    extra.innerHTML = `
+      <button id="opt-mir-h" type="button" class="btn-ink">Cermin Kiri-Kanan</button>
+      <button id="opt-mir-v" type="button" class="btn-outline">Cermin Depan-Belakang</button>
+    `
+    $("opt-mir-h").onclick = () => runCmd({ MirrorPlan: { horizontal: true } })
+    $("opt-mir-v").onclick = () => runCmd({ MirrorPlan: { horizontal: false } })
   } else if (tool === "door") {
     hint.textContent = "Door: arahkan ke dinding untuk lihat preview ayun lalu klik pasang. Tekan R untuk balik arah ayun."
     extra.innerHTML = `Lebar: <input id="opt-door-w" type="number" value="${doorWidthMm / 10}" step="10" style="width:56px" /> cm
@@ -250,6 +355,9 @@ function recomputeAndRender() {
   if (selectedWallId != null && !doc.walls.some(w => w.id === selectedWallId)) selectedWallId = null
   if (selectedOpeningId != null && !doc.openings.some(o => o.id === selectedOpeningId)) selectedOpeningId = null
   if (selectedFixtureId != null && !doc.fixtures.some(f => f.id === selectedFixtureId)) selectedFixtureId = null
+  if (selectedColumnId != null && !doc.columns.some(c => c.id === selectedColumnId)) selectedColumnId = null
+  if (selectedNoteId != null && !doc.notes.some(n => n.id === selectedNoteId)) selectedNoteId = null
+  if (selectedManualDimId != null && !doc.manual_dims.some(d => d.id === selectedManualDimId)) selectedManualDimId = null
   if (selectedRoomId != null && !snap.rooms.some(r => r.id === selectedRoomId)) selectedRoomId = null
   updatePanels()
   syncEntityEditors()
@@ -444,6 +552,41 @@ function hitTestFixture(worldPt: PtMm): number | null {
   return null
 }
 
+function hitTestColumn(worldPt: PtMm): number | null {
+  for (let i = doc.columns.length - 1; i >= 0; i--) {
+    const c = doc.columns[i]
+    if (Math.abs(worldPt.x - c.pos.x) <= c.width_mm * 0.5 + 90 && Math.abs(worldPt.y - c.pos.y) <= c.depth_mm * 0.5 + 90) {
+      return c.id
+    }
+  }
+  return null
+}
+
+function hitTestNote(worldPt: PtMm): number | null {
+  const rad = Math.max(240, 18 / zoom)
+  for (let i = doc.notes.length - 1; i >= 0; i--) {
+    const n = doc.notes[i]
+    if (Math.hypot(worldPt.x - n.pos.x, worldPt.y - n.pos.y) <= rad) return n.id
+  }
+  return null
+}
+
+function hitTestManualDim(worldPt: PtMm): number | null {
+  const thresh = Math.max(200, 14 / zoom)
+  for (let i = doc.manual_dims.length - 1; i >= 0; i--) {
+    const md = doc.manual_dims[i]
+    const dx = md.b.x - md.a.x, dy = md.b.y - md.a.y
+    const len = Math.hypot(dx, dy) || 1
+    const nx = -dy / len, ny = dx / len
+    const ax = md.a.x + nx * md.offset_mm, ay = md.a.y + ny * md.offset_mm
+    const bx = md.b.x + nx * md.offset_mm, by = md.b.y + ny * md.offset_mm
+    const t = Math.max(0, Math.min(1, ((worldPt.x - ax) * (bx - ax) + (worldPt.y - ay) * (by - ay)) / (len * len)))
+    const px = ax + (bx - ax) * t, py = ay + (by - ay) * t
+    if (Math.hypot(worldPt.x - px, worldPt.y - py) <= thresh) return md.id
+  }
+  return null
+}
+
 function hitTestWall(worldPt: PtMm): number | null {
   let bestId: number | null = null
   let bestDist = Math.max(180, 12 / zoom)
@@ -549,7 +692,7 @@ function renderCanvas() {
   // 4. Walls + 45-degree Architectural Cut-Wall Hatching
   for (const wp of snap.wall_polys) {
     if (wp.corners.length < 4) continue
-    const isSel = wp.wall_id === selectedWallId || wp.wall_id === offsetSourceWallId
+    const isSel = wp.wall_id === selectedWallId || wp.wall_id === offsetSourceWallId || wp.wall_id === filletFirstWallId
     ctx.beginPath()
     wp.corners.forEach((pt, idx) => {
       const s = worldToScreen(pt)
@@ -591,6 +734,23 @@ function renderCanvas() {
       ctx.lineTo(b.x, b.y)
     }
     ctx.stroke()
+  }
+
+  // 4b. Structural & Practical Concrete Columns
+  if (showCols && doc.columns.length > 0) {
+    for (const col of doc.columns) {
+      const isSel = col.id === selectedColumnId
+      const c = worldToScreen(col.pos)
+      const cw = Math.max(6, col.width_mm * zoom)
+      const ch = Math.max(6, col.depth_mm * zoom)
+      ctx.fillStyle = isSel ? "#E63312" : "#111111"
+      ctx.fillRect(c.x - cw * 0.5, c.y - ch * 0.5, cw, ch)
+      if (isSel) {
+        ctx.strokeStyle = "#111111"
+        ctx.lineWidth = 1.5
+        ctx.strokeRect(c.x - cw * 0.5 - 2, c.y - ch * 0.5 - 2, cw + 4, ch + 4)
+      }
+    }
   }
 
   // 5. Openings (Doors with swing arcs, Windows, Vents)
@@ -676,6 +836,79 @@ function renderCanvas() {
       ctx.font = `${dm.is_total ? "700" : "500"} 10.5px "IBM Plex Mono", Consolas, monospace`
       ctx.textAlign = "center"
       ctx.fillText(dm.label, tx, ty)
+    }
+
+    // User Manual Dimensions
+    for (const md of doc.manual_dims) {
+      const dx = md.b.x - md.a.x, dy = md.b.y - md.a.y
+      const len = Math.hypot(dx, dy)
+      if (len < 1) continue
+      const nx = -dy / len, ny = dx / len
+      const pa: PtMm = { x: md.a.x + nx * md.offset_mm, y: md.a.y + ny * md.offset_mm }
+      const pb: PtMm = { x: md.b.x + nx * md.offset_mm, y: md.b.y + ny * md.offset_mm }
+      const a = worldToScreen(pa), b = worldToScreen(pb)
+      const ea = worldToScreen(md.a), eb = worldToScreen(md.b)
+      const isSel = md.id === selectedManualDimId
+      ctx.strokeStyle = "rgba(17,17,17,0.28)"
+      ctx.lineWidth = 0.75
+      ctx.beginPath()
+      ctx.moveTo(ea.x, ea.y); ctx.lineTo(a.x, a.y)
+      ctx.moveTo(eb.x, eb.y); ctx.lineTo(b.x, b.y)
+      ctx.stroke()
+      ctx.strokeStyle = isSel ? "#111111" : "#E63312"
+      ctx.lineWidth = isSel ? 1.8 : 1.1
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke()
+      for (const t of [a, b]) {
+        ctx.beginPath(); ctx.moveTo(t.x - 3.5, t.y + 3.5); ctx.lineTo(t.x + 3.5, t.y - 3.5); ctx.stroke()
+      }
+      const lbl = md.label_override || `${(len / 1000).toFixed(2)}`
+      const mx = (a.x + b.x) * 0.5, my = (a.y + b.y) * 0.5 - 7
+      ctx.fillStyle = "#F4F4F0"
+      ctx.fillRect(mx - 16, my - 9, 32, 12)
+      ctx.fillStyle = isSel ? "#111111" : "#E63312"
+      ctx.font = '700 10px "IBM Plex Mono", Consolas, monospace'
+      ctx.textAlign = "center"
+      ctx.fillText(lbl, mx, my)
+    }
+  }
+
+  // 6b. Notes & Floor Elevation Targets
+  if (showNotes && doc.notes.length > 0) {
+    for (const n of doc.notes) {
+      const s = worldToScreen(n.pos)
+      const isSel = n.id === selectedNoteId
+      if (n.kind === "Elevation") {
+        ctx.save()
+        ctx.strokeStyle = isSel ? "#E63312" : "#111111"
+        ctx.fillStyle = "#FFFFFF"
+        ctx.lineWidth = 1.2
+        ctx.beginPath(); ctx.arc(s.x, s.y, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+        ctx.beginPath()
+        ctx.moveTo(s.x - 8, s.y); ctx.lineTo(s.x + 8, s.y)
+        ctx.moveTo(s.x, s.y - 8); ctx.lineTo(s.x, s.y + 8)
+        ctx.stroke()
+        ctx.font = '700 9.5px "IBM Plex Mono", Consolas, monospace'
+        const tw = ctx.measureText(n.text).width + 6
+        ctx.fillStyle = "rgba(255,255,255,0.9)"
+        ctx.fillRect(s.x + 8, s.y - 7, tw, 14)
+        ctx.fillStyle = isSel ? "#E63312" : "#111111"
+        ctx.textAlign = "left"
+        ctx.fillText(n.text, s.x + 11, s.y + 3.5)
+        ctx.restore()
+      } else {
+        ctx.save()
+        ctx.font = '700 9.5px "IBM Plex Mono", Consolas, monospace'
+        const tw = ctx.measureText(n.text).width + 10
+        ctx.fillStyle = isSel ? "#E63312" : "#FFFFFF"
+        ctx.strokeStyle = isSel ? "#E63312" : "#111111"
+        ctx.lineWidth = 1
+        ctx.fillRect(s.x, s.y - 10, tw, 16)
+        ctx.strokeRect(s.x, s.y - 10, tw, 16)
+        ctx.fillStyle = isSel ? "#FFFFFF" : "#111111"
+        ctx.textAlign = "left"
+        ctx.fillText(n.text, s.x + 5, s.y + 1.5)
+        ctx.restore()
+      }
     }
   }
 
@@ -763,7 +996,7 @@ function renderCanvas() {
 function renderGhostPreviews() {
   const sp = worldToScreen(currentSnap.pos)
 
-  // Wall chain ghost
+  // Wall chain ghost + AutoCAD Dynamic Input HUD
   if (tool === "wall" && wallAnchor) {
     const a = worldToScreen(wallAnchor)
     ctx.save()
@@ -779,7 +1012,69 @@ function renderGhostPreviews() {
     const dy = currentSnap.pos.y - wallAnchor.y
     const lenMm = Math.round(Math.hypot(dx, dy))
     const deg = Math.round((Math.atan2(dy, dx) * 180) / Math.PI)
-    drawTooltip((a.x + sp.x) * 0.5, (a.y + sp.y) * 0.5 - 16, `${(lenMm / 1000).toFixed(2)} m / ${deg} deg`)
+    const lbl = dynamicInput
+      ? `INPUT: ${dynamicInput} cm [Enter]`
+      : `${(lenMm / 1000).toFixed(2)} m / ${deg} deg`
+    drawTooltip((a.x + sp.x) * 0.5, (a.y + sp.y) * 0.5 - 16, lbl, Boolean(dynamicInput))
+    ctx.restore()
+  }
+
+  // Rectangular room (REC) ghost + Dynamic Input HUD
+  if (tool === "rect" && rectStart) {
+    const a = worldToScreen(rectStart)
+    const x0 = Math.min(a.x, sp.x), y0 = Math.min(a.y, sp.y)
+    const wPx = Math.abs(sp.x - a.x), hPx = Math.abs(sp.y - a.y)
+    const wMm = Math.abs(currentSnap.pos.x - rectStart.x)
+    const hMm = Math.abs(currentSnap.pos.y - rectStart.y)
+    const areaM2 = ((wMm * hMm) / 1_000_000).toFixed(2)
+    ctx.save()
+    ctx.fillStyle = "rgba(230, 51, 18, 0.08)"
+    ctx.strokeStyle = "#E63312"
+    ctx.lineWidth = 1.6
+    ctx.setLineDash([5, 4])
+    ctx.fillRect(x0, y0, wPx, hPx)
+    ctx.strokeRect(x0, y0, wPx, hPx)
+    const lbl = dynamicInput
+      ? `REC: ${dynamicInput} cm [Enter]`
+      : `${(wMm / 1000).toFixed(2)} x ${(hMm / 1000).toFixed(2)} m (${areaM2} m2)`
+    drawTooltip(x0 + wPx * 0.5, y0 - 14, lbl, Boolean(dynamicInput))
+    ctx.restore()
+  }
+
+  // Column placement ghost
+  if (tool === "column") {
+    const sz = columnKind === "Struktur250" ? 250 : columnKind === "Struktur200" ? 200 : 150
+    const px = Math.max(8, sz * zoom)
+    ctx.save()
+    ctx.fillStyle = "rgba(230, 51, 18, 0.45)"
+    ctx.strokeStyle = "#E63312"
+    ctx.lineWidth = 1.4
+    ctx.fillRect(sp.x - px * 0.5, sp.y - px * 0.5, px, px)
+    ctx.strokeRect(sp.x - px * 0.5, sp.y - px * 0.5, px, px)
+    drawTooltip(sp.x, sp.y - px * 0.5 - 14, `${columnKind === "Praktis150" ? "KP" : columnKind === "Struktur200" ? "K1" : "K2"} ${sz / 10}x${sz / 10}cm`)
+    ctx.restore()
+  }
+
+  // Manual Dim ghost
+  if (tool === "dim" && dimStart) {
+    const a = worldToScreen(dimStart)
+    ctx.save()
+    ctx.strokeStyle = "#E63312"
+    ctx.lineWidth = 1.4
+    ctx.setLineDash([4, 3])
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(sp.x, sp.y); ctx.stroke()
+    const dMm = Math.round(Math.hypot(currentSnap.pos.x - dimStart.x, currentSnap.pos.y - dimStart.y))
+    drawTooltip((a.x + sp.x) * 0.5, (a.y + sp.y) * 0.5 - 16, `DIM ${(dMm / 1000).toFixed(2)} m`)
+    ctx.restore()
+  }
+
+  // Note / Elevation ghost
+  if (tool === "note") {
+    ctx.save()
+    ctx.strokeStyle = "#E63312"
+    ctx.lineWidth = 1.3
+    ctx.beginPath(); ctx.arc(sp.x, sp.y, 5, 0, Math.PI * 2); ctx.stroke()
+    drawTooltip(sp.x, sp.y - 18, `${noteKind === "Elevation" ? "EL" : "TXT"}: ${noteText || "+/-0.00"}`)
     ctx.restore()
   }
 
@@ -895,10 +1190,10 @@ function renderGhostPreviews() {
   }
 }
 
-function drawTooltip(x: number, y: number, text: string) {
+function drawTooltip(x: number, y: number, text: string, accent = false) {
   ctx.font = '700 10.5px "IBM Plex Mono", Consolas, monospace'
   const w = ctx.measureText(text).width + 14
-  ctx.fillStyle = "#111111"
+  ctx.fillStyle = accent ? "#E63312" : "#111111"
   ctx.fillRect(x - w / 2, y - 12, w, 20)
   ctx.fillStyle = "#FFFFFF"
   ctx.textAlign = "center"
@@ -920,6 +1215,18 @@ function deleteSelectedEntity() {
     const id = selectedOpeningId
     selectedOpeningId = null
     runCmd({ DeleteOpening: { opening_id: id } })
+  } else if (selectedColumnId != null) {
+    const id = selectedColumnId
+    selectedColumnId = null
+    runCmd({ DeleteColumn: { column_id: id } })
+  } else if (selectedNoteId != null) {
+    const id = selectedNoteId
+    selectedNoteId = null
+    runCmd({ DeleteNote: { note_id: id } })
+  } else if (selectedManualDimId != null) {
+    const id = selectedManualDimId
+    selectedManualDimId = null
+    runCmd({ DeleteManualDim: { dim_id: id } })
   } else if (selectedFixtureId != null) {
     const id = selectedFixtureId
     selectedFixtureId = null
@@ -929,6 +1236,42 @@ function deleteSelectedEntity() {
     selectedWallId = null
     runCmd({ DeleteWall: { wall_id: id } })
   }
+}
+
+function commitDynamicInput() {
+  const raw = dynamicInput.trim()
+  dynamicInput = ""
+  if (!raw) return
+  if (tool === "wall" && wallAnchor) {
+    const dx = currentSnap.pos.x - wallAnchor.x
+    const dy = currentSnap.pos.y - wallAnchor.y
+    const cursorDeg = Math.hypot(dx, dy) > 1 ? (Math.atan2(dy, dx) * 180) / Math.PI : 0
+    const parsed = engine.parseCmd(raw, wallAnchor, cursorDeg)
+    if (parsed.ExtendWallTo) {
+      const target = parsed.ExtendWallTo.target as PtMm
+      if (runCmd({ AddWall: { a: wallAnchor, b: target, thickness_mm: wallThickMm, height_mm: 3000, kind: wallKind } })) {
+        wallAnchor = target
+      }
+    } else if (parsed.Error) {
+      setFeedback(parsed.Error.message, true)
+    }
+  } else if (tool === "rect" && rectStart) {
+    const parts = raw.toLowerCase().split(/[x,]/).map(s => Number(s.trim())).filter(n => !Number.isNaN(n) && n > 0)
+    if (parts.length === 2) {
+      const signX = currentSnap.pos.x >= rectStart.x ? 1 : -1
+      const signY = currentSnap.pos.y >= rectStart.y ? 1 : -1
+      const b: PtMm = {
+        x: rectStart.x + Math.round(parts[0] * 10) * signX,
+        y: rectStart.y + Math.round(parts[1] * 10) * signY,
+      }
+      runCmd({ AddWallRect: { a: rectStart, b, thickness_mm: wallThickMm, height_mm: 3000, kind: wallKind } })
+      rectStart = null
+      renderToolOptions()
+    } else {
+      setFeedback("Format ukuran persegi: LebarxPanjang (cm), mis. 300x400", true)
+    }
+  }
+  renderCanvas()
 }
 
 function flipSelectedOpening() {
@@ -979,12 +1322,16 @@ function handleCommandLine(raw: string) {
     : 0
   const parsed = engine.parseCmd(raw, anchor, cursorDeg)
   if (parsed.SelectTool) {
-    const t = parsed.SelectTool.tool as Tool
+    const t = parsed.SelectTool.tool as string
+    if (t === "autocol") {
+      runCmd({ AutoPlaceColumns: { kind: columnKind, max_span_mm: parsed.SelectTool.param_mm || 3500 } })
+      return
+    }
     if (t === "door") doorWidthMm = parsed.SelectTool.param_mm
     if (t === "window") winWidthMm = parsed.SelectTool.param_mm
     if (t === "vent") ventWidthMm = parsed.SelectTool.param_mm
     if (t === "offset") offsetDistMm = parsed.SelectTool.param_mm
-    setTool(t)
+    setTool(t as Tool)
     setFeedback(`Tool aktif: ${t.toUpperCase()}`)
   } else if (parsed.AddWallSegment) {
     const { a, b } = parsed.AddWallSegment
@@ -1078,8 +1425,10 @@ function syncStatusChips() {
   g.classList.toggle("active", showGrid)
   g.textContent = `GRID: ${showGrid ? "ON" : "OFF"}`
 
+  $("layer-cols").classList.toggle("active", showCols)
   $("layer-furn").classList.toggle("active", showFurn)
   $("layer-dims").classList.toggle("active", showDims)
+  $("layer-notes").classList.toggle("active", showNotes)
   $("layer-hatch").classList.toggle("active", showHatch)
   $("layer-audit").classList.toggle("active", showAudit)
 }
@@ -1141,7 +1490,19 @@ function bindEvents() {
           return
         }
       }
-      // 2. Opening selection
+      // 2. Column, Note, Manual Dim, Opening selection
+      if (showCols) {
+        const hitCol = hitTestColumn(pointerWorld)
+        if (hitCol != null) { selectEntity("column", hitCol, false); setFeedback(`Kolom #${hitCol} dipilih (tekan Del untuk hapus).`); return }
+      }
+      if (showNotes) {
+        const hitNote = hitTestNote(pointerWorld)
+        if (hitNote != null) { selectEntity("note", hitNote, false); setFeedback(`Catatan #${hitNote} dipilih (tekan Del untuk hapus).`); return }
+      }
+      if (showDims) {
+        const hitDim = hitTestManualDim(pointerWorld)
+        if (hitDim != null) { selectEntity("dim", hitDim, false); setFeedback(`Dimensi #${hitDim} dipilih (tekan Del untuk hapus).`); return }
+      }
       const hitOp = hitTestOpening(pointerWorld)
       if (hitOp != null) {
         selectEntity("opening", hitOp)
@@ -1178,13 +1539,71 @@ function bindEvents() {
     if (tool === "wall") {
       if (!wallAnchor) {
         wallAnchor = worldPt
-        setFeedback(`Titik awal dinding: (${worldPt.x / 10}, ${worldPt.y / 10} cm). Klik titik berikut atau ketik panjang di CMD.`)
+        dynamicInput = ""
+        setFeedback(`Titik awal dinding: (${worldPt.x / 10}, ${worldPt.y / 10} cm). Klik titik berikut atau langsung ketik panjang (cm) + Enter.`)
       } else {
         if (runCmd({ AddWall: { a: wallAnchor, b: worldPt, thickness_mm: wallThickMm, height_mm: 3000, kind: wallKind } })) {
           wallAnchor = worldPt
+          dynamicInput = ""
         }
       }
       renderCanvas()
+      return
+    }
+
+    if (tool === "rect") {
+      if (!rectStart) {
+        rectStart = worldPt
+        dynamicInput = ""
+        renderToolOptions()
+        setFeedback(`Sudut 1 persegi: (${worldPt.x / 10}, ${worldPt.y / 10} cm). Klik sudut 2 atau ketik 300x400 + Enter.`)
+      } else {
+        if (runCmd({ AddWallRect: { a: rectStart, b: worldPt, thickness_mm: wallThickMm, height_mm: 3000, kind: wallKind } })) {
+          rectStart = null
+          dynamicInput = ""
+          renderToolOptions()
+        }
+      }
+      renderCanvas()
+      return
+    }
+
+    if (tool === "column") {
+      runCmd({ PlaceColumn: { pos: worldPt, width_mm: 0, depth_mm: 0, height_mm: 3200, kind: columnKind } })
+      return
+    }
+
+    if (tool === "dim") {
+      if (!dimStart) {
+        dimStart = worldPt
+        renderToolOptions()
+      } else {
+        runCmd({ AddManualDim: { a: dimStart, b: worldPt, offset_mm: 350, label_override: "" } })
+        dimStart = null
+        renderToolOptions()
+      }
+      renderCanvas()
+      return
+    }
+
+    if (tool === "note") {
+      const txt = noteText.trim() || (noteKind === "Elevation" ? "+/-0.00" : "CATATAN")
+      runCmd({ AddNote: { pos: worldPt, text: txt, kind: noteKind } })
+      return
+    }
+
+    if (tool === "fillet") {
+      const hitW = currentSnap.wall_id ?? hitTestWall(pointerWorld)
+      if (hitW == null) { setFeedback("Klik pada sebuah dinding.", true); return }
+      if (filletFirstWallId == null) {
+        filletFirstWallId = hitW
+        renderToolOptions()
+        renderCanvas()
+      } else {
+        runCmd({ FilletWalls: { wall_a_id: filletFirstWallId, wall_b_id: hitW } })
+        filletFirstWallId = null
+        renderToolOptions()
+      }
       return
     }
 
@@ -1265,6 +1684,12 @@ function bindEvents() {
     }
 
     if (tool === "delete") {
+      const hitCol = hitTestColumn(pointerWorld)
+      if (hitCol != null) { runCmd({ DeleteColumn: { column_id: hitCol } }); return }
+      const hitNote = hitTestNote(pointerWorld)
+      if (hitNote != null) { runCmd({ DeleteNote: { note_id: hitNote } }); return }
+      const hitDim = hitTestManualDim(pointerWorld)
+      if (hitDim != null) { runCmd({ DeleteManualDim: { dim_id: hitDim } }); return }
       const hitOp = hitTestOpening(pointerWorld)
       if (hitOp != null) { runCmd({ DeleteOpening: { opening_id: hitOp } }); return }
       const hitFix = hitTestFixture(pointerWorld)
@@ -1292,8 +1717,8 @@ function bindEvents() {
     currentSnap = engine.snap({
       doc,
       cursor: pointerWorld,
-      ortho_anchor: wallAnchor ?? measureStart,
-      ortho_lock: orthoLock && draggingFixtureId == null,
+      ortho_anchor: wallAnchor ?? dimStart ?? measureStart,
+      ortho_lock: orthoLock && draggingFixtureId == null && tool !== "rect",
       osnap_enabled: osnapEnabled && draggingFixtureId == null,
       grid_mm: zoom > 0.08 ? 50 : 100,
       radius_mm: snapRadiusMm,
@@ -1360,8 +1785,39 @@ function bindEvents() {
       return
     }
 
+    // AutoCAD-style Dynamic Input capture while drawing a Wall or Rectangle
+    const inDynamicMode = (tool === "wall" && wallAnchor != null) || (tool === "rect" && rectStart != null)
+    if (inDynamicMode) {
+      if (e.key === "Enter" && dynamicInput.length > 0) {
+        e.preventDefault()
+        commitDynamicInput()
+        return
+      }
+      if (e.key === "Backspace" && dynamicInput.length > 0) {
+        e.preventDefault()
+        dynamicInput = dynamicInput.slice(0, -1)
+        renderCanvas()
+        return
+      }
+      if (e.key === "Escape" && dynamicInput.length > 0) {
+        e.preventDefault()
+        dynamicInput = ""
+        renderCanvas()
+        return
+      }
+      if (/^[0-9.,@<xX-]$/.test(e.key)) {
+        e.preventDefault()
+        dynamicInput += e.key
+        renderCanvas()
+        return
+      }
+    }
+
     if (e.key === "Delete" || e.key === "Backspace") {
-      if (selectedWallId != null || selectedOpeningId != null || selectedFixtureId != null) {
+      if (
+        selectedWallId != null || selectedOpeningId != null || selectedFixtureId != null ||
+        selectedColumnId != null || selectedNoteId != null || selectedManualDimId != null
+      ) {
         e.preventDefault()
         deleteSelectedEntity()
         return
@@ -1372,11 +1828,17 @@ function bindEvents() {
     if (k === "escape") { setTool("select"); clearSelection() }
     else if (k === "s") setTool("select")
     else if (k === "w") setTool("wall")
+    else if (k === "b") setTool("rect")
     else if (k === "d") setTool("door")
     else if (k === "j") setTool("window")
     else if (k === "v") setTool("vent")
     else if (k === "f") setTool("fixture")
+    else if (k === "c") setTool("column")
+    else if (k === "i") setTool("dim")
+    else if (k === "n") setTool("note")
     else if (k === "o") setTool("offset")
+    else if (k === "e") setTool("fillet")
+    else if (k === "x") setTool("mirror")
     else if (k === "m") setTool("measure")
     else if (k === "t") setTool("delete")
     else if (k === "z") fitToView()
@@ -1408,8 +1870,10 @@ function bindEvents() {
     b.onclick = () => switchTab(b.dataset.tab!)
   })
 
+  $("layer-cols").onclick = () => { showCols = !showCols; syncStatusChips(); renderCanvas() }
   $("layer-furn").onclick = () => { showFurn = !showFurn; syncStatusChips(); renderCanvas() }
   $("layer-dims").onclick = () => { showDims = !showDims; syncStatusChips(); renderCanvas() }
+  $("layer-notes").onclick = () => { showNotes = !showNotes; syncStatusChips(); renderCanvas() }
   $("layer-hatch").onclick = () => { showHatch = !showHatch; syncStatusChips(); renderCanvas() }
   $("layer-audit").onclick = () => { showAudit = !showAudit; syncStatusChips(); renderCanvas() }
 
@@ -1462,7 +1926,7 @@ function bindEvents() {
     const file = (e.target as HTMLInputElement).files?.[0]
     if (!file) return
     try {
-      const parsed = JSON.parse(await file.text()) as PlanDoc
+      const parsed = normalizeDoc(JSON.parse(await file.text()) as PlanDoc)
       clearSelection()
       commitDoc(parsed, `Membuka ${file.name}`)
       fitToView()
@@ -1580,7 +2044,17 @@ async function boot() {
     engine = await OrthoEngine.load("/ortho.wasm")
     const saved = localStorage.getItem("ortho_autosave_v1")
     if (saved) {
-      try { doc = JSON.parse(saved) as PlanDoc } catch { doc = engine.preset("tipe45") }
+      try {
+        const parsed = normalizeDoc(JSON.parse(saved) as PlanDoc)
+        // If user never edited from old default tipe45 (without columns), upgrade seamlessly
+        if (parsed.rev === 1 && parsed.columns.length === 0 && parsed.title.includes("Tipe 45")) {
+          doc = engine.preset("tipe45")
+        } else {
+          doc = parsed
+        }
+      } catch {
+        doc = engine.preset("tipe45")
+      }
     } else {
       doc = engine.preset("tipe45")
     }

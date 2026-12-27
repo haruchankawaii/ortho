@@ -279,6 +279,35 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         })
     }
 
+    // 5. Structural & practical concrete columns grouped by ColumnKind
+    let col_skus: [str; 3] = ["col_kp_15", "col_k1_20", "col_k2_25"]
+    let col_counts: [i64; 3] = [0, 0, 0]
+    for c in doc.columns {
+        let idx: u64 = match c.kind {
+            .Praktis150 => 0
+            .Struktur200 => 1
+            .Struktur250 => 2
+        }
+        col_counts[idx] += 1
+    }
+    for i in 0..3u64 {
+        if col_counts[i] <= 0 { continue }
+        let item = lookup_item(col_skus[i], zone)
+        let qty_dec = decimal.Decimal.from_i64(col_counts[i])
+        let sub = calc_idr(qty_dec, item.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(sub))
+        lines.push(RabLine {
+            category: item.category
+            sku: item.sku
+            label: item.label
+            qty_display: "${col_counts[i]}"
+            unit: item.unit
+            unit_price_idr: item.unit_price_idr
+            subtotal_idr: sub
+            subtotal_formatted: format_idr(sub)
+        })
+    }
+
     let grand_dec = decimal.Decimal.sum(line_totals.view_of()) catch { _ => decimal.Decimal.ZERO }
     let total_idr = grand_dec.to_i64_trunc() catch { _ => 0 }
 

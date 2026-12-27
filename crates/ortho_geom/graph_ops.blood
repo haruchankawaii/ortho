@@ -185,6 +185,129 @@ pub fn apply_command(
             let ids = insert_wall_planar(mut doc, a, b, t, h, kind)?
             "Added ${ids.len()} wall segment(s)"
         }
+        .AddWallRect { a, b, thickness_mm, height_mm, kind } => {
+            let x0 = std.num.min<i64>(a.x, b.x)
+            let x1 = std.num.max<i64>(a.x, b.x)
+            let y0 = std.num.min<i64>(a.y, b.y)
+            let y1 = std.num.max<i64>(a.y, b.y)
+            if x1 - x0 < 200 || y1 - y0 < 200 {
+                fail .InvalidParam { message: "Ruang persegi minimal 20 x 20 cm" }
+            }
+            let t = if thickness_mm <= 0 { kind.default_thickness_mm() } else { thickness_mm }
+            let h = if height_mm <= 0 { 3000 } else { height_mm }
+            let p0 = ortho_core.PtMm.new(x0, y0)
+            let p1 = ortho_core.PtMm.new(x1, y0)
+            let p2 = ortho_core.PtMm.new(x1, y1)
+            let p3 = ortho_core.PtMm.new(x0, y1)
+            let n1 = insert_wall_planar(mut doc, p0, p1, t, h, kind)?.len()
+            let n2 = insert_wall_planar(mut doc, p1, p2, t, h, kind)?.len()
+            let n3 = insert_wall_planar(mut doc, p2, p3, t, h, kind)?.len()
+            let n4 = insert_wall_planar(mut doc, p3, p0, t, h, kind)?.len()
+            "Added rectangular room (${n1 + n2 + n3 + n4} wall segments)"
+        }
+        .FilletWalls { wall_a_id, wall_b_id } => {
+            if wall_a_id == wall_b_id {
+                fail .InvalidParam { message: "Pilih dua dinding berbeda untuk Fillet/Extend" }
+            }
+            let .Some(ia) = doc.find_wall_idx(wall_a_id) else { fail .NotFound { what: "wall", id: wall_a_id } }
+            let .Some(ib) = doc.find_wall_idx(wall_b_id) else { fail .NotFound { what: "wall", id: wall_b_id } }
+            let wa = doc.walls[ia]
+            let wb = doc.walls[ib]
+            let .Some((a0, a1)) = wall_endpoints(doc, wa) else { fail .NotFound { what: "wall", id: wall_a_id } }
+            let .Some((b0, b1)) = wall_endpoints(doc, wb) else { fail .NotFound { what: "wall", id: wall_b_id } }
+            let .Some(ix) = line_intersect_infinite(a0, a1, b0, b1) else {
+                fail .InvalidParam { message: "Kedua dinding sejajar — tidak memiliki titik temu" }
+            }
+            let da0 = dist_mm(a0, ix)
+            let da1 = dist_mm(a1, ix)
+            let db0 = dist_mm(b0, ix)
+            let db1 = dist_mm(b1, ix)
+            if std.num.min<i64>(da0, da1) > 25_000 || std.num.min<i64>(db0, db1) > 25_000 {
+                fail .InvalidParam { message: "Titik pertemuan Fillet terlalu jauh (>25m)" }
+            }
+            let vx = doc.get_or_add_vertex(ix)
+            // Connect nearer endpoint of each wall to the exact intersection vertex
+            if da0 < da1 {
+                if vx != wa.b { doc.walls[ia].a = vx }
+            } else {
+                if vx != wa.a { doc.walls[ia].b = vx }
+            }
+            if db0 < db1 {
+                if vx != wb.b { doc.walls[ib].a = vx }
+            } else {
+                if vx != wb.a { doc.walls[ib].b = vx }
+            }
+            doc.prune_orphan_vertices()
+            doc.rev += 1
+            "Fillet/Extended wall #${wall_a_id} & #${wall_b_id} to (${ix.x}, ${ix.y})"
+        }
+        .MirrorPlan { horizontal } => {
+            let axis_x = doc.lot_width_mm
+            let axis_y = doc.lot_depth_mm
+            for i in 0..doc.vertices.len() {
+                let p = doc.vertices[i].pos
+                doc.vertices[i].pos = if horizontal {
+                    ortho_core.PtMm.new(axis_x - p.x, p.y)
+                } else {
+                    ortho_core.PtMm.new(p.x, axis_y - p.y)
+                }
+            }
+            for i in 0..doc.openings.len() {
+                if doc.openings[i].kind is .DoorSingle { swing_left, swing_out } {
+                    doc.openings[i].kind = .DoorSingle { swing_left, swing_out: !swing_out }
+                } else if doc.openings[i].kind is .DoorDouble { swing_out } {
+                    doc.openings[i].kind = .DoorDouble { swing_out: !swing_out }
+                }
+            }
+            for i in 0..doc.fixtures.len() {
+                let f = doc.fixtures[i]
+                let npos = if horizontal {
+                    ortho_core.PtMm.new(axis_x - f.pos.x, f.pos.y)
+                } else {
+                    ortho_core.PtMm.new(f.pos.x, axis_y - f.pos.y)
+                }
+                let nrot = if horizontal { (180 - f.rot_deg + 360) % 360 } else { (360 - f.rot_deg) % 360 }
+                doc.fixtures[i].pos = npos
+                doc.fixtures[i].rot_deg = nrot
+            }
+            for i in 0..doc.room_metas.len() {
+                let p = doc.room_metas[i].anchor
+                doc.room_metas[i].anchor = if horizontal {
+                    ortho_core.PtMm.new(axis_x - p.x, p.y)
+                } else {
+                    ortho_core.PtMm.new(p.x, axis_y - p.y)
+                }
+            }
+            for i in 0..doc.columns.len() {
+                let p = doc.columns[i].pos
+                doc.columns[i].pos = if horizontal {
+                    ortho_core.PtMm.new(axis_x - p.x, p.y)
+                } else {
+                    ortho_core.PtMm.new(p.x, axis_y - p.y)
+                }
+            }
+            for i in 0..doc.manual_dims.len() {
+                let a = doc.manual_dims[i].a
+                let b = doc.manual_dims[i].b
+                if horizontal {
+                    doc.manual_dims[i].a = ortho_core.PtMm.new(axis_x - a.x, a.y)
+                    doc.manual_dims[i].b = ortho_core.PtMm.new(axis_x - b.x, b.y)
+                } else {
+                    doc.manual_dims[i].a = ortho_core.PtMm.new(a.x, axis_y - a.y)
+                    doc.manual_dims[i].b = ortho_core.PtMm.new(b.x, axis_y - b.y)
+                }
+            }
+            for i in 0..doc.notes.len() {
+                let p = doc.notes[i].pos
+                doc.notes[i].pos = if horizontal {
+                    ortho_core.PtMm.new(axis_x - p.x, p.y)
+                } else {
+                    ortho_core.PtMm.new(p.x, axis_y - p.y)
+                }
+            }
+            doc.rev += 1
+            if horizontal { "Mirrored plan horizontally (kiri-kanan)" } else { "Mirrored plan vertically (depan-belakang)" }
+        }
         .MoveVertex { vertex_id, to } => {
             let .Some(vi) = doc.find_vertex_idx(vertex_id) else {
                 fail .NotFound { what: "vertex", id: vertex_id }
@@ -335,6 +458,115 @@ pub fn apply_command(
             doc.fixtures = move kept
             doc.rev += 1
             "Deleted fixture #${fixture_id}"
+        }
+        .PlaceColumn { pos, width_mm, depth_mm, height_mm, kind } => {
+            let (dw, dd) = kind.default_size_mm()
+            let w = if width_mm > 0 { width_mm } else { dw }
+            let d = if depth_mm > 0 { depth_mm } else { dd }
+            let h = if height_mm > 0 { height_mm } else { 3200 }
+            let cid = doc.add_column_raw(pos, w, d, h, kind)
+            "Placed column ${kind.code()} #${cid}"
+        }
+        .DeleteColumn { column_id } => {
+            let .Some(_) = doc.find_column_idx(column_id) else {
+                fail .NotFound { what: "column", id: column_id }
+            }
+            let kept: Vec<ortho_core.Column> = []
+            for c in doc.columns {
+                if c.id != column_id { kept.push(c) }
+            }
+            doc.columns = move kept
+            doc.rev += 1
+            "Deleted column #${column_id}"
+        }
+        .AutoPlaceColumns { kind, max_span_mm } => {
+            let span = if max_span_mm < 1500 { 3500 } else { max_span_mm }
+            let (cw, cd) = kind.default_size_mm()
+            let candidates: Vec<ortho_core.PtMm> = []
+
+            // 1. Place columns at every structural vertex (corners, T-junctions, X-junctions)
+            for v in doc.vertices {
+                let deg: u64 = 0
+                for w in doc.walls {
+                    if !w.kind.is_structural() { continue }
+                    if w.a == v.id || w.b == v.id { deg += 1 }
+                }
+                if deg >= 2 {
+                    candidates.push(v.pos)
+                }
+            }
+
+            // 2. Add intermediate columns along structural walls exceeding `max_span_mm`
+            let default_h: i64 = 3200
+            for w in doc.walls {
+                if !w.kind.is_structural() { continue }
+                default_h = w.height_mm
+                if wall_endpoints(doc, w) is .Some((pa, pb)) {
+                    let wlen = dist_mm(pa, pb)
+                    if wlen > span {
+                        let segs = (wlen + span - 1) / span
+                        for k in 1..segs {
+                            let px = pa.x + (pb.x - pa.x) * k / segs
+                            let py = pa.y + (pb.y - pa.y) * k / segs
+                            candidates.push(ortho_core.PtMm.new(px, py))
+                        }
+                    }
+                }
+            }
+
+            // Deduplicate candidates within 250mm
+            let placed: Vec<ortho_core.PtMm> = []
+            doc.columns.clear()
+            for pt in candidates {
+                let near = false
+                for ex in placed {
+                    if dist_mm(ex, pt) < 250 { near = true; break }
+                }
+                if !near {
+                    placed.push(pt)
+                    let _ = doc.add_column_raw(pt, cw, cd, default_h, kind)
+                }
+            }
+            doc.rev += 1
+            "Auto-placed ${placed.len()} ${kind.code()} column(s)"
+        }
+        .AddManualDim { a, b, offset_mm, label_override } => {
+            if dist_mm(a, b) < 50 {
+                fail .InvalidParam { message: "Jarak dimensi manual terlalu pendek" }
+            }
+            let did = doc.add_manual_dim_raw(a, b, offset_mm, label_override)
+            "Added manual dimension #${did}"
+        }
+        .DeleteManualDim { dim_id } => {
+            let .Some(_) = doc.find_manual_dim_idx(dim_id) else {
+                fail .NotFound { what: "manual_dim", id: dim_id }
+            }
+            let kept: Vec<ortho_core.ManualDim> = []
+            for d in doc.manual_dims {
+                if d.id != dim_id { kept.push(d.clone()) }
+            }
+            doc.manual_dims = move kept
+            doc.rev += 1
+            "Deleted manual dimension #${dim_id}"
+        }
+        .AddNote { pos, text, kind } => {
+            if text.trim().is_empty() {
+                fail .InvalidParam { message: "Teks catatan/elevasi tidak boleh kosong" }
+            }
+            let nid = doc.add_note_raw(pos, text.trim().clone(), kind)
+            "Added note #${nid}"
+        }
+        .DeleteNote { note_id } => {
+            let .Some(_) = doc.find_note_idx(note_id) else {
+                fail .NotFound { what: "note", id: note_id }
+            }
+            let kept: Vec<ortho_core.Note> = []
+            for n in doc.notes {
+                if n.id != note_id { kept.push(n.clone()) }
+            }
+            doc.notes = move kept
+            doc.rev += 1
+            "Deleted note #${note_id}"
         }
         .SetRoomMeta { anchor, name, floor_sku } => {
             doc.set_room_meta(anchor, name.clone(), floor_sku.clone())

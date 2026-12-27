@@ -117,6 +117,28 @@ pub fn seg_proper_intersect(
     .None
 }
 
+/// Intersection point of two infinite lines defined by `(a, b)` and `(c, d)`.
+/// Returns `.None` when parallel or collinear.
+pub fn line_intersect_infinite(
+    a: ortho_core.PtMm,
+    b: ortho_core.PtMm,
+    c: ortho_core.PtMm,
+    d: ortho_core.PtMm,
+) -> Option<ortho_core.PtMm> {
+    let r_x = (b.x - a.x).to_f64()
+    let r_y = (b.y - a.y).to_f64()
+    let s_x = (d.x - c.x).to_f64()
+    let s_y = (d.y - c.y).to_f64()
+    let denom = r_x * s_y - r_y * s_x
+    if denom.abs() < 1e-6 { return .None }
+    let qp_x = (c.x - a.x).to_f64()
+    let qp_y = (c.y - a.y).to_f64()
+    let t = (qp_x * s_y - qp_y * s_x) / denom
+    let ix = std.f64.round(a.x.to_f64() + t * r_x).to_i64()
+    let iy = std.f64.round(a.y.to_f64() + t * r_y).to_i64()
+    .Some(ortho_core.PtMm.new(ix, iy))
+}
+
 /// True when point `p` lies strictly on the interior of segment `a-b` within `tol_mm`.
 pub fn point_strictly_on_seg(
     p: ortho_core.PtMm,

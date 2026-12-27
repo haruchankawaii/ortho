@@ -94,6 +94,18 @@ pub fn lookup_item(sku: str, zone: str) -> PriceItem {
             sku: "archway_finish", category: "Bukaan", label: "Finishing Tali Air & Sudut Bukaan",
             unit: "unit", unit_price_idr: 320_000, waste_pct: 0, pack_cov_cm2: 1,
         }
+        "col_kp_15" => PriceItem {
+            sku: "col_kp_15", category: "Struktur", label: "Kolom Praktis 15x15cm Beton Bertulang",
+            unit: "titik", unit_price_idr: 425_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "col_k1_20" => PriceItem {
+            sku: "col_k1_20", category: "Struktur", label: "Kolom Struktur K1 20x20cm Beton K-225",
+            unit: "titik", unit_price_idr: 780_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "col_k2_25" => PriceItem {
+            sku: "col_k2_25", category: "Struktur", label: "Kolom Struktur K2 25x25cm Beton K-250",
+            unit: "titik", unit_price_idr: 1_150_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
         _ => PriceItem {
             sku: sku.clone(), category: "Lainnya", label: "Material Standar",
             unit: "m2", unit_price_idr: 150_000, waste_pct: 10, pack_cov_cm2: 10_000,

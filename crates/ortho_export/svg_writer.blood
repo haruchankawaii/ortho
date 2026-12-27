@@ -228,6 +228,27 @@ pub fn export_svg(
     }
     out.push_str("</g>\n")
 
+    // Structural & practical concrete columns (solid dark cut section)
+    if !doc.columns.is_empty() {
+        out.push_str("<g id=\"columns\">\n")
+        for col in doc.columns {
+            let cx = xf.x(col.pos.x.to_f64())
+            let cy = xf.y(col.pos.y.to_f64())
+            let cw = col.width_mm.to_f64() * scale
+            let ch = col.depth_mm.to_f64() * scale
+            out.push_str("<rect x=\"")
+            push_f64_2(mut out, cx - cw * 0.5)
+            out.push_str("\" y=\"")
+            push_f64_2(mut out, cy - ch * 0.5)
+            out.push_str("\" width=\"")
+            push_f64_2(mut out, cw)
+            out.push_str("\" height=\"")
+            push_f64_2(mut out, ch)
+            out.push_str("\" fill=\"#0f172a\" stroke=\"#0f172a\" stroke-width=\"0.8\"/>\n")
+        }
+        out.push_str("</g>\n")
+    }
+
     // Openings: door leaf + swing arc, window glass lines, vent bars
     let op_renders = ortho_geom.build_opening_renders(doc)
     out.push_str("<g id=\"openings\">\n")
@@ -384,7 +405,68 @@ pub fn export_svg(
         out.push_str("\" width=\"34.00\" height=\"13.00\" fill=\"#ffffff\"/>\n")
         emit_text(mut out, dm.label, lx, ly, 9.5, 1u8, "#111827", dm.is_total, stroke_text)
     }
+    // User manual dimensions
+    for md in doc.manual_dims {
+        let dx = (md.b.x - md.a.x).to_f64()
+        let dy = (md.b.y - md.a.y).to_f64()
+        let len = std.f64.sqrt(dx * dx + dy * dy)
+        if len < 1.0 { continue }
+        let nx = -dy / len
+        let ny = dx / len
+        let off = md.offset_mm.to_f64()
+        let ax = xf.x(md.a.x.to_f64() + nx * off)
+        let ay = xf.y(md.a.y.to_f64() + ny * off)
+        let bx = xf.x(md.b.x.to_f64() + nx * off)
+        let by = xf.y(md.b.y.to_f64() + ny * off)
+        let eax = xf.x(md.a.x.to_f64())
+        let eay = xf.y(md.a.y.to_f64())
+        let ebx = xf.x(md.b.x.to_f64())
+        let eby = xf.y(md.b.y.to_f64())
+        out.push_str("<line stroke=\"#9ca3af\" stroke-width=\"0.65\" x1=\""); push_f64_2(mut out, eax)
+        out.push_str("\" y1=\""); push_f64_2(mut out, eay); out.push_str("\" x2=\""); push_f64_2(mut out, ax)
+        out.push_str("\" y2=\""); push_f64_2(mut out, ay); out.push_str("\"/>\n")
+        out.push_str("<line stroke=\"#9ca3af\" stroke-width=\"0.65\" x1=\""); push_f64_2(mut out, ebx)
+        out.push_str("\" y1=\""); push_f64_2(mut out, eby); out.push_str("\" x2=\""); push_f64_2(mut out, bx)
+        out.push_str("\" y2=\""); push_f64_2(mut out, by); out.push_str("\"/>\n")
+        out.push_str("<line stroke=\"#b91c1c\" stroke-width=\"0.95\" x1=\""); push_f64_2(mut out, ax)
+        out.push_str("\" y1=\""); push_f64_2(mut out, ay); out.push_str("\" x2=\""); push_f64_2(mut out, bx)
+        out.push_str("\" y2=\""); push_f64_2(mut out, by); out.push_str("\"/>\n")
+        for tk in [(ax, ay), (bx, by)] {
+            out.push_str("<line stroke=\"#b91c1c\" stroke-width=\"1.2\" x1=\""); push_f64_2(mut out, tk.0 - 3.5)
+            out.push_str("\" y1=\""); push_f64_2(mut out, tk.1 + 3.5); out.push_str("\" x2=\""); push_f64_2(mut out, tk.0 + 3.5)
+            out.push_str("\" y2=\""); push_f64_2(mut out, tk.1 - 3.5); out.push_str("\"/>\n")
+        }
+        let lbl = if !md.label_override.is_empty() { md.label_override.clone() } else { format_mm_as_m(std.f64.round(len).to_i64()) }
+        let mx = (ax + bx) * 0.5
+        let my = (ay + by) * 0.5 - 8.0
+        out.push_str("<rect x=\""); push_f64_2(mut out, mx - 16.0); out.push_str("\" y=\""); push_f64_2(mut out, my - 6.0)
+        out.push_str("\" width=\"32.00\" height=\"12.00\" fill=\"#ffffff\"/>\n")
+        emit_text(mut out, lbl, mx, my, 9.0, 1u8, "#b91c1c", true, stroke_text)
+    }
     out.push_str("</g>\n")
+
+    // Architectural notes & floor elevation markers
+    if !doc.notes.is_empty() {
+        out.push_str("<g id=\"notes\">\n")
+        for n in doc.notes {
+            let nx = xf.x(n.pos.x.to_f64())
+            let ny = xf.y(n.pos.y.to_f64())
+            if n.kind is .Elevation {
+                out.push_str("<circle cx=\""); push_f64_2(mut out, nx); out.push_str("\" cy=\""); push_f64_2(mut out, ny)
+                out.push_str("\" r=\"4.5\" fill=\"#ffffff\" stroke=\"#0f172a\" stroke-width=\"1.0\"/>\n")
+                out.push_str("<line stroke=\"#0f172a\" stroke-width=\"0.9\" x1=\""); push_f64_2(mut out, nx - 7.0)
+                out.push_str("\" y1=\""); push_f64_2(mut out, ny); out.push_str("\" x2=\""); push_f64_2(mut out, nx + 7.0)
+                out.push_str("\" y2=\""); push_f64_2(mut out, ny); out.push_str("\"/>\n")
+                out.push_str("<line stroke=\"#0f172a\" stroke-width=\"0.9\" x1=\""); push_f64_2(mut out, nx)
+                out.push_str("\" y1=\""); push_f64_2(mut out, ny - 7.0); out.push_str("\" x2=\""); push_f64_2(mut out, nx)
+                out.push_str("\" y2=\""); push_f64_2(mut out, ny + 7.0); out.push_str("\"/>\n")
+                emit_text(mut out, n.text, nx + 9.0, ny, 8.2, 0u8, "#0f172a", true, stroke_text)
+            } else {
+                emit_text(mut out, n.text, nx, ny, 8.5, 0u8, "#334155", true, stroke_text)
+            }
+        }
+        out.push_str("</g>\n")
+    }
 
     // Centered room names + exact areas (m2)
     out.push_str("<g id=\"room_labels\">\n")

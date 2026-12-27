@@ -119,6 +119,45 @@ pub fn export_dxf(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> str 
         dxf_text(mut out, "A-DIMS", ((dm.a.x + dm.b.x) / 2).to_f64(), ((dm.a.y + dm.b.y) / 2 + 120).to_f64(), 130.0, dm.label)
     }
 
+    // Structural columns
+    for col in doc.columns {
+        let hw = col.width_mm.to_f64() * 0.5
+        let hd = col.depth_mm.to_f64() * 0.5
+        let cx = col.pos.x.to_f64()
+        let cy = col.pos.y.to_f64()
+        dxf_line(mut out, "S-COLS", cx - hw, cy - hd, cx + hw, cy - hd)
+        dxf_line(mut out, "S-COLS", cx + hw, cy - hd, cx + hw, cy + hd)
+        dxf_line(mut out, "S-COLS", cx + hw, cy + hd, cx - hw, cy + hd)
+        dxf_line(mut out, "S-COLS", cx - hw, cy + hd, cx - hw, cy - hd)
+        dxf_line(mut out, "S-COLS", cx - hw, cy - hd, cx + hw, cy + hd)
+        dxf_line(mut out, "S-COLS", cx + hw, cy - hd, cx - hw, cy + hd)
+    }
+
+    // Manual dimensions
+    for md in doc.manual_dims {
+        let dx = (md.b.x - md.a.x).to_f64()
+        let dy = (md.b.y - md.a.y).to_f64()
+        let len = std.f64.sqrt(dx * dx + dy * dy)
+        if len < 1.0 { continue }
+        let nx = -dy / len
+        let ny = dx / len
+        let off = md.offset_mm.to_f64()
+        let ax = md.a.x.to_f64() + nx * off
+        let ay = md.a.y.to_f64() + ny * off
+        let bx = md.b.x.to_f64() + nx * off
+        let by = md.b.y.to_f64() + ny * off
+        dxf_line(mut out, "A-DIMS", md.a.x.to_f64(), md.a.y.to_f64(), ax, ay)
+        dxf_line(mut out, "A-DIMS", md.b.x.to_f64(), md.b.y.to_f64(), bx, by)
+        dxf_line(mut out, "A-DIMS", ax, ay, bx, by)
+        let lbl = if !md.label_override.is_empty() { md.label_override.clone() } else { format_mm_as_m(std.f64.round(len).to_i64()) }
+        dxf_text(mut out, "A-DIMS", (ax + bx) * 0.5, (ay + by) * 0.5 + 110.0, 120.0, lbl)
+    }
+
+    // Architectural notes & elevations
+    for n in doc.notes {
+        dxf_text(mut out, "A-NOTE", n.pos.x.to_f64(), n.pos.y.to_f64(), 120.0, n.text)
+    }
+
     out.push_str("0\nENDSEC\n0\nEOF\n")
     out.to_str() ?? ""
 }

@@ -55,6 +55,8 @@ test "exported DXF R12 contains standard CAD sections and entities" {
     assert dxf.contains("ENTITIES")
     assert dxf.contains("A-WALL")
     assert dxf.contains("A-DOOR")
+    assert dxf.contains("S-COLS")
+    assert dxf.contains("A-NOTE")
     assert dxf.contains("ARC")
     assert dxf.contains("EOF")
 }

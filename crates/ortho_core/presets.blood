@@ -91,6 +91,22 @@ pub fn preset_tipe45() -> PlanDoc {
     doc.set_room_meta(PtMm.new(4500, 6000), "Ruang Keluarga", "floor_granit_60")
     doc.set_room_meta(PtMm.new(4500, 9750), "Dapur & Makan", "floor_keramik_40")
 
+    // Kolom Praktis 15x15 cm di seluruh sudut & pertemuan struktur dinding utama
+    let col_pts: [PtMm; 12] = [
+        PtMm.new(0, 3500), PtMm.new(3000, 3500), PtMm.new(6000, 3500),
+        PtMm.new(0, 7000), PtMm.new(3000, 7000), PtMm.new(6000, 6000),
+        PtMm.new(0, 9000), PtMm.new(3000, 8500), PtMm.new(6000, 8500),
+        PtMm.new(0, 11000), PtMm.new(3000, 11000), PtMm.new(6000, 11000),
+    ]
+    for cp in col_pts {
+        let _ = doc.add_column_raw(cp, 150, 150, 3200, .Praktis150)
+    }
+
+    // Penanda Elevasi Lantai Standar Arsitektur
+    let _ = doc.add_note_raw(PtMm.new(4150, 4400), "+/-0.00", .Elevation)
+    let _ = doc.add_note_raw(PtMm.new(2100, 7600), "-0.05", .Elevation)
+    let _ = doc.add_note_raw(PtMm.new(1500, 1800), "-0.20", .Elevation)
+
     doc
 }
 

@@ -28,6 +28,27 @@ export interface Fixture {
   kind: string
 }
 export interface RoomMeta { anchor: PtMm; name: string; floor_sku: string }
+export interface Column {
+  id: number
+  pos: PtMm
+  width_mm: number
+  depth_mm: number
+  height_mm: number
+  kind: "Praktis150" | "Struktur200" | "Struktur250"
+}
+export interface ManualDim {
+  id: number
+  a: PtMm
+  b: PtMm
+  offset_mm: number
+  label_override: string
+}
+export interface Note {
+  id: number
+  pos: PtMm
+  text: string
+  kind: "Text" | "Elevation"
+}
 
 export interface PlanDoc {
   schema_version: number
@@ -46,6 +67,9 @@ export interface PlanDoc {
   openings: Opening[]
   fixtures: Fixture[]
   room_metas: RoomMeta[]
+  columns: Column[]
+  manual_dims: ManualDim[]
+  notes: Note[]
 }
 
 export interface RoomFace {

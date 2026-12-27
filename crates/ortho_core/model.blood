@@ -188,6 +188,81 @@ pub struct RoomFace {
     pub is_exterior: bool
 }
 
+/// Structural or practical concrete column placed at wall junctions or spans.
+@derive(Copy, Eq, Hash, Show, std.Json)
+pub enum ColumnKind {
+    Praktis150
+    Struktur200
+    Struktur250
+}
+
+pub fn ColumnKind.default_size_mm(k: ColumnKind) -> (i64, i64) {
+    match k {
+        .Praktis150 => (150, 150)
+        .Struktur200 => (200, 200)
+        .Struktur250 => (250, 250)
+    }
+}
+
+pub fn ColumnKind.sku(k: ColumnKind) -> str {
+    match k {
+        .Praktis150 => "col_kp_15"
+        .Struktur200 => "col_k1_20"
+        .Struktur250 => "col_k2_25"
+    }
+}
+
+pub fn ColumnKind.code(k: ColumnKind) -> str {
+    match k {
+        .Praktis150 => "KP"
+        .Struktur200 => "K1"
+        .Struktur250 => "K2"
+    }
+}
+
+pub fn ColumnKind.label(k: ColumnKind) -> str {
+    match k {
+        .Praktis150 => "Kolom Praktis 15x15 cm"
+        .Struktur200 => "Kolom Struktur 20x20 cm"
+        .Struktur250 => "Kolom Struktur 25x25 cm"
+    }
+}
+
+@derive(Copy, Eq, Hash, Show, std.Json)
+pub struct Column {
+    pub id: u64
+    pub pos: PtMm
+    pub width_mm: i64 = 150
+    pub depth_mm: i64 = 150
+    pub height_mm: i64 = 3200
+    pub kind: ColumnKind = .Praktis150
+}
+
+/// User-placed interior or custom dimension line between two world points.
+@derive(Eq, Show, std.Json)
+pub struct ManualDim {
+    pub id: u64
+    pub a: PtMm
+    pub b: PtMm
+    pub offset_mm: i64 = 350
+    pub label_override: str = ""
+}
+
+/// Architectural text note or floor elevation callout (`+/-0.00`, `-0.05`).
+@derive(Copy, Eq, Hash, Show, std.Json)
+pub enum NoteKind {
+    Text
+    Elevation
+}
+
+@derive(Eq, Show, std.Json)
+pub struct Note {
+    pub id: u64
+    pub pos: PtMm
+    pub text: str
+    pub kind: NoteKind = .Text
+}
+
 /// Complete serializable Ortho floor-plan document (`.ortho.json`).
 @derive(Eq, Show, std.Json)
 pub struct PlanDoc {
@@ -207,6 +282,9 @@ pub struct PlanDoc {
     pub openings: Vec<Opening> = []
     pub fixtures: Vec<Fixture> = []
     pub room_metas: Vec<RoomMeta> = []
+    pub columns: Vec<Column> = []
+    pub manual_dims: Vec<ManualDim> = []
+    pub notes: Vec<Note> = []
 }
 
 pub fn PlanDoc.empty(title: str, lot_w_mm: i64, lot_d_mm: i64) -> PlanDoc {
@@ -254,6 +332,27 @@ pub fn PlanDoc.find_opening_idx(doc: PlanDoc, id: u64) -> Option<u64> {
 pub fn PlanDoc.find_fixture_idx(doc: PlanDoc, id: u64) -> Option<u64> {
     for i in 0..doc.fixtures.len() {
         if doc.fixtures[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+pub fn PlanDoc.find_column_idx(doc: PlanDoc, id: u64) -> Option<u64> {
+    for i in 0..doc.columns.len() {
+        if doc.columns[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+pub fn PlanDoc.find_manual_dim_idx(doc: PlanDoc, id: u64) -> Option<u64> {
+    for i in 0..doc.manual_dims.len() {
+        if doc.manual_dims[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+pub fn PlanDoc.find_note_idx(doc: PlanDoc, id: u64) -> Option<u64> {
+    for i in 0..doc.notes.len() {
+        if doc.notes[i].id == id { return .Some(i) }
     }
     .None
 }
@@ -309,6 +408,45 @@ pub fn PlanDoc.add_fixture_raw(
 ) -> u64 {
     let id = doc.alloc_id()
     doc.fixtures.push(Fixture { id, pos, width_mm, depth_mm, rot_deg, label: label.clone(), kind })
+    doc.rev += 1
+    id
+}
+
+pub fn PlanDoc.add_column_raw(
+    mut doc: PlanDoc,
+    pos: PtMm,
+    width_mm: i64,
+    depth_mm: i64,
+    height_mm: i64,
+    kind: ColumnKind,
+) -> u64 {
+    let id = doc.alloc_id()
+    doc.columns.push(Column { id, pos, width_mm, depth_mm, height_mm, kind })
+    doc.rev += 1
+    id
+}
+
+pub fn PlanDoc.add_manual_dim_raw(
+    mut doc: PlanDoc,
+    a: PtMm,
+    b: PtMm,
+    offset_mm: i64,
+    label_override: str,
+) -> u64 {
+    let id = doc.alloc_id()
+    doc.manual_dims.push(ManualDim { id, a, b, offset_mm, label_override: label_override.clone() })
+    doc.rev += 1
+    id
+}
+
+pub fn PlanDoc.add_note_raw(
+    mut doc: PlanDoc,
+    pos: PtMm,
+    text: str,
+    kind: NoteKind,
+) -> u64 {
+    let id = doc.alloc_id()
+    doc.notes.push(Note { id, pos, text: text.clone(), kind })
     doc.rev += 1
     id
 }

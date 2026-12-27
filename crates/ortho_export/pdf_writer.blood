@@ -201,6 +201,18 @@ priv fn build_sheet1_stream(
         }
     }
 
+    // 4b. Structural & practical concrete columns
+    if !doc.columns.is_empty() {
+        s.push_str("0.05 0.06 0.09 rg 0.05 0.06 0.09 RG 0.5 w\n")
+        for col in doc.columns {
+            let cx = xf.x(col.pos.x.to_f64())
+            let cy = xf.y(col.pos.y.to_f64())
+            let cw = col.width_mm.to_f64() * pt_per_mm
+            let ch = col.depth_mm.to_f64() * pt_per_mm
+            pdf_rect(mut s, cx - cw * 0.5, cy - ch * 0.5, cw, ch, "B")
+        }
+    }
+
     // 5. Openings (door leaf + dashed swing arc + window lines + tags)
     let op_renders = ortho_geom.build_opening_renders(doc)
     for op in op_renders {
@@ -273,6 +285,52 @@ priv fn build_sheet1_stream(
             pdf_rect(mut s, mx - 23.0, my - 4.5, 21.0, 9.5, "f")
             s.push_str("0.08 0.10 0.14 rg\n")
             pdf_text(mut s, fnt, 7.2, mx - 21.0, my - 2.0, dm.label)
+        }
+    }
+
+    // 6b. Manual dimensions
+    for md in doc.manual_dims {
+        let dx = (md.b.x - md.a.x).to_f64()
+        let dy = (md.b.y - md.a.y).to_f64()
+        let len = std.f64.sqrt(dx * dx + dy * dy)
+        if len < 1.0 { continue }
+        let nx = -dy / len
+        let ny = dx / len
+        let off = md.offset_mm.to_f64()
+        let ax = xf.x(md.a.x.to_f64() + nx * off)
+        let ay = xf.y(md.a.y.to_f64() + ny * off)
+        let bx = xf.x(md.b.x.to_f64() + nx * off)
+        let by = xf.y(md.b.y.to_f64() + ny * off)
+        s.push_str("0.60 0.64 0.69 RG 0.35 w\n")
+        pdf_line(mut s, xf.x(md.a.x.to_f64()), xf.y(md.a.y.to_f64()), ax, ay)
+        pdf_line(mut s, xf.x(md.b.x.to_f64()), xf.y(md.b.y.to_f64()), bx, by)
+        s.push_str("0.72 0.12 0.12 RG 0.7 w\n")
+        pdf_line(mut s, ax, ay, bx, by)
+        pdf_line(mut s, ax - 2.5, ay - 2.5, ax + 2.5, ay + 2.5)
+        pdf_line(mut s, bx - 2.5, by - 2.5, bx + 2.5, by + 2.5)
+        let lbl = if !md.label_override.is_empty() { md.label_override.clone() } else { format_mm_as_m(std.f64.round(len).to_i64()) }
+        let mx = (ax + bx) * 0.5
+        let my = (ay + by) * 0.5
+        s.push_str("1 1 1 rg\n")
+        pdf_rect(mut s, mx - 11.0, my + 2.0, 22.0, 9.0, "f")
+        s.push_str("0.72 0.12 0.12 rg\n")
+        pdf_text(mut s, "F2", 6.8, mx - 8.0, my + 4.0, lbl)
+    }
+
+    // 6c. Notes & floor elevation markers
+    for n in doc.notes {
+        let nx = xf.x(n.pos.x.to_f64())
+        let ny = xf.y(n.pos.y.to_f64())
+        if n.kind is .Elevation {
+            s.push_str("0.08 0.10 0.14 RG 0.6 w\n")
+            pdf_line(mut s, nx - 4.5, ny, nx + 4.5, ny)
+            pdf_line(mut s, nx, ny - 4.5, nx, ny + 4.5)
+            pdf_rect(mut s, nx - 2.8, ny - 2.8, 5.6, 5.6, "S")
+            s.push_str("0.08 0.10 0.14 rg\n")
+            pdf_text(mut s, "F2", 6.4, nx + 6.5, ny - 2.0, n.text)
+        } else {
+            s.push_str("0.20 0.25 0.32 rg\n")
+            pdf_text(mut s, "F2", 6.8, nx, ny, n.text)
         }
     }
 

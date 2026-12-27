@@ -5,6 +5,9 @@ namespace ortho_core
 @derive(Eq, Show, std.Json)
 pub enum EditCmd {
     AddWall { a: PtMm, b: PtMm, thickness_mm: i64, height_mm: i64, kind: WallKind }
+    AddWallRect { a: PtMm, b: PtMm, thickness_mm: i64, height_mm: i64, kind: WallKind }
+    FilletWalls { wall_a_id: u64, wall_b_id: u64 }
+    MirrorPlan { horizontal: bool }
     MoveVertex { vertex_id: u64, to: PtMm }
     DeleteWall { wall_id: u64 }
     UpdateWall { wall_id: u64, thickness_mm: i64, height_mm: i64, kind: WallKind }
@@ -15,6 +18,13 @@ pub enum EditCmd {
     UpdateFixture { fixture_id: u64, pos: PtMm, width_mm: i64, depth_mm: i64, rot_deg: i32, label: str, kind: FixtureKind }
     MoveFixture { fixture_id: u64, to: PtMm, rot_deg: i32 }
     DeleteFixture { fixture_id: u64 }
+    PlaceColumn { pos: PtMm, width_mm: i64, depth_mm: i64, height_mm: i64, kind: ColumnKind }
+    DeleteColumn { column_id: u64 }
+    AutoPlaceColumns { kind: ColumnKind, max_span_mm: i64 }
+    AddManualDim { a: PtMm, b: PtMm, offset_mm: i64, label_override: str }
+    DeleteManualDim { dim_id: u64 }
+    AddNote { pos: PtMm, text: str, kind: NoteKind }
+    DeleteNote { note_id: u64 }
     SetRoomMeta { anchor: PtMm, name: str, floor_sku: str }
     SetProjectInfo { title: str, client_name: str, architect_name: str, scale_denom: u32, zone: str }
     SetLotSize { width_mm: i64, depth_mm: i64 }

@@ -157,6 +157,13 @@ pub fn parse_command_line(
             let d = if parts.len() >= 2 { parse_length_to_mm(parts[1]) ?? 3000 } else { 3000 }
             .SelectTool { tool: "offset", param_mm: d }
         }
+        "REC" | "RECT" | "BOX" => .SelectTool { tool: "rect", param_mm: 150 }
+        "COL" | "KP" | "KOLOM" => .SelectTool { tool: "column", param_mm: 150 }
+        "AUTOCOL" => .SelectTool { tool: "autocol", param_mm: 3500 }
+        "FI" | "FILLET" | "EX" | "EXTEND" => .SelectTool { tool: "fillet", param_mm: 0 }
+        "MI" | "MIRROR" => .SelectTool { tool: "mirror", param_mm: 0 }
+        "DIM" => .SelectTool { tool: "dim", param_mm: 350 }
+        "TXT" | "NOTE" | "EL" | "ELEV" => .SelectTool { tool: "note", param_mm: 0 }
         "TR" | "TRIM" | "DEL" | "E" => .SelectTool { tool: "delete", param_mm: 0 }
         "DI" | "DIST" | "M" => .SelectTool { tool: "measure", param_mm: 0 }
         "SEL" | "S" | "ESC" => .Cancel

@@ -1,7 +1,59 @@
-# Ortho Issue Backlog
+# Ortho Issue & Feature Roadmap Tracker
 
-## #001 — Visual Polish: Swiss International UI Refinement
-- **Status:** Open (Deferred while prioritizing drafting features & workflow)
+Pelacakan backlog fitur, peningkatan alur kerja, dan polish visual untuk **Ortho**.
+Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browser, serta di-commit & push ke `origin/main` ditandai `[x]`.
+
+---
+
+## Roadmap Aktif (Berurutan)
+
+### #002 — Milestone 1: Precision CAD Workflow & Kolom Struktur
+- **Status:** Done
+- **Target:**
+  - [x] **Kolom Praktis & Struktur (`Column`: `KP 15×15`, `K1 20×20`, `K2 25×25`):**
+    - Model `Column` & `ColumnKind` pada `PlanDoc`, perintah `PlaceColumn`, `DeleteColumn`, `AutoPlaceColumns` (deteksi sudut & pertemuan T/X dinding struktural + jarak bentang > 3.5 m).
+    - Render blok kolom solid di Canvas Web Studio, SVG/PNG, PDF Lembar 1, dan DXF (`LAYER: S-COLS`).
+    - Hitung volume kolom praktis/struktur otomatis di RAB (`col_kp_15`, `col_k1_20`, `col_k2_25`).
+  - [x] **Alat `REC` (Ruang Persegi 2-Klik):** Perintah `AddWallRect` (kernel + Web Studio tool + CLI/command bar `REC`).
+  - [x] **Alat `FILLET / EXTEND` & `MIRROR`:** Perintah `FilletWalls` (sambungkan 2 dinding bertemu siku/perpotongan), `MirrorPlan` (cermin horizontal/vertikal seluruh denah).
+  - [x] **Dimensi Manual (`ManualDim`) & Anotasi Elevasi/Catatan (`Note`):** Perintah `AddManualDim`, `DeleteManualDim`, `AddNote`, `DeleteNote` + render di Canvas, SVG/PNG, PDF, DXF.
+  - [x] **Dynamic Input (Gaya AutoCAD):** Ketik angka panjang langsung (mis. `350` atau `300x400` + `Enter`) saat menarik dinding atau persegi tanpa pindah fokus ke command bar bawah.
+  - [x] Layer toggle baru (`COLS`, `NOTE`) + unit test kernel + verifikasi browser.
+
+### #003 — Milestone 2: RAB Pro & Ekspor CSV/Excel
+- **Status:** In Progress
+- **Target:**
+  - [ ] Override harga satuan material/upah per proyek (`price_overrides` tersimpan di `.ortho.json`) dengan edit inline langsung di tab RAB Web Studio + tombol reset ke standar wilayah.
+  - [ ] Item struktur & finishing tambahan di RAB: sloof beton, ring balok, plafon gypsum, dan estimasi luas atap.
+  - [ ] Ekspor tabel RAB & Jadwal Bukaan ke `.csv` via `pkg/csv` (`ortho export ... csv`, Wasm bridge, dan tombol `CSV` di Web Studio).
+
+### #004 — Milestone 3: Layer MEP (Kelistrikan & Plumbing) + PDF Lembar 3
+- **Status:** Planned
+- **Target:**
+  - [ ] Model `MepNode` (lampu, saklar tunggal/ganda, stop kontak, MCB, kran air, floor drain, septictank) & `MepRun` (jalur kabel/pipa) di `PlanDoc`.
+  - [ ] Simbol teknis MEP di Canvas, SVG/PNG, DXF, dan **Lembar 3/3 PDF** (*Denah Titik Lampu & Plumbing*).
+  - [ ] Aturan linter baru: `ARCH007` (ruang tanpa titik lampu/stop kontak) & `ARCH008` (kamar mandi tanpa floor drain).
+  - [ ] Hitungan titik instalasi listrik & plumbing otomatis di RAB.
+
+### #005 — Milestone 4: Multi-Lantai & Preview Isometrik 2.5D
+- **Status:** Planned
+- **Target:**
+  - [ ] Dukungan multi-lantai (`Lantai 1`, `Lantai 2`, `Atap`) dengan ghost underlay lantai di bawahnya untuk keselarasan kolom & tangga.
+  - [ ] Total RAB gabungan lintas lantai + switcher lantai di topbar Web Studio.
+  - [ ] Mode tampilan **Isometrik 2.5D** interaktif langsung dari wall-graph (rotasi sudut pandang, cutaway dinding & bukaan).
+
+### #006 — Milestone 5: AI Copilot MCP Guide & Packaging
+- **Status:** Planned
+- **Target:**
+  - [ ] Panduan siap pakai & konfigurasi `ortho mcp` untuk klien MCP (Claude Desktop / Cursor / Antigravity) + uji skenario end-to-end.
+  - [ ] Pembaruan tool MCP agar mencakup kolom, catatan, override RAB, MEP, dan multi-lantai.
+
+---
+
+## Backlog Polish Visual
+
+### #001 — Visual Polish: Swiss International UI Refinement
+- **Status:** Open (Dijadwalkan selesai bersama Milestone 5)
 - **Area:** `web/index.html`, `web/styles.css`, `web/app.ts`
 - **Summary:**
   Refine the Swiss International minimalist aesthetic after core drafting features stabilize:
