@@ -34,6 +34,9 @@ pub enum EditCmd {
     DeleteMepNode { node_id: u64 }
     AddMepRun { a: PtMm, b: PtMm, kind: MepRunKind }
     DeleteMepRun { run_id: u64 }
+    AddFloor { name: str, copy_structure: bool }
+    SwitchFloor { floor_index: u64 }
+    DeleteFloor { floor_index: u64 }
 }
 
 /// Deterministic snapshot-based Undo/Redo history bounded by `max_depth`.

@@ -137,6 +137,16 @@ test "AddWallRect, FilletWalls, AutoPlaceColumns, MirrorPlan, ManualDim and Note
     assert mrooms.len() == 1
     assert mrooms[0].area_mm2 == 24_000_000
     assert doc.columns.len() == 8
+
+    // Multi-floor add, switch, and delete preserve per-story geometry cleanly
+    let _ = apply_command(mut doc, .AddFloor { name: "Lantai 2", copy_structure: true })?
+    assert doc.floors.len() == 2
+    assert doc.active_floor == 1
+    assert doc.columns.len() == 8
+    let _ = apply_command(mut doc, .SwitchFloor { floor_index: 0 })?
+    assert doc.active_floor == 0
+    let _ = apply_command(mut doc, .DeleteFloor { floor_index: 1 })?
+    assert doc.floors.len() == 1
 }
 
 test "property: arbitrary axis-aligned rectangle always has exact W*H room area" {

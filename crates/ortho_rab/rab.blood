@@ -28,6 +28,7 @@ pub struct OpeningScheduleRow {
 pub struct RabReport {
     pub zone: str
     pub zone_label: str
+    pub floor_count: u64
     pub total_floor_m2_x100: i64        // e.g. 4500 = 45.00 m2
     pub total_wall_net_m2_x100: i64
     pub total_idr: i64
@@ -106,13 +107,38 @@ priv fn resolve_item(doc: ortho_core.PlanDoc, sku: str, zone: str) -> (PriceItem
     }
 }
 
-/// Compute complete parametric RAB & Bill of Quantities using exact `pkg/decimal` arithmetic.
+/// Compute complete parametric RAB & Bill of Quantities across all stories using exact `pkg/decimal` arithmetic.
 pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabReport {
     let zone = doc.zone.clone()
     let lines: Vec<RabLine> = []
     let line_totals: Vec<decimal.Decimal> = []
 
-    // 1. Wall areas grouped by WallKind, strictly subtracting hosted openings!
+    // Build list of (floor_doc, floor_rooms) across 1 or N stories so multi-floor RAB is exact!
+    let floor_docs: Vec<ortho_core.PlanDoc> = []
+    let floor_rooms_all: Vec<Vec<ortho_core.RoomFace>> = []
+    if doc.floors.len() <= 1 {
+        floor_docs.push(doc.clone())
+        let rs: Vec<ortho_core.RoomFace> = []
+        for r in rooms { rs.push(r.clone()) }
+        floor_rooms_all.push(move rs)
+    } else {
+        for fi in 0..doc.floors.len() {
+            if fi == doc.active_floor {
+                floor_docs.push(doc.clone())
+                let rs: Vec<ortho_core.RoomFace> = []
+                for r in rooms { rs.push(r.clone()) }
+                floor_rooms_all.push(move rs)
+            } else {
+                let sub = doc.doc_for_layer(doc.floors[fi])
+                let rs = ortho_geom.detect_rooms(sub)
+                floor_docs.push(move sub)
+                floor_rooms_all.push(move rs)
+            }
+        }
+    }
+    let floor_count = floor_docs.len()
+
+    // 1. Wall areas grouped by WallKind across all floors, strictly subtracting hosted openings!
     let wall_skus: [str; 4] = [
         "wall_hebel_100",
         "wall_brick_150",
@@ -121,31 +147,36 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
     ]
     let wall_mm2: [i64; 4] = [0, 0, 0, 0]
     let paintable_mm2: i64 = 0
-    let total_struct_wall_len_mm: i64 = 0
+    let sloof_len_mm: i64 = 0
+    let ring_balok_len_mm: i64 = 0
 
-    for w in doc.walls {
-        if !w.kind.is_structural() { continue }
-        let wlen = ortho_geom.wall_length_mm(doc, w)
-        if !(w.kind is .Partition90) {
-            total_struct_wall_len_mm += wlen
-        }
-        let gross = wlen * w.height_mm
-        let opening_cut: i64 = 0
-        for o in doc.openings {
-            if o.wall_id == w.id {
-                opening_cut += o.width_mm * o.height_mm
+    for fi in 0..floor_count {
+        let fd = floor_docs[fi].clone()
+        for w in fd.walls {
+            if !w.kind.is_structural() { continue }
+            let wlen = ortho_geom.wall_length_mm(fd, w)
+            if !(w.kind is .Partition90) {
+                if fi == 0 { sloof_len_mm += wlen }
+                ring_balok_len_mm += wlen
             }
+            let gross = wlen * w.height_mm
+            let opening_cut: i64 = 0
+            for o in fd.openings {
+                if o.wall_id == w.id {
+                    opening_cut += o.width_mm * o.height_mm
+                }
+            }
+            let net = if gross > opening_cut { gross - opening_cut } else { 0 }
+            let idx: u64 = match w.kind {
+                .Hebel100 => 0
+                .Brick150 => 1
+                .Concrete200 => 2
+                .Partition90 => 3
+                .SiteBoundary => 0
+            }
+            wall_mm2[idx] += net
+            paintable_mm2 += net
         }
-        let net = if gross > opening_cut { gross - opening_cut } else { 0 }
-        let idx: u64 = match w.kind {
-            .Hebel100 => 0
-            .Brick150 => 1
-            .Concrete200 => 2
-            .Partition90 => 3
-            .SiteBoundary => 0
-        }
-        wall_mm2[idx] += net
-        paintable_mm2 += net
     }
 
     let total_wall_net_mm2: i64 = 0
@@ -176,7 +207,7 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         })
     }
 
-    // 2. Floor tiling grouped by floor_sku (converted to integer boxes/dus with waste!)
+    // 2. Floor tiling across all floors + upper-floor slab area + roof footprint area
     let floor_skus: [str; 3] = [
         "floor_granit_60",
         "floor_keramik_40",
@@ -184,13 +215,21 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
     ]
     let floor_mm2: [i64; 3] = [0, 0, 0]
     let total_floor_mm2: i64 = 0
+    let upper_slab_mm2: i64 = 0
+    let roof_footprint_mm2: i64 = 0
 
-    for r in rooms {
-        total_floor_mm2 += r.area_mm2
-        let idx: u64 = if r.floor_sku == "floor_granit_60" { 0 }
-            else if r.floor_sku == "floor_keramik_km_30" { 2 }
-            else { 1 }
-        floor_mm2[idx] += r.area_mm2
+    for fi in 0..floor_count {
+        let story_mm2: i64 = 0
+        for r in floor_rooms_all[fi] {
+            story_mm2 += r.area_mm2
+            total_floor_mm2 += r.area_mm2
+            let idx: u64 = if r.floor_sku == "floor_granit_60" { 0 }
+                else if r.floor_sku == "floor_keramik_km_30" { 2 }
+                else { 1 }
+            floor_mm2[idx] += r.area_mm2
+        }
+        if fi >= 1 { upper_slab_mm2 += story_mm2 }
+        if story_mm2 > roof_footprint_mm2 { roof_footprint_mm2 = story_mm2 }
     }
 
     for i in 0..3u64 {
@@ -245,42 +284,43 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         })
     }
 
-    // 4. Doors & Windows grouped by SKU for RAB AND by code for Opening Schedule!
+    // 4. Doors & Windows across all floors
     let op_skus: [str; 6] = [
         "door_single", "door_double", "door_sliding", "window_std", "vent_boven", "archway_finish",
     ]
     let op_counts: [i64; 6] = [0, 0, 0, 0, 0, 0]
     let schedule: Vec<OpeningScheduleRow> = []
 
-    for o in doc.openings {
-        let s_idx: u64 = match o.kind {
-            .DoorSingle { .. } => 0
-            .DoorDouble { .. } => 1
-            .DoorSliding => 2
-            .Window { .. } => 3
-            .Vent { .. } => 4
-            .Archway => 5
-        }
-        op_counts[s_idx] += 1
-
-        // Merge into OpeningScheduleRow by code + width + height
-        let merged = false
-        for si in 0..schedule.len() {
-            if schedule[si].code == o.code && schedule[si].width_mm == o.width_mm && schedule[si].height_mm == o.height_mm {
-                schedule[si].count += 1
-                merged = true
-                break
+    for fi in 0..floor_count {
+        for o in floor_docs[fi].openings {
+            let s_idx: u64 = match o.kind {
+                .DoorSingle { .. } => 0
+                .DoorDouble { .. } => 1
+                .DoorSliding => 2
+                .Window { .. } => 3
+                .Vent { .. } => 4
+                .Archway => 5
             }
-        }
-        if !merged {
-            schedule.push(OpeningScheduleRow {
-                code: o.code.clone()
-                kind_label: opening_kind_label(o.kind)
-                width_mm: o.width_mm
-                height_mm: o.height_mm
-                sill_mm: opening_sill_mm(o.kind)
-                count: 1
-            })
+            op_counts[s_idx] += 1
+
+            let merged = false
+            for si in 0..schedule.len() {
+                if schedule[si].code == o.code && schedule[si].width_mm == o.width_mm && schedule[si].height_mm == o.height_mm {
+                    schedule[si].count += 1
+                    merged = true
+                    break
+                }
+            }
+            if !merged {
+                schedule.push(OpeningScheduleRow {
+                    code: o.code.clone()
+                    kind_label: opening_kind_label(o.kind)
+                    width_mm: o.width_mm
+                    height_mm: o.height_mm
+                    sill_mm: opening_sill_mm(o.kind)
+                    count: 1
+                })
+            }
         }
     }
 
@@ -304,16 +344,18 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         })
     }
 
-    // 5. Structural & practical concrete columns grouped by ColumnKind
+    // 5. Structural & practical concrete columns across all floors
     let col_skus: [str; 3] = ["col_kp_15", "col_k1_20", "col_k2_25"]
     let col_counts: [i64; 3] = [0, 0, 0]
-    for c in doc.columns {
-        let idx: u64 = match c.kind {
-            .Praktis150 => 0
-            .Struktur200 => 1
-            .Struktur250 => 2
+    for fi in 0..floor_count {
+        for c in floor_docs[fi].columns {
+            let idx: u64 = match c.kind {
+                .Praktis150 => 0
+                .Struktur200 => 1
+                .Struktur250 => 2
+            }
+            col_counts[idx] += 1
         }
-        col_counts[idx] += 1
     }
     for i in 0..3u64 {
         if col_counts[i] <= 0 { continue }
@@ -335,29 +377,63 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         })
     }
 
-    // 6. Structural beams: Sloof & Ring Balok along non-partition structural walls
-    if total_struct_wall_len_mm > 0 {
-        let wall_m = decimal.Decimal.from_i64(total_struct_wall_len_mm).div_rounded(thousand, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
-        for bsku in ["struct_sloof", "struct_ring_balok"] {
-            let (item, def_p, is_ov) = resolve_item(doc, bsku, zone)
-            let sub = calc_idr(wall_m, item.unit_price_idr)
-            line_totals.push(decimal.Decimal.from_i64(sub))
-            lines.push(RabLine {
-                category: item.category
-                sku: item.sku
-                label: item.label
-                qty_display: wall_m.to_str()
-                unit: item.unit
-                unit_price_idr: item.unit_price_idr
-                default_unit_price_idr: def_p
-                is_overridden: is_ov
-                subtotal_idr: sub
-                subtotal_formatted: format_idr(sub)
-            })
-        }
+    // 6. Structural beams (Sloof ground floor + Ring Balok all floors + Dak Beton upper floors)
+    if sloof_len_mm > 0 {
+        let sloof_m = decimal.Decimal.from_i64(sloof_len_mm).div_rounded(thousand, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
+        let (item, def_p, is_ov) = resolve_item(doc, "struct_sloof", zone)
+        let sub = calc_idr(sloof_m, item.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(sub))
+        lines.push(RabLine {
+            category: item.category
+            sku: item.sku
+            label: item.label
+            qty_display: sloof_m.to_str()
+            unit: item.unit
+            unit_price_idr: item.unit_price_idr
+            default_unit_price_idr: def_p
+            is_overridden: is_ov
+            subtotal_idr: sub
+            subtotal_formatted: format_idr(sub)
+        })
+    }
+    if ring_balok_len_mm > 0 {
+        let rb_m = decimal.Decimal.from_i64(ring_balok_len_mm).div_rounded(thousand, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
+        let (item, def_p, is_ov) = resolve_item(doc, "struct_ring_balok", zone)
+        let sub = calc_idr(rb_m, item.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(sub))
+        lines.push(RabLine {
+            category: item.category
+            sku: item.sku
+            label: item.label
+            qty_display: rb_m.to_str()
+            unit: item.unit
+            unit_price_idr: item.unit_price_idr
+            default_unit_price_idr: def_p
+            is_overridden: is_ov
+            subtotal_idr: sub
+            subtotal_formatted: format_idr(sub)
+        })
+    }
+    if upper_slab_mm2 > 0 {
+        let dak_m2 = decimal.Decimal.from_i64(upper_slab_mm2).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
+        let (item, def_p, is_ov) = resolve_item(doc, "struct_dak_beton", zone)
+        let sub = calc_idr(dak_m2, item.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(sub))
+        lines.push(RabLine {
+            category: item.category
+            sku: item.sku
+            label: item.label
+            qty_display: dak_m2.to_str()
+            unit: item.unit
+            unit_price_idr: item.unit_price_idr
+            default_unit_price_idr: def_p
+            is_overridden: is_ov
+            subtotal_idr: sub
+            subtotal_formatted: format_idr(sub)
+        })
     }
 
-    // 7. Ceiling (Gypsum + Hollow) & Roof (Baja Ringan + Genteng Metal, 1.25x slope/overhang)
+    // 7. Ceiling (Gypsum + Hollow across all floors) & Roof (footprint x 1.25 slope/overhang)
     if total_floor_mm2 > 0 {
         let floor_m2 = decimal.Decimal.from_i64(total_floor_mm2).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
         let (c_item, c_def, c_ov) = resolve_item(doc, "ceiling_gypsum", zone)
@@ -378,9 +454,10 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
             subtotal_formatted: format_idr(c_sub)
         })
 
+        let roof_m2 = decimal.Decimal.from_i64(roof_footprint_mm2).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
         let (r_item, r_def, r_ov) = resolve_item(doc, "roof_bajaringan", zone)
         let slope_mul = decimal.Decimal.from_i64_scale(125, 2u8) catch { _ => decimal.Decimal.ONE }
-        let r_qty = floor_m2.mul_rounded(slope_mul, 2u8, .HalfEven) catch { _ => floor_m2 }
+        let r_qty = roof_m2.mul_rounded(slope_mul, 2u8, .HalfEven) catch { _ => roof_m2 }
         let r_sub = calc_idr(r_qty, r_item.unit_price_idr)
         line_totals.push(decimal.Decimal.from_i64(r_sub))
         lines.push(RabLine {
@@ -397,21 +474,29 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         })
     }
 
-    // 8. MEP Electrical & Plumbing points + pipe runs
+    // 8. MEP Electrical & Plumbing points + pipe runs across all floors
     let mep_skus: [str; 6] = [
         "mep_light_pt", "mep_outlet_pt", "mep_switch_pt", "mep_mcb_panel", "mep_plumb_pt", "mep_septic",
     ]
     let mep_counts: [i64; 6] = [0, 0, 0, 0, 0, 0]
-    for m in doc.mep_nodes {
-        let idx: u64 = match m.kind {
-            .LightPoint => 0
-            .Outlet => 1
-            .SwitchSingle | .SwitchDouble => 2
-            .McbPanel => 3
-            .WaterTap | .FloorDrain => 4
-            .SepticTank => 5
+    let pipe_len_mm: i64 = 0
+    for fi in 0..floor_count {
+        for m in floor_docs[fi].mep_nodes {
+            let idx: u64 = match m.kind {
+                .LightPoint => 0
+                .Outlet => 1
+                .SwitchSingle | .SwitchDouble => 2
+                .McbPanel => 3
+                .WaterTap | .FloorDrain => 4
+                .SepticTank => 5
+            }
+            mep_counts[idx] += 1
         }
-        mep_counts[idx] += 1
+        for mr in floor_docs[fi].mep_runs {
+            if mr.kind is .CleanWater | .WasteWater {
+                pipe_len_mm += ortho_geom.dist_mm(mr.a, mr.b)
+            }
+        }
     }
     for i in 0..6u64 {
         if mep_counts[i] <= 0 { continue }
@@ -431,13 +516,6 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
             subtotal_idr: sub
             subtotal_formatted: format_idr(sub)
         })
-    }
-
-    let pipe_len_mm: i64 = 0
-    for mr in doc.mep_runs {
-        if mr.kind is .CleanWater | .WasteWater {
-            pipe_len_mm += ortho_geom.dist_mm(mr.a, mr.b)
-        }
     }
     if pipe_len_mm > 0 {
         let pipe_m = decimal.Decimal.from_i64(pipe_len_mm).div_rounded(thousand, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
@@ -474,6 +552,7 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
     RabReport {
         zone: zone.clone()
         zone_label: zone_label(zone)
+        floor_count
         total_floor_m2_x100: floor_m2_x100
         total_wall_net_m2_x100: wall_m2_x100
         total_idr

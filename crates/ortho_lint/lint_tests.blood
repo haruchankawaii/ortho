@@ -65,3 +65,12 @@ test "MEP linter catches missing light/outlet (ARCH007) and bathroom floor drain
     }
     assert saw_007 && saw_008
 }
+
+test "upper floor rooms reachable via StairsStraight pass ARCH002 with 0 errors" {
+    let doc = ortho_core.preset_tipe70_2lt()
+    assert doc.switch_floor(1)
+    let rooms = ortho_geom.detect_rooms(doc)
+    let rep = check_plan(doc, rooms.view_of())
+    assert rep.error_count == 0
+    assert rep.warning_count == 0
+}

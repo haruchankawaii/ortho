@@ -6,6 +6,18 @@ pub struct FixtureSymbolRender {
     pub segments: Vec<ortho_export.SegMm>
 }
 
+@derive(std.Json)
+pub struct FloorIsoData {
+    pub name: str
+    pub elevation_mm: i64
+    pub floor_height_mm: i64
+    pub is_active: bool
+    pub wall_polys: Vec<ortho_geom.WallSegmentPoly>
+    pub opening_renders: Vec<ortho_geom.OpeningRender>
+    pub rooms: Vec<ortho_core.RoomFace>
+    pub columns: Vec<ortho_core.Column>
+}
+
 /// Full evaluated snapshot returned to the browser UI on every document update.
 @derive(std.Json)
 pub struct EvalSnapshot {
@@ -15,6 +27,9 @@ pub struct EvalSnapshot {
     pub wall_hatches: Vec<ortho_export.SegMm>
     pub opening_renders: Vec<ortho_geom.OpeningRender>
     pub fixture_symbols: Vec<FixtureSymbolRender>
+    pub underlay_wall_polys: Vec<ortho_geom.WallSegmentPoly>
+    pub underlay_columns: Vec<ortho_core.Column>
+    pub floors_iso: Vec<FloorIsoData>
     pub rooms: Vec<ortho_core.RoomFace>
     pub auto_dims: Vec<ortho_export.AutoDim>
     pub lint: ortho_lint.LintReport
@@ -102,13 +117,70 @@ pub fn wasm_evaluate(mut out: [u8], doc_bytes: [u8]) -> u32 {
             segments: ortho_export.fixture_symbol_lines(f)
         })
     }
+    let opening_renders = ortho_geom.build_opening_renders(doc)
+
+    // Ghost underlay from the floor directly below (when editing upper floors)
+    let underlay_wall_polys: Vec<ortho_geom.WallSegmentPoly> = []
+    let underlay_columns: Vec<ortho_core.Column> = []
+    if doc.active_floor > 0 && doc.active_floor - 1 < doc.floors.len() {
+        let below = doc.doc_for_layer(doc.floors[doc.active_floor - 1])
+        underlay_wall_polys = ortho_geom.build_wall_polygons(below)
+        underlay_columns = below.columns.clone()
+    }
+
+    // Per-floor geometry stack for 2.5D Isometric Cutaway Preview
+    let floors_iso: Vec<FloorIsoData> = []
+    if doc.floors.len() <= 1 {
+        floors_iso.push(FloorIsoData {
+            name: doc.floor_name.clone()
+            elevation_mm: doc.floor_elevation_mm
+            floor_height_mm: 3200
+            is_active: true
+            wall_polys: wall_polys.clone()
+            opening_renders: opening_renders.clone()
+            rooms: rooms.clone()
+            columns: doc.columns.clone()
+        })
+    } else {
+        for fi in 0..doc.floors.len() {
+            if fi == doc.active_floor {
+                floors_iso.push(FloorIsoData {
+                    name: doc.floor_name.clone()
+                    elevation_mm: doc.floor_elevation_mm
+                    floor_height_mm: 3200
+                    is_active: true
+                    wall_polys: wall_polys.clone()
+                    opening_renders: opening_renders.clone()
+                    rooms: rooms.clone()
+                    columns: doc.columns.clone()
+                })
+            } else {
+                let lay = doc.floors[fi].clone()
+                let sub = doc.doc_for_layer(lay)
+                floors_iso.push(FloorIsoData {
+                    name: lay.name.clone()
+                    elevation_mm: lay.elevation_mm
+                    floor_height_mm: lay.floor_height_mm
+                    is_active: false
+                    wall_polys: ortho_geom.build_wall_polygons(sub)
+                    opening_renders: ortho_geom.build_opening_renders(sub)
+                    rooms: ortho_geom.detect_rooms(sub)
+                    columns: sub.columns.clone()
+                })
+            }
+        }
+    }
+
     let snap = EvalSnapshot {
         rev: doc.rev
         bounds: ortho_geom.doc_bounds(doc)
         wall_polys: move wall_polys
         wall_hatches: move wall_hatches
-        opening_renders: ortho_geom.build_opening_renders(doc)
+        opening_renders: move opening_renders
         fixture_symbols: move fixture_symbols
+        underlay_wall_polys: move underlay_wall_polys
+        underlay_columns: move underlay_columns
+        floors_iso: move floors_iso
         auto_dims: ortho_export.build_auto_dimensions(doc)
         lint: ortho_lint.check_plan(doc, rooms.view_of())
         rab: ortho_rab.estimate(doc, rooms.view_of())

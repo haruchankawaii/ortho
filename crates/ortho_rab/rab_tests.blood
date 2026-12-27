@@ -69,3 +69,18 @@ test "per-project price overrides update subtotal cleanly and reset accurately" 
     let reverted = estimate(doc, rooms.view_of())
     assert reverted.total_idr == base.total_idr
 }
+
+test "multi-floor tipe70 combines all stories and includes Dak Beton Bertulang" {
+    let doc = ortho_core.preset_tipe70_2lt()
+    assert doc.floors.len() == 2
+    let rooms = ortho_geom.detect_rooms(doc)
+    let rep = estimate(doc, rooms.view_of())
+    assert rep.floor_count == 2
+    // Lantai 1 (45m2) + Lantai 2 (36m2) = 81.00 m2
+    assert rep.total_floor_m2_x100 == 8100
+    let has_dak = false
+    for l in rep.lines {
+        if l.sku == "struct_dak_beton" { has_dak = true }
+    }
+    assert has_dak
+}

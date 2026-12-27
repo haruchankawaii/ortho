@@ -76,6 +76,22 @@ export interface MepRun {
   kind: MepRunKind
 }
 
+export interface FloorLayer {
+  name: string
+  elevation_mm: number
+  floor_height_mm: number
+  vertices: Vertex[]
+  walls: Wall[]
+  openings: Opening[]
+  fixtures: Fixture[]
+  room_metas: RoomMeta[]
+  columns: Column[]
+  manual_dims: ManualDim[]
+  notes: Note[]
+  mep_nodes: MepNode[]
+  mep_runs: MepRun[]
+}
+
 export interface PlanDoc {
   schema_version: number
   rev: number
@@ -88,6 +104,9 @@ export interface PlanDoc {
   lot_depth_mm: number
   zone: string
   next_id: number
+  active_floor: number
+  floor_name: string
+  floor_elevation_mm: number
   vertices: Vertex[]
   walls: Wall[]
   openings: Opening[]
@@ -99,6 +118,7 @@ export interface PlanDoc {
   price_overrides: PriceOverride[]
   mep_nodes: MepNode[]
   mep_runs: MepRun[]
+  floors: FloorLayer[]
 }
 
 export interface RoomFace {
@@ -114,6 +134,17 @@ export interface RoomFace {
 }
 
 export interface SegMm { x0: number; y0: number; x1: number; y1: number }
+
+export interface FloorIsoData {
+  name: string
+  elevation_mm: number
+  floor_height_mm: number
+  is_active: boolean
+  wall_polys: { wall_id: number; kind: string; corners: PtMm[] }[]
+  opening_renders: EvalSnapshot["opening_renders"]
+  rooms: RoomFace[]
+  columns: Column[]
+}
 
 export interface EvalSnapshot {
   rev: number
@@ -135,6 +166,9 @@ export interface EvalSnapshot {
     thickness_mm: number
   }[]
   fixture_symbols: { fixture_id: number; segments: SegMm[] }[]
+  underlay_wall_polys: { wall_id: number; kind: string; corners: PtMm[] }[]
+  underlay_columns: Column[]
+  floors_iso: FloorIsoData[]
   rooms: RoomFace[]
   auto_dims: {
     a: PtMm
@@ -153,6 +187,7 @@ export interface EvalSnapshot {
   rab: {
     zone: string
     zone_label: string
+    floor_count: number
     total_floor_m2_x100: number
     total_wall_net_m2_x100: number
     total_idr: number

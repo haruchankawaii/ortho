@@ -660,6 +660,23 @@ pub fn apply_command(
             doc.rev += 1
             "Deleted MEP run #${run_id}"
         }
+        .AddFloor { name, copy_structure } => {
+            let lbl = if name.trim().is_empty() { "Lantai ${doc.floors.len() + 2}" } else { name.trim().clone() }
+            let idx = doc.add_floor(lbl.clone(), copy_structure)
+            "Added & switched to ${lbl} (floor #${idx + 1})"
+        }
+        .SwitchFloor { floor_index } => {
+            if !doc.switch_floor(floor_index) {
+                fail .InvalidParam { message: "Indeks lantai #${floor_index} tidak valid" }
+            }
+            "Switched to ${doc.floor_name}"
+        }
+        .DeleteFloor { floor_index } => {
+            if !doc.delete_floor(floor_index) {
+                fail .InvalidParam { message: "Minimal harus ada 1 lantai dalam dokumen" }
+            }
+            "Deleted floor #${floor_index + 1}, switched to ${doc.floor_name}"
+        }
     }
 }
 

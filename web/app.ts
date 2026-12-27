@@ -48,6 +48,14 @@ let zoom = 0.055
 
 // Drafting state & layers
 let tool: Tool = "select"
+let viewMode: "2d" | "iso" = "2d"
+let isoYawDeg = -38
+let isoPitchDeg = 32
+let isoCutaway = true
+let isoZoom = 0.046
+let isoPanX = 0
+let isoPanY = 0
+let isoOrbiting = false
 let orthoLock = true
 let osnapEnabled = true
 let showGrid = true
@@ -153,6 +161,10 @@ function normalizeDoc(raw: PlanDoc): PlanDoc {
   if (!Array.isArray(raw.price_overrides)) raw.price_overrides = []
   if (!Array.isArray(raw.mep_nodes)) raw.mep_nodes = []
   if (!Array.isArray(raw.mep_runs)) raw.mep_runs = []
+  if (!Array.isArray(raw.floors)) raw.floors = []
+  if (typeof raw.active_floor !== "number") raw.active_floor = 0
+  if (!raw.floor_name) raw.floor_name = "Lantai 1"
+  if (typeof raw.floor_elevation_mm !== "number") raw.floor_elevation_mm = 0
   return raw
 }
 
@@ -226,10 +238,36 @@ function cycleDoorSwing() {
   renderCanvas()
 }
 
+function setViewMode(next: "2d" | "iso") {
+  viewMode = next
+  $("view-2d").classList.toggle("active", viewMode === "2d")
+  $("view-iso").classList.toggle("active", viewMode === "iso")
+  if (viewMode === "iso") {
+    isoPanX = 0
+    isoPanY = 0
+  }
+  renderToolOptions()
+  renderCanvas()
+}
+
 function renderToolOptions() {
   const hint = $("tool-hint")
   const extra = $("tool-extra-controls")
   extra.innerHTML = ""
+
+  if (viewMode === "iso") {
+    const fc = Math.max(1, snap?.floors_iso?.length ?? 1)
+    hint.textContent = `ISO 2.5D (${fc} Lantai) — Drag kiri-kanan untuk putar sudut pandang, Scroll untuk zoom, tekan 2 untuk kembali 2D.`
+    extra.innerHTML = `
+      <button id="iso-rot-l" type="button" class="btn-outline">-45°</button>
+      <button id="iso-rot-r" type="button" class="btn-outline">+45°</button>
+      <button id="iso-cut-btn" type="button" class="btn-ink">${isoCutaway ? "Potongan: Cutaway" : "Potongan: Penuh"}</button>
+    `
+    $("iso-rot-l").onclick = () => { isoYawDeg = (isoYawDeg - 45 + 360) % 360; renderCanvas() }
+    $("iso-rot-r").onclick = () => { isoYawDeg = (isoYawDeg + 45) % 360; renderCanvas() }
+    $("iso-cut-btn").onclick = () => { isoCutaway = !isoCutaway; renderToolOptions(); renderCanvas() }
+    return
+  }
 
   if (tool === "select") {
     hint.textContent = "Select: klik dinding, pintu/jendela, furnitur, atau ruang untuk edit. Drag sudut/furnitur langsung (R putar, Del hapus)."
@@ -578,6 +616,16 @@ function updatePanels() {
   $<HTMLSelectElement>("zone-select").value = doc.zone
   $<HTMLSelectElement>("scale-select").value = String(doc.scale_denom)
 
+  // Sync topbar multi-floor selector
+  const flSel = $<HTMLSelectElement>("floor-select")
+  const flList = doc.floors && doc.floors.length > 0
+    ? doc.floors
+    : [{ name: doc.floor_name || "Lantai 1", elevation_mm: doc.floor_elevation_mm || 0 }]
+  flSel.innerHTML = flList.map((f, idx) =>
+    `<option value="${idx}" ${idx === doc.active_floor ? "selected" : ""}>${f.name} (+${(f.elevation_mm / 1000).toFixed(1)}m)</option>`
+  ).join("")
+  $("btn-del-floor").classList.toggle("hidden", flList.length <= 1)
+
   const roomsEl = $("rooms-list")
   roomsEl.innerHTML = snap.rooms.map(r => `
     <button type="button" class="room-row ${r.id === selectedRoomId ? "selected" : ""}" data-room-id="${r.id}">
@@ -721,6 +769,11 @@ function renderCanvas() {
   ctx.fillStyle = "#F4F4F0"
   ctx.fillRect(0, 0, rect.width, rect.height)
 
+  if (viewMode === "iso") {
+    renderIsoCanvas(rect.width, rect.height)
+    return
+  }
+
   // 1. Drafting Grid
   if (showGrid) {
     const tl = screenToWorld(0, 0)
@@ -753,6 +806,36 @@ function renderCanvas() {
   ctx.lineWidth = 1
   ctx.strokeRect(l0.x, l1.y, l1.x - l0.x, l0.y - l1.y)
   ctx.restore()
+
+  // 1b. Ghost Underlay from Floor Below (when editing Lantai 2+)
+  if (snap.underlay_wall_polys && snap.underlay_wall_polys.length > 0) {
+    ctx.save()
+    ctx.fillStyle = "rgba(15, 76, 129, 0.06)"
+    ctx.strokeStyle = "rgba(15, 76, 129, 0.34)"
+    ctx.setLineDash([4, 3])
+    ctx.lineWidth = 1
+    for (const wp of snap.underlay_wall_polys) {
+      if (wp.corners.length < 4 || wp.kind === "SiteBoundary") continue
+      ctx.beginPath()
+      wp.corners.forEach((pt, idx) => {
+        const s = worldToScreen(pt)
+        if (idx === 0) ctx.moveTo(s.x, s.y)
+        else ctx.lineTo(s.x, s.y)
+      })
+      ctx.closePath()
+      ctx.fill()
+      ctx.stroke()
+    }
+    ctx.setLineDash([])
+    for (const col of snap.underlay_columns ?? []) {
+      const c = worldToScreen(col.pos)
+      const cw = Math.max(6, col.width_mm * zoom)
+      const ch = Math.max(6, col.depth_mm * zoom)
+      ctx.strokeStyle = "rgba(15, 76, 129, 0.48)"
+      ctx.strokeRect(c.x - cw * 0.5, c.y - ch * 0.5, cw, ch)
+    }
+    ctx.restore()
+  }
 
   // 2. Rooms
   for (const r of snap.rooms) {
@@ -1191,6 +1274,211 @@ function renderCanvas() {
     ctx.fillRect(sp.x - 2, sp.y - 2, 4, 4)
   }
   ctx.restore()
+}
+
+function renderIsoCanvas(w: number, h: number) {
+  const b = snap.bounds
+  const cxW = (b.min_x + b.max_x) * 0.5
+  const cyW = (b.min_y + b.max_y) * 0.5
+  const yaw = (isoYawDeg * Math.PI) / 180
+  const pitch = (isoPitchDeg * Math.PI) / 180
+  const cosY = Math.cos(yaw), sinY = Math.sin(yaw)
+  const cosP = Math.cos(pitch), sinP = Math.sin(pitch)
+  const scale = isoZoom * Math.min(w, h) / 680
+
+  const floors = snap.floors_iso && snap.floors_iso.length > 0 ? snap.floors_iso : []
+  const totalZ = floors.length > 0 ? floors[floors.length - 1].elevation_mm + 2400 : 2400
+  const czW = totalZ * 0.36
+
+  const proj = (x: number, y: number, z: number) => {
+    const dx = x - cxW
+    const dy = y - cyW
+    const dz = z - czW
+    const rx = dx * cosY - dy * sinY
+    const ry = dx * sinY + dy * cosY
+    const sx = w * 0.5 + isoPanX + rx * scale
+    const sy = h * 0.54 + isoPanY + (ry * sinP - dz * cosP) * scale
+    const depth = ry * cosP + dz * sinP
+    return { x: sx, y: sy, depth }
+  }
+
+  // 1. Subtle ground lot plate & 1m grid on Z = 0
+  const g0 = proj(0, 0, 0)
+  const g1 = proj(doc.lot_width_mm, 0, 0)
+  const g2 = proj(doc.lot_width_mm, doc.lot_depth_mm, 0)
+  const g3 = proj(0, doc.lot_depth_mm, 0)
+  ctx.fillStyle = "#EAEAE4"
+  ctx.strokeStyle = "#BDBDB6"
+  ctx.lineWidth = 1.2
+  ctx.beginPath()
+  ctx.moveTo(g0.x, g0.y); ctx.lineTo(g1.x, g1.y); ctx.lineTo(g2.x, g2.y); ctx.lineTo(g3.x, g3.y)
+  ctx.closePath(); ctx.fill(); ctx.stroke()
+
+  ctx.strokeStyle = "rgba(17,17,17,0.06)"
+  ctx.lineWidth = 0.8
+  for (let gx = 1000; gx < doc.lot_width_mm; gx += 1000) {
+    const p0 = proj(gx, 0, 0), p1 = proj(gx, doc.lot_depth_mm, 0)
+    ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke()
+  }
+  for (let gy = 1000; gy < doc.lot_depth_mm; gy += 1000) {
+    const p0 = proj(0, gy, 0), p1 = proj(doc.lot_width_mm, gy, 0)
+    ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke()
+  }
+
+  // 2. Render each story from bottom to top using painter's depth sorting per story
+  for (let fi = 0; fi < floors.length; fi++) {
+    const fl = floors[fi]
+    const z0 = fl.elevation_mm
+    const wallH = isoCutaway ? (fl.is_active || fi === floors.length - 1 ? 1850 : 2850) : fl.floor_height_mm
+
+    // Floor room plates
+    for (const r of fl.rooms) {
+      if (r.polygon.length < 3) continue
+      ctx.beginPath()
+      r.polygon.forEach((pt, idx) => {
+        const s = proj(pt.x, pt.y, z0 + 10)
+        if (idx === 0) ctx.moveTo(s.x, s.y)
+        else ctx.lineTo(s.x, s.y)
+      })
+      ctx.closePath()
+      ctx.fillStyle = r.floor_sku === "floor_keramik_km_30" ? "rgba(218, 232, 242, 0.92)" : "rgba(255, 255, 255, 0.92)"
+      ctx.fill()
+      ctx.strokeStyle = "rgba(17,17,17,0.16)"
+      ctx.lineWidth = 0.8
+      ctx.stroke()
+    }
+
+    // Collect depth-sorted 3D faces (wall extrusions, window glazing, columns)
+    type IsoFace = { depth: number; pts: { x: number; y: number }[]; fill: string; stroke: string; lw: number }
+    const faces: IsoFace[] = []
+
+    const pushPrism = (base: PtMm[], zb: number, zt: number, topFill: string, sideLight: string, sideDark: string, stroke: string) => {
+      if (base.length < 3) return
+      const n = base.length
+      // Side quads
+      for (let i = 0; i < n; i++) {
+        const a = base[i], bPt = base[(i + 1) % n]
+        const p0 = proj(a.x, a.y, zb)
+        const p1 = proj(bPt.x, bPt.y, zb)
+        const p2 = proj(bPt.x, bPt.y, zt)
+        const p3 = proj(a.x, a.y, zt)
+        const dx = bPt.x - a.x, dy = bPt.y - a.y
+        const lit = dx * 0.6 + dy * 0.8 >= 0
+        faces.push({
+          depth: (p0.depth + p1.depth + p2.depth + p3.depth) * 0.25,
+          pts: [p0, p1, p2, p3],
+          fill: lit ? sideLight : sideDark,
+          stroke,
+          lw: 0.75,
+        })
+      }
+      // Top cap
+      const topPts = base.map(p => proj(p.x, p.y, zt))
+      const topDepth = topPts.reduce((acc, p) => acc + p.depth, 0) / n + 40
+      faces.push({ depth: topDepth, pts: topPts, fill: topFill, stroke, lw: 0.85 })
+    }
+
+    // Extruded walls
+    for (const wp of fl.wall_polys) {
+      if (wp.corners.length < 4 || wp.kind === "SiteBoundary") continue
+      const topColor = fl.is_active && floors.length > 1 ? "#242422" : "#181818"
+      const lightFace = wp.kind === "Concrete200" ? "#4A4A46" : "#FFFFFF"
+      const darkFace = wp.kind === "Concrete200" ? "#32322F" : "#DFDFDA"
+      pushPrism(wp.corners, z0, z0 + wallH, topColor, lightFace, darkFace, "#111111")
+    }
+
+    // Window glazing panes & Door sill/swing highlights
+    for (const op of fl.opening_renders) {
+      const isWin = op.kind && (op.kind.Window !== undefined || op.kind.Vent !== undefined)
+      const isDoor = op.kind && (op.kind.DoorSingle !== undefined || op.kind.DoorDouble !== undefined)
+      if (isWin) {
+        const sill = op.kind.Window?.sill_mm ?? op.kind.Vent?.sill_mm ?? 850
+        const topZ = Math.min(z0 + wallH, z0 + sill + 1200)
+        const botZ = Math.min(z0 + wallH - 100, z0 + sill)
+        if (topZ > botZ) {
+          const p0 = proj(op.p_start.x, op.p_start.y, botZ)
+          const p1 = proj(op.p_end.x, op.p_end.y, botZ)
+          const p2 = proj(op.p_end.x, op.p_end.y, topZ)
+          const p3 = proj(op.p_start.x, op.p_start.y, topZ)
+          faces.push({
+            depth: (p0.depth + p1.depth + p2.depth + p3.depth) * 0.25 + 15,
+            pts: [p0, p1, p2, p3],
+            fill: "rgba(15, 76, 129, 0.36)",
+            stroke: "#0F4C81",
+            lw: 1.1,
+          })
+        }
+      } else if (isDoor) {
+        // Draw vermilion door leaf standing open on floor plane
+        const h0 = proj(op.hinge.x, op.hinge.y, z0 + 15)
+        const t0 = proj(op.leaf_tip.x, op.leaf_tip.y, z0 + 15)
+        const t1 = proj(op.leaf_tip.x, op.leaf_tip.y, z0 + Math.min(wallH, 1850))
+        const h1 = proj(op.hinge.x, op.hinge.y, z0 + Math.min(wallH, 1850))
+        faces.push({
+          depth: (h0.depth + t0.depth + t1.depth + h1.depth) * 0.25 + 10,
+          pts: [h0, t0, t1, h1],
+          fill: "rgba(230, 51, 18, 0.22)",
+          stroke: "#E63312",
+          lw: 1.1,
+        })
+      }
+    }
+
+    // Extruded structural columns
+    if (showCols) {
+      for (const col of fl.columns) {
+        const hw = col.width_mm * 0.5, hd = col.depth_mm * 0.5
+        const pts: PtMm[] = [
+          { x: col.pos.x - hw, y: col.pos.y - hd },
+          { x: col.pos.x + hw, y: col.pos.y - hd },
+          { x: col.pos.x + hw, y: col.pos.y + hd },
+          { x: col.pos.x - hw, y: col.pos.y + hd },
+        ]
+        pushPrism(pts, z0, z0 + wallH + 35, "#E63312", "#2C2C2A", "#141414", "#111111")
+      }
+    }
+
+    faces.sort((a, b) => a.depth - b.depth)
+    for (const f of faces) {
+      ctx.beginPath()
+      f.pts.forEach((p, idx) => {
+        if (idx === 0) ctx.moveTo(p.x, p.y)
+        else ctx.lineTo(p.x, p.y)
+      })
+      ctx.closePath()
+      ctx.fillStyle = f.fill
+      ctx.fill()
+      ctx.strokeStyle = f.stroke
+      ctx.lineWidth = f.lw
+      ctx.stroke()
+    }
+  }
+
+  // Draw floating Story Elevation Tags on top so neither floor badge is ever occluded
+  for (let fi = 0; fi < floors.length; fi++) {
+    const fl = floors[fi]
+    const z0 = fl.elevation_mm
+    const wallH = isoCutaway ? (fl.is_active || fi === floors.length - 1 ? 1850 : 2850) : fl.floor_height_mm
+    const anchorPt = proj(doc.lot_width_mm, doc.lot_depth_mm * 0.65, z0 + wallH * 0.5)
+    const tagPt = proj(doc.lot_width_mm + 950, doc.lot_depth_mm * 0.65, z0 + wallH * 0.5)
+    ctx.strokeStyle = fl.is_active ? "#E63312" : "#111111"
+    ctx.lineWidth = 1
+    ctx.beginPath(); ctx.moveTo(anchorPt.x, anchorPt.y); ctx.lineTo(tagPt.x, tagPt.y); ctx.stroke()
+    const tagTxt = `${fl.name.toUpperCase()} (+${(z0 / 1000).toFixed(2)}m)`
+    ctx.font = '700 10px "IBM Plex Mono", Consolas, monospace'
+    const tw = ctx.measureText(tagTxt).width + 12
+    ctx.fillStyle = fl.is_active ? "#E63312" : "#111111"
+    ctx.fillRect(tagPt.x, tagPt.y - 9, tw, 18)
+    ctx.fillStyle = "#FFFFFF"
+    ctx.textAlign = "left"
+    ctx.fillText(tagTxt, tagPt.x + 6, tagPt.y + 3.5)
+  }
+
+  // Compass readout top-left in ISO mode
+  ctx.fillStyle = "#111111"
+  ctx.font = '600 10px "IBM Plex Mono", Consolas, monospace'
+  ctx.textAlign = "left"
+  ctx.fillText(`AXONOMETRIC 2.5D  /  YAW ${Math.round(isoYawDeg)}°  /  PITCH ${isoPitchDeg}°`, 16, 22)
 }
 
 function renderGhostPreviews() {
@@ -1690,6 +1978,12 @@ function bindEvents() {
 
   canvas.addEventListener("wheel", e => {
     e.preventDefault()
+    if (viewMode === "iso") {
+      const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12
+      isoZoom = Math.max(0.015, Math.min(0.18, isoZoom * factor))
+      renderCanvas()
+      return
+    }
     const r = canvas.getBoundingClientRect()
     const sx = e.clientX - r.left
     const sy = e.clientY - r.top
@@ -1706,6 +2000,17 @@ function bindEvents() {
     const sx = e.clientX - r.left
     const sy = e.clientY - r.top
     highlightPoint = null
+
+    if (viewMode === "iso") {
+      if (e.button === 0) {
+        isoOrbiting = true
+        panLast = { x: e.clientX, y: e.clientY }
+      } else if (e.button === 1 || e.button === 2) {
+        panning = true
+        panLast = { x: e.clientX, y: e.clientY }
+      }
+      return
+    }
 
     if (e.button === 1 || (e.button === 0 && spaceHeld)) {
       panning = true
@@ -1966,13 +2271,26 @@ function bindEvents() {
   })
 
   window.addEventListener("mousemove", e => {
-    if (panning) {
-      camX += e.clientX - panLast.x
-      camY += e.clientY - panLast.y
+    if (isoOrbiting) {
+      isoYawDeg = (isoYawDeg + (e.clientX - panLast.x) * 0.45 + 360) % 360
+      isoPitchDeg = Math.max(14, Math.min(62, isoPitchDeg + (e.clientY - panLast.y) * 0.25))
       panLast = { x: e.clientX, y: e.clientY }
       renderCanvas()
       return
     }
+    if (panning) {
+      if (viewMode === "iso") {
+        isoPanX += e.clientX - panLast.x
+        isoPanY += e.clientY - panLast.y
+      } else {
+        camX += e.clientX - panLast.x
+        camY += e.clientY - panLast.y
+      }
+      panLast = { x: e.clientX, y: e.clientY }
+      renderCanvas()
+      return
+    }
+    if (viewMode === "iso") return
     const r = canvas.getBoundingClientRect()
     const sx = e.clientX - r.left
     const sy = e.clientY - r.top
@@ -2017,6 +2335,7 @@ function bindEvents() {
   })
 
   window.addEventListener("mouseup", () => {
+    if (isoOrbiting) isoOrbiting = false
     if (panning) panning = false
     if (draggingVertexId != null || draggingFixtureId != null) {
       const wasVertex = draggingVertexId != null
@@ -2109,7 +2428,9 @@ function bindEvents() {
     else if (k === "x") setTool("mirror")
     else if (k === "m") setTool("measure")
     else if (k === "t") setTool("delete")
-    else if (k === "z") fitToView()
+    else if (k === "z") { if (viewMode === "iso") { isoZoom = 0.046; isoPanX = 0; isoPanY = 0; renderCanvas() } else fitToView() }
+    else if (k === "2") setViewMode("2d")
+    else if (k === "3") setViewMode("iso")
     else if (k === "g") { showGrid = !showGrid; syncStatusChips(); renderCanvas() }
     else if (k === "r") {
       if (tool === "fixture") { fixtureRotDeg = (fixtureRotDeg + 90) % 360; renderToolOptions(); renderCanvas() }
@@ -2138,6 +2459,9 @@ function bindEvents() {
     b.onclick = () => switchTab(b.dataset.tab!)
   })
 
+  $("view-2d").onclick = () => setViewMode("2d")
+  $("view-iso").onclick = () => setViewMode("iso")
+
   $("layer-cols").onclick = () => { showCols = !showCols; syncStatusChips(); renderCanvas() }
   $("layer-mep").onclick = () => { showMep = !showMep; syncStatusChips(); renderCanvas() }
   $("layer-furn").onclick = () => { showFurn = !showFurn; syncStatusChips(); renderCanvas() }
@@ -2150,6 +2474,26 @@ function bindEvents() {
     const name = (e.target as HTMLSelectElement).value
     clearSelection()
     commitDoc(engine.preset(name), `Memuat preset '${name}'.`)
+    fitToView()
+  }
+
+  $<HTMLSelectElement>("floor-select").onchange = e => {
+    const idx = Number((e.target as HTMLSelectElement).value) || 0
+    clearSelection()
+    runCmd({ SwitchFloor: { floor_index: idx } })
+    fitToView()
+  }
+
+  $("btn-add-floor").onclick = () => {
+    const nextNum = Math.max(1, doc.floors.length) + 1
+    clearSelection()
+    runCmd({ AddFloor: { name: `Lantai ${nextNum}`, copy_structure: true } })
+    fitToView()
+  }
+
+  $("btn-del-floor").onclick = () => {
+    clearSelection()
+    runCmd({ DeleteFloor: { floor_index: doc.active_floor } })
     fitToView()
   }
 

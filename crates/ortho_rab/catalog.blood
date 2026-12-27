@@ -114,6 +114,10 @@ pub fn lookup_item(sku: str, zone: str) -> PriceItem {
             sku: "struct_ring_balok", category: "Struktur", label: "Ring Balok Beton Bertulang 15x15cm",
             unit: "m'", unit_price_idr: 265_000, waste_pct: 0, pack_cov_cm2: 1,
         }
+        "struct_dak_beton" => PriceItem {
+            sku: "struct_dak_beton", category: "Struktur", label: "Plat Lantai / Dak Beton Bertulang t=12cm",
+            unit: "m2", unit_price_idr: 785_000, waste_pct: 0, pack_cov_cm2: 10_000,
+        }
         "ceiling_gypsum" => PriceItem {
             sku: "ceiling_gypsum", category: "Plafon", label: "Plafon Gypsum 9mm + Rangka Hollow",
             unit: "m2", unit_price_idr: 155_000, waste_pct: 5, pack_cov_cm2: 10_000,

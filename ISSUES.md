@@ -36,14 +36,14 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Hitungan titik instalasi listrik & plumbing otomatis di RAB.
 
 ### #005 — Milestone 4: Multi-Lantai & Preview Isometrik 2.5D
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Dukungan multi-lantai (`Lantai 1`, `Lantai 2`, `Atap`) dengan ghost underlay lantai di bawahnya untuk keselarasan kolom & tangga.
-  - [ ] Total RAB gabungan lintas lantai + switcher lantai di topbar Web Studio.
-  - [ ] Mode tampilan **Isometrik 2.5D** interaktif langsung dari wall-graph (rotasi sudut pandang, cutaway dinding & bukaan).
+  - [x] Dukungan multi-lantai (`Lantai 1`, `Lantai 2`, dst.) + preset turnkey `tipe70` (Rumah 2 Lantai 81 m2) + ghost underlay lantai di bawahnya untuk keselarasan kolom & tangga.
+  - [x] Total RAB gabungan lintas lantai (termasuk Dak Beton Bertulang `t=12cm`) + switcher lantai & tombol `+Lt` di topbar Web Studio.
+  - [x] Mode tampilan **Isometrik 2.5D Cutaway** interaktif langsung dari wall-graph (drag orbit, `-45°`/`+45°`, potongan Cutaway/Penuh, akses tangga pada linter `ARCH002`).
 
-### #006 — Milestone 5: AI Copilot MCP Guide & Packaging
-- **Status:** Planned
+### #006 — Milestone 5: AI Copilot MCP Guide & Packaging + Polish Swiss UI (#001)
+- **Status:** In Progress
 - **Target:**
   - [ ] Panduan siap pakai & konfigurasi `ortho mcp` untuk klien MCP (Claude Desktop / Cursor / Antigravity) + uji skenario end-to-end.
   - [ ] Pembaruan tool MCP agar mencakup kolom, catatan, override RAB, MEP, dan multi-lantai.

@@ -327,6 +327,24 @@ pub struct MepRun {
     pub kind: MepRunKind
 }
 
+/// Snapshot of a single building floor story (`Lantai 1`, `Lantai 2`, etc.).
+@derive(Eq, Show, std.Json)
+pub struct FloorLayer {
+    pub name: str
+    pub elevation_mm: i64 = 0
+    pub floor_height_mm: i64 = 3200
+    pub vertices: Vec<Vertex> = []
+    pub walls: Vec<Wall> = []
+    pub openings: Vec<Opening> = []
+    pub fixtures: Vec<Fixture> = []
+    pub room_metas: Vec<RoomMeta> = []
+    pub columns: Vec<Column> = []
+    pub manual_dims: Vec<ManualDim> = []
+    pub notes: Vec<Note> = []
+    pub mep_nodes: Vec<MepNode> = []
+    pub mep_runs: Vec<MepRun> = []
+}
+
 /// Complete serializable Ortho floor-plan document (`.ortho.json`).
 @derive(Eq, Show, std.Json)
 pub struct PlanDoc {
@@ -341,6 +359,9 @@ pub struct PlanDoc {
     pub lot_depth_mm: i64 = 12000
     pub zone: str = "jabodetabek"
     pub next_id: u64 = 1
+    pub active_floor: u64 = 0
+    pub floor_name: str = "Lantai 1"
+    pub floor_elevation_mm: i64 = 0
     pub vertices: Vec<Vertex> = []
     pub walls: Vec<Wall> = []
     pub openings: Vec<Opening> = []
@@ -352,6 +373,7 @@ pub struct PlanDoc {
     pub price_overrides: Vec<PriceOverride> = []
     pub mep_nodes: Vec<MepNode> = []
     pub mep_runs: Vec<MepRun> = []
+    pub floors: Vec<FloorLayer> = []
 }
 
 pub fn PlanDoc.empty(title: str, lot_w_mm: i64, lot_d_mm: i64) -> PlanDoc {
@@ -613,6 +635,170 @@ pub fn PlanDoc.prune_orphan_vertices(mut doc: PlanDoc) {
         if used { kept.push(v) }
     }
     doc.vertices = move kept
+}
+
+/// Snapshot active top-level geometry into a `FloorLayer`.
+pub fn PlanDoc.snapshot_active_layer(doc: PlanDoc) -> FloorLayer {
+    FloorLayer {
+        name: doc.floor_name.clone()
+        elevation_mm: doc.floor_elevation_mm
+        floor_height_mm: 3200
+        vertices: doc.vertices.clone()
+        walls: doc.walls.clone()
+        openings: doc.openings.clone()
+        fixtures: doc.fixtures.clone()
+        room_metas: doc.room_metas.clone()
+        columns: doc.columns.clone()
+        manual_dims: doc.manual_dims.clone()
+        notes: doc.notes.clone()
+        mep_nodes: doc.mep_nodes.clone()
+        mep_runs: doc.mep_runs.clone()
+    }
+}
+
+/// Load a `FloorLayer` into the active top-level fields of `doc`.
+pub fn PlanDoc.load_layer(mut doc: PlanDoc, layer: FloorLayer) {
+    doc.floor_name = layer.name.clone()
+    doc.floor_elevation_mm = layer.elevation_mm
+    doc.vertices = layer.vertices.clone()
+    doc.walls = layer.walls.clone()
+    doc.openings = layer.openings.clone()
+    doc.fixtures = layer.fixtures.clone()
+    doc.room_metas = layer.room_metas.clone()
+    doc.columns = layer.columns.clone()
+    doc.manual_dims = layer.manual_dims.clone()
+    doc.notes = layer.notes.clone()
+    doc.mep_nodes = layer.mep_nodes.clone()
+    doc.mep_runs = layer.mep_runs.clone()
+}
+
+/// Ensure `doc.floors` holds the current active floor snapshot up to date.
+pub fn PlanDoc.sync_active_floor(mut doc: PlanDoc) {
+    let snap = doc.snapshot_active_layer()
+    if doc.floors.is_empty() {
+        doc.floors.push(move snap)
+        doc.active_floor = 0
+    } else if doc.active_floor < doc.floors.len() {
+        doc.floors[doc.active_floor] = move snap
+    }
+}
+
+/// Build a standalone temporary `PlanDoc` containing the geometry of `layer`
+/// (reusing project lot, zone, and price overrides) for per-floor room detection & RAB.
+pub fn PlanDoc.doc_for_layer(doc: PlanDoc, layer: FloorLayer) -> PlanDoc {
+    let sub = PlanDoc {
+        schema_version: doc.schema_version
+        rev: doc.rev
+        title: doc.title.clone()
+        client_name: doc.client_name.clone()
+        architect_name: doc.architect_name.clone()
+        scale_denom: doc.scale_denom
+        north_deg: doc.north_deg
+        lot_width_mm: doc.lot_width_mm
+        lot_depth_mm: doc.lot_depth_mm
+        zone: doc.zone.clone()
+        next_id: doc.next_id
+        active_floor: 0
+        floor_name: layer.name.clone()
+        floor_elevation_mm: layer.elevation_mm
+        vertices: layer.vertices.clone()
+        walls: layer.walls.clone()
+        openings: layer.openings.clone()
+        fixtures: layer.fixtures.clone()
+        room_metas: layer.room_metas.clone()
+        columns: layer.columns.clone()
+        manual_dims: layer.manual_dims.clone()
+        notes: layer.notes.clone()
+        price_overrides: doc.price_overrides.clone()
+        mep_nodes: layer.mep_nodes.clone()
+        mep_runs: layer.mep_runs.clone()
+        floors: []
+    }
+    sub
+}
+
+/// Switch active floor to `target_idx`.
+pub fn PlanDoc.switch_floor(mut doc: PlanDoc, target_idx: u64) -> bool {
+    doc.sync_active_floor()
+    if target_idx >= doc.floors.len() { return false }
+    let target = doc.floors[target_idx].clone()
+    doc.active_floor = target_idx
+    doc.load_layer(target)
+    doc.rev += 1
+    true
+}
+
+/// Append a new upper floor story and switch to it. When `copy_structure` is true,
+/// structural columns and perimeter walls are carried upward with fresh IDs for load-path alignment.
+pub fn PlanDoc.add_floor(mut doc: PlanDoc, name: str, copy_structure: bool) -> u64 {
+    doc.sync_active_floor()
+    let prev = doc.floors[doc.floors.len() - 1].clone()
+    let next_elev = prev.elevation_mm + prev.floor_height_mm
+    let next_idx = doc.floors.len()
+
+    let new_layer = FloorLayer {
+        name: name.clone()
+        elevation_mm: next_elev
+        floor_height_mm: 3200
+    }
+    doc.floors.push(move new_layer)
+    doc.active_floor = next_idx
+    doc.floor_name = name.clone()
+    doc.floor_elevation_mm = next_elev
+    doc.vertices = []
+    doc.walls = []
+    doc.openings = []
+    doc.fixtures = []
+    doc.room_metas = []
+    doc.columns = []
+    doc.manual_dims = []
+    doc.notes = []
+    doc.mep_nodes = []
+    doc.mep_runs = []
+
+    if copy_structure {
+        // Carry structural columns upward so upper floor structure aligns cleanly
+        for c in prev.columns {
+            let _ = doc.add_column_raw(c.pos, c.width_mm, c.depth_mm, 3200, c.kind)
+        }
+        // Carry non-SiteBoundary walls upward cleanly so user can immediately partition upper rooms
+        for w in prev.walls {
+            if !w.kind.is_structural() { continue }
+            let pa: Option<PtMm> = .None
+            let pb: Option<PtMm> = .None
+            for v in prev.vertices {
+                if v.id == w.a { pa = .Some(v.pos) }
+                if v.id == w.b { pb = .Some(v.pos) }
+            }
+            if pa is .Some(a) && pb is .Some(b) {
+                let _ = doc.add_wall_raw(a, b, w.thickness_mm, 3200, w.kind)
+            }
+        }
+        let elev_m = next_elev / 1000
+        let elev_cm = (next_elev % 1000) / 10
+        let cm_str = if elev_cm < 10 { "0${elev_cm}" } else { "${elev_cm}" }
+        let _ = doc.add_note_raw(PtMm.new(doc.lot_width_mm / 2, doc.lot_depth_mm / 2), "+${elev_m}.${cm_str}", .Elevation)
+    }
+
+    doc.sync_active_floor()
+    doc.rev += 1
+    next_idx
+}
+
+/// Remove floor at `target_idx` (refuses to delete the last remaining floor).
+pub fn PlanDoc.delete_floor(mut doc: PlanDoc, target_idx: u64) -> bool {
+    doc.sync_active_floor()
+    if doc.floors.len() <= 1 || target_idx >= doc.floors.len() { return false }
+    let kept: Vec<FloorLayer> = []
+    for i in 0..doc.floors.len() {
+        if i != target_idx { kept.push(doc.floors[i].clone()) }
+    }
+    doc.floors = move kept
+    doc.active_floor = 0
+    let first = doc.floors[0].clone()
+    doc.load_layer(first)
+    doc.rev += 1
+    true
 }
 
 pub fn PlanDoc.to_json(doc: PlanDoc) -> str {
