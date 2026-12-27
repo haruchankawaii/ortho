@@ -58,7 +58,7 @@ function screenToWorld(sx: number, sy: number): PtMm {
 function setFeedback(msg: string, isErr = false) {
   const el = $("cmd-feedback")
   el.textContent = msg
-  el.style.color = isErr ? "#fca5a5" : "#94a3b8"
+  el.style.color = isErr ? "#E63312" : "#5C5C57"
 }
 
 function commitDoc(next: PlanDoc, message?: string) {
@@ -112,9 +112,9 @@ function renderToolOptions() {
   extra.innerHTML = ""
 
   if (tool === "select") {
-    hint.textContent = "Select: klik ruangan untuk edit nama/keramik, drag titik sudut dinding untuk ubah ukuran."
+    hint.textContent = "Mode Select: klik ruangan untuk ubah nama dan material lantai, atau geser titik sudut dinding."
   } else if (tool === "wall") {
-    hint.textContent = "Wall: klik titik berantai, atau ketik panjang (cm) di CMD. Klik kanan / Esc untuk selesai."
+    hint.textContent = "Wall: klik titik berantai atau ketik panjang (cm) di CMD. Klik kanan / Esc untuk selesai."
     extra.innerHTML = `
       <select id="opt-wall-kind">
         <option value="Hebel100" ${wallKind === "Hebel100" ? "selected" : ""}>Hebel 10cm</option>
@@ -134,9 +134,9 @@ function renderToolOptions() {
       wallThickMm = Math.max(50, Number((e.target as HTMLInputElement).value) || 150)
     }
   } else if (tool === "door") {
-    hint.textContent = "Door: arahkan ke dinding lalu klik untuk pasang pintu. Tekan [R] untuk balik arah ayun."
+    hint.textContent = "Door: arahkan ke dinding lalu klik untuk pasang pintu. Tekan R untuk balik arah ayun."
     extra.innerHTML = `Lebar: <input id="opt-door-w" type="number" value="${doorWidthMm / 10}" step="10" style="width:58px" /> cm
-      <button id="opt-flip-door" class="btn-secondary">Balik Ayun (R)</button>`
+      <button id="opt-flip-door" type="button" class="btn-outline">Balik Ayun (R)</button>`
     $<HTMLInputElement>("opt-door-w").onchange = e => { doorWidthMm = Math.max(600, (Number((e.target as HTMLInputElement).value) || 80) * 10) }
     $("opt-flip-door").onclick = () => {
       if (!doorSwingLeft && !doorSwingOut) doorSwingLeft = true
@@ -150,24 +150,24 @@ function renderToolOptions() {
     extra.innerHTML = `Lebar: <input id="opt-win-w" type="number" value="${winWidthMm / 10}" step="10" style="width:58px" /> cm`
     $<HTMLInputElement>("opt-win-w").onchange = e => { winWidthMm = Math.max(400, (Number((e.target as HTMLInputElement).value) || 120) * 10) }
   } else if (tool === "vent") {
-    hint.textContent = "Vent: klik dinding kamar mandi/dapur untuk pasang bovenlight."
+    hint.textContent = "Vent: klik dinding kamar mandi atau dapur untuk pasang bovenlight."
     extra.innerHTML = `Lebar: <input id="opt-vent-w" type="number" value="${ventWidthMm / 10}" step="10" style="width:58px" /> cm`
     $<HTMLInputElement>("opt-vent-w").onchange = e => { ventWidthMm = Math.max(300, (Number((e.target as HTMLInputElement).value) || 60) * 10) }
   } else if (tool === "fixture") {
-    hint.textContent = "Furniture: klik di kanvas untuk menaruh simbol. Tekan [R] untuk putar 90°."
+    hint.textContent = "Furniture: klik di kanvas untuk menaruh simbol. Tekan R untuk putar 90 derajat."
     extra.innerHTML = `
       <select id="opt-fix-kind">
-        <option value="BedQueen" ${fixtureKind === "BedQueen" ? "selected" : ""}>Kasur Queen (160×200)</option>
-        <option value="BedSingle" ${fixtureKind === "BedSingle" ? "selected" : ""}>Kasur Single (100×200)</option>
+        <option value="BedQueen" ${fixtureKind === "BedQueen" ? "selected" : ""}>Kasur Queen (160x200)</option>
+        <option value="BedSingle" ${fixtureKind === "BedSingle" ? "selected" : ""}>Kasur Single (100x200)</option>
         <option value="Sofa3Seat" ${fixtureKind === "Sofa3Seat" ? "selected" : ""}>Sofa 3-Seat</option>
         <option value="DiningTable4" ${fixtureKind === "DiningTable4" ? "selected" : ""}>Meja Makan 4</option>
         <option value="KitchenStove" ${fixtureKind === "KitchenStove" ? "selected" : ""}>Kompor</option>
         <option value="KitchenSink" ${fixtureKind === "KitchenSink" ? "selected" : ""}>Kitchen Sink</option>
         <option value="ToiletSeated" ${fixtureKind === "ToiletSeated" ? "selected" : ""}>Kloset Duduk</option>
-        <option value="ShowerTray" ${fixtureKind === "ShowerTray" ? "selected" : ""}>Shower 90×90</option>
+        <option value="ShowerTray" ${fixtureKind === "ShowerTray" ? "selected" : ""}>Shower 90x90</option>
         <option value="CarportCar" ${fixtureKind === "CarportCar" ? "selected" : ""}>Carport Mobil</option>
       </select>
-      <button id="opt-rot-fix" class="btn-secondary">Putar ${fixtureRotDeg}° (R)</button>
+      <button id="opt-rot-fix" type="button" class="btn-outline">Putar ${fixtureRotDeg} deg (R)</button>
     `
     $<HTMLSelectElement>("opt-fix-kind").onchange = e => { fixtureKind = (e.target as HTMLSelectElement).value }
     $("opt-rot-fix").onclick = () => { fixtureRotDeg = (fixtureRotDeg + 90) % 360; renderToolOptions(); renderCanvas() }
@@ -222,10 +222,10 @@ function updatePanels() {
     <div class="rab-row">
       <div class="rab-row-top">
         <span class="rab-cat">${l.category}</span>
-        <span class="rab-sub mono">${l.subtotal_formatted}</span>
+        <span class="rab-sub-amt mono">${l.subtotal_formatted}</span>
       </div>
       <div class="rab-lbl">${l.label}</div>
-      <div class="rab-qty mono">${l.qty_display} ${l.unit} × Rp ${l.unit_price_idr.toLocaleString("id-ID")}</div>
+      <div class="rab-qty mono">${l.qty_display} ${l.unit} x Rp ${l.unit_price_idr.toLocaleString("id-ID")}</div>
     </div>
   `).join("")
 
@@ -234,26 +234,26 @@ function updatePanels() {
     ? snap.rab.schedule.map(s => `
       <div class="sched-row">
         <div><span class="sched-code mono">${s.code}</span>${s.kind_label}</div>
-        <div class="mono">${s.width_mm / 10}×${s.height_mm / 10}cm · <strong>${s.count}×</strong></div>
+        <div class="mono">${s.width_mm / 10}x${s.height_mm / 10} cm / <strong>${s.count}x</strong></div>
       </div>
     `).join("")
-    : `<div class="rab-qty">Belum ada pintu/jendela.</div>`
+    : `<div class="rab-qty">Belum ada pintu atau jendela.</div>`
 
   // Linter tab
   const badge = $("lint-badge")
   const totalIssues = snap.lint.error_count + snap.lint.warning_count
   badge.textContent = String(totalIssues)
-  badge.className = "pill-count" + (snap.lint.error_count > 0 ? " err" : snap.lint.warning_count > 0 ? " warn" : "")
+  badge.className = "tab-count mono" + (snap.lint.error_count > 0 ? " err" : snap.lint.warning_count > 0 ? " warn" : "")
 
   const lintEl = $("lint-list")
   if (snap.lint.diagnostics.length === 0) {
-    lintEl.innerHTML = `<div class="lint-ok">✓ Semua aturan arsitektur &amp; aksesibilitas lulus!</div>`
+    lintEl.innerHTML = `<div class="lint-ok">PASS: Semua aturan arsitektur dan aksesibilitas terpenuhi (0 error, 0 warning).</div>`
   } else {
     lintEl.innerHTML = snap.lint.diagnostics.map((d, idx) => `
-      <div class="lint-card ${d.severity}" data-lint-idx="${idx}">
-        <div class="lint-card-head"><span class="mono">${d.code}</span><span>${d.severity.toUpperCase()}</span></div>
+      <button type="button" class="lint-card ${d.severity}" data-lint-idx="${idx}">
+        <div class="lint-card-head"><span>${d.code}</span><span>${d.severity.toUpperCase()}</span></div>
         <div>${d.message}</div>
-      </div>
+      </button>
     `).join("")
     lintEl.querySelectorAll<HTMLElement>(".lint-card").forEach(el => {
       el.onclick = () => {
@@ -280,10 +280,10 @@ function updatePanels() {
 
   const roomsEl = $("rooms-list")
   roomsEl.innerHTML = snap.rooms.map(r => `
-    <div class="room-row ${r.id === selectedRoomId ? "selected" : ""}" data-room-id="${r.id}">
+    <button type="button" class="room-row ${r.id === selectedRoomId ? "selected" : ""}" data-room-id="${r.id}">
       <span>${r.name}</span>
-      <strong class="mono">${(r.area_mm2 / 1_000_000).toFixed(2)} m²</strong>
-    </div>
+      <strong class="mono">${(r.area_mm2 / 1_000_000).toFixed(2)} m2</strong>
+    </button>
   `).join("")
   roomsEl.querySelectorAll<HTMLElement>(".room-row").forEach(el => {
     el.onclick = () => selectRoom(Number(el.dataset.roomId))
@@ -324,10 +324,11 @@ function renderCanvas() {
     canvas.height = Math.round(rect.height * dpr)
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  ctx.fillStyle = "#0b0e13"
+  // Swiss archival matte drafting paper substrate
+  ctx.fillStyle = "#F4F4F0"
   ctx.fillRect(0, 0, rect.width, rect.height)
 
-  // 1. Adaptive Blueprint Grid (1000mm major, 200mm minor when zoomed in)
+  // 1. Subtle Archival Drafting Grid (1m major, 20cm/50cm minor)
   if (showGrid) {
     const tl = screenToWorld(0, 0)
     const br = screenToWorld(rect.width, rect.height)
@@ -340,27 +341,27 @@ function renderCanvas() {
     ctx.lineWidth = 1
     for (let x = startX; x <= endX; x += minorStep) {
       const sx = Math.round(camX + x * zoom) + 0.5
-      ctx.strokeStyle = x % 1000 === 0 ? "rgba(148,163,184,0.14)" : "rgba(148,163,184,0.05)"
+      ctx.strokeStyle = x % 1000 === 0 ? "rgba(17,17,17,0.085)" : "rgba(17,17,17,0.035)"
       ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, rect.height); ctx.stroke()
     }
     for (let y = startY; y <= endY; y += minorStep) {
       const sy = Math.round(camY - y * zoom) + 0.5
-      ctx.strokeStyle = y % 1000 === 0 ? "rgba(148,163,184,0.14)" : "rgba(148,163,184,0.05)"
+      ctx.strokeStyle = y % 1000 === 0 ? "rgba(17,17,17,0.085)" : "rgba(17,17,17,0.035)"
       ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(rect.width, sy); ctx.stroke()
     }
   }
 
-  // Lot boundary rectangle
+  // Lot boundary rectangle (dashed Swiss ink)
   const l0 = worldToScreen({ x: 0, y: 0 })
   const l1 = worldToScreen({ x: doc.lot_width_mm, y: doc.lot_depth_mm })
   ctx.save()
-  ctx.strokeStyle = "rgba(34,211,238,0.28)"
-  ctx.setLineDash([6, 4])
-  ctx.lineWidth = 1.2
+  ctx.strokeStyle = "rgba(17,17,17,0.32)"
+  ctx.setLineDash([5, 4])
+  ctx.lineWidth = 1
   ctx.strokeRect(l0.x, l1.y, l1.x - l0.x, l0.y - l1.y)
   ctx.restore()
 
-  // 2. Auto-detected Rooms (floor tint + centered name & m2)
+  // 2. Auto-detected Rooms (Swiss studio paper fills)
   for (const r of snap.rooms) {
     if (r.polygon.length < 3) continue
     ctx.beginPath()
@@ -371,16 +372,16 @@ function renderCanvas() {
     })
     ctx.closePath()
     if (r.id === selectedRoomId) {
-      ctx.fillStyle = "rgba(34, 211, 238, 0.14)"
+      ctx.fillStyle = "rgba(230, 51, 18, 0.10)"
     } else if (r.floor_sku === "floor_keramik_km_30") {
-      ctx.fillStyle = "rgba(56, 189, 248, 0.08)"
+      ctx.fillStyle = "#E8EEF2"
     } else {
-      ctx.fillStyle = "rgba(226, 232, 240, 0.045)"
+      ctx.fillStyle = "#FFFFFF"
     }
     ctx.fill()
   }
 
-  // 3. Fixtures
+  // 3. Fixtures (crisp architectural ink drafting)
   for (const f of doc.fixtures) {
     const c = worldToScreen(f.pos)
     const w = f.width_mm * zoom
@@ -388,26 +389,25 @@ function renderCanvas() {
     ctx.save()
     ctx.translate(c.x, c.y)
     ctx.rotate((-f.rot_deg * Math.PI) / 180)
-    ctx.fillStyle = "rgba(148, 163, 184, 0.10)"
-    ctx.strokeStyle = "#64748b"
-    ctx.lineWidth = 1.1
+    ctx.fillStyle = "rgba(244, 244, 240, 0.9)"
+    ctx.strokeStyle = "#8C8C84"
+    ctx.lineWidth = 1
     ctx.fillRect(-w / 2, -d / 2, w, d)
     ctx.strokeRect(-w / 2, -d / 2, w, d)
-    // Cross diagonal detail
-    ctx.strokeStyle = "rgba(148,163,184,0.25)"
+    ctx.strokeStyle = "rgba(17,17,17,0.14)"
     ctx.beginPath()
     ctx.moveTo(-w / 2, -d / 2); ctx.lineTo(w / 2, d / 2)
     ctx.stroke()
-    if (w > 26 && d > 18) {
-      ctx.fillStyle = "#94a3b8"
-      ctx.font = "10px Inter, sans-serif"
+    if (w > 28 && d > 18) {
+      ctx.fillStyle = "#5C5C57"
+      ctx.font = '500 9.5px "Helvetica Neue", Arial, sans-serif'
       ctx.textAlign = "center"
       ctx.fillText(f.label, 0, 3)
     }
     ctx.restore()
   }
 
-  // 4. Walls (Blood-computed clean miter/cutout polygons!)
+  // 4. Walls (Monolithic Swiss Carbon Ink cut walls)
   for (const wp of snap.wall_polys) {
     if (wp.corners.length < 4) continue
     ctx.beginPath()
@@ -418,19 +418,19 @@ function renderCanvas() {
     })
     ctx.closePath()
     if (wp.kind === "SiteBoundary") {
-      ctx.strokeStyle = "rgba(148,163,184,0.45)"
+      ctx.strokeStyle = "rgba(17,17,17,0.32)"
       ctx.lineWidth = 1
       ctx.stroke()
     } else {
-      ctx.fillStyle = wp.wall_id === offsetSourceWallId ? "#22d3ee" : wp.kind === "Partition90" ? "#475569" : "#cbd5e1"
+      ctx.fillStyle = wp.wall_id === offsetSourceWallId ? "#E63312" : wp.kind === "Partition90" ? "#767670" : "#141414"
       ctx.fill()
-      ctx.strokeStyle = "#f8fafc"
-      ctx.lineWidth = 1.1
+      ctx.strokeStyle = "#111111"
+      ctx.lineWidth = 1
       ctx.stroke()
     }
   }
 
-  // 5. Openings (Doors with swing arcs, Windows, Vents)
+  // 5. Openings (Swiss Vermilion doors & arcs, Cobalt glazing)
   for (const op of snap.opening_renders) {
     const s0 = worldToScreen(op.p_start)
     const s1 = worldToScreen(op.p_end)
@@ -439,20 +439,19 @@ function renderCanvas() {
     if (isDoor) {
       const h = worldToScreen(op.hinge)
       const tip = worldToScreen(op.leaf_tip)
-      ctx.strokeStyle = "#22d3ee"
-      ctx.lineWidth = 2.2
+      ctx.strokeStyle = "#E63312"
+      ctx.lineWidth = 2
       ctx.beginPath(); ctx.moveTo(h.x, h.y); ctx.lineTo(tip.x, tip.y); ctx.stroke()
 
-      // Swing arc
       const a0 = (op.arc_start_deg * Math.PI) / 180
       const a1 = (op.arc_end_deg * Math.PI) / 180
       let diff = a1 - a0
       if (diff > Math.PI) diff -= Math.PI * 2
       if (diff < -Math.PI) diff += Math.PI * 2
       ctx.save()
-      ctx.strokeStyle = "rgba(34,211,238,0.55)"
-      ctx.setLineDash([4, 3])
-      ctx.lineWidth = 1.2
+      ctx.strokeStyle = "rgba(230, 51, 18, 0.55)"
+      ctx.setLineDash([3, 3])
+      ctx.lineWidth = 1.1
       ctx.beginPath()
       for (let i = 0; i <= 18; i++) {
         const ang = a0 + (diff * i) / 18
@@ -466,87 +465,95 @@ function renderCanvas() {
       ctx.stroke()
       ctx.restore()
     } else if (isWin) {
-      ctx.strokeStyle = "#38bdf8"
-      ctx.lineWidth = 4
+      ctx.strokeStyle = "#0F4C81"
+      ctx.lineWidth = 3.5
       ctx.beginPath(); ctx.moveTo(s0.x, s0.y); ctx.lineTo(s1.x, s1.y); ctx.stroke()
-      ctx.strokeStyle = "#0b0e13"
-      ctx.lineWidth = 1.2
+      ctx.strokeStyle = "#FFFFFF"
+      ctx.lineWidth = 1.1
       ctx.beginPath(); ctx.moveTo(s0.x, s0.y); ctx.lineTo(s1.x, s1.y); ctx.stroke()
     } else {
       ctx.save()
-      ctx.strokeStyle = "#94a3b8"
+      ctx.strokeStyle = "#5C5C57"
       ctx.setLineDash([4, 3])
-      ctx.lineWidth = 1.5
+      ctx.lineWidth = 1.2
       ctx.beginPath(); ctx.moveTo(s0.x, s0.y); ctx.lineTo(s1.x, s1.y); ctx.stroke()
       ctx.restore()
     }
-    // Tag badge
-    ctx.fillStyle = "#38bdf8"
-    ctx.font = "700 10px JetBrains Mono, monospace"
+    ctx.fillStyle = isDoor ? "#E63312" : "#0F4C81"
+    ctx.font = '700 9.5px "IBM Plex Mono", Consolas, monospace'
     ctx.textAlign = "center"
     ctx.fillText(op.code, (s0.x + s1.x) * 0.5, (s0.y + s1.y) * 0.5 - 6)
   }
 
-  // 6. Auto-Dimensions (2-tier outer dimension chains computed by Blood!)
+  // 6. Auto-Dimensions (Crisp black technical dimension chains + paper halo)
   for (const dm of snap.auto_dims) {
     const a = worldToScreen(dm.a), b = worldToScreen(dm.b)
     const ea = worldToScreen(dm.ext_a), eb = worldToScreen(dm.ext_b)
-    ctx.strokeStyle = "rgba(148,163,184,0.3)"
+    ctx.strokeStyle = "rgba(17,17,17,0.22)"
     ctx.lineWidth = 0.8
     ctx.beginPath()
     ctx.moveTo(ea.x, ea.y); ctx.lineTo(a.x, a.y)
     ctx.moveTo(eb.x, eb.y); ctx.lineTo(b.x, b.y)
     ctx.stroke()
 
-    ctx.strokeStyle = dm.is_total ? "#e2e8f0" : "#94a3b8"
-    ctx.lineWidth = dm.is_total ? 1.3 : 1.0
+    ctx.strokeStyle = dm.is_total ? "#111111" : "#5C5C57"
+    ctx.lineWidth = dm.is_total ? 1.2 : 0.9
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke()
-    // 45-deg ticks
     for (const t of [a, b]) {
       ctx.beginPath(); ctx.moveTo(t.x - 4, t.y + 4); ctx.lineTo(t.x + 4, t.y - 4); ctx.stroke()
     }
-    ctx.fillStyle = dm.is_total ? "#ffffff" : "#cbd5e1"
-    ctx.font = `${dm.is_total ? "700" : "500"} 11px JetBrains Mono, monospace`
-    ctx.textAlign = "center"
     const mx = (a.x + b.x) * 0.5, my = (a.y + b.y) * 0.5
-    ctx.fillText(dm.label, dm.is_horizontal ? mx : mx - 18, dm.is_horizontal ? my - 6 : my + 4)
+    const tx = dm.is_horizontal ? mx : mx - 22
+    const ty = dm.is_horizontal ? my - 7 : my + 4
+    ctx.fillStyle = "#F4F4F0"
+    ctx.fillRect(tx - 16, ty - 9, 32, 12)
+    ctx.fillStyle = dm.is_total ? "#111111" : "#3E3E3A"
+    ctx.font = `${dm.is_total ? "700" : "500"} 10.5px "IBM Plex Mono", Consolas, monospace`
+    ctx.textAlign = "center"
+    ctx.fillText(dm.label, tx, ty)
   }
 
-  // 7. Room Labels
+  // 7. Room Labels (Swiss neo-grotesque uppercase + tabular area with clean paper halo)
   for (const r of snap.rooms) {
     const c = worldToScreen(r.centroid)
-    ctx.fillStyle = "#f8fafc"
-    ctx.font = "700 12px Inter, sans-serif"
+    const nameUp = r.name.toUpperCase()
+    const areaTxt = `${(r.area_mm2 / 1_000_000).toFixed(2)} m2`
+    ctx.font = '700 10.5px "Helvetica Neue", Arial, sans-serif'
+    const tw = Math.max(ctx.measureText(nameUp).width, 54) + 10
+    ctx.fillStyle = r.floor_sku === "floor_keramik_km_30" ? "rgba(232,238,242,0.88)" : "rgba(255,255,255,0.88)"
+    ctx.fillRect(c.x - tw * 0.5, c.y - 14, tw, 29)
+    ctx.fillStyle = "#111111"
     ctx.textAlign = "center"
-    ctx.fillText(r.name, c.x, c.y - 3)
-    ctx.fillStyle = "#22d3ee"
-    ctx.font = "600 11px JetBrains Mono, monospace"
-    ctx.fillText(`${(r.area_mm2 / 1_000_000).toFixed(2)} m²`, c.x, c.y + 13)
+    ctx.fillText(nameUp, c.x, c.y - 2)
+    ctx.fillStyle = "#5C5C57"
+    ctx.font = '600 10px "IBM Plex Mono", Consolas, monospace'
+    ctx.fillText(areaTxt, c.x, c.y + 11)
   }
 
   // 8. Wall Vertex Grips (in Select mode)
   if (tool === "select") {
     for (const v of doc.vertices) {
       const s = worldToScreen(v.pos)
-      ctx.fillStyle = v.id === draggingVertexId ? "#22d3ee" : "#0b0e13"
-      ctx.strokeStyle = "#22d3ee"
-      ctx.lineWidth = 1.4
-      ctx.fillRect(s.x - 3.5, s.y - 3.5, 7, 7)
-      ctx.strokeRect(s.x - 3.5, s.y - 3.5, 7, 7)
+      ctx.fillStyle = v.id === draggingVertexId ? "#E63312" : "#FFFFFF"
+      ctx.strokeStyle = "#111111"
+      ctx.lineWidth = 1.2
+      ctx.fillRect(s.x - 3, s.y - 3, 6, 6)
+      ctx.strokeRect(s.x - 3, s.y - 3, 6, 6)
     }
   }
 
   // 9. Linter Diagnostic Badges on Canvas
   for (const d of snap.lint.diagnostics) {
     const s = worldToScreen(d.at)
-    const color = d.severity === "Error" ? "#ef4444" : "#f59e0b"
+    const color = d.severity === "Error" ? "#E63312" : "#8A5300"
     ctx.save()
     ctx.strokeStyle = color
-    ctx.fillStyle = d.severity === "Error" ? "rgba(239,68,68,0.2)" : "rgba(245,158,11,0.18)"
-    ctx.lineWidth = 1.8
-    ctx.beginPath(); ctx.arc(s.x, s.y, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+    ctx.fillStyle = d.severity === "Error" ? "rgba(230,51,18,0.14)" : "rgba(138,83,0,0.14)"
+    ctx.lineWidth = 1.6
+    ctx.fillRect(s.x - 10, s.y - 10, 20, 20)
+    ctx.strokeRect(s.x - 10, s.y - 10, 20, 20)
     ctx.fillStyle = color
-    ctx.font = "800 11px JetBrains Mono, monospace"
+    ctx.font = '700 11px "IBM Plex Mono", Consolas, monospace'
     ctx.textAlign = "center"
     ctx.fillText("!", s.x, s.y + 4)
     ctx.restore()
@@ -554,21 +561,20 @@ function renderCanvas() {
 
   if (highlightPoint) {
     const s = worldToScreen(highlightPoint)
-    ctx.strokeStyle = "#22d3ee"
+    ctx.strokeStyle = "#E63312"
     ctx.lineWidth = 2
-    ctx.beginPath(); ctx.arc(s.x, s.y, 22, 0, Math.PI * 2); ctx.stroke()
+    ctx.strokeRect(s.x - 18, s.y - 18, 36, 36)
   }
 
   // 10. Interactive Rubber-Band Preview & OSNAP Indicator
   const sp = worldToScreen(currentSnap.pos)
 
-  // Wall chain preview
   if (tool === "wall" && wallAnchor) {
     const a = worldToScreen(wallAnchor)
     ctx.save()
-    ctx.strokeStyle = "#22d3ee"
+    ctx.strokeStyle = "#E63312"
     ctx.lineWidth = Math.max(2, wallThickMm * zoom)
-    ctx.globalAlpha = 0.45
+    ctx.globalAlpha = 0.28
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(sp.x, sp.y); ctx.stroke()
     ctx.globalAlpha = 1
     ctx.lineWidth = 1.4
@@ -578,16 +584,15 @@ function renderCanvas() {
     const dy = currentSnap.pos.y - wallAnchor.y
     const lenMm = Math.round(Math.hypot(dx, dy))
     const deg = Math.round((Math.atan2(dy, dx) * 180) / Math.PI)
-    drawTooltip((a.x + sp.x) * 0.5, (a.y + sp.y) * 0.5 - 16, `${(lenMm / 1000).toFixed(2)} m · ${deg}°`)
+    drawTooltip((a.x + sp.x) * 0.5, (a.y + sp.y) * 0.5 - 16, `${(lenMm / 1000).toFixed(2)} m / ${deg} deg`)
     ctx.restore()
   }
 
-  // Measure preview
   if (tool === "measure" && measureStart) {
     const a = worldToScreen(measureStart)
     ctx.save()
-    ctx.strokeStyle = "#f59e0b"
-    ctx.lineWidth = 1.8
+    ctx.strokeStyle = "#E63312"
+    ctx.lineWidth = 1.6
     ctx.setLineDash([4, 4])
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(sp.x, sp.y); ctx.stroke()
     const dx = currentSnap.pos.x - measureStart.x
@@ -597,37 +602,34 @@ function renderCanvas() {
     ctx.restore()
   }
 
-  // OSNAP Geometric Marker
+  // OSNAP Geometric Marker (Swiss ink + vermilion)
   ctx.save()
-  ctx.lineWidth = 1.8
+  ctx.lineWidth = 1.6
   if (currentSnap.kind === "Endpoint") {
-    ctx.strokeStyle = "#10b981"
+    ctx.strokeStyle = "#E63312"
     ctx.strokeRect(sp.x - 6, sp.y - 6, 12, 12)
   } else if (currentSnap.kind === "Midpoint") {
-    ctx.strokeStyle = "#38bdf8"
+    ctx.strokeStyle = "#0F4C81"
     ctx.beginPath(); ctx.moveTo(sp.x, sp.y - 7); ctx.lineTo(sp.x + 7, sp.y + 6); ctx.lineTo(sp.x - 7, sp.y + 6); ctx.closePath(); ctx.stroke()
   } else if (currentSnap.kind === "Perpendicular") {
-    ctx.strokeStyle = "#f59e0b"
+    ctx.strokeStyle = "#111111"
     ctx.beginPath(); ctx.moveTo(sp.x - 6, sp.y + 6); ctx.lineTo(sp.x + 6, sp.y + 6); ctx.moveTo(sp.x, sp.y + 6); ctx.lineTo(sp.x, sp.y - 6); ctx.stroke()
   } else if (currentSnap.kind === "OnWall") {
-    ctx.strokeStyle = "#22d3ee"
+    ctx.strokeStyle = "#E63312"
     ctx.beginPath(); ctx.moveTo(sp.x, sp.y - 6); ctx.lineTo(sp.x + 6, sp.y); ctx.lineTo(sp.x, sp.y + 6); ctx.lineTo(sp.x - 6, sp.y); ctx.closePath(); ctx.stroke()
   } else {
-    ctx.fillStyle = "rgba(34,211,238,0.65)"
-    ctx.beginPath(); ctx.arc(sp.x, sp.y, 2.5, 0, Math.PI * 2); ctx.fill()
+    ctx.fillStyle = "#111111"
+    ctx.fillRect(sp.x - 2, sp.y - 2, 4, 4)
   }
   ctx.restore()
 }
 
 function drawTooltip(x: number, y: number, text: string) {
-  ctx.font = "700 11px JetBrains Mono, monospace"
+  ctx.font = '700 10.5px "IBM Plex Mono", Consolas, monospace'
   const w = ctx.measureText(text).width + 14
-  ctx.fillStyle = "#0f172a"
-  ctx.strokeStyle = "#22d3ee"
-  ctx.lineWidth = 1
+  ctx.fillStyle = "#111111"
   ctx.fillRect(x - w / 2, y - 12, w, 20)
-  ctx.strokeRect(x - w / 2, y - 12, w, 20)
-  ctx.fillStyle = "#f8fafc"
+  ctx.fillStyle = "#FFFFFF"
   ctx.textAlign = "center"
   ctx.fillText(text, x, y + 2)
 }
@@ -1123,7 +1125,11 @@ function bindEvents() {
 }
 
 function switchTab(name: string) {
-  document.querySelectorAll<HTMLButtonElement>(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === name))
+  document.querySelectorAll<HTMLButtonElement>(".tab-btn").forEach(b => {
+    const active = b.dataset.tab === name
+    b.classList.toggle("active", active)
+    b.setAttribute("aria-selected", String(active))
+  })
   document.querySelectorAll<HTMLElement>(".tab-pane").forEach(p => p.classList.toggle("active", p.id === `tab-${name}`))
 }
 
