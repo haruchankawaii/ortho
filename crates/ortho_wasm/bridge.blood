@@ -1,12 +1,20 @@
 namespace ortho_wasm
 
+@derive(std.Json)
+pub struct FixtureSymbolRender {
+    pub fixture_id: u64
+    pub segments: Vec<ortho_export.SegMm>
+}
+
 /// Full evaluated snapshot returned to the browser UI on every document update.
 @derive(std.Json)
 pub struct EvalSnapshot {
     pub rev: u64
     pub bounds: ortho_geom.BoundsMm
     pub wall_polys: Vec<ortho_geom.WallSegmentPoly>
+    pub wall_hatches: Vec<ortho_export.SegMm>
     pub opening_renders: Vec<ortho_geom.OpeningRender>
+    pub fixture_symbols: Vec<FixtureSymbolRender>
     pub rooms: Vec<ortho_core.RoomFace>
     pub auto_dims: Vec<ortho_export.AutoDim>
     pub lint: ortho_lint.LintReport
@@ -81,11 +89,26 @@ pub fn wasm_evaluate(mut out: [u8], doc_bytes: [u8]) -> u32 {
     let src = std.text.from_utf8_lossy(doc_bytes)
     let doc = ortho_core.PlanDoc.from_json(src) catch { _ => return 0u32 }
     let rooms = ortho_geom.detect_rooms(doc)
+    let wall_polys = ortho_geom.build_wall_polygons(doc)
+    let wall_hatches: Vec<ortho_export.SegMm> = []
+    for wp in wall_polys {
+        let hs = ortho_export.wall_hatch_lines(wp.corners.view_of(), wp.kind)
+        for h in hs { wall_hatches.push(h) }
+    }
+    let fixture_symbols: Vec<FixtureSymbolRender> = []
+    for f in doc.fixtures {
+        fixture_symbols.push(FixtureSymbolRender {
+            fixture_id: f.id
+            segments: ortho_export.fixture_symbol_lines(f)
+        })
+    }
     let snap = EvalSnapshot {
         rev: doc.rev
         bounds: ortho_geom.doc_bounds(doc)
-        wall_polys: ortho_geom.build_wall_polygons(doc)
+        wall_polys: move wall_polys
+        wall_hatches: move wall_hatches
         opening_renders: ortho_geom.build_opening_renders(doc)
+        fixture_symbols: move fixture_symbols
         auto_dims: ortho_export.build_auto_dimensions(doc)
         lint: ortho_lint.check_plan(doc, rooms.view_of())
         rab: ortho_rab.estimate(doc, rooms.view_of())

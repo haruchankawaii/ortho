@@ -161,58 +161,40 @@ pub fn export_svg(
     }
     out.push_str("</g>\n")
 
-    // Fixtures (subtle architectural symbols)
-    out.push_str("<g id=\"fixtures\" fill=\"#ffffff\" stroke=\"#6b7280\" stroke-width=\"1\">\n")
+    // Fixtures (detailed 2D architectural symbols from symbols.blood)
+    out.push_str("<g id=\"fixtures\" fill=\"none\" stroke=\"#64748b\" stroke-width=\"0.95\">\n")
     for f in doc.fixtures {
-        let rad = f.rot_deg.to_f64() * std.f64.PI / 180.0
-        let c = std.f64.cos(rad)
-        let s = std.f64.sin(rad)
-        let hw = f.width_mm.to_f64() * 0.5
-        let hd = f.depth_mm.to_f64() * 0.5
-        let corners: [(f64, f64); 4] = [(-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)]
-        out.push_str("<polygon points=\"")
-        for pt in corners {
-            let wx = f.pos.x.to_f64() + pt.0 * c - pt.1 * s
-            let wy = f.pos.y.to_f64() + pt.0 * s + pt.1 * c
-            push_f64_2(mut out, xf.x(wx))
-            out.push_byte(',')
-            push_f64_2(mut out, xf.y(wy))
-            out.push_byte(' ')
+        let segs = fixture_symbol_lines(f)
+        for seg in segs {
+            out.push_str("<line x1=\"")
+            push_f64_2(mut out, xf.x(seg.x0))
+            out.push_str("\" y1=\"")
+            push_f64_2(mut out, xf.y(seg.y0))
+            out.push_str("\" x2=\"")
+            push_f64_2(mut out, xf.x(seg.x1))
+            out.push_str("\" y2=\"")
+            push_f64_2(mut out, xf.y(seg.y1))
+            out.push_str("\"/>\n")
         }
-        out.push_str("\"/>\n")
-        // Diagonal detail line for beds/shower/carport
-        let wx0 = f.pos.x.to_f64() + (-hw) * c - (-hd) * s
-        let wy0 = f.pos.y.to_f64() + (-hw) * s + (-hd) * c
-        let wx1 = f.pos.x.to_f64() + hw * c - hd * s
-        let wy1 = f.pos.y.to_f64() + hw * s + hd * c
-        out.push_str("<line stroke=\"#9ca3af\" stroke-width=\"0.6\" x1=\"")
-        push_f64_2(mut out, xf.x(wx0))
-        out.push_str("\" y1=\"")
-        push_f64_2(mut out, xf.y(wy0))
-        out.push_str("\" x2=\"")
-        push_f64_2(mut out, xf.x(wx1))
-        out.push_str("\" y2=\"")
-        push_f64_2(mut out, xf.y(wy1))
-        out.push_str("\"/>\n")
     }
     out.push_str("</g>\n")
 
-    // Thickened structural walls & site boundaries
+    // Thickened structural walls with 45-degree architectural hatching
     let wall_polys = ortho_geom.build_wall_polygons(doc)
     out.push_str("<g id=\"walls\">\n")
     for wp in wall_polys {
         if wp.corners.len() < 4 { continue }
         let fill = match wp.kind {
             .SiteBoundary => "none"
-            .Partition90 => "#6b7280"
-            .Concrete200 => "#0f172a"
-            _ => "#1f2937"
+            .Partition90 => "#e2e8f0"
+            .Concrete200 => "#1e293b"
+            _ => "#f1f5f9"
         }
         let stroke = match wp.kind {
-            .SiteBoundary => "#9ca3af"
+            .SiteBoundary => "#94a3b8"
             _ => "#0f172a"
         }
-        let sw = if wp.kind is .SiteBoundary { "1.0" } else { "1.4" }
+        let sw = if wp.kind is .SiteBoundary { "1.0" } else { "1.6" }
         out.push_str("<polygon fill=\"")
         out.push_str(fill)
         out.push_str("\" stroke=\"")
@@ -227,6 +209,22 @@ pub fn export_svg(
             out.push_byte(' ')
         }
         out.push_str("\"/>\n")
+        // Clipped 45-deg cut-wall architectural hatch
+        let h_color = if wp.kind is .Concrete200 { "#64748b" } else { "#334155" }
+        let hatches = wall_hatch_lines(wp.corners.view_of(), wp.kind)
+        for h in hatches {
+            out.push_str("<line stroke=\"")
+            out.push_str(h_color)
+            out.push_str("\" stroke-width=\"0.65\" x1=\"")
+            push_f64_2(mut out, xf.x(h.x0))
+            out.push_str("\" y1=\"")
+            push_f64_2(mut out, xf.y(h.y0))
+            out.push_str("\" x2=\"")
+            push_f64_2(mut out, xf.x(h.x1))
+            out.push_str("\" y2=\"")
+            push_f64_2(mut out, xf.y(h.y1))
+            out.push_str("\"/>\n")
+        }
     }
     out.push_str("</g>\n")
 

@@ -9,8 +9,10 @@ pub enum EditCmd {
     DeleteWall { wall_id: u64 }
     UpdateWall { wall_id: u64, thickness_mm: i64, height_mm: i64, kind: WallKind }
     PlaceOpening { wall_id: u64, offset_mm: i64, width_mm: i64, height_mm: i64, code: str, kind: OpeningKind }
+    UpdateOpening { opening_id: u64, offset_mm: i64, width_mm: i64, height_mm: i64, code: str, kind: OpeningKind }
     DeleteOpening { opening_id: u64 }
     PlaceFixture { pos: PtMm, width_mm: i64, depth_mm: i64, rot_deg: i32, label: str, kind: FixtureKind }
+    UpdateFixture { fixture_id: u64, pos: PtMm, width_mm: i64, depth_mm: i64, rot_deg: i32, label: str, kind: FixtureKind }
     MoveFixture { fixture_id: u64, to: PtMm, rot_deg: i32 }
     DeleteFixture { fixture_id: u64 }
     SetRoomMeta { anchor: PtMm, name: str, floor_sku: str }

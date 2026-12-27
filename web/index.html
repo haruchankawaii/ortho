@@ -159,8 +159,16 @@
       <!-- Center Swiss Drafting Table Viewport -->
       <section class="viewport-wrap" aria-label="Kanvas Denah">
         <div id="tool-options" class="tool-options">
-          <span id="tool-hint">Mode Select: klik ruangan untuk ubah nama dan material lantai, atau geser titik sudut dinding.</span>
-          <div id="tool-extra-controls" class="tool-extra"></div>
+          <span id="tool-hint">Mode Select: klik dinding, pintu/jendela, furnitur, atau ruang untuk edit properti. Drag sudut/furnitur langsung.</span>
+          <div class="options-right">
+            <div id="tool-extra-controls" class="tool-extra"></div>
+            <div class="layer-strip mono" aria-label="Visibilitas Layer">
+              <button id="layer-furn" type="button" class="layer-btn active" title="Tampilkan / Sembunyikan Furnitur">FURN</button>
+              <button id="layer-dims" type="button" class="layer-btn active" title="Tampilkan / Sembunyikan Dimensi">DIMS</button>
+              <button id="layer-hatch" type="button" class="layer-btn active" title="Tampilkan / Sembunyikan Arsiran Dinding">HATCH</button>
+              <button id="layer-audit" type="button" class="layer-btn active" title="Tampilkan / Sembunyikan Tanda Linter">AUDIT</button>
+            </div>
+          </div>
         </div>
 
         <canvas id="cad-canvas" aria-label="Kanvas interaktif denah rumah"></canvas>
@@ -225,8 +233,109 @@
           <div id="lint-list" class="ledger-list"></div>
         </div>
 
-        <!-- TAB 3: Properties & Room Metadata -->
+        <!-- TAB 3: Properties & Contextual Entity Editors -->
         <div id="tab-props" class="tab-pane" role="tabpanel">
+          <!-- Contextual Wall Editor -->
+          <div id="wall-editor" class="prop-form entity-editor hidden">
+            <div class="section-hdr mono">EDIT DINDING TERPILIH <span id="wall-edit-len" class="mono"></span></div>
+            <label>
+              <span class="mono">MATERIAL DINDING</span>
+              <select id="wall-edit-kind">
+                <option value="Hebel100">Bata Ringan (Hebel 10cm)</option>
+                <option value="Brick150">Bata Merah 15cm</option>
+                <option value="Concrete200">Beton Bertulang 20cm</option>
+                <option value="Partition90">Partisi Gypsum 9cm</option>
+                <option value="SiteBoundary">Garis Batas Lahan</option>
+              </select>
+            </label>
+            <div class="prop-row-2">
+              <label>
+                <span class="mono">TEBAL (MM)</span>
+                <input id="wall-edit-thick" type="number" step="10" />
+              </label>
+              <label>
+                <span class="mono">TINGGI (MM)</span>
+                <input id="wall-edit-height" type="number" step="100" />
+              </label>
+            </div>
+            <div class="prop-row-2">
+              <button id="btn-save-wall" type="button" class="btn-vermilion">Simpan Dinding</button>
+              <button id="btn-del-wall" type="button" class="btn-outline">Hapus (Del)</button>
+            </div>
+          </div>
+
+          <!-- Contextual Opening Editor -->
+          <div id="opening-editor" class="prop-form entity-editor hidden">
+            <div class="section-hdr mono">EDIT BUKAAN TERPILIH</div>
+            <div class="prop-row-2">
+              <label>
+                <span class="mono">KODE (P1/J1/BV1)</span>
+                <input id="op-edit-code" type="text" />
+              </label>
+              <label>
+                <span class="mono">JARAK OFFSET (CM)</span>
+                <input id="op-edit-offset" type="number" step="5" />
+              </label>
+            </div>
+            <div class="prop-row-2">
+              <label>
+                <span class="mono">LEBAR (CM)</span>
+                <input id="op-edit-w" type="number" step="5" />
+              </label>
+              <label>
+                <span class="mono">TINGGI (CM)</span>
+                <input id="op-edit-h" type="number" step="5" />
+              </label>
+            </div>
+            <div class="prop-row-2">
+              <button id="btn-flip-op" type="button" class="btn-ink">Balik Ayun (R)</button>
+              <button id="btn-del-op" type="button" class="btn-outline">Hapus (Del)</button>
+            </div>
+            <button id="btn-save-op" type="button" class="btn-vermilion full">Simpan Bukaan</button>
+          </div>
+
+          <!-- Contextual Fixture Editor -->
+          <div id="fixture-editor" class="prop-form entity-editor hidden">
+            <div class="section-hdr mono">EDIT FURNITUR TERPILIH</div>
+            <label>
+              <span class="mono">LABEL</span>
+              <input id="fix-edit-label" type="text" />
+            </label>
+            <div class="prop-row-2">
+              <label>
+                <span class="mono">LEBAR (CM)</span>
+                <input id="fix-edit-w" type="number" step="5" />
+              </label>
+              <label>
+                <span class="mono">KEDALAMAN (CM)</span>
+                <input id="fix-edit-d" type="number" step="5" />
+              </label>
+            </div>
+            <div class="prop-row-2">
+              <button id="btn-rot-fix" type="button" class="btn-ink">Putar 90° (R)</button>
+              <button id="btn-del-fix" type="button" class="btn-outline">Hapus (Del)</button>
+            </div>
+            <button id="btn-save-fix" type="button" class="btn-vermilion full">Simpan Furnitur</button>
+          </div>
+
+          <!-- Contextual Room Editor -->
+          <div id="room-editor" class="prop-form entity-editor hidden">
+            <div class="section-hdr mono">EDIT RUANG TERPILIH</div>
+            <label>
+              <span class="mono">NAMA RUANG</span>
+              <input id="room-edit-name" type="text" />
+            </label>
+            <label>
+              <span class="mono">MATERIAL LANTAI</span>
+              <select id="room-edit-sku">
+                <option value="floor_granit_60">Granit Tile 60x60 (1.44 m2/dus)</option>
+                <option value="floor_keramik_40">Keramik 40x40 (1.00 m2/dus)</option>
+                <option value="floor_keramik_km_30">Keramik Anti-Slip KM 30x30</option>
+              </select>
+            </label>
+            <button id="btn-save-room" type="button" class="btn-vermilion full">Simpan Perubahan Ruang</button>
+          </div>
+
           <div class="section-hdr mono">01 / KOP GAMBAR PROYEK</div>
           <div class="prop-form">
             <label>
@@ -256,23 +365,6 @@
 
           <div class="section-hdr mono">02 / DAFTAR RUANGAN</div>
           <div id="rooms-list" class="ledger-list"></div>
-
-          <div id="room-editor" class="prop-form room-editor hidden">
-            <div class="section-hdr mono">EDIT RUANG TERPILIH</div>
-            <label>
-              <span class="mono">NAMA RUANG</span>
-              <input id="room-edit-name" type="text" />
-            </label>
-            <label>
-              <span class="mono">MATERIAL LANTAI</span>
-              <select id="room-edit-sku">
-                <option value="floor_granit_60">Granit Tile 60x60 (1.44 m2/dus)</option>
-                <option value="floor_keramik_40">Keramik 40x40 (1.00 m2/dus)</option>
-                <option value="floor_keramik_km_30">Keramik Anti-Slip KM 30x30</option>
-              </select>
-            </label>
-            <button id="btn-save-room" type="button" class="btn-vermilion full">Simpan Perubahan Ruang</button>
-          </div>
         </div>
       </aside>
     </main>

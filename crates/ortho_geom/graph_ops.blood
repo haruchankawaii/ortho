@@ -255,6 +255,33 @@ pub fn apply_command(
             let oid = doc.add_opening_raw(wall_id, offset_mm, width_mm, height_mm, code.clone(), kind)
             "Placed opening #${oid}"
         }
+        .UpdateOpening { opening_id, offset_mm, width_mm, height_mm, code, kind } => {
+            let .Some(oi) = doc.find_opening_idx(opening_id) else {
+                fail .NotFound { what: "opening", id: opening_id }
+            }
+            let wall_id = doc.openings[oi].wall_id
+            let .Some(wi) = doc.find_wall_idx(wall_id) else {
+                fail .NotFound { what: "wall", id: wall_id }
+            }
+            let wlen = wall_length_mm(doc, doc.walls[wi])
+            if width_mm <= 0 || offset_mm < 0 || offset_mm + width_mm > wlen {
+                fail .OpeningOutOfBounds { wall_id, offset_mm, width_mm, wall_len_mm: wlen }
+            }
+            for o in doc.openings {
+                if o.id != opening_id && o.wall_id == wall_id {
+                    if offset_mm < o.offset_mm + o.width_mm && o.offset_mm < offset_mm + width_mm {
+                        fail .OpeningOverlap { wall_id }
+                    }
+                }
+            }
+            doc.openings[oi].offset_mm = offset_mm
+            doc.openings[oi].width_mm = width_mm
+            doc.openings[oi].height_mm = if height_mm > 0 { height_mm } else { 2100 }
+            doc.openings[oi].code = code.clone()
+            doc.openings[oi].kind = kind
+            doc.rev += 1
+            "Updated opening #${opening_id}"
+        }
         .DeleteOpening { opening_id } => {
             let .Some(_) = doc.find_opening_idx(opening_id) else {
                 fail .NotFound { what: "opening", id: opening_id }
@@ -273,6 +300,20 @@ pub fn apply_command(
             let d = if depth_mm > 0 { depth_mm } else { dd }
             let fid = doc.add_fixture_raw(pos, w, d, rot_deg, label.clone(), kind)
             "Placed fixture #${fid}"
+        }
+        .UpdateFixture { fixture_id, pos, width_mm, depth_mm, rot_deg, label, kind } => {
+            let .Some(fi) = doc.find_fixture_idx(fixture_id) else {
+                fail .NotFound { what: "fixture", id: fixture_id }
+            }
+            let (dw, dd) = kind.default_size_mm()
+            doc.fixtures[fi].pos = pos
+            doc.fixtures[fi].width_mm = if width_mm > 0 { width_mm } else { dw }
+            doc.fixtures[fi].depth_mm = if depth_mm > 0 { depth_mm } else { dd }
+            doc.fixtures[fi].rot_deg = rot_deg
+            doc.fixtures[fi].label = label.clone()
+            doc.fixtures[fi].kind = kind
+            doc.rev += 1
+            "Updated fixture #${fixture_id}"
         }
         .MoveFixture { fixture_id, to, rot_deg } => {
             let .Some(fi) = doc.find_fixture_idx(fixture_id) else {

@@ -1,0 +1,234 @@
+namespace ortho_export
+
+/// A 2D vector line segment in world millimeters.
+@derive(Copy, Eq, Show, std.Json)
+pub struct SegMm {
+    pub x0: f64
+    pub y0: f64
+    pub x1: f64
+    pub y1: f64
+}
+
+@derive(Copy)
+priv struct LocalXform {
+    priv cx: f64
+    priv cy: f64
+    priv cos_r: f64
+    priv sin_r: f64
+}
+
+priv fn LocalXform.pt(xf: LocalXform, lx: f64, ly: f64) -> (f64, f64) {
+    (xf.cx + lx * xf.cos_r - ly * xf.sin_r, xf.cy + lx * xf.sin_r + ly * xf.cos_r)
+}
+
+priv fn push_seg(mut out: Vec<SegMm>, xf: LocalXform, x0: f64, y0: f64, x1: f64, y1: f64) {
+    let p0 = xf.pt(x0, y0)
+    let p1 = xf.pt(x1, y1)
+    out.push(SegMm { x0: p0.0, y0: p0.1, x1: p1.0, y1: p1.1 })
+}
+
+priv fn push_rect(mut out: Vec<SegMm>, xf: LocalXform, x0: f64, y0: f64, x1: f64, y1: f64) {
+    push_seg(mut out, xf, x0, y0, x1, y0)
+    push_seg(mut out, xf, x1, y0, x1, y1)
+    push_seg(mut out, xf, x1, y1, x0, y1)
+    push_seg(mut out, xf, x0, y1, x0, y0)
+}
+
+priv fn push_oval(mut out: Vec<SegMm>, xf: LocalXform, cx: f64, cy: f64, rx: f64, ry: f64, steps: u64) {
+    let n = if steps < 6 { 6 } else { steps }
+    for i in 0..n {
+        let a0 = (i.to_f64() / n.to_f64()) * std.f64.TAU
+        let a1 = ((i + 1).to_f64() / n.to_f64()) * std.f64.TAU
+        push_seg(
+            mut out, xf,
+            cx + rx * std.f64.cos(a0), cy + ry * std.f64.sin(a0),
+            cx + rx * std.f64.cos(a1), cy + ry * std.f64.sin(a1),
+        )
+    }
+}
+
+/// Generate crisp 2D architectural plan-view vector linework for any `Fixture`.
+pub fn fixture_symbol_lines(f: ortho_core.Fixture) -> Vec<SegMm> {
+    let rad = f.rot_deg.to_f64() * std.f64.PI / 180.0
+    let xf = LocalXform {
+        cx: f.pos.x.to_f64()
+        cy: f.pos.y.to_f64()
+        cos_r: std.f64.cos(rad)
+        sin_r: std.f64.sin(rad)
+    }
+    let hw = f.width_mm.to_f64() * 0.5
+    let hd = f.depth_mm.to_f64() * 0.5
+    let out: Vec<SegMm> = []
+
+    match f.kind {
+        .BedSingle => {
+            // Frame + headboard + 1 pillow + folded duvet
+            push_rect(mut out, xf, -hw, -hd, hw, hd)
+            push_seg(mut out, xf, -hw, hd - 90.0, hw, hd - 90.0)
+            push_rect(mut out, xf, -hw * 0.65, hd - 460.0, hw * 0.65, hd - 140.0)
+            push_seg(mut out, xf, -hw, hd * 0.15, hw, hd * 0.15)
+            push_seg(mut out, xf, -hw, hd * 0.02, hw, hd * 0.02)
+        }
+        .BedQueen | .BedKing => {
+            // Frame + headboard + 2 pillows + folded duvet line
+            push_rect(mut out, xf, -hw, -hd, hw, hd)
+            push_seg(mut out, xf, -hw, hd - 90.0, hw, hd - 90.0)
+            let gap = 70.0
+            push_rect(mut out, xf, -hw + 110.0, hd - 460.0, -gap * 0.5, hd - 140.0)
+            push_rect(mut out, xf, gap * 0.5, hd - 460.0, hw - 110.0, hd - 140.0)
+            push_seg(mut out, xf, -hw, hd * 0.14, hw, hd * 0.14)
+            push_seg(mut out, xf, -hw, hd * 0.02, hw, hd * 0.02)
+        }
+        .Sofa3Seat => {
+            // Backrest + armrests + 3 seat cushions
+            push_rect(mut out, xf, -hw, -hd, hw, hd)
+            let arm = hw * 0.14
+            let back = hd * 0.36
+            push_seg(mut out, xf, -hw + arm, -hd, -hw + arm, hd - back)
+            push_seg(mut out, xf, hw - arm, -hd, hw - arm, hd - back)
+            push_seg(mut out, xf, -hw + arm, hd - back, hw - arm, hd - back)
+            let inner_w = 2.0 * (hw - arm)
+            let d1 = -hw + arm + inner_w / 3.0
+            let d2 = -hw + arm + (inner_w * 2.0) / 3.0
+            push_seg(mut out, xf, d1, -hd, d1, hd - back)
+            push_seg(mut out, xf, d2, -hd, d2, hd - back)
+        }
+        .DiningTable4 => {
+            // Tabletop + 4 chairs
+            push_rect(mut out, xf, -hw, -hd, hw, hd)
+            let cw = 180.0
+            let cd = 130.0
+            push_rect(mut out, xf, -hw * 0.5 - cw, hd, -hw * 0.5 + cw, hd + cd)
+            push_rect(mut out, xf, hw * 0.5 - cw, hd, hw * 0.5 + cw, hd + cd)
+            push_rect(mut out, xf, -hw * 0.5 - cw, -hd - cd, -hw * 0.5 + cw, -hd)
+            push_rect(mut out, xf, hw * 0.5 - cw, -hd - cd, hw * 0.5 + cw, -hd)
+        }
+        .KitchenStove => {
+            // Counter + 2 burner rings + cross grates
+            push_rect(mut out, xf, -hw, -hd, hw, hd)
+            let r = std.num.min<f64>(hw * 0.32, hd * 0.52)
+            let lx = -hw * 0.45
+            let rx = hw * 0.45
+            push_oval(mut out, xf, lx, 0.0, r, r, 10)
+            push_oval(mut out, xf, rx, 0.0, r, r, 10)
+            push_seg(mut out, xf, lx - r * 0.7, 0.0, lx + r * 0.7, 0.0)
+            push_seg(mut out, xf, lx, -r * 0.7, lx, r * 0.7)
+            push_seg(mut out, xf, rx - r * 0.7, 0.0, rx + r * 0.7, 0.0)
+            push_seg(mut out, xf, rx, -r * 0.7, rx, r * 0.7)
+        }
+        .KitchenSink => {
+            // Counter + basin + drain + 3 drainer grooves
+            push_rect(mut out, xf, -hw, -hd, hw, hd)
+            push_rect(mut out, xf, -hw * 0.85, -hd * 0.72, hw * 0.05, hd * 0.72)
+            push_oval(mut out, xf, -hw * 0.40, 0.0, 35.0, 35.0, 8)
+            for i in 0..3u64 {
+                let gx = hw * 0.25 + i.to_f64() * (hw * 0.25)
+                push_seg(mut out, xf, gx, -hd * 0.65, gx, hd * 0.65)
+            }
+            push_seg(mut out, xf, -hw * 0.40, hd * 0.92, -hw * 0.40, hd * 0.45)
+        }
+        .ToiletSeated => {
+            // Cistern tank at top + oval bowl below
+            push_rect(mut out, xf, -hw * 0.90, hd * 0.35, hw * 0.90, hd)
+            push_oval(mut out, xf, 0.0, -hd * 0.22, hw * 0.78, hd * 0.62, 12)
+            push_oval(mut out, xf, 0.0, -hd * 0.22, hw * 0.45, hd * 0.36, 10)
+        }
+        .ShowerTray => {
+            // Square tray + inner lip + diagonal slope lines to drain
+            push_rect(mut out, xf, -hw, -hd, hw, hd)
+            let pad = 65.0
+            push_rect(mut out, xf, -hw + pad, -hd + pad, hw - pad, hd - pad)
+            let dx = -hw * 0.35
+            let dy = -hd * 0.35
+            push_oval(mut out, xf, dx, dy, 45.0, 45.0, 8)
+            push_seg(mut out, xf, -hw + pad, -hd + pad, dx - 30.0, dy - 30.0)
+            push_seg(mut out, xf, hw - pad, -hd + pad, dx + 30.0, dy - 30.0)
+            push_seg(mut out, xf, hw - pad, hd - pad, dx + 30.0, dy + 30.0)
+            push_seg(mut out, xf, -hw + pad, hd - pad, dx - 30.0, dy + 30.0)
+        }
+        .Washbasin => {
+            push_rect(mut out, xf, -hw, -hd, hw, hd)
+            push_oval(mut out, xf, 0.0, -hd * 0.08, hw * 0.72, hd * 0.62, 10)
+            push_seg(mut out, xf, 0.0, hd * 0.88, 0.0, hd * 0.40)
+        }
+        .CarportCar => {
+            // Clean architectural top-down vehicle silhouette
+            push_rect(mut out, xf, -hw, -hd, hw, hd)
+            let ins = hw * 0.16
+            // Windshield & cabin roof
+            push_rect(mut out, xf, -hw + ins, -hd * 0.42, hw - ins, hd * 0.36)
+            push_seg(mut out, xf, -hw, hd * 0.60, -hw + ins, hd * 0.36)
+            push_seg(mut out, xf, hw, hd * 0.60, hw - ins, hd * 0.36)
+            push_seg(mut out, xf, -hw, -hd * 0.68, -hw + ins, -hd * 0.42)
+            push_seg(mut out, xf, hw, -hd * 0.68, hw - ins, -hd * 0.42)
+            // Side mirrors
+            push_rect(mut out, xf, -hw - 85.0, hd * 0.18, -hw, hd * 0.30)
+            push_rect(mut out, xf, hw, hd * 0.18, hw + 85.0, hd * 0.30)
+        }
+        .StairsStraight => {
+            push_rect(mut out, xf, -hw, -hd, hw, hd)
+            let risers: u64 = 10
+            let step = (2.0 * hd) / risers.to_f64()
+            for i in 1..risers {
+                let y = -hd + i.to_f64() * step
+                push_seg(mut out, xf, -hw, y, hw, y)
+            }
+            // Center direction arrow pointing up (+Y)
+            push_seg(mut out, xf, 0.0, -hd * 0.75, 0.0, hd * 0.75)
+            push_seg(mut out, xf, -hw * 0.32, hd * 0.50, 0.0, hd * 0.75)
+            push_seg(mut out, xf, hw * 0.32, hd * 0.50, 0.0, hd * 0.75)
+        }
+    }
+    out
+}
+
+/// Generate crisp 45-degree architectural diagonal cut-wall hatch lines clipped
+/// cleanly inside a thickened wall quad (`corners[0..4]`).
+pub fn wall_hatch_lines(corners: [ortho_core.PtMm], kind: ortho_core.WallKind) -> Vec<SegMm> {
+    if corners.len() < 4 { return [] }
+    let spacing: f64 = match kind {
+        .Brick150 => 130.0
+        .Hebel100 => 170.0
+        .Concrete200 => 110.0
+        _ => return []
+    }
+    let p0x = corners[0].x.to_f64()
+    let p0y = corners[0].y.to_f64()
+    let p1x = corners[1].x.to_f64()
+    let p1y = corners[1].y.to_f64()
+    let p3x = corners[3].x.to_f64()
+    let p3y = corners[3].y.to_f64()
+
+    let ux_raw = p1x - p0x
+    let uy_raw = p1y - p0y
+    let len = std.f64.sqrt(ux_raw * ux_raw + uy_raw * uy_raw)
+    let vx_raw = p3x - p0x
+    let vy_raw = p3y - p0y
+    let thick = std.f64.sqrt(vx_raw * vx_raw + vy_raw * vy_raw)
+    if len < 40.0 || thick < 30.0 { return [] }
+
+    let ux = ux_raw / len
+    let uy = uy_raw / len
+    let vx = vx_raw / thick
+    let vy = vy_raw / thick
+
+    let out: Vec<SegMm> = []
+    // Diagonal lines in wall-local (s, t) space satisfy: s - t = k, with s in [0, len], t in [0, thick].
+    let k: f64 = -thick + spacing * 0.5
+    while k < len {
+        let t0 = std.num.max<f64>(0.0, -k)
+        let t1 = std.num.min<f64>(thick, len - k)
+        if t1 > t0 + 1.0 {
+            let s0 = k + t0
+            let s1 = k + t1
+            out.push(SegMm {
+                x0: p0x + ux * s0 + vx * t0
+                y0: p0y + uy * s0 + vy * t0
+                x1: p0x + ux * s1 + vx * t1
+                y1: p0y + uy * s1 + vy * t1
+            })
+        }
+        k += spacing
+    }
+    out
+}

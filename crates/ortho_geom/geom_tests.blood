@@ -58,6 +58,35 @@ test "AutoCAD command parser parses polar, relative, and tool commands" {
     assert c3 == .SelectTool { tool: "door", param_mm: 900 }
 }
 
+test "UpdateOpening and UpdateFixture edit entities in-place with bounds checks" {
+    let doc = ortho_core.preset_tipe45()
+    let op0_id = doc.openings[0].id
+    let _ = apply_command(mut doc, .UpdateOpening {
+        opening_id: op0_id
+        offset_mm: 350
+        width_mm: 1000
+        height_mm: 2200
+        code: "P1A"
+        kind: .DoorSingle { swing_left: true, swing_out: false }
+    })?
+    assert doc.openings[0].width_mm == 1000
+    assert doc.openings[0].code == "P1A"
+
+    let fx0_id = doc.fixtures[0].id
+    let _ = apply_command(mut doc, .UpdateFixture {
+        fixture_id: fx0_id
+        pos: ortho_core.PtMm.new(1200, 5000)
+        width_mm: 1800
+        depth_mm: 2000
+        rot_deg: 90
+        label: "King Bed"
+        kind: .BedKing
+    })?
+    assert doc.fixtures[0].width_mm == 1800
+    assert doc.fixtures[0].rot_deg == 90
+    assert doc.fixtures[0].label == "King Bed"
+}
+
 test "property: arbitrary axis-aligned rectangle always has exact W*H room area" {
     verify.property(seed: 42, trials: 40) { mut t =>
         let w_m = t.int_span(2, 12)

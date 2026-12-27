@@ -60,10 +60,13 @@ export interface RoomFace {
   is_exterior: boolean
 }
 
+export interface SegMm { x0: number; y0: number; x1: number; y1: number }
+
 export interface EvalSnapshot {
   rev: number
   bounds: { min_x: number; min_y: number; max_x: number; max_y: number }
   wall_polys: { wall_id: number; kind: string; corners: PtMm[] }[]
+  wall_hatches: SegMm[]
   opening_renders: {
     opening_id: number
     wall_id: number
@@ -78,6 +81,7 @@ export interface EvalSnapshot {
     arc_end_deg: number
     thickness_mm: number
   }[]
+  fixture_symbols: { fixture_id: number; segments: SegMm[] }[]
   rooms: RoomFace[]
   auto_dims: {
     a: PtMm
