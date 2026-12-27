@@ -5,7 +5,7 @@ priv fn print_usage() needs { std.sys.Stdio } {
         "Ortho v0.1.0 — Architectural Drafting, Live RAB, Linter & AI-Native CAD (Blood)\n\n"
     )
     let _ = try std.sys.Stdio.write_out("Usage:\n")
-    let _ = try std.sys.Stdio.write_out("  ortho preset <tipe45|tipe36|studio|empty> <out.ortho.json>\n")
+    let _ = try std.sys.Stdio.write_out("  ortho preset <tipe45|tipe70|tipe36|studio|empty> <out.ortho.json>\n")
     let _ = try std.sys.Stdio.write_out("  ortho inspect <file.ortho.json>\n")
     let _ = try std.sys.Stdio.write_out("  ortho lint <file.ortho.json>\n")
     let _ = try std.sys.Stdio.write_out("  ortho rab <file.ortho.json> [region]\n")

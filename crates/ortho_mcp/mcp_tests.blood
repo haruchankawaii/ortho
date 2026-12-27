@@ -14,5 +14,32 @@ test "MCP tool catalog builds cleanly and handles preset + inspect + export in M
         let r3 = handle_tool("plan_export", r#"{"path":"house.ortho.json","format":"pdf","out_path":"house.pdf","paper":"A4"}"#)
         assert !r3.is_error()
         assert std.sys.Fs.exists("house.pdf")?
+
+        let r4 = handle_tool("plan_export", r#"{"path":"house.ortho.json","format":"csv","out_path":"house.csv"}"#)
+        assert !r4.is_error()
+        assert std.sys.Fs.exists("house.csv")?
+    }
+}
+
+test "MCP AI Copilot end-to-end: 2-story tipe70 + price override + floor switch + lint + export" {
+    provide { std.sys.MemFs } {
+        let p = handle_tool("plan_preset", r#"{"preset":"tipe70","out_path":"villa.ortho.json"}"#)
+        assert !p.is_error()
+
+        let ov = handle_tool("plan_apply", r#"{"path":"villa.ortho.json","cmd":{"SetPriceOverride":{"sku":"wall_hebel_100","unit_price_idr":230000}}}"#)
+        assert !ov.is_error()
+
+        let sw = handle_tool("plan_apply", r#"{"path":"villa.ortho.json","cmd":{"SwitchFloor":{"floor_index":1}}}"#)
+        assert !sw.is_error()
+
+        let ln = handle_tool("plan_lint", r#"{"path":"villa.ortho.json"}"#)
+        assert !ln.is_error()
+
+        let rb = handle_tool("plan_rab", r#"{"path":"villa.ortho.json","zone":"bali"}"#)
+        assert !rb.is_error()
+
+        let ex = handle_tool("plan_export", r#"{"path":"villa.ortho.json","format":"pdf","out_path":"villa-lt2.pdf","paper":"A3"}"#)
+        assert !ex.is_error()
+        assert std.sys.Fs.exists("villa-lt2.pdf")?
     }
 }

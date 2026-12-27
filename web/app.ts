@@ -48,6 +48,7 @@ let zoom = 0.055
 
 // Drafting state & layers
 let tool: Tool = "select"
+let themeMode: "light" | "dark" = "light"
 let viewMode: "2d" | "iso" = "2d"
 let isoYawDeg = -38
 let isoPitchDeg = 32
@@ -758,7 +759,82 @@ function hitTestWall(worldPt: PtMm): number | null {
   return bestId
 }
 
+function getCanvasPalette() {
+  if (themeMode === "dark") {
+    return {
+      paper: "#141517",
+      gridMajor: "rgba(239,239,234,0.09)",
+      gridMinor: "rgba(239,239,234,0.035)",
+      lotStroke: "rgba(239,239,234,0.34)",
+      roomWet: "#1E2A34",
+      roomStd: "#1D1F23",
+      roomHaloWet: "rgba(30,42,52,0.88)",
+      roomHaloStd: "rgba(29,31,35,0.88)",
+      furnStroke: "#9D9D95",
+      wallFillConcrete: "#0B0C0E",
+      wallFillPart: "#343840",
+      wallFillStd: "#2A2D33",
+      wallFillSolid: "#EFEFEA",
+      wallStroke: "#EFEFEA",
+      hatchStroke: "#7E838E",
+      colFill: "#EFEFEA",
+      dimExt: "rgba(239,239,234,0.28)",
+      dimTotal: "#EFEFEA",
+      dimSub: "#A8A8A0",
+      ink: "#EFEFEA",
+      muted: "#A4A49C",
+      accent: "#F04424",
+      winBlue: "#52A8FF",
+      isoLotFill: "#1C1E22",
+      isoLotStroke: "#3C4048",
+      isoWallTop: "#EFEFEA",
+      isoWallLight: "#343840",
+      isoWallDark: "#24272D",
+    }
+  }
+  return {
+    paper: "#F4F4F0",
+    gridMajor: "rgba(17,17,17,0.085)",
+    gridMinor: "rgba(17,17,17,0.035)",
+    lotStroke: "rgba(17,17,17,0.32)",
+    roomWet: "#E8EEF2",
+    roomStd: "#FFFFFF",
+    roomHaloWet: "rgba(232,238,242,0.88)",
+    roomHaloStd: "rgba(255,255,255,0.88)",
+    furnStroke: "#6E6E68",
+    wallFillConcrete: "#1C1C1A",
+    wallFillPart: "#E4E4DF",
+    wallFillStd: "#EFEFEA",
+    wallFillSolid: "#141414",
+    wallStroke: "#111111",
+    hatchStroke: "#3A3A36",
+    colFill: "#111111",
+    dimExt: "rgba(17,17,17,0.22)",
+    dimTotal: "#111111",
+    dimSub: "#5C5C57",
+    ink: "#111111",
+    muted: "#5C5C57",
+    accent: "#E63312",
+    winBlue: "#0F4C81",
+    isoLotFill: "#EAEAE4",
+    isoLotStroke: "#BDBDB6",
+    isoWallTop: "#181818",
+    isoWallLight: "#FFFFFF",
+    isoWallDark: "#DFDFDA",
+  }
+}
+
+function applyTheme(next: "light" | "dark") {
+  themeMode = next
+  document.documentElement.dataset.theme = next
+  try { localStorage.setItem("ortho_theme_v1", next) } catch {}
+  const btn = $("btn-theme")
+  if (btn) btn.textContent = next === "dark" ? "LIGHT" : "DARK"
+  if (snap) renderCanvas()
+}
+
 function renderCanvas() {
+  const pal = getCanvasPalette()
   const dpr = window.devicePixelRatio || 1
   const rect = canvas.getBoundingClientRect()
   if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
@@ -766,7 +842,7 @@ function renderCanvas() {
     canvas.height = Math.round(rect.height * dpr)
   }
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  ctx.fillStyle = "#F4F4F0"
+  ctx.fillStyle = pal.paper
   ctx.fillRect(0, 0, rect.width, rect.height)
 
   if (viewMode === "iso") {
@@ -787,12 +863,12 @@ function renderCanvas() {
     ctx.lineWidth = 1
     for (let x = startX; x <= endX; x += minorStep) {
       const sx = Math.round(camX + x * zoom) + 0.5
-      ctx.strokeStyle = x % 1000 === 0 ? "rgba(17,17,17,0.085)" : "rgba(17,17,17,0.035)"
+      ctx.strokeStyle = x % 1000 === 0 ? pal.gridMajor : pal.gridMinor
       ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, rect.height); ctx.stroke()
     }
     for (let y = startY; y <= endY; y += minorStep) {
       const sy = Math.round(camY - y * zoom) + 0.5
-      ctx.strokeStyle = y % 1000 === 0 ? "rgba(17,17,17,0.085)" : "rgba(17,17,17,0.035)"
+      ctx.strokeStyle = y % 1000 === 0 ? pal.gridMajor : pal.gridMinor
       ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(rect.width, sy); ctx.stroke()
     }
   }
@@ -801,7 +877,7 @@ function renderCanvas() {
   const l0 = worldToScreen({ x: 0, y: 0 })
   const l1 = worldToScreen({ x: doc.lot_width_mm, y: doc.lot_depth_mm })
   ctx.save()
-  ctx.strokeStyle = "rgba(17,17,17,0.32)"
+  ctx.strokeStyle = pal.lotStroke
   ctx.setLineDash([5, 4])
   ctx.lineWidth = 1
   ctx.strokeRect(l0.x, l1.y, l1.x - l0.x, l0.y - l1.y)
@@ -848,11 +924,11 @@ function renderCanvas() {
     })
     ctx.closePath()
     if (r.id === selectedRoomId) {
-      ctx.fillStyle = "rgba(230, 51, 18, 0.11)"
+      ctx.fillStyle = "rgba(230, 51, 18, 0.14)"
     } else if (r.floor_sku === "floor_keramik_km_30") {
-      ctx.fillStyle = "#E8EEF2"
+      ctx.fillStyle = pal.roomWet
     } else {
-      ctx.fillStyle = "#FFFFFF"
+      ctx.fillStyle = pal.roomStd
     }
     ctx.fill()
   }
@@ -861,7 +937,7 @@ function renderCanvas() {
   if (showFurn && snap.fixture_symbols) {
     for (const fs of snap.fixture_symbols) {
       const isSel = fs.fixture_id === selectedFixtureId
-      ctx.strokeStyle = isSel ? "#E63312" : "#6E6E68"
+      ctx.strokeStyle = isSel ? pal.accent : pal.furnStroke
       ctx.lineWidth = isSel ? 1.6 : 1.05
       ctx.beginPath()
       for (const seg of fs.segments) {
@@ -886,30 +962,30 @@ function renderCanvas() {
     })
     ctx.closePath()
     if (wp.kind === "SiteBoundary") {
-      ctx.strokeStyle = isSel ? "#E63312" : "rgba(17,17,17,0.32)"
+      ctx.strokeStyle = isSel ? pal.accent : pal.lotStroke
       ctx.lineWidth = isSel ? 1.8 : 1
       ctx.stroke()
     } else {
       ctx.fillStyle = isSel
-        ? "rgba(230, 51, 18, 0.22)"
+        ? "rgba(230, 51, 18, 0.24)"
         : showHatch
         ? wp.kind === "Concrete200"
-          ? "#1C1C1A"
+          ? pal.wallFillConcrete
           : wp.kind === "Partition90"
-          ? "#E4E4DF"
-          : "#EFEFEA"
+          ? pal.wallFillPart
+          : pal.wallFillStd
         : wp.kind === "Partition90"
-        ? "#767670"
-        : "#141414"
+        ? pal.wallFillPart
+        : pal.wallFillSolid
       ctx.fill()
-      ctx.strokeStyle = isSel ? "#E63312" : "#111111"
+      ctx.strokeStyle = isSel ? pal.accent : pal.wallStroke
       ctx.lineWidth = isSel ? 2.2 : 1.5
       ctx.stroke()
     }
   }
 
   if (showHatch && snap.wall_hatches) {
-    ctx.strokeStyle = "#3A3A36"
+    ctx.strokeStyle = pal.hatchStroke
     ctx.lineWidth = 0.85
     ctx.beginPath()
     for (const h of snap.wall_hatches) {
@@ -928,10 +1004,10 @@ function renderCanvas() {
       const c = worldToScreen(col.pos)
       const cw = Math.max(6, col.width_mm * zoom)
       const ch = Math.max(6, col.depth_mm * zoom)
-      ctx.fillStyle = isSel ? "#E63312" : "#111111"
+      ctx.fillStyle = isSel ? pal.accent : pal.colFill
       ctx.fillRect(c.x - cw * 0.5, c.y - ch * 0.5, cw, ch)
       if (isSel) {
-        ctx.strokeStyle = "#111111"
+        ctx.strokeStyle = pal.ink
         ctx.lineWidth = 1.5
         ctx.strokeRect(c.x - cw * 0.5 - 2, c.y - ch * 0.5 - 2, cw + 4, ch + 4)
       }
@@ -999,14 +1075,14 @@ function renderCanvas() {
     for (const dm of snap.auto_dims) {
       const a = worldToScreen(dm.a), b = worldToScreen(dm.b)
       const ea = worldToScreen(dm.ext_a), eb = worldToScreen(dm.ext_b)
-      ctx.strokeStyle = "rgba(17,17,17,0.22)"
+      ctx.strokeStyle = pal.dimExt
       ctx.lineWidth = 0.8
       ctx.beginPath()
       ctx.moveTo(ea.x, ea.y); ctx.lineTo(a.x, a.y)
       ctx.moveTo(eb.x, eb.y); ctx.lineTo(b.x, b.y)
       ctx.stroke()
 
-      ctx.strokeStyle = dm.is_total ? "#111111" : "#5C5C57"
+      ctx.strokeStyle = dm.is_total ? pal.dimTotal : pal.dimSub
       ctx.lineWidth = dm.is_total ? 1.2 : 0.9
       ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke()
       for (const t of [a, b]) {
@@ -1015,9 +1091,9 @@ function renderCanvas() {
       const mx = (a.x + b.x) * 0.5, my = (a.y + b.y) * 0.5
       const tx = dm.is_horizontal ? mx : mx - 22
       const ty = dm.is_horizontal ? my - 7 : my + 4
-      ctx.fillStyle = "#F4F4F0"
+      ctx.fillStyle = pal.paper
       ctx.fillRect(tx - 16, ty - 9, 32, 12)
-      ctx.fillStyle = dm.is_total ? "#111111" : "#3E3E3A"
+      ctx.fillStyle = dm.is_total ? pal.dimTotal : pal.dimSub
       ctx.font = `${dm.is_total ? "700" : "500"} 10.5px "IBM Plex Mono", Consolas, monospace`
       ctx.textAlign = "center"
       ctx.fillText(dm.label, tx, ty)
@@ -1195,20 +1271,21 @@ function renderCanvas() {
     }
   }
 
-  // 7. Room Labels (with translucent paper halo for crisp legibility over symbols)
+  // 7. Room Labels (zoom-adaptive typography hierarchy with clean paper halo)
+  const roomFontSz = zoom < 0.032 ? 8.5 : zoom > 0.085 ? 11.5 : 10.2
   for (const r of snap.rooms) {
     const c = worldToScreen(r.centroid)
     const nameUp = r.name.toUpperCase()
     const areaTxt = `${(r.area_mm2 / 1_000_000).toFixed(2)} m2`
-    ctx.font = '700 10.5px "Helvetica Neue", Arial, sans-serif'
-    const tw = Math.max(ctx.measureText(nameUp).width, 54) + 10
-    ctx.fillStyle = r.floor_sku === "floor_keramik_km_30" ? "rgba(232,238,242,0.88)" : "rgba(255,255,255,0.88)"
-    ctx.fillRect(c.x - tw * 0.5, c.y - 14, tw, 29)
-    ctx.fillStyle = "#111111"
+    ctx.font = `700 ${roomFontSz}px "Helvetica Neue", Arial, sans-serif`
+    const tw = Math.max(ctx.measureText(nameUp).width, 50) + 10
+    ctx.fillStyle = r.floor_sku === "floor_keramik_km_30" ? pal.roomHaloWet : pal.roomHaloStd
+    ctx.fillRect(c.x - tw * 0.5, c.y - 14, tw, 28)
+    ctx.fillStyle = pal.ink
     ctx.textAlign = "center"
     ctx.fillText(nameUp, c.x, c.y - 2)
-    ctx.fillStyle = "#5C5C57"
-    ctx.font = '600 10px "IBM Plex Mono", Consolas, monospace'
+    ctx.fillStyle = pal.muted
+    ctx.font = `600 ${Math.max(8, roomFontSz - 0.6)}px "IBM Plex Mono", Consolas, monospace`
     ctx.fillText(areaTxt, c.x, c.y + 11)
   }
 
@@ -1277,6 +1354,7 @@ function renderCanvas() {
 }
 
 function renderIsoCanvas(w: number, h: number) {
+  const pal = getCanvasPalette()
   const b = snap.bounds
   const cxW = (b.min_x + b.max_x) * 0.5
   const cyW = (b.min_y + b.max_y) * 0.5
@@ -1307,14 +1385,14 @@ function renderIsoCanvas(w: number, h: number) {
   const g1 = proj(doc.lot_width_mm, 0, 0)
   const g2 = proj(doc.lot_width_mm, doc.lot_depth_mm, 0)
   const g3 = proj(0, doc.lot_depth_mm, 0)
-  ctx.fillStyle = "#EAEAE4"
-  ctx.strokeStyle = "#BDBDB6"
+  ctx.fillStyle = pal.isoLotFill
+  ctx.strokeStyle = pal.isoLotStroke
   ctx.lineWidth = 1.2
   ctx.beginPath()
   ctx.moveTo(g0.x, g0.y); ctx.lineTo(g1.x, g1.y); ctx.lineTo(g2.x, g2.y); ctx.lineTo(g3.x, g3.y)
   ctx.closePath(); ctx.fill(); ctx.stroke()
 
-  ctx.strokeStyle = "rgba(17,17,17,0.06)"
+  ctx.strokeStyle = pal.gridMinor
   ctx.lineWidth = 0.8
   for (let gx = 1000; gx < doc.lot_width_mm; gx += 1000) {
     const p0 = proj(gx, 0, 0), p1 = proj(gx, doc.lot_depth_mm, 0)
@@ -1381,10 +1459,10 @@ function renderIsoCanvas(w: number, h: number) {
     // Extruded walls
     for (const wp of fl.wall_polys) {
       if (wp.corners.length < 4 || wp.kind === "SiteBoundary") continue
-      const topColor = fl.is_active && floors.length > 1 ? "#242422" : "#181818"
-      const lightFace = wp.kind === "Concrete200" ? "#4A4A46" : "#FFFFFF"
-      const darkFace = wp.kind === "Concrete200" ? "#32322F" : "#DFDFDA"
-      pushPrism(wp.corners, z0, z0 + wallH, topColor, lightFace, darkFace, "#111111")
+      const topColor = pal.isoWallTop
+      const lightFace = wp.kind === "Concrete200" ? "#4A4A46" : pal.isoWallLight
+      const darkFace = wp.kind === "Concrete200" ? "#32322F" : pal.isoWallDark
+      pushPrism(wp.corners, z0, z0 + wallH, topColor, lightFace, darkFace, pal.wallStroke)
     }
 
     // Window glazing panes & Door sill/swing highlights
@@ -1475,7 +1553,7 @@ function renderIsoCanvas(w: number, h: number) {
   }
 
   // Compass readout top-left in ISO mode
-  ctx.fillStyle = "#111111"
+  ctx.fillStyle = pal.ink
   ctx.font = '600 10px "IBM Plex Mono", Consolas, monospace'
   ctx.textAlign = "left"
   ctx.fillText(`AXONOMETRIC 2.5D  /  YAW ${Math.round(isoYawDeg)}°  /  PITCH ${isoPitchDeg}°`, 16, 22)
@@ -2521,6 +2599,7 @@ function bindEvents() {
     })
   }
 
+  $("btn-theme").onclick = () => applyTheme(themeMode === "dark" ? "light" : "dark")
   $("btn-undo").onclick = doUndo
   $("btn-redo").onclick = doRedo
   $("btn-fit").onclick = fitToView
@@ -2673,6 +2752,10 @@ async function boot() {
     } else {
       doc = engine.preset("tipe45")
     }
+    try {
+      const savedTheme = localStorage.getItem("ortho_theme_v1")
+      if (savedTheme === "dark" || savedTheme === "light") applyTheme(savedTheme)
+    } catch {}
     bindEvents()
     syncStatusChips()
     renderToolOptions()

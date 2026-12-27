@@ -43,21 +43,20 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Mode tampilan **Isometrik 2.5D Cutaway** interaktif langsung dari wall-graph (drag orbit, `-45°`/`+45°`, potongan Cutaway/Penuh, akses tangga pada linter `ARCH002`).
 
 ### #006 — Milestone 5: AI Copilot MCP Guide & Packaging + Polish Swiss UI (#001)
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Panduan siap pakai & konfigurasi `ortho mcp` untuk klien MCP (Claude Desktop / Cursor / Antigravity) + uji skenario end-to-end.
-  - [ ] Pembaruan tool MCP agar mencakup kolom, catatan, override RAB, MEP, dan multi-lantai.
+  - [x] Panduan siap pakai & konfigurasi `ortho mcp` untuk klien MCP (Claude Desktop / Cursor / Antigravity) di `MCP.md` + uji skenario end-to-end (`MemFs` 2 lantai + override RAB + switch lantai + lint + export PDF/CSV).
+  - [x] Pembaruan tool MCP agar mencakup kolom, catatan, override RAB, MEP, multi-lantai, dan format `csv`.
 
 ---
 
 ## Backlog Polish Visual
 
 ### #001 — Visual Polish: Swiss International UI Refinement
-- **Status:** Open (Dijadwalkan selesai bersama Milestone 5)
+- **Status:** Done (Diselesaikan bersama Milestone 5)
 - **Area:** `web/index.html`, `web/styles.css`, `web/app.ts`
 - **Summary:**
-  Refine the Swiss International minimalist aesthetic after core drafting features stabilize:
-  - Improve typographic rhythm, micro-spacing, and responsive breakpoints on smaller laptop screens (`<= 1280px`).
-  - Refine custom geometric tool icons and active/hover affordances in the left rail and top masthead.
-  - Add optional Light (Archival Paper) / Dark (Drafting Slate) theme toggle while keeping strict Swiss grid discipline in both modes.
-  - Polish canvas typography hierarchy so dimensions, room labels, and furniture symbols stay uncluttered at every zoom level.
+  - [x] Improve typographic rhythm, micro-spacing, and responsive breakpoints on smaller laptop screens (`<= 1280px` & `<= 1040px`).
+  - [x] Refine custom geometric tool icons and active/hover affordances in the left rail and top masthead.
+  - [x] Add Light (Archival Paper `#F4F4F0`) / Dark (Drafting Slate `#141517`) Swiss theme toggle (`#btn-theme`, tersimpan di `localStorage`) dengan adaptasi kanvas 2D & ISO 2.5D penuh.
+  - [x] Polish zoom-adaptive canvas typography hierarchy so room labels stay legible at every zoom level.

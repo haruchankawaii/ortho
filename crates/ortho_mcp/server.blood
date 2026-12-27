@@ -34,11 +34,16 @@ priv struct ExportArgs {
 @derive(std.Json)
 priv struct InspectOut {
     pub title: str
+    pub floor_name: str
+    pub active_floor: u64
+    pub floor_count: u64
     pub lot_width_mm: i64
     pub lot_depth_mm: i64
     pub wall_count: u64
     pub opening_count: u64
     pub fixture_count: u64
+    pub column_count: u64
+    pub mep_node_count: u64
     pub rooms: Vec<ortho_core.RoomFace>
     pub lint: ortho_lint.LintReport
     pub rab: ortho_rab.RabReport
@@ -65,12 +70,12 @@ pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
     let s_export = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"format":{"type":"string"},"out_path":{"type":"string"},"paper":{"type":"string"}},"required":["path","format","out_path"]}"#)?
 
     mcp.Catalog.new(tools: [
-        mcp.Tool.new("plan_preset", "Create a new Ortho floor plan file from a residential preset (tipe45, tipe36, studio, empty).", move s_preset),
-        mcp.Tool.new("plan_inspect", "Inspect an Ortho floor plan: returns detected rooms with m2 areas, architectural lint report, and exact Rupiah RAB.", move s_path),
-        mcp.Tool.new("plan_apply", "Apply an EditCmd (AddWall, PlaceOpening, PlaceFixture, MoveVertex, SetRoomMeta, etc.) to an Ortho plan file.", move s_apply),
-        mcp.Tool.new("plan_lint", "Run Ortho's real-time architectural & ergonomic linter (door collisions, unreachable rooms, ventilation).", move s_path_lint),
-        mcp.Tool.new("plan_rab", "Calculate parametric BOQ & exact Rupiah RAB estimate for an Ortho plan.", move s_rab),
-        mcp.Tool.new("plan_export", "Export Paket Tukang deliverables (pdf, svg, png, dxf) from an Ortho plan file.", move s_export),
+        mcp.Tool.new("plan_preset", "Create a new Ortho floor plan file from a residential preset (tipe45, tipe70, tipe36, studio, empty).", move s_preset),
+        mcp.Tool.new("plan_inspect", "Inspect an Ortho floor plan: returns active floor info, detected rooms with m2 areas, architectural/MEP lint report, and exact Rupiah RAB.", move s_path),
+        mcp.Tool.new("plan_apply", "Apply any EditCmd (AddWall, AddWallRect, FilletWalls, MirrorPlan, PlaceOpening, UpdateOpening, PlaceFixture, AutoPlaceColumns, PlaceMepNode, AddMepRun, SetPriceOverride, AddFloor, SwitchFloor, SetRoomMeta, etc.) to an Ortho plan file.", move s_apply),
+        mcp.Tool.new("plan_lint", "Run Ortho's real-time architectural & MEP linter (ARCH001-ARCH008: door collisions, room/stair reachability, ventilation, lighting/outlets, bathroom floor drain).", move s_path_lint),
+        mcp.Tool.new("plan_rab", "Calculate parametric BOQ & exact Rupiah RAB across all floors (structure, walls, tiling, ceiling, roof, openings, MEP, and custom price overrides).", move s_rab),
+        mcp.Tool.new("plan_export", "Export Paket Tukang deliverables (pdf 3-sheet, svg, png, dxf, csv) from an Ortho plan file.", move s_export),
     ])?
 }
 
@@ -98,11 +103,16 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
                 let rab = ortho_rab.estimate(doc, rooms.view_of())
                 let out = InspectOut {
                     title: doc.title
+                    floor_name: doc.floor_name
+                    active_floor: doc.active_floor
+                    floor_count: rab.floor_count
                     lot_width_mm: doc.lot_width_mm
                     lot_depth_mm: doc.lot_depth_mm
                     wall_count: doc.walls.len()
                     opening_count: doc.openings.len()
                     fixture_count: doc.fixtures.len()
+                    column_count: doc.columns.len()
+                    mep_node_count: doc.mep_nodes.len()
                     rooms: move rooms
                     lint: move lint
                     rab: move rab
@@ -176,7 +186,12 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
                         std.sys.write_text(a.out_path, text)?
                         mcp.Tool.Result.text("Exported ASCII DXF R12 to ${a.out_path}.")
                     }
-                    _ => mcp.Tool.Result.error("Unsupported format '${a.format}'. Use pdf, svg, png, or dxf.")
+                    "csv" => {
+                        let text = ortho_export.export_csv(doc, rooms.view_of(), rab)
+                        std.sys.write_text(a.out_path, text)?
+                        mcp.Tool.Result.text("Exported RAB & BOQ CSV to ${a.out_path}.")
+                    }
+                    _ => mcp.Tool.Result.error("Unsupported format '${a.format}'. Use pdf, svg, png, dxf, or csv.")
                 }
             } catch {
                 _ => mcp.Tool.Result.error("Failed to export plan.")
