@@ -10,10 +10,10 @@ test "exported PDF 1.7 passes pkg/pdf structural check and text extraction" {
 
     let parsed = pdf.parse_doc(pdf_bytes.view_of())?
     let summary = pdf.check_doc(pdf_bytes.view_of(), mut parsed)?
-    assert summary.pages == 8
+    assert summary.pages == 10
 
     let pages = pdf.collect_pages(pdf_bytes.view_of(), mut parsed)?
-    assert pages.len() == 8
+    assert pages.len() == 10
 
     let text_buf = std.bytes.Bytes.new()
     pdf.extract_all_text(pdf_bytes.view_of(), mut parsed, pages.view_of(), mut text_buf)?
@@ -33,6 +33,9 @@ test "exported PDF 1.7 passes pkg/pdf structural check and text extraction" {
     assert extracted.contains("TERMIN PEMBAYARAN")
     assert extracted.contains("KURVA-S")
     assert extracted.contains("IKLIM TROPIS")
+    assert extracted.contains("ORTHO SITE PLAN")
+    assert extracted.contains("ORTHO DETAIL & BBS")
+    assert extracted.contains("BAR BENDING SCHEDULE")
     assert extracted.contains("Rp ")
 }
 
@@ -280,14 +283,21 @@ test "pure-Blood XLSX workbook packs 4 live-formula sheets into valid ZIP and PD
     let eocd = xlsx.len() - 22
     assert xlsx[eocd] == 0x50u8 && xlsx[eocd + 1] == 0x4Bu8 && xlsx[eocd + 2] == 0x05u8 && xlsx[eocd + 3] == 0x06u8
 
-    // Store ZIP contains plain UTF-8 XML inside: verify sheets and live Excel formulas
+    // Store ZIP contains plain UTF-8 XML inside: verify 5 sheets and live Excel formulas
     let raw_text = std.text.from_utf8_lossy(xlsx.view_of())
     assert raw_text.contains("RAB Rekap")
     assert raw_text.contains("Belanja SNI")
     assert raw_text.contains("Kurva-S")
     assert raw_text.contains("Jadwal Bukaan")
+    assert raw_text.contains("BBS Besi SNI")
     assert raw_text.contains("<f>ROUND(D5*F5,0)</f>")
+    assert raw_text.contains("<f>ROUNDUP(G5*1.05/12,0)</f>")
     assert raw_text.contains("<f>SUM(G5:G")
+
+    let bbs = ortho_rab.build_bbs(doc.clone(), rab.clone())
+    assert bbs.rows.len() >= 5
+    assert bbs.total_bars_12m >= 20
+    assert bbs.total_weight_kg >= 100
 
     // Verify custom studio brand badge appears in PDF Title Block & Proposal
     let pdf_b = export_pdf(doc, rooms.view_of(), rab, .A4Landscape)

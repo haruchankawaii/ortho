@@ -435,7 +435,7 @@ priv fn build_sheet1_stream(
     let head_title = if doc.studio_badge.is_empty() { "ORTHO BLUEPRINT" } else { doc.studio_badge.clone() }
     pdf_text(mut s, "F2", 10.5, sb_x + 36.0, top_y - 17.0, head_title)
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 6.8, sb_x + 36.0, top_y - 29.0, "ORTHO BLUEPRINT - LEMBAR 1/8")
+    pdf_text(mut s, "F1", 6.8, sb_x + 36.0, top_y - 29.0, "ORTHO BLUEPRINT - LEMBAR 1/10")
 
     // Project fields
     let cur_y = top_y - 54.0
@@ -504,7 +504,7 @@ priv fn build_sheet2_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 13.0, margin + 16.0, top_y - 20.0, "ORTHO - JADWAL PINTU/JENDELA & ESTIMASI RAB")
     s.push_str("0.72 0.78 0.86 rg\n")
-    pdf_text(mut s, "F1", 8.5, margin + 16.0, top_y - 34.0, "Proyek: ${doc.title}  |  Wilayah Harga: ${rab.zone_label}  |  Lembar 2/8")
+    pdf_text(mut s, "F1", 8.5, margin + 16.0, top_y - 34.0, "Proyek: ${doc.title}  |  Wilayah Harga: ${rab.zone_label}  |  Lembar 2/10")
 
     // Section 1: Jadwal Pintu & Jendela
     let y = top_y - 68.0
@@ -741,7 +741,7 @@ priv fn build_sheet3_mep_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 11.0, sb_x + 10.0, top_y - 17.0, "ORTHO MEP PLAN")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 6.8, sb_x + 10.0, top_y - 30.0, "LEMBAR 3/8 - DENAH KELISTRIKAN & PLUMBING")
+    pdf_text(mut s, "F1", 6.8, sb_x + 10.0, top_y - 30.0, "LEMBAR 3/10 - DENAH KELISTRIKAN & PLUMBING")
 
     let cy = top_y - 56.0
     s.push_str("0.06 0.08 0.12 rg\n")
@@ -915,7 +915,7 @@ priv fn build_sheet4_elevation_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 10.5, sb_x + 10.0, top_y - 17.0, "ORTHO ELEVATION")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 6.8, sb_x + 10.0, top_y - 30.0, "LEMBAR 4/8 - TAMPAK DEPAN & POT. A-A")
+    pdf_text(mut s, "F1", 6.8, sb_x + 10.0, top_y - 30.0, "LEMBAR 4/10 - TAMPAK DEPAN & POT. A-A")
 
     let cy = top_y - 58.0
     s.push_str("0.06 0.08 0.12 rg\n")
@@ -1093,7 +1093,7 @@ priv fn build_sheet5_foundation_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 10.5, sb_x + 10.0, top_y - 17.0, "ORTHO FOUNDATION")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 6.5, sb_x + 10.0, top_y - 30.0, "LEMBAR 6/8 - DENAH FONDASI, SLOOF & GRID AS")
+    pdf_text(mut s, "F1", 6.5, sb_x + 10.0, top_y - 30.0, "LEMBAR 6/10 - DENAH FONDASI, SLOOF & GRID AS")
 
     let cy = top_y - 58.0
     s.push_str("0.06 0.08 0.12 rg\n")
@@ -1166,7 +1166,7 @@ priv fn build_sheet5_elev4_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 10.0, sb_x + 9.0, top_y - 17.0, "ORTHO 4-SIDE ELEV")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 6.2, sb_x + 9.0, top_y - 30.0, "LEMBAR 5/8 - TAMPAK BELAKANG, SAMPING & B-B")
+    pdf_text(mut s, "F1", 6.2, sb_x + 9.0, top_y - 30.0, "LEMBAR 5/10 - TAMPAK BELAKANG, SAMPING & B-B")
 
     let cy = top_y - 58.0
     s.push_str("0.06 0.08 0.12 rg\n")
@@ -1335,7 +1335,7 @@ priv fn build_sheet7_roof_rebar_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 10.0, sb_x + 10.0, top_y - 17.0, "ORTHO ROOF & REBAR")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 6.2, sb_x + 10.0, top_y - 30.0, "LEMBAR 7/8 - RENCANA ATAP & PENULANGAN")
+    pdf_text(mut s, "F1", 6.2, sb_x + 10.0, top_y - 30.0, "LEMBAR 7/10 - RENCANA ATAP & PENULANGAN")
 
     let cy = top_y - 58.0
     s.push_str("0.06 0.08 0.12 rg\n")
@@ -1401,7 +1401,7 @@ priv fn build_sheet6_proposal_stream(
     let client = if doc.client_name.is_empty() { "-" } else { doc.client_name.clone() }
     let arch = if doc.architect_name.is_empty() { "Ortho Studio" } else { doc.architect_name.clone() }
     s.push_str("0.72 0.78 0.86 rg\n")
-    pdf_text(mut s, "F1", 8.0, margin + 42.0, top_y - 34.0, "Proyek: ${doc.title}  |  Klien: ${client}  |  Wilayah: ${rab.zone_label}  |  Lembar 8/8")
+    pdf_text(mut s, "F1", 8.0, margin + 42.0, top_y - 34.0, "Proyek: ${doc.title}  |  Klien: ${client}  |  Wilayah: ${rab.zone_label}  |  Lembar 8/10")
 
     // Row 1: 4 Executive KPI Cards
     let kpi_y = top_y - 106.0
@@ -1637,12 +1637,333 @@ priv fn build_sheet6_proposal_stream(
     pdf_text(mut s, "F2", 7.4, right_x + 10.0, sig_y + 9.0, "Nama: ${arch}   |   Tanggal: ____/____/20__")
 
     s.push_str("0.42 0.47 0.54 rg\n")
-    pdf_text(mut s, "F1", 6.4, left_x, margin + 8.0, "Dokumen proposal & paket gambar kerja PBG/IMB 8 lembar dihasilkan otomatis dari model Wall-Graph Ortho (Exact Decimal RAB).")
+    pdf_text(mut s, "F1", 6.4, left_x, margin + 8.0, "Dokumen proposal & paket gambar kerja PBG/IMB 10 lembar dihasilkan otomatis dari model Wall-Graph Ortho (Exact Decimal RAB).")
 
     std.bytes.Bytes.into_vec(move s)
 }
 
-/// Emit a complete 8-page PDF 1.7 PBG/IMB architectural blueprint & client proposal suite ("Paket Tukang")
+/// Build Sheet 9 content stream: Site Plan, Road Access (Front / Hook / Tusuk Sate),
+/// GSB Setback Line, Perimeter Drainage Channel, Contour Slope (Cut/Fill) & North Compass.
+priv fn build_sheet9_siteplan_stream(
+    doc: ortho_core.PlanDoc,
+    rooms: [ortho_core.RoomFace],
+    pw_pt: f64,
+    ph_pt: f64,
+) -> Vec<u8> {
+    let s = std.bytes.Bytes.with_capacity(16_384)
+    let margin = 10.0 * MM_TO_PT
+    let sidebar_w = 68.0 * MM_TO_PT
+
+    s.push_str("0.07 0.09 0.15 RG 1.4 w\n")
+    pdf_rect(mut s, margin, margin, pw_pt - 2.0 * margin, ph_pt - 2.0 * margin, "S")
+    s.push_str("0.5 w\n")
+    pdf_rect(mut s, margin + 2.5, margin + 2.5, pw_pt - 2.0 * margin - 5.0, ph_pt - 2.0 * margin - 5.0, "S")
+
+    let pbg = ortho_lint.check_pbg(doc.clone(), rooms)
+    let vp_x0 = margin + 14.0
+    let vp_y0 = margin + 14.0
+    let vp_w = pw_pt - 2.0 * margin - sidebar_w - 26.0
+    let vp_h = ph_pt - 2.0 * margin - 28.0
+
+    let lw = doc.lot_width_mm.to_f64()
+    let ld = doc.lot_depth_mm.to_f64()
+    let pad_l = if doc.road_side == "hook_left" { 3800.0 } else { 1800.0 }
+    let pad_r = if doc.road_side == "hook_right" { 3800.0 } else { 1800.0 }
+    let pad_b = 3800.0
+    let pad_t = 1800.0
+    let w_min_x = -pad_l
+    let w_min_y = -pad_b
+    let w_span_x = lw + pad_l + pad_r
+    let w_span_y = ld + pad_b + pad_t
+    let pt_per_mm = std.num.min<f64>(vp_w / w_span_x, vp_h / w_span_y)
+    let ox = vp_x0 + (vp_w - w_span_x * pt_per_mm) * 0.5
+    let oy = vp_y0 + (vp_h - w_span_y * pt_per_mm) * 0.5
+    let xf = PdfXform { ox, oy, w_min_x, w_min_y, pt_per_mm }
+
+    // 1. Front Neighborhood Road Strip (y = -3400..0)
+    s.push_str("0.91 0.92 0.94 rg 0.50 0.54 0.58 RG 0.8 w\n")
+    let rx0 = xf.x(-pad_l + 400.0)
+    let ry0 = xf.y(-3400.0)
+    let rw_road = (lw + pad_l + pad_r - 800.0) * pt_per_mm
+    let rh_road = 3000.0 * pt_per_mm
+    pdf_rect(mut s, rx0, ry0, rw_road, rh_road, "B")
+    s.push_str("0.35 0.38 0.42 RG 0.6 w [6 4] 0 d\n")
+    pdf_line(mut s, rx0 + 6.0, ry0 + rh_road * 0.5, rx0 + rw_road - 6.0, ry0 + rh_road * 0.5)
+    s.push_str("[] 0 d 0.25 0.28 0.34 rg\n")
+    pdf_text(mut s, "F2", 7.2, xf.x(lw * 0.30), ry0 + rh_road * 0.5 + 4.0, "JALAN LINGKUNGAN (ROW 6.0 M)")
+
+    // Optional Hook Side Street or Tusuk Sate Axis
+    if doc.road_side == "hook_right" || doc.road_side == "hook_left" {
+        let sx = if doc.road_side == "hook_right" { lw + 400.0 } else { -3400.0 }
+        s.push_str("0.91 0.92 0.94 rg 0.50 0.54 0.58 RG 0.8 w\n")
+        pdf_rect(mut s, xf.x(sx), xf.y(-3400.0), 3000.0 * pt_per_mm, (ld + 3400.0) * pt_per_mm, "B")
+        s.push_str("0.35 0.38 0.42 RG 0.6 w [6 4] 0 d\n")
+        pdf_line(mut s, xf.x(sx + 1500.0), xf.y(-3000.0), xf.x(sx + 1500.0), xf.y(ld - 300.0))
+        s.push_str("[] 0 d 0.25 0.28 0.34 rg\n")
+        pdf_text(mut s, "F2", 6.5, xf.x(sx + 250.0), xf.y(ld * 0.5), "JALAN HOOK")
+    } else if doc.road_side == "tusuk_sate" {
+        s.push_str("0.88 0.20 0.08 RG 1.2 w [4 3] 0 d\n")
+        pdf_line(mut s, xf.x(lw * 0.5), xf.y(-3600.0), xf.x(lw * 0.5), xf.y(0.0))
+        s.push_str("[] 0 d 0.82 0.18 0.08 rg\n")
+        pdf_text(mut s, "F2", 6.8, xf.x(lw * 0.5) + 4.0, xf.y(-1600.0), "SUMBU TUSUK SATE")
+    }
+
+    // 2. Lot Boundary Polygon (or Rectangle) + Green Yard Fill
+    s.push_str("0.94 0.97 0.93 rg 0.07 0.10 0.16 RG 1.4 w\n")
+    if doc.lot_polygon.len() >= 3 {
+        for i in 0..doc.lot_polygon.len() {
+            let p = doc.lot_polygon[i]
+            pdf_pt(mut s, xf.x(p.x.to_f64())); s.push_byte(' '); pdf_pt(mut s, xf.y(p.y.to_f64()))
+            if i == 0 { s.push_str(" m ") } else { s.push_str(" l ") }
+        }
+        s.push_str("h B\n")
+    } else {
+        pdf_rect(mut s, xf.x(0.0), xf.y(0.0), lw * pt_per_mm, ld * pt_per_mm, "B")
+    }
+
+    // 3. Perimeter Drainage Channel (Saluran Drainase Keliling -> Jalan Depan)
+    s.push_str("0.06 0.42 0.72 RG 0.9 w [4 2] 0 d\n")
+    pdf_rect(mut s, xf.x(180.0), xf.y(180.0), (lw - 360.0) * pt_per_mm, (ld - 360.0) * pt_per_mm, "S")
+    s.push_str("[] 0 d\n")
+
+    // 4. GSB Front Setback Line
+    let gsb_y = pbg.limits.min_gsb_mm.to_f64()
+    if pbg.gsb_ok {
+        s.push_str("0.10 0.45 0.28 RG 1.0 w [6 3] 0 d\n")
+    } else {
+        s.push_str("0.85 0.18 0.08 RG 1.0 w [6 3] 0 d\n")
+    }
+    pdf_line(mut s, xf.x(-400.0), xf.y(gsb_y), xf.x(lw + 400.0), xf.y(gsb_y))
+    s.push_str("[] 0 d 0.10 0.42 0.26 rg\n")
+    pdf_text(mut s, "F2", 6.8, xf.x(lw + 180.0), xf.y(gsb_y) + 2.0, "GSB ${format_mm_as_m(pbg.limits.min_gsb_mm)}m")
+
+    // 5. Building Footprint Rooms + Roof Overhang Outline
+    let ground = if doc.floors.len() > 0 && doc.active_floor != 0 { doc.doc_for_layer(doc.floors[0]) } else { doc.clone() }
+    let grooms = ortho_geom.detect_rooms(ground.clone())
+    for rm in grooms {
+        if rm.polygon.len() < 3 || rm.floor_sku == "floor_rumput" { continue }
+        s.push_str("0.86 0.87 0.89 rg 0.12 0.14 0.18 RG 0.8 w\n")
+        for i in 0..rm.polygon.len() {
+            let p = rm.polygon[i]
+            pdf_pt(mut s, xf.x(p.x.to_f64())); s.push_byte(' '); pdf_pt(mut s, xf.y(p.y.to_f64()))
+            if i == 0 { s.push_str(" m ") } else { s.push_str(" l ") }
+        }
+        s.push_str("h B\n")
+    }
+    let rp = build_roof_plan(doc.clone())
+    s.push_str("0.85 0.20 0.08 RG 1.0 w [3 2] 0 d\n")
+    pdf_rect(
+        mut s,
+        xf.x(rp.eave_min_x.to_f64()),
+        xf.y(rp.eave_min_y.to_f64()),
+        (rp.eave_max_x - rp.eave_min_x).to_f64() * pt_per_mm,
+        (rp.eave_max_y - rp.eave_min_y).to_f64() * pt_per_mm,
+        "S",
+    )
+    s.push_str("[] 0 d\n")
+
+    // 6. North Arrow Compass in Top-Left of Viewport
+    let nx = vp_x0 + 22.0
+    let ny = vp_y0 + vp_h - 24.0
+    s.push_str("0.07 0.10 0.16 RG 1.0 w\n")
+    pdf_line(mut s, nx, ny - 14.0, nx, ny + 14.0)
+    pdf_line(mut s, nx, ny + 14.0, nx - 5.0, ny + 5.0)
+    pdf_line(mut s, nx, ny + 14.0, nx + 5.0, ny + 5.0)
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_text(mut s, "F2", 8.0, nx - 3.0, ny + 17.0, "U")
+
+    // 7. Right-hand Site Plan & Contour Sidebar
+    let sb_x = pw_pt - margin - sidebar_w
+    let sb_y = margin + 2.5
+    let sb_h = ph_pt - 2.0 * margin - 5.0
+    s.push_str("0.97 0.98 0.99 rg 0.10 0.12 0.18 RG 0.9 w\n")
+    pdf_rect(mut s, sb_x, sb_y, sidebar_w - 2.5, sb_h, "B")
+
+    let top_y = sb_y + sb_h
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_rect(mut s, sb_x, top_y - 38.0, sidebar_w - 2.5, 38.0, "f")
+    s.push_str("1 1 1 rg\n")
+    pdf_text(mut s, "F2", 10.5, sb_x + 10.0, top_y - 17.0, "ORTHO SITE PLAN")
+    s.push_str("0.65 0.72 0.80 rg\n")
+    pdf_text(mut s, "F1", 6.2, sb_x + 10.0, top_y - 30.0, "LEMBAR 9/10 - SITE PLAN, JALAN, GSB & DRAINASE")
+
+    let cy = top_y - 58.0
+    s.push_str("0.06 0.08 0.12 rg\n")
+    pdf_text(mut s, "F2", 8.2, sb_x + 10.0, cy, doc.title)
+    s.push_str("0.22 0.27 0.34 rg\n")
+    let road_lbl = match doc.road_side {
+        "hook_right" => "Hook (Jalan Depan + Kanan)"
+        "hook_left" => "Hook (Jalan Depan + Kiri)"
+        "tusuk_sate" => "Tusuk Sate (Sumbu Depan)"
+        _ => "Standar (Jalan Depan)"
+    }
+    pdf_text(mut s, "F1", 7.5, sb_x + 10.0, cy - 18.0, "Ukuran Lahan: ${format_mm_as_m(doc.lot_width_mm)} x ${format_mm_as_m(doc.lot_depth_mm)} m")
+    pdf_text(mut s, "F1", 7.5, sb_x + 10.0, cy - 32.0, "Luas Lahan: ${ortho_rab.format_x100(pbg.lot_area_m2_x100)} m2")
+    pdf_text(mut s, "F1", 7.5, sb_x + 10.0, cy - 46.0, "Akses Jalan: ${road_lbl}")
+    let slope_desc = if doc.slope_front_back_mm > 0 {
+        "+${format_mm_as_m(doc.slope_front_back_mm)} m (Galian Cut)"
+    } else if doc.slope_front_back_mm < 0 {
+        "${format_mm_as_m(doc.slope_front_back_mm)} m (Timbunan Fill)"
+    } else {
+        "0.00 m (Datar)"
+    }
+    pdf_text(mut s, "F1", 7.5, sb_x + 10.0, cy - 60.0, "Kontur Lahan: ${slope_desc}")
+    pdf_text(mut s, "F1", 7.5, sb_x + 10.0, cy - 74.0, "GSB Depan: ${format_mm_as_m(pbg.front_setback_mm)} m (Min ${format_mm_as_m(pbg.limits.min_gsb_mm)} m)")
+    pdf_text(mut s, "F1", 7.5, sb_x + 10.0, cy - 88.0, "KDB: ${pbg.kdb_pct_x10 / 10}.${pbg.kdb_pct_x10 % 10}%  |  KDH: ${pbg.kdh_pct_x10 / 10}.${pbg.kdh_pct_x10 % 10}%")
+
+    let ly = cy - 116.0
+    s.push_str("0.80 0.84 0.88 RG 0.5 w\n")
+    pdf_line(mut s, sb_x + 8.0, ly + 12.0, pw_pt - margin - 10.0, ly + 12.0)
+    s.push_str("0.06 0.08 0.12 rg\n")
+    pdf_text(mut s, "F2", 7.8, sb_x + 10.0, ly, "LEGENDA SITE PLAN")
+    s.push_str("0.22 0.27 0.34 rg\n")
+    pdf_text(mut s, "F1", 7.1, sb_x + 10.0, ly - 15.0, "- Garis Tebal: Batas Kepemilikan Lahan")
+    pdf_text(mut s, "F1", 7.1, sb_x + 10.0, ly - 28.0, "- Garis Putus Merah: Proyeksi Overstek Atap")
+    pdf_text(mut s, "F1", 7.1, sb_x + 10.0, ly - 41.0, "- Garis Putus Hijau: Garis Sempadan Bangunan (GSB)")
+    pdf_text(mut s, "F1", 7.1, sb_x + 10.0, ly - 54.0, "- Garis Putus Biru: Saluran Drainase Keliling (U-Ditch)")
+
+    std.bytes.Bytes.into_vec(move s)
+}
+
+/// Build Sheet 10 content stream: Architectural 1:20 Door & Window Elevation Details
+/// + Complete SNI 2847 Bar Bending Schedule (Daftar Potong Besi 12m).
+priv fn build_sheet10_details_bbs_stream(
+    doc: ortho_core.PlanDoc,
+    rab: ortho_rab.RabReport,
+    pw_pt: f64,
+    ph_pt: f64,
+) -> Vec<u8> {
+    let s = std.bytes.Bytes.with_capacity(16_384)
+    let margin = 10.0 * MM_TO_PT
+    let inner_w = pw_pt - 2.0 * margin
+    let top_y = ph_pt - margin
+
+    let bbs = ortho_rab.build_bbs(doc.clone(), rab.clone())
+
+    s.push_str("0.07 0.09 0.15 RG 1.4 w\n")
+    pdf_rect(mut s, margin, margin, inner_w, ph_pt - 2.0 * margin, "S")
+    s.push_str("0.5 w\n")
+    pdf_rect(mut s, margin + 2.5, margin + 2.5, inner_w - 5.0, ph_pt - 2.0 * margin - 5.0, "S")
+
+    // Top Header Banner
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_rect(mut s, margin + 2.5, top_y - 42.0, inner_w - 5.0, 39.5, "f")
+    s.push_str("1 1 1 rg\n")
+    pdf_text(mut s, "F2", 11.8, margin + 16.0, top_y - 20.0, "ORTHO DETAIL & BBS - DETAIL KUSEN 1:20 & DAFTAR POTONG BESI 12M")
+    s.push_str("0.72 0.78 0.86 rg\n")
+    pdf_text(mut s, "F1", 7.8, margin + 16.0, top_y - 33.0, "Proyek: ${doc.title}  |  Standar SNI 2847 / SNI 2052  |  Lembar 10/10")
+
+    // Section 1: Top Half — 1:20 Door & Window Elevation Details (up to 5 types)
+    let det_top = top_y - 58.0
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_text(mut s, "F2", 9.0, margin + 16.0, det_top, "1. DETAIL KUSEN PINTU & JENDELA (SKALA PROPORSI 1:20)")
+
+    let max_cards: u64 = if rab.schedule.len() > 5 { 5 } else { rab.schedule.len() }
+    let card_gap = 10.0
+    let card_h = 165.0
+    let card_y = det_top - card_h - 10.0
+    let avail_w = inner_w - 32.0
+    let card_w = if max_cards > 0 { (avail_w - (max_cards - 1).to_f64() * card_gap) / max_cards.to_f64() } else { avail_w }
+
+    for i in 0..max_cards {
+        let row = rab.schedule[i]
+        let cx = margin + 16.0 + i.to_f64() * (card_w + card_gap)
+        s.push_str("0.98 0.99 1.00 rg 0.78 0.82 0.86 RG 0.65 w\n")
+        pdf_rect(mut s, cx, card_y, card_w, card_h, "B")
+
+        // Header strip inside detail card
+        s.push_str("0.07 0.10 0.16 rg\n")
+        pdf_text(mut s, "F2", 8.2, cx + 8.0, card_y + card_h - 14.0, "${row.code} (${row.count} unit)")
+        s.push_str("0.32 0.37 0.44 rg\n")
+        pdf_text(mut s, "F1", 6.5, cx + 8.0, card_y + card_h - 24.0, row.kind_label)
+
+        // Floor baseline (+/- 0.00)
+        let fl_y = card_y + 34.0
+        s.push_str("0.12 0.14 0.18 RG 0.8 w\n")
+        pdf_line(mut s, cx + 10.0, fl_y, cx + card_w - 10.0, fl_y)
+
+        // Scale drawing to fit inside card (2400mm max height -> ~92pt)
+        let sc = std.num.min<f64>(92.0 / 2450.0, (card_w - 34.0) / std.num.max<f64>(1200.0, row.width_mm.to_f64()))
+        let dw = row.width_mm.to_f64() * sc
+        let dh = row.height_mm.to_f64() * sc
+        let sill_pt = row.sill_mm.to_f64() * sc
+        let dx0 = cx + (card_w - dw) * 0.5
+        let dy0 = fl_y + sill_pt
+
+        let is_win = row.sill_mm > 100
+        if is_win {
+            s.push_str("0.84 0.92 0.98 rg 0.08 0.34 0.58 RG 1.1 w\n")
+            pdf_rect(mut s, dx0, dy0, dw, dh, "B")
+            if dw > 24.0 {
+                pdf_line(mut s, dx0 + dw * 0.5, dy0, dx0 + dw * 0.5, dy0 + dh)
+            }
+            s.push_str("0.50 0.55 0.60 RG 0.5 w [2 2] 0 d\n")
+            pdf_line(mut s, dx0, fl_y, dx0, dy0)
+            s.push_str("[] 0 d\n")
+        } else {
+            s.push_str("0.93 0.87 0.81 rg 0.35 0.22 0.12 RG 1.1 w\n")
+            pdf_rect(mut s, dx0, dy0, dw, dh, "B")
+            pdf_rect(mut s, dx0 + 3.0, dy0 + 2.0, std.num.max<f64>(2.0, dw - 6.0), std.num.max<f64>(2.0, dh - 5.0), "S")
+            // Door handle dot
+            s.push_str("0.15 0.15 0.15 rg\n")
+            pdf_rect(mut s, dx0 + dw - 7.5, dy0 + dh * 0.46, 2.2, 5.0, "f")
+        }
+
+        // Dimensions caption below floor line
+        s.push_str("0.12 0.15 0.20 rg\n")
+        pdf_text(mut s, "F2", 6.8, cx + 8.0, card_y + 20.0, "L: ${row.width_mm / 10} cm  x  T: ${row.height_mm / 10} cm")
+        pdf_text(mut s, "F1", 6.3, cx + 8.0, card_y + 9.0, "Ambang: +${row.sill_mm / 10} cm | Kusen Aluminium/Kayu")
+    }
+
+    // Section 2: Bottom Half — Complete Bar Bending Schedule (BBS SNI 2847)
+    let bbs_y = card_y - 20.0
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_text(mut s, "F2", 9.0, margin + 16.0, bbs_y, "2. BAR BENDING SCHEDULE (DAFTAR POTONG BESI BETON 12M - SNI 2847)")
+
+    let y = bbs_y - 16.0
+    s.push_str("0.93 0.95 0.97 rg\n")
+    pdf_rect(mut s, margin + 16.0, y - 4.0, avail_w, 16.0, "f")
+    s.push_str("0.08 0.10 0.15 rg\n")
+    pdf_text(mut s, "F2", 7.2, margin + 22.0, y + 1.0, "KODE")
+    pdf_text(mut s, "F2", 7.2, margin + 74.0, y + 1.0, "ELEMEN STRUKTUR")
+    pdf_text(mut s, "F2", 7.2, margin + 255.0, y + 1.0, "DIA")
+    pdf_text(mut s, "F2", 7.2, margin + 295.0, y + 1.0, "BENTUK / KAIT")
+    pdf_text(mut s, "F2", 7.2, margin + 420.0, y + 1.0, "POTONG")
+    pdf_text(mut s, "F2", 7.2, margin + 478.0, y + 1.0, "JUMLAH")
+    pdf_text(mut s, "F2", 7.2, margin + 538.0, y + 1.0, "TOTAL M")
+    pdf_text(mut s, "F2", 7.2, margin + 605.0, y + 1.0, "BTG 12M")
+    pdf_text(mut s, "F2", 7.2, margin + 668.0, y + 1.0, "BERAT (KG)")
+    y -= 16.0
+
+    for br in bbs.rows {
+        if y < margin + 48.0 { break }
+        s.push_str("0.15 0.18 0.24 rg\n")
+        pdf_text(mut s, "F2", 7.0, margin + 22.0, y, br.code)
+        pdf_text(mut s, "F1", 7.0, margin + 74.0, y, br.element)
+        pdf_text(mut s, "F2", 7.0, margin + 255.0, y, br.bar_dia)
+        pdf_text(mut s, "F1", 7.0, margin + 295.0, y, br.shape_note)
+        pdf_text(mut s, "F1", 7.0, margin + 420.0, y, "${ortho_rab.format_x100(br.cut_len_m_x100)} m")
+        pdf_text(mut s, "F1", 7.0, margin + 478.0, y, "${br.pieces} bh")
+        pdf_text(mut s, "F1", 7.0, margin + 538.0, y, "${ortho_rab.format_x100(br.total_len_m_x100)} m")
+        pdf_text(mut s, "F2", 7.0, margin + 605.0, y, "${br.bars_12m} btg")
+        pdf_text(mut s, "F2", 7.0, margin + 668.0, y, "${br.weight_kg_x10 / 10}.${br.weight_kg_x10 % 10} kg")
+        s.push_str("0.88 0.90 0.92 RG 0.3 w\n")
+        pdf_line(mut s, margin + 16.0, y - 3.0, pw_pt - margin - 16.0, y - 3.0)
+        y -= 13.5
+    }
+
+    // BBS Grand Total Banner
+    let tot_y = margin + 22.0
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_rect(mut s, margin + 16.0, tot_y, avail_w, 20.0, "f")
+    s.push_str("1 1 1 rg\n")
+    pdf_text(mut s, "F2", 8.2, margin + 24.0, tot_y + 6.5, "TOTAL KEBUTUHAN BESI (12M + OVERLAP 5%):   D12 = ${bbs.d12_bars} btg  |  D10 = ${bbs.d10_bars} btg  |  D8 = ${bbs.d8_bars} btg")
+    pdf_text(mut s, "F2", 8.8, margin + 585.0, tot_y + 6.5, "${bbs.total_bars_12m} BTG (${bbs.total_weight_kg} KG)")
+
+    std.bytes.Bytes.into_vec(move s)
+}
+
+/// Emit a complete 10-page PDF 1.7 PBG/IMB architectural blueprint & client proposal suite ("Paket Tukang")
 /// compressed with `FlateDecode` (`std.compress.deflate`).
 pub fn export_pdf(
     doc: ortho_core.PlanDoc,
@@ -1662,6 +1983,8 @@ pub fn export_pdf(
     let raw_s6 = build_sheet5_foundation_stream(doc, pw, ph)
     let raw_s7 = build_sheet7_roof_rebar_stream(doc, rab, pw, ph)
     let raw_s8 = build_sheet6_proposal_stream(doc, rooms, rab, pw, ph)
+    let raw_s9 = build_sheet9_siteplan_stream(doc, rooms, pw, ph)
+    let raw_s10 = build_sheet10_details_bbs_stream(doc, rab, pw, ph)
     let z1 = std.compress.deflate.deflate_zlib_level(raw_s1.view_of(), 6u8)
     let z2 = std.compress.deflate.deflate_zlib_level(raw_s2.view_of(), 6u8)
     let z3 = std.compress.deflate.deflate_zlib_level(raw_s3.view_of(), 6u8)
@@ -1670,8 +1993,10 @@ pub fn export_pdf(
     let z6 = std.compress.deflate.deflate_zlib_level(raw_s6.view_of(), 6u8)
     let z7 = std.compress.deflate.deflate_zlib_level(raw_s7.view_of(), 6u8)
     let z8 = std.compress.deflate.deflate_zlib_level(raw_s8.view_of(), 6u8)
+    let z9 = std.compress.deflate.deflate_zlib_level(raw_s9.view_of(), 6u8)
+    let z10 = std.compress.deflate.deflate_zlib_level(raw_s10.view_of(), 6u8)
 
-    let out = std.bytes.Bytes.with_capacity(z1.len() + z2.len() + z3.len() + z4.len() + z5.len() + z6.len() + z7.len() + z8.len() + 8192)
+    let out = std.bytes.Bytes.with_capacity(z1.len() + z2.len() + z3.len() + z4.len() + z5.len() + z6.len() + z7.len() + z8.len() + z9.len() + z10.len() + 10240)
     let offsets: Vec<u64> = []
     offsets.push(0) // obj 0 free
 
@@ -1683,9 +2008,9 @@ pub fn export_pdf(
     offsets.push(out.len())
     out.push_str("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
 
-    // Obj 2: Pages (8 sheets — Complete PBG/IMB Blueprint & Proposal Package)
+    // Obj 2: Pages (10 sheets — Complete PBG/IMB Blueprint, Site Plan, 1:20 Details, BBS & Proposal)
     offsets.push(out.len())
-    out.push_str("2 0 obj\n<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R 11 0 R 13 0 R 15 0 R 17 0 R 19 0 R] /Count 8 >>\nendobj\n")
+    out.push_str("2 0 obj\n<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R 11 0 R 13 0 R 15 0 R 17 0 R 19 0 R 21 0 R 23 0 R] /Count 10 >>\nendobj\n")
 
     // Obj 3: Font F1 (Helvetica)
     offsets.push(out.len())
@@ -1773,6 +2098,26 @@ pub fn export_pdf(
     offsets.push(out.len())
     out.push_str("20 0 obj\n<< /Length ${z8.len()} /Filter /FlateDecode >>\nstream\n")
     out.push_bytes(z8.view_of())
+    out.push_str("\nendstream\nendobj\n")
+
+    // Obj 21-22: Page 9 (Site Plan, Road Access, GSB Setback, Drainage & Contour Slope)
+    offsets.push(out.len())
+    out.push_str("21 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ")
+    pdf_pt(mut out, pw); out.push_byte(' '); pdf_pt(mut out, ph)
+    out.push_str("] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 22 0 R >>\nendobj\n")
+    offsets.push(out.len())
+    out.push_str("22 0 obj\n<< /Length ${z9.len()} /Filter /FlateDecode >>\nstream\n")
+    out.push_bytes(z9.view_of())
+    out.push_str("\nendstream\nendobj\n")
+
+    // Obj 23-24: Page 10 (1:20 Opening Details & SNI 2847 Bar Bending Schedule)
+    offsets.push(out.len())
+    out.push_str("23 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ")
+    pdf_pt(mut out, pw); out.push_byte(' '); pdf_pt(mut out, ph)
+    out.push_str("] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 24 0 R >>\nendobj\n")
+    offsets.push(out.len())
+    out.push_str("24 0 obj\n<< /Length ${z10.len()} /Filter /FlateDecode >>\nstream\n")
+    out.push_bytes(z10.view_of())
     out.push_str("\nendstream\nendobj\n")
 
     // Classic xref table

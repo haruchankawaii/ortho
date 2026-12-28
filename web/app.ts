@@ -2111,6 +2111,26 @@ function updatePanels() {
       </div>
     `).join("")
   }
+  const bbsEl = document.getElementById("shop-bbs-list")
+  if (bbsEl && snap.bbs) {
+    const bbs = snap.bbs
+    bbsEl.innerHTML = `
+      <div class="pbg-badge mono ok" style="margin-top:6px">TOTAL BESI 12M: ${bbs.total_bars_12m} BTG (${bbs.total_weight_kg} KG) · D12:${bbs.d12_bars} · D10:${bbs.d10_bars} · D8:${bbs.d8_bars}</div>
+      ${bbs.rows.map(r => `
+        <div class="rab-row">
+          <div class="rab-row-top">
+            <span class="rab-cat mono">${r.code} · ${r.bar_dia}</span>
+            <span class="shop-qty-badge mono">${r.bars_12m} btg 12m</span>
+          </div>
+          <div class="rab-lbl">${r.element}</div>
+          <div class="rab-row-top mono" style="font-size:10px;color:var(--muted);margin-top:2px">
+            <span>${r.shape_note} (${r.pieces}x @ ${(r.cut_len_m_x100 / 100).toFixed(2)}m)</span>
+            <span>${(r.weight_kg_x10 / 10).toFixed(1)} kg</span>
+          </div>
+        </div>
+      `).join("")}
+    `
+  }
 
   // Render Construction Schedule & SVG S-Curve (Kurva-S)
   if (snap.schedule) {

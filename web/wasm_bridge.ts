@@ -381,6 +381,27 @@ export interface MepPowerReport {
   groups: MepCircuitGroup[]
 }
 
+export interface BbsRow {
+  code: string
+  element: string
+  bar_dia: string
+  shape_note: string
+  cut_len_m_x100: number
+  pieces: number
+  total_len_m_x100: number
+  bars_12m: number
+  weight_kg_x10: number
+}
+
+export interface BbsReport {
+  total_bars_12m: number
+  total_weight_kg: number
+  d12_bars: number
+  d10_bars: number
+  d8_bars: number
+  rows: BbsRow[]
+}
+
 export interface EvalSnapshot {
   rev: number
   bounds: { min_x: number; min_y: number; max_x: number; max_y: number }
@@ -458,6 +479,7 @@ export interface EvalSnapshot {
     }[]
   }
   shopping: ShoppingListReport
+  bbs?: BbsReport
   schedule: ScheduleReport
 }
 

@@ -54,6 +54,7 @@ pub struct EvalSnapshot {
     pub mep_power: ortho_lint.MepPowerReport
     pub rab: ortho_rab.RabReport
     pub shopping: ortho_rab.ShoppingListReport
+    pub bbs: ortho_rab.BbsReport
     pub schedule: ortho_rab.ScheduleReport
 }
 
@@ -194,6 +195,7 @@ pub fn wasm_evaluate(mut out: [u8], doc_bytes: [u8]) -> u32 {
 
     let rab = ortho_rab.estimate(doc, rooms.view_of())
     let shopping = ortho_rab.build_shopping_list(rab.clone())
+    let bbs = ortho_rab.build_bbs(doc.clone(), rab.clone())
     let schedule = ortho_rab.build_schedule(rab.clone())
     let snap = EvalSnapshot {
         rev: doc.rev
@@ -216,6 +218,7 @@ pub fn wasm_evaluate(mut out: [u8], doc_bytes: [u8]) -> u32 {
         mep_power: ortho_lint.analyze_mep_power(doc)
         rab: move rab
         shopping: move shopping
+        bbs: move bbs
         schedule: move schedule
         rooms: move rooms
     }

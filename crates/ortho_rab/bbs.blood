@@ -1,0 +1,180 @@
+namespace ortho_rab
+
+/// One row of an Indonesian SNI 2847 Bar Bending Schedule (Daftar Potong Besi 12m).
+@derive(Eq, Show, std.Json)
+pub struct BbsRow {
+    pub code: str
+    pub element: str
+    pub bar_dia: str
+    pub shape_note: str
+    pub cut_len_m_x100: i64
+    pub pieces: i64
+    pub total_len_m_x100: i64
+    pub bars_12m: i64
+    pub weight_kg_x10: i64
+}
+
+/// Complete Bar Bending Schedule summary for 12m commercial Indonesian rebar lengths.
+@derive(Eq, Show, std.Json)
+pub struct BbsReport {
+    pub total_bars_12m: i64
+    pub total_weight_kg: i64
+    pub d12_bars: i64
+    pub d10_bars: i64
+    pub d8_bars: i64
+    pub rows: Vec<BbsRow>
+}
+
+priv fn bbs_parse_qty_x100(s: str) -> i64 {
+    let raw: [u8] = s
+    let whole: i64 = 0
+    let frac: i64 = 0
+    let frac_digits: i64 = 0
+    let seen_dot = false
+    for b in raw {
+        if b == 46u8 {
+            seen_dot = true
+        } else if b >= 48u8 && b <= 57u8 {
+            let d = (b - 48u8).to_i64()
+            if !seen_dot {
+                whole = whole * 10 + d
+            } else if frac_digits < 2 {
+                frac = frac * 10 + d
+                frac_digits += 1
+            }
+        }
+    }
+    if frac_digits == 1 { frac = frac * 10 }
+    whole * 100 + frac
+}
+
+priv fn bbs_make_row(
+    code: str,
+    element: str,
+    bar_dia: str,
+    shape_note: str,
+    cut_len_m_x100: i64,
+    pieces: i64,
+) -> BbsRow {
+    let total_len_m_x100 = cut_len_m_x100 * pieces
+    // Add 5% SNI splice/hook allowance and ceil into commercial 12.00m (1200 cm) bars
+    let with_waste = (total_len_m_x100 * 105 + 99) / 100
+    let bars_12m = if with_waste <= 0 { 0 } else { (with_waste + 1199) / 1200 }
+    // SNI 2052 rebar weight per meter (g/m): D12 = 888, D10 = 617, D8 = 395
+    let g_per_m: i64 = if bar_dia == "D12" { 888 } else if bar_dia == "D10" { 617 } else { 395 }
+    // weight_kg_x10 = bars_12m * 12 * g_per_m / 100
+    let weight_kg_x10 = (bars_12m * 12 * g_per_m + 50) / 100
+    BbsRow {
+        code: code.clone()
+        element: element.clone()
+        bar_dia: bar_dia.clone()
+        shape_note: shape_note.clone()
+        cut_len_m_x100
+        pieces
+        total_len_m_x100
+        bars_12m
+        weight_kg_x10
+    }
+}
+
+/// Generate a deterministic SNI 2847 Bar Bending Schedule (Daftar Potong Besi 12m)
+/// for Footplat, Sloof 15x20, Columns (KP/K1/K2), Ring Balok / Balok Induk, and Upper Slab.
+pub fn build_bbs(doc: ortho_core.PlanDoc, rab: RabReport) -> BbsReport {
+    let footplat_cnt: i64 = 0
+    let sloof_m_x100: i64 = 0
+    let ring_m_x100: i64 = 0
+    let slab_m2_x100: i64 = 0
+
+    for l in rab.lines {
+        let q100 = bbs_parse_qty_x100(l.qty_display)
+        match l.sku {
+            "fnd_footplat" => { footplat_cnt += (q100 + 50) / 100 }
+            "struct_sloof" => { sloof_m_x100 += q100 }
+            "struct_ring_balok" => { ring_m_x100 += q100 }
+            "struct_slab_lt2" => { slab_m2_x100 += q100 }
+            _ => ()
+        }
+    }
+
+    // Count total columns across all floors
+    let total_cols: i64 = 0
+    let heavy_cols: i64 = 0
+    if doc.floors.len() <= 1 {
+        for c in doc.columns {
+            total_cols += 1
+            if !(c.kind is .Praktis150) { heavy_cols += 1 }
+        }
+    } else {
+        for fi in 0..doc.floors.len() {
+            let fdoc = if fi == doc.active_floor { doc.clone() } else { doc.doc_for_layer(doc.floors[fi]) }
+            for c in fdoc.columns {
+                total_cols += 1
+                if !(c.kind is .Praktis150) { heavy_cols += 1 }
+            }
+        }
+    }
+    if total_cols == 0 && sloof_m_x100 > 0 {
+        total_cols = (sloof_m_x100 / 350) + 4
+    }
+
+    let rows: Vec<BbsRow> = []
+
+    // 1. Footplat FP1 80x80 (2-way D12-150 mesh: 12 pcs @ 0.90m + 4 dowels @ 1.40m per pad)
+    if footplat_cnt > 0 {
+        rows.push(bbs_make_row("BBS-01", "Footplat FP1 (Jaring 2 Arah)", "D12", "U-Hook 90cm", 90, footplat_cnt * 12))
+        rows.push(bbs_make_row("BBS-02", "Footplat FP1 (Stek Kolom)", "D12", "L-Hook 140cm", 140, footplat_cnt * 4))
+    }
+
+    // 2. Sloof 15x20 (4D10 longitudinal + D8-150 stirrups)
+    if sloof_m_x100 > 0 {
+        let sl_pcs = (sloof_m_x100 * 4 + 299) / 300
+        rows.push(bbs_make_row("BBS-03", "Sloof 15x20 (Tul. Pokok 4D10)", "D10", "Lurus 300cm", 300, sl_pcs))
+        let st_pcs = (sloof_m_x100 + 14) / 15
+        rows.push(bbs_make_row("BBS-04", "Sloof 15x20 (Sengkang D8-150)", "D8", "Begel 10x15 + Kait", 66, st_pcs))
+    }
+
+    // 3. Kolom Struktur & Praktis (4 longitudinal bars @ 3.40m + 22 stirrups @ 0.62m per column)
+    if total_cols > 0 {
+        let col_dia = if heavy_cols > 0 || rab.floor_count > 1 { "D12" } else { "D10" }
+        rows.push(bbs_make_row("BBS-05", "Kolom KP/K1 (Tul. Utama 4${col_dia})", col_dia, "Vertikal + Lewatan 340cm", 340, total_cols * 4))
+        rows.push(bbs_make_row("BBS-06", "Kolom KP/K1 (Sengkang D8-150)", "D8", "Begel 12x12 + Kait", 62, total_cols * 22))
+    }
+
+    // 4. Ring Balok / Balok Induk (4D12 for multi-story or 4D10 + D8-150 stirrups)
+    if ring_m_x100 > 0 {
+        let rb_dia = if rab.floor_count > 1 { "D12" } else { "D10" }
+        let rb_pcs = (ring_m_x100 * 4 + 299) / 300
+        rows.push(bbs_make_row("BBS-07", "Balok / Ring Balok (4${rb_dia})", rb_dia, "Lurus 300cm", 300, rb_pcs))
+        let rbs_pcs = (ring_m_x100 + 14) / 15
+        rows.push(bbs_make_row("BBS-08", "Balok / Ring Balok (Sengkang)", "D8", "Begel 10x18 + Kait", 68, rbs_pcs))
+    }
+
+    // 5. Plat Dak Beton Bertulang Lt.2 (D10-150 double mesh: ~13.5 m' per m2 -> pieces @ 3.00m)
+    if slab_m2_x100 > 0 {
+        let mesh_len_cm = (slab_m2_x100 * 135) / 10
+        let mesh_pcs = (mesh_len_cm + 299) / 300
+        rows.push(bbs_make_row("BBS-09", "Plat Dak Beton 12cm (2 Lapis)", "D10", "Wiremesh / D10-150 300cm", 300, mesh_pcs))
+    }
+
+    let total_bars_12m: i64 = 0
+    let total_wt_x10: i64 = 0
+    let d12_bars: i64 = 0
+    let d10_bars: i64 = 0
+    let d8_bars: i64 = 0
+    for r in rows {
+        total_bars_12m += r.bars_12m
+        total_wt_x10 += r.weight_kg_x10
+        if r.bar_dia == "D12" { d12_bars += r.bars_12m }
+        else if r.bar_dia == "D10" { d10_bars += r.bars_12m }
+        else { d8_bars += r.bars_12m }
+    }
+
+    BbsReport {
+        total_bars_12m
+        total_weight_kg: (total_wt_x10 + 5) / 10
+        d12_bars
+        d10_bars
+        d8_bars
+        rows: move rows
+    }
+}

@@ -452,7 +452,72 @@ priv fn build_sheet4_openings(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFa
     s.to_str() ?? ""
 }
 
-/// Export a complete 4-sheet Microsoft Excel `.xlsx` workbook with live formulas (`=ROUND(...)`, `=SUM(...)`),
+priv fn build_sheet5_bbs(doc: ortho_core.PlanDoc, bbs: ortho_rab.BbsReport) -> str {
+    let s = std.bytes.Bytes.with_capacity(8192)
+    s.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+    s.push_str("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">")
+    s.push_str("<cols>")
+    s.push_str("<col min=\"1\" max=\"1\" width=\"11\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"2\" max=\"2\" width=\"34\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"3\" max=\"3\" width=\"8\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"4\" max=\"4\" width=\"24\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"5\" max=\"5\" width=\"13\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"6\" max=\"6\" width=\"12\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"7\" max=\"7\" width=\"13\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"8\" max=\"8\" width=\"14\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"9\" max=\"9\" width=\"13\" customWidth=\"1\"/>")
+    s.push_str("</cols><sheetData>")
+
+    s.push_str("<row r=\"1\">")
+    cell_str(mut s, "A", 1, 2, "BAR BENDING SCHEDULE (DAFTAR POTONG BESI 12M SNI 2847) - ${doc.title}")
+    s.push_str("</row>")
+    s.push_str("<row r=\"2\">")
+    cell_str(mut s, "A", 2, 0, "Ringkasan Batang 12m: D12=${bbs.d12_bars} btg | D10=${bbs.d10_bars} btg | D8=${bbs.d8_bars} btg | Total Berat: ${bbs.total_weight_kg} kg")
+    s.push_str("</row>")
+
+    s.push_str("<row r=\"4\">")
+    cell_str(mut s, "A", 4, 1, "Kode")
+    cell_str(mut s, "B", 4, 1, "Elemen Struktur")
+    cell_str(mut s, "C", 4, 1, "Dia")
+    cell_str(mut s, "D", 4, 1, "Bentuk / Kait")
+    cell_str(mut s, "E", 4, 1, "Potong (m)")
+    cell_str(mut s, "F", 4, 1, "Jml Potong")
+    cell_str(mut s, "G", 4, 1, "Total (m)")
+    cell_str(mut s, "H", 4, 1, "Batang 12m")
+    cell_str(mut s, "I", 4, 1, "Berat (kg)")
+    s.push_str("</row>")
+
+    let r: u64 = 5
+    let sum_len_x100: i64 = 0
+    for row in bbs.rows {
+        sum_len_x100 += row.total_len_m_x100
+        let wt_str = "${row.weight_kg_x10 / 10}.${row.weight_kg_x10 % 10}"
+        s.push_str("<row r=\"${r}\">")
+        cell_str(mut s, "A", r, 0, row.code)
+        cell_str(mut s, "B", r, 0, row.element)
+        cell_str(mut s, "C", r, 0, row.bar_dia)
+        cell_str(mut s, "D", r, 0, row.shape_note)
+        cell_num(mut s, "E", r, 5, ortho_rab.format_x100(row.cut_len_m_x100))
+        cell_num(mut s, "F", r, 0, "${row.pieces}")
+        cell_formula(mut s, "G", r, 5, "ROUND(E${r}*F${r},2)", ortho_rab.format_x100(row.total_len_m_x100))
+        cell_formula(mut s, "H", r, 0, "ROUNDUP(G${r}*1.05/12,0)", "${row.bars_12m}")
+        cell_num(mut s, "I", r, 5, wt_str)
+        s.push_str("</row>")
+        r += 1
+    }
+    let last_r = if r > 5 { r - 1 } else { 5 }
+    s.push_str("<row r=\"${r}\">")
+    cell_str(mut s, "B", r, 6, "TOTAL BESI BETON (12M + OVERLAP 5%)")
+    cell_formula(mut s, "G", r, 5, "SUM(G5:G${last_r})", ortho_rab.format_x100(sum_len_x100))
+    cell_formula(mut s, "H", r, 6, "SUM(H5:H${last_r})", "${bbs.total_bars_12m}")
+    cell_formula(mut s, "I", r, 5, "SUM(I5:I${last_r})", "${bbs.total_weight_kg}.0")
+    s.push_str("</row>")
+
+    s.push_str("</sheetData></worksheet>")
+    s.to_str() ?? ""
+}
+
+/// Export a complete 5-sheet Microsoft Excel `.xlsx` workbook with live formulas (`=ROUND(...)`, `=ROUNDUP(...)`, `=SUM(...)`),
 /// packaged purely in Blood with standard OpenXML SpreadsheetML and IEEE CRC-32 ZIP container.
 pub fn export_xlsx(
     doc: ortho_core.PlanDoc,
@@ -461,8 +526,9 @@ pub fn export_xlsx(
 ) -> Vec<u8> {
     let shop = ortho_rab.build_shopping_list(rab.clone())
     let sched = ortho_rab.build_schedule(rab.clone())
+    let bbs = ortho_rab.build_bbs(doc.clone(), rab.clone())
 
-    let ct = std.bytes.Bytes.with_capacity(1024)
+    let ct = std.bytes.Bytes.with_capacity(1200)
     ct.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
     ct.push_str("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">")
     ct.push_str("<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>")
@@ -473,6 +539,7 @@ pub fn export_xlsx(
     ct.push_str("<Override PartName=\"/xl/worksheets/sheet2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>")
     ct.push_str("<Override PartName=\"/xl/worksheets/sheet3.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>")
     ct.push_str("<Override PartName=\"/xl/worksheets/sheet4.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>")
+    ct.push_str("<Override PartName=\"/xl/worksheets/sheet5.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>")
     ct.push_str("</Types>")
     let content_types = ct.to_str() ?? ""
 
@@ -483,7 +550,7 @@ pub fn export_xlsx(
     rr.push_str("</Relationships>")
     let root_rels = rr.to_str() ?? ""
 
-    let wb = std.bytes.Bytes.with_capacity(512)
+    let wb = std.bytes.Bytes.with_capacity(640)
     wb.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
     wb.push_str("<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">")
     wb.push_str("<sheets>")
@@ -491,17 +558,19 @@ pub fn export_xlsx(
     wb.push_str("<sheet name=\"Belanja SNI\" sheetId=\"2\" r:id=\"rId2\"/>")
     wb.push_str("<sheet name=\"Kurva-S\" sheetId=\"3\" r:id=\"rId3\"/>")
     wb.push_str("<sheet name=\"Jadwal Bukaan\" sheetId=\"4\" r:id=\"rId4\"/>")
+    wb.push_str("<sheet name=\"BBS Besi SNI\" sheetId=\"5\" r:id=\"rId5\"/>")
     wb.push_str("</sheets></workbook>")
     let workbook = wb.to_str() ?? ""
 
-    let wr = std.bytes.Bytes.with_capacity(1024)
+    let wr = std.bytes.Bytes.with_capacity(1200)
     wr.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
     wr.push_str("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">")
     wr.push_str("<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>")
     wr.push_str("<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/>")
     wr.push_str("<Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet3.xml\"/>")
     wr.push_str("<Relationship Id=\"rId4\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet4.xml\"/>")
-    wr.push_str("<Relationship Id=\"rId5\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>")
+    wr.push_str("<Relationship Id=\"rId5\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet5.xml\"/>")
+    wr.push_str("<Relationship Id=\"rId6\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>")
     wr.push_str("</Relationships>")
     let wb_rels = wr.to_str() ?? ""
 
@@ -540,7 +609,8 @@ pub fn export_xlsx(
     let s1 = build_sheet1_rab(doc.clone(), rab.clone())
     let s2 = build_sheet2_shopping(doc.clone(), shop)
     let s3 = build_sheet3_schedule(doc.clone(), sched)
-    let s4 = build_sheet4_openings(doc, rooms, rab)
+    let s4 = build_sheet4_openings(doc.clone(), rooms, rab)
+    let s5 = build_sheet5_bbs(doc, bbs)
 
     let files: Vec<(str, str)> = [
         ("[Content_Types].xml", move content_types),
@@ -552,6 +622,7 @@ pub fn export_xlsx(
         ("xl/worksheets/sheet2.xml", move s2),
         ("xl/worksheets/sheet3.xml", move s3),
         ("xl/worksheets/sheet4.xml", move s4),
+        ("xl/worksheets/sheet5.xml", move s5),
     ]
     pack_zip_store(files)
 }

@@ -361,10 +361,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Engine kalkulator daya listrik `VA` & rekomendasi daya PLN (`900 / 1300 / 2200 / 3500 / 5500 VA`) + tabel grup MCB di tab `Audit` & MCP `plan_mep_summary`.
 
 ### #055 — Milestone 18.2: Bar Bending Schedule (BBS SNI 2847) & PDF 10 Lembar PBG/IMB
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Engine pure-Blood `crates/ortho_rab/bbs.blood` menghitung **Daftar Potong Besi 12m (BBS)** per elemen struktur (Footplat, Sloof, Kolom, Balok Induk, Dak) sebagai **Sheet ke-5** pada ekspor Excel `.XLSX`.
-  - [ ] Upgrade paket gambar kerja PDF 1.7 ke **10 Lembar PBG/IMB** (Lembar 9: Site Plan, Jalan, GSB & Drainase; Lembar 10: Detail Pintu/Jendela Skala 1:20 & Bar Bending Schedule).
+  - [x] Engine pure-Blood `crates/ortho_rab/bbs.blood` menghitung **Daftar Potong Besi 12m (BBS)** per elemen struktur (Footplat, Sloof, Kolom, Balok Induk, Dak) sebagai **Sheet ke-5** pada ekspor Excel `.XLSX` dan kartu ringkas pada tab `Belanja Material`.
+  - [x] Upgrade paket gambar kerja PDF 1.7 ke **10 Lembar PBG/IMB** (Lembar 9: Site Plan, Jalan, GSB & Drainase; Lembar 10: Detail Pintu/Jendela Skala 1:20 & Bar Bending Schedule).
 
 ### #056 — Milestone 19.1: Smart Copilot v2 (*Auto-Fix* 1-Klik untuk ARCH / STR / PBG / IKLIM)
 - **Status:** Planned
