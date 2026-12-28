@@ -138,9 +138,25 @@ pub fn lookup_item(sku: str, zone: str) -> PriceItem {
             sku: "ceiling_gypsum", category: "Plafon", label: "Plafon Gypsum 9mm + Rangka Hollow",
             unit: "m2", unit_price_idr: 155_000, waste_pct: 5, pack_cov_cm2: 10_000,
         }
+        "roof_c75" => PriceItem {
+            sku: "roof_c75", category: "Atap", label: "Rangka Kuda-Kuda Kanal C75 Baja Ringan (6m/btg)",
+            unit: "batang", unit_price_idr: 145_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "roof_reng" => PriceItem {
+            sku: "roof_reng", category: "Atap", label: "Reng Baja Ringan Asimetris (6m/btg)",
+            unit: "batang", unit_price_idr: 68_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
         "roof_bajaringan" => PriceItem {
-            sku: "roof_bajaringan", category: "Atap", label: "Rangka Atap Baja Ringan + Genteng Metal",
-            unit: "m2", unit_price_idr: 295_000, waste_pct: 0, pack_cov_cm2: 10_000,
+            sku: "roof_bajaringan", category: "Atap", label: "Penutup Atap Genteng Metal Pasir + Pasang",
+            unit: "m2", unit_price_idr: 165_000, waste_pct: 0, pack_cov_cm2: 10_000,
+        }
+        "roof_listplank" => PriceItem {
+            sku: "roof_listplank", category: "Atap", label: "Listplank GRC 20cm + Cat Eksterior",
+            unit: "m'", unit_price_idr: 95_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "roof_dak_waterproof" => PriceItem {
+            sku: "roof_dak_waterproof", category: "Atap", label: "Dak Atap Beton Bertulang + Waterproofing Membran",
+            unit: "m2", unit_price_idr: 845_000, waste_pct: 0, pack_cov_cm2: 10_000,
         }
         "mep_light_pt" => PriceItem {
             sku: "mep_light_pt", category: "Listrik", label: "Instalasi Titik Lampu + Kabel NYM 3x1.5",

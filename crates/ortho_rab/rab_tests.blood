@@ -41,14 +41,18 @@ test "per-project price overrides update subtotal cleanly and reset accurately" 
     let rooms = ortho_geom.detect_rooms(doc)
     let base = estimate(doc, rooms.view_of())
 
-    // Includes sloof, ring balok, plafon, and atap
+    // Includes sloof, ring balok, plafon, and detailed baja ringan roof (C75, reng, genteng, listplank)
     let has_sloof = false
     let has_roof = false
+    let has_c75 = false
+    let has_reng = false
     for l in base.lines {
         if l.sku == "struct_sloof" { has_sloof = true }
         if l.sku == "roof_bajaringan" { has_roof = true }
+        if l.sku == "roof_c75" { has_c75 = true }
+        if l.sku == "roof_reng" { has_reng = true }
     }
-    assert has_sloof && has_roof
+    assert has_sloof && has_roof && has_c75 && has_reng
 
     doc.set_price_override("door_single", 2_500_000)
     let custom = estimate(doc, rooms.view_of())

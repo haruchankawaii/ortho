@@ -209,6 +209,13 @@ pub fn export_dxf(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> str 
         dxf_text(mut out, "S-FNDN", fx + hw + 60.0, fy, 110.0, fp.label)
     }
 
+    // Roof Plan & Overstek (S-ROOF)
+    let roof = build_roof_plan(doc)
+    for rl in roof.lines {
+        dxf_line(mut out, "S-ROOF", rl.a.x.to_f64(), rl.a.y.to_f64(), rl.b.x.to_f64(), rl.b.y.to_f64())
+    }
+    dxf_text(mut out, "S-ROOF", roof.eave_min_x.to_f64(), (roof.eave_max_y + 180).to_f64(), 150.0, "ATAP ${roof.roof_style} (${roof.pitch_deg} DEG)")
+
     out.push_str("0\nENDSEC\n0\nEOF\n")
     out.to_str() ?? ""
 }

@@ -96,13 +96,13 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Toggle layer **`AS`** & **`FOND`** di Web Studio + layer DXF (`S-GRID`, `S-FNDN`) + upgrade **Paket Tukang PDF 1.7 menjadi 5 Lembar** (*Lembar 5/5: Denah Fondasi, Sloof & Grid As*).
 
 ### #013 — Milestone 3.2: Rencana Atap, Overstek & Rangka Baja Ringan Detail
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Engine pure-Blood **Rencana Atap** (overstek `80cm`, garis nok/jurai sesuai `Pelana`/`Limasan`/`Datar`, arah aliran air) + layer **`ATAP`** di Canvas & DXF (`S-ROOF`).
-  - [ ] Breakdown RAB rangka atap detail: **Kanal C75 Baja Ringan** (batang), **Reng Baja Ringan** (batang), **Listplank GRC** (`m'`), dan **Penutup Atap** (`m2`).
+  - [x] Engine pure-Blood **Rencana Atap** (overstek `80cm`, garis nok/jurai/kuda-kuda sesuai `Pelana`/`Limasan`/`Datar`, arah aliran air) di `crates/ortho_export/structure.blood` + layer **`ATAP`** di Canvas & DXF (`S-ROOF`).
+  - [x] Breakdown RAB rangka atap detail: **Kanal C75 Baja Ringan** (batang), **Reng Baja Ringan** (batang), **Listplank GRC** (`m'`), dan **Penutup Atap** (`m2`) / **Dak Beton + Waterproofing** untuk atap datar.
 
 ### #014 — Milestone 3.3: Viewport 3D Real-Time (WebGL Orbit + Walkthrough Klien)
-- **Status:** Planned
+- **Status:** In Progress
 - **Target:**
   - [ ] Mode **`3D`** (`2D | TAMPAK | ISO 2.5D | 3D`, shortcut `5`) berbasis WebGL murni yang merender langsung geometri 3D dari kernel Blood Wasm tanpa CDN/server luar.
   - [ ] Orbit 360° mulus, Cutaway per lantai, simulasi matahari real-time (`07:00`–`17:00`), dan mode **Walkthrough (`WASD`)** orang pertama di dalam rumah.

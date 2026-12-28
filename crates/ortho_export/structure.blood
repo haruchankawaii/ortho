@@ -205,3 +205,179 @@ pub fn build_foundation_plan(doc: ortho_core.PlanDoc) -> FoundationPlan {
         footplat_count: fp_count
     }
 }
+
+/// One vector line in the auto-generated Roof Plan (`eave`, `ridge`, `hip`, `truss`, `slope_arrow`).
+@derive(Eq, Show, std.Json)
+pub struct RoofLine {
+    pub a: ortho_core.PtMm
+    pub b: ortho_core.PtMm
+    pub kind: str
+}
+
+/// Complete Roof Plan & Baja Ringan Truss framing schedule derived from the building envelope.
+@derive(Eq, Show, std.Json)
+pub struct RoofPlan {
+    pub roof_style: str
+    pub overhang_mm: i64
+    pub pitch_deg: i64
+    pub eave_min_x: i64
+    pub eave_min_y: i64
+    pub eave_max_x: i64
+    pub eave_max_y: i64
+    pub lines: Vec<RoofLine>
+    pub roof_area_m2_x100: i64
+    pub c75_bars: i64
+    pub reng_bars: i64
+    pub listplank_m_x100: i64
+}
+
+/// Derive Roof Plan geometry (overstek, nok, jurai, kuda-kuda baja ringan @ 1.2m) & material counts.
+pub fn build_roof_plan(doc: ortho_core.PlanDoc) -> RoofPlan {
+    let top_doc = if doc.floors.len() > 1 {
+        let top_idx = doc.floors.len() - 1
+        if doc.active_floor == top_idx {
+            doc.clone()
+        } else {
+            doc.doc_for_layer(doc.floors[top_idx])
+        }
+    } else {
+        doc.clone()
+    }
+
+    let min_x: i64 = 1_000_000_000
+    let max_x: i64 = -1_000_000_000
+    let min_y: i64 = 1_000_000_000
+    let max_y: i64 = -1_000_000_000
+
+    for w in top_doc.walls {
+        if !w.kind.is_structural() { continue }
+        let pa = match find_vpos(top_doc, w.a) { .Some(p) => p, .None => continue }
+        let pb = match find_vpos(top_doc, w.b) { .Some(p) => p, .None => continue }
+        if pa.x < min_x { min_x = pa.x }
+        if pb.x < min_x { min_x = pb.x }
+        if pa.x > max_x { max_x = pa.x }
+        if pb.x > max_x { max_x = pb.x }
+        if pa.y < min_y { min_y = pa.y }
+        if pb.y < min_y { min_y = pb.y }
+        if pa.y > max_y { max_y = pa.y }
+        if pb.y > max_y { max_y = pb.y }
+    }
+    if min_x >= max_x || min_y >= max_y {
+        min_x = 0
+        max_x = doc.lot_width_mm
+        min_y = 0
+        max_y = doc.lot_depth_mm
+    }
+
+    let style = if doc.roof_style == "limasan" {
+        "limasan"
+    } else if doc.roof_style == "datar" {
+        "datar"
+    } else {
+        "pelana"
+    }
+
+    let overhang_mm: i64 = if style == "datar" { 150 } else { 800 }
+    let pitch_deg: i64 = if style == "datar" { 2 } else { 30 }
+
+    let ex0 = min_x - overhang_mm
+    let ey0 = min_y - overhang_mm
+    let ex1 = max_x + overhang_mm
+    let ey1 = max_y + overhang_mm
+    let span_x = ex1 - ex0
+    let span_y = ey1 - ey0
+    let mid_x = (ex0 + ex1) / 2
+    let mid_y = (ey0 + ey1) / 2
+
+    let lines: Vec<RoofLine> = []
+    // Overstek / Eave perimeter
+    lines.push(RoofLine { a: ortho_core.PtMm.new(ex0, ey0), b: ortho_core.PtMm.new(ex1, ey0), kind: "eave" })
+    lines.push(RoofLine { a: ortho_core.PtMm.new(ex1, ey0), b: ortho_core.PtMm.new(ex1, ey1), kind: "eave" })
+    lines.push(RoofLine { a: ortho_core.PtMm.new(ex1, ey1), b: ortho_core.PtMm.new(ex0, ey1), kind: "eave" })
+    lines.push(RoofLine { a: ortho_core.PtMm.new(ex0, ey1), b: ortho_core.PtMm.new(ex0, ey0), kind: "eave" })
+
+    if style == "datar" {
+        // Drainage slope valley lines toward rear drain
+        lines.push(RoofLine { a: ortho_core.PtMm.new(ex0, ey0), b: ortho_core.PtMm.new(mid_x, ey1 - 500), kind: "slope_arrow" })
+        lines.push(RoofLine { a: ortho_core.PtMm.new(ex1, ey0), b: ortho_core.PtMm.new(mid_x, ey1 - 500), kind: "slope_arrow" })
+    } else if style == "limasan" {
+        if span_y >= span_x {
+            let inset = span_x / 2
+            let ry0 = ey0 + inset
+            let ry1 = ey1 - inset
+            lines.push(RoofLine { a: ortho_core.PtMm.new(mid_x, ry0), b: ortho_core.PtMm.new(mid_x, ry1), kind: "ridge" })
+            lines.push(RoofLine { a: ortho_core.PtMm.new(ex0, ey0), b: ortho_core.PtMm.new(mid_x, ry0), kind: "hip" })
+            lines.push(RoofLine { a: ortho_core.PtMm.new(ex1, ey0), b: ortho_core.PtMm.new(mid_x, ry0), kind: "hip" })
+            lines.push(RoofLine { a: ortho_core.PtMm.new(ex0, ey1), b: ortho_core.PtMm.new(mid_x, ry1), kind: "hip" })
+            lines.push(RoofLine { a: ortho_core.PtMm.new(ex1, ey1), b: ortho_core.PtMm.new(mid_x, ry1), kind: "hip" })
+            let ty = ey0 + 1200
+            while ty < ey1 - 400 {
+                lines.push(RoofLine { a: ortho_core.PtMm.new(ex0, ty), b: ortho_core.PtMm.new(ex1, ty), kind: "truss" })
+                ty += 1200
+            }
+        } else {
+            let inset = span_y / 2
+            let rx0 = ex0 + inset
+            let rx1 = ex1 - inset
+            lines.push(RoofLine { a: ortho_core.PtMm.new(rx0, mid_y), b: ortho_core.PtMm.new(rx1, mid_y), kind: "ridge" })
+            lines.push(RoofLine { a: ortho_core.PtMm.new(ex0, ey0), b: ortho_core.PtMm.new(rx0, mid_y), kind: "hip" })
+            lines.push(RoofLine { a: ortho_core.PtMm.new(ex0, ey1), b: ortho_core.PtMm.new(rx0, mid_y), kind: "hip" })
+            lines.push(RoofLine { a: ortho_core.PtMm.new(ex1, ey0), b: ortho_core.PtMm.new(rx1, mid_y), kind: "hip" })
+            lines.push(RoofLine { a: ortho_core.PtMm.new(ex1, ey1), b: ortho_core.PtMm.new(rx1, mid_y), kind: "hip" })
+            let tx = ex0 + 1200
+            while tx < ex1 - 400 {
+                lines.push(RoofLine { a: ortho_core.PtMm.new(tx, ey0), b: ortho_core.PtMm.new(tx, ey1), kind: "truss" })
+                tx += 1200
+            }
+        }
+    } else {
+        // Pelana (Gable): ridge runs along longer axis, trusses spaced every 1200 mm
+        if span_y >= span_x {
+            lines.push(RoofLine { a: ortho_core.PtMm.new(mid_x, ey0), b: ortho_core.PtMm.new(mid_x, ey1), kind: "ridge" })
+            let ty = ey0 + 1200
+            while ty < ey1 - 400 {
+                lines.push(RoofLine { a: ortho_core.PtMm.new(ex0, ty), b: ortho_core.PtMm.new(ex1, ty), kind: "truss" })
+                ty += 1200
+            }
+            lines.push(RoofLine { a: ortho_core.PtMm.new(mid_x - 300, mid_y), b: ortho_core.PtMm.new(ex0 + 400, mid_y), kind: "slope_arrow" })
+            lines.push(RoofLine { a: ortho_core.PtMm.new(mid_x + 300, mid_y), b: ortho_core.PtMm.new(ex1 - 400, mid_y), kind: "slope_arrow" })
+        } else {
+            lines.push(RoofLine { a: ortho_core.PtMm.new(ex0, mid_y), b: ortho_core.PtMm.new(ex1, mid_y), kind: "ridge" })
+            let tx = ex0 + 1200
+            while tx < ex1 - 400 {
+                lines.push(RoofLine { a: ortho_core.PtMm.new(tx, ey0), b: ortho_core.PtMm.new(tx, ey1), kind: "truss" })
+                tx += 1200
+            }
+            lines.push(RoofLine { a: ortho_core.PtMm.new(mid_x, mid_y - 300), b: ortho_core.PtMm.new(mid_x, ey0 + 400), kind: "slope_arrow" })
+            lines.push(RoofLine { a: ortho_core.PtMm.new(mid_x, mid_y + 300), b: ortho_core.PtMm.new(mid_x, ey1 - 400), kind: "slope_arrow" })
+        }
+    }
+
+    // Sloped roof area (cos 30 deg ~= 0.866 -> 1/cos(30) ~= 1.155; flat roof = 1.00)
+    let flat_mm2 = span_x * span_y
+    let slope_pct: i64 = if style == "datar" { 100 } else { 116 }
+    let sloped_mm2 = (flat_mm2 * slope_pct) / 100
+    let roof_area_m2_x100 = sloped_mm2 / 10_000
+    let listplank_m_x100 = (2 * (span_x + span_y)) / 10
+
+    // Standard Indonesian Baja Ringan AHSP rules of thumb:
+    // - Kanal C75 (6m/batang): ~0.68 batang per m2 sloped roof (+5% overlap)
+    // - Reng (6m/batang): ~0.82 batang per m2 sloped roof (spacing ~28cm)
+    let c75_bars: i64 = if style == "datar" { 0 } else { (roof_area_m2_x100 * 68 + 9_999) / 10_000 }
+    let reng_bars: i64 = if style == "datar" { 0 } else { (roof_area_m2_x100 * 82 + 9_999) / 10_000 }
+
+    RoofPlan {
+        roof_style: style.clone()
+        overhang_mm
+        pitch_deg
+        eave_min_x: ex0
+        eave_min_y: ey0
+        eave_max_x: ex1
+        eave_max_y: ey1
+        lines: move lines
+        roof_area_m2_x100
+        c75_bars
+        reng_bars
+        listplank_m_x100
+    }
+}

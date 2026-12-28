@@ -62,6 +62,7 @@ test "exported DXF R12 contains standard CAD sections and entities" {
     assert dxf.contains("S-COLS")
     assert dxf.contains("S-GRID")
     assert dxf.contains("S-FNDN")
+    assert dxf.contains("S-ROOF")
     assert dxf.contains("A-NOTE")
     assert dxf.contains("E-LITE")
     assert dxf.contains("P-WATR")
@@ -126,4 +127,24 @@ test "structural grid axes and foundation plan derive A-B-C / 1-2-3 and footplat
     let f70 = build_foundation_plan(d70)
     assert f70.footplat_count >= 8
     assert f70.footplats[0].label == "FP1"
+}
+
+test "roof plan derives overhang, ridge/hips, trusses, and baja ringan C75/Reng counts" {
+    let doc = ortho_core.preset_tipe45()
+    let rp = build_roof_plan(doc)
+    assert rp.roof_style == "pelana"
+    assert rp.overhang_mm == 800
+    assert rp.roof_area_m2_x100 > 5000
+    assert rp.c75_bars >= 30
+    assert rp.reng_bars >= 40
+    assert rp.lines.len() >= 10
+
+    doc.roof_style = "limasan"
+    let rlim = build_roof_plan(doc)
+    assert rlim.roof_style == "limasan"
+    let has_hip = false
+    for l in rlim.lines {
+        if l.kind == "hip" { has_hip = true }
+    }
+    assert has_hip
 }

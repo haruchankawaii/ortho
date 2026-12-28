@@ -67,6 +67,7 @@ let osnapEnabled = true
 let showGrid = true
 let showStructGrid = true
 let showFoundation = false
+let showRoofPlan = false
 let showCols = true
 let showMep = true
 let showFurn = true
@@ -1596,6 +1597,45 @@ function renderCanvas() {
   }
 
   // 9. Linter Badges
+  if (showRoofPlan && snap.roof_plan) {
+    const rp = snap.roof_plan
+    ctx.save()
+    for (const rl of rp.lines) {
+      const a = worldToScreen(rl.a), b = worldToScreen(rl.b)
+      if (rl.kind === "eave") {
+        ctx.strokeStyle = pal.accent
+        ctx.setLineDash([7, 4])
+        ctx.lineWidth = 1.6
+      } else if (rl.kind === "ridge" || rl.kind === "hip") {
+        ctx.strokeStyle = pal.accent
+        ctx.setLineDash([])
+        ctx.lineWidth = 2.1
+      } else if (rl.kind === "truss") {
+        ctx.strokeStyle = themeMode === "dark" ? "rgba(240,68,36,0.38)" : "rgba(230,51,18,0.34)"
+        ctx.setLineDash([2, 3])
+        ctx.lineWidth = 0.9
+      } else {
+        ctx.strokeStyle = pal.winBlue
+        ctx.setLineDash([])
+        ctx.lineWidth = 1.3
+      }
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke()
+    }
+    const badgePt = worldToScreen({ x: rp.eave_min_x, y: rp.eave_max_y })
+    const bTxt = rp.roof_style === "datar"
+      ? `ATAP DATAR · ${(rp.roof_area_m2_x100 / 100).toFixed(1)} m2 · Listplank ${(rp.listplank_m_x100 / 100).toFixed(1)} m'`
+      : `ATAP ${rp.roof_style.toUpperCase()} ${rp.pitch_deg}° · ${(rp.roof_area_m2_x100 / 100).toFixed(1)} m2 · ${rp.c75_bars} btg C75 · ${rp.reng_bars} btg Reng`
+    ctx.setLineDash([])
+    ctx.font = '700 9.5px "IBM Plex Mono", Consolas, monospace'
+    const bw = ctx.measureText(bTxt).width + 12
+    ctx.fillStyle = pal.accent
+    ctx.fillRect(badgePt.x, badgePt.y - 22, bw, 17)
+    ctx.fillStyle = "#FFFFFF"
+    ctx.textAlign = "left"
+    ctx.fillText(bTxt, badgePt.x + 6, badgePt.y - 10)
+    ctx.restore()
+  }
+
   if (showAudit) {
     for (const d of snap.lint.diagnostics) {
       const s = worldToScreen(d.at)
@@ -2535,6 +2575,7 @@ function syncStatusChips() {
 
   $("layer-sgrid").classList.toggle("active", showStructGrid)
   $("layer-fond").classList.toggle("active", showFoundation)
+  $("layer-roof").classList.toggle("active", showRoofPlan)
   $("layer-cols").classList.toggle("active", showCols)
   $("layer-mep").classList.toggle("active", showMep)
   $("layer-furn").classList.toggle("active", showFurn)
@@ -3085,6 +3126,7 @@ function bindEvents() {
 
   $("layer-sgrid").onclick = () => { showStructGrid = !showStructGrid; syncStatusChips(); renderCanvas() }
   $("layer-fond").onclick = () => { showFoundation = !showFoundation; syncStatusChips(); renderCanvas() }
+  $("layer-roof").onclick = () => { showRoofPlan = !showRoofPlan; syncStatusChips(); renderCanvas() }
   $("layer-cols").onclick = () => { showCols = !showCols; syncStatusChips(); renderCanvas() }
   $("layer-mep").onclick = () => { showMep = !showMep; syncStatusChips(); renderCanvas() }
   $("layer-furn").onclick = () => { showFurn = !showFurn; syncStatusChips(); renderCanvas() }

@@ -514,23 +514,90 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
             subtotal_formatted: format_idr(c_sub)
         })
 
-        let roof_m2 = decimal.Decimal.from_i64(roof_footprint_mm2).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
-        let (r_item, r_def, r_ov) = resolve_item(doc, "roof_bajaringan", zone)
-        let slope_mul = decimal.Decimal.from_i64_scale(125, 2u8) catch { _ => decimal.Decimal.ONE }
-        let r_qty = roof_m2.mul_rounded(slope_mul, 2u8, .HalfEven) catch { _ => roof_m2 }
-        let r_sub = calc_idr(r_qty, r_item.unit_price_idr)
-        line_totals.push(decimal.Decimal.from_i64(r_sub))
+        // Detailed Roof Structure & Covering based on roof_style (Pelana / Limasan / Datar)
+        // Compute roof overhang envelope from uppermost floor walls (fallback to roof_footprint_mm2)
+        let top_doc = floor_docs[floor_count - 1].clone()
+        let rmin_x: i64 = 1_000_000_000
+        let rmax_x: i64 = -1_000_000_000
+        let rmin_y: i64 = 1_000_000_000
+        let rmax_y: i64 = -1_000_000_000
+        for w in top_doc.walls {
+            if !w.kind.is_structural() { continue }
+            for v in top_doc.vertices {
+                if v.id == w.a || v.id == w.b {
+                    if v.pos.x < rmin_x { rmin_x = v.pos.x }
+                    if v.pos.x > rmax_x { rmax_x = v.pos.x }
+                    if v.pos.y < rmin_y { rmin_y = v.pos.y }
+                    if v.pos.y > rmax_y { rmax_y = v.pos.y }
+                }
+            }
+        }
+        let is_flat_roof = doc.roof_style == "datar"
+        let ovh: i64 = if is_flat_roof { 150 } else { 800 }
+        let (r_span_x, r_span_y) = if rmin_x < rmax_x && rmin_y < rmax_y {
+            (rmax_x - rmin_x + 2 * ovh, rmax_y - rmin_y + 2 * ovh)
+        } else {
+            (doc.lot_width_mm, doc.lot_depth_mm)
+        }
+        let slope_pct: i64 = if is_flat_roof { 100 } else { 116 }
+        let sloped_roof_mm2 = ((r_span_x * r_span_y) * slope_pct) / 100
+        let roof_area_dec = decimal.Decimal.from_i64(sloped_roof_mm2).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
+        let listplank_m_dec = decimal.Decimal.from_i64(2 * (r_span_x + r_span_y)).div_rounded(thousand, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
+
+        if is_flat_roof {
+            let (dw_item, dw_def, dw_ov) = resolve_item(doc, "roof_dak_waterproof", zone)
+            let dw_sub = calc_idr(roof_area_dec, dw_item.unit_price_idr)
+            line_totals.push(decimal.Decimal.from_i64(dw_sub))
+            lines.push(RabLine {
+                category: dw_item.category, sku: dw_item.sku, label: dw_item.label,
+                qty_display: roof_area_dec.to_str(), unit: dw_item.unit,
+                unit_price_idr: dw_item.unit_price_idr, default_unit_price_idr: dw_def,
+                is_overridden: dw_ov, subtotal_idr: dw_sub, subtotal_formatted: format_idr(dw_sub),
+            })
+        } else {
+            let roof_m2_x100 = sloped_roof_mm2 / 10_000
+            let c75_bars = (roof_m2_x100 * 68 + 9_999) / 10_000
+            let reng_bars = (roof_m2_x100 * 82 + 9_999) / 10_000
+
+            let (c75_it, c75_def, c75_ov) = resolve_item(doc, "roof_c75", zone)
+            let c75_sub = calc_idr(decimal.Decimal.from_i64(c75_bars), c75_it.unit_price_idr)
+            line_totals.push(decimal.Decimal.from_i64(c75_sub))
+            lines.push(RabLine {
+                category: c75_it.category, sku: c75_it.sku, label: c75_it.label,
+                qty_display: "${c75_bars}", unit: c75_it.unit,
+                unit_price_idr: c75_it.unit_price_idr, default_unit_price_idr: c75_def,
+                is_overridden: c75_ov, subtotal_idr: c75_sub, subtotal_formatted: format_idr(c75_sub),
+            })
+
+            let (rg_it, rg_def, rg_ov) = resolve_item(doc, "roof_reng", zone)
+            let rg_sub = calc_idr(decimal.Decimal.from_i64(reng_bars), rg_it.unit_price_idr)
+            line_totals.push(decimal.Decimal.from_i64(rg_sub))
+            lines.push(RabLine {
+                category: rg_it.category, sku: rg_it.sku, label: rg_it.label,
+                qty_display: "${reng_bars}", unit: rg_it.unit,
+                unit_price_idr: rg_it.unit_price_idr, default_unit_price_idr: rg_def,
+                is_overridden: rg_ov, subtotal_idr: rg_sub, subtotal_formatted: format_idr(rg_sub),
+            })
+
+            let (r_item, r_def, r_ov) = resolve_item(doc, "roof_bajaringan", zone)
+            let r_sub = calc_idr(roof_area_dec, r_item.unit_price_idr)
+            line_totals.push(decimal.Decimal.from_i64(r_sub))
+            lines.push(RabLine {
+                category: r_item.category, sku: r_item.sku, label: r_item.label,
+                qty_display: roof_area_dec.to_str(), unit: r_item.unit,
+                unit_price_idr: r_item.unit_price_idr, default_unit_price_idr: r_def,
+                is_overridden: r_ov, subtotal_idr: r_sub, subtotal_formatted: format_idr(r_sub),
+            })
+        }
+
+        let (lp_it, lp_def, lp_ov) = resolve_item(doc, "roof_listplank", zone)
+        let lp_sub = calc_idr(listplank_m_dec, lp_it.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(lp_sub))
         lines.push(RabLine {
-            category: r_item.category
-            sku: r_item.sku
-            label: r_item.label
-            qty_display: r_qty.to_str()
-            unit: r_item.unit
-            unit_price_idr: r_item.unit_price_idr
-            default_unit_price_idr: r_def
-            is_overridden: r_ov
-            subtotal_idr: r_sub
-            subtotal_formatted: format_idr(r_sub)
+            category: lp_it.category, sku: lp_it.sku, label: lp_it.label,
+            qty_display: listplank_m_dec.to_str(), unit: lp_it.unit,
+            unit_price_idr: lp_it.unit_price_idr, default_unit_price_idr: lp_def,
+            is_overridden: lp_ov, subtotal_idr: lp_sub, subtotal_formatted: format_idr(lp_sub),
         })
     }
 

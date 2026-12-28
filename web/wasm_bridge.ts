@@ -208,6 +208,26 @@ export interface FoundationPlan {
   footplat_count: number
 }
 
+export interface RoofLine {
+  a: PtMm
+  b: PtMm
+  kind: "eave" | "ridge" | "hip" | "truss" | "slope_arrow" | string
+}
+export interface RoofPlan {
+  roof_style: string
+  overhang_mm: number
+  pitch_deg: number
+  eave_min_x: number
+  eave_min_y: number
+  eave_max_x: number
+  eave_max_y: number
+  lines: RoofLine[]
+  roof_area_m2_x100: number
+  c75_bars: number
+  reng_bars: number
+  listplank_m_x100: number
+}
+
 export interface EvalSnapshot {
   rev: number
   bounds: { min_x: number; min_y: number; max_x: number; max_y: number }
@@ -233,6 +253,7 @@ export interface EvalSnapshot {
   floors_iso: FloorIsoData[]
   elevation: ElevationPack
   foundation: FoundationPlan
+  roof_plan: RoofPlan
   rooms: RoomFace[]
   auto_dims: {
     a: PtMm
