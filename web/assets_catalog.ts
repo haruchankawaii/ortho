@@ -32,11 +32,19 @@ export interface FootprintBox {
   fixtureId?: number
 }
 
+export interface DoorSwingZone {
+  code: string
+  corners: [number, number][]
+  center: PtMm
+}
+
 export interface CollisionCheckResult {
   ok: boolean
   reason: string
   collidedLabel: string | null
+  doorWarning: string | null
   occupied: FootprintBox[]
+  doorZones: DoorSwingZone[]
 }
 
 export const DEFAULT_ASSET_CATALOG: AssetCatalogItem[] = [
@@ -538,6 +546,64 @@ function polysOverlapSAT(a: [number, number][], b: [number, number][]): boolean 
   return true
 }
 
+/** Compute 2D sweep clearance zones of every hinged door (DoorSingle/DoorDouble) on the active floor (#063). */
+export function computeDoorSwingZones(doc: PlanDoc): DoorSwingZone[] {
+  const vMap = new Map(doc.vertices.map(v => [v.id, v.pos]))
+  const wMap = new Map(doc.walls.map(w => [w.id, w]))
+  const zones: DoorSwingZone[] = []
+  for (const o of doc.openings) {
+    const k = o.kind as any
+    if (!k || (!k.DoorSingle && !k.DoorDouble)) continue
+    const w = wMap.get(o.wall_id)
+    if (!w) continue
+    const pa = vMap.get(w.a), pb = vMap.get(w.b)
+    if (!pa || !pb) continue
+    const dx = pb.x - pa.x, dy = pb.y - pa.y
+    const len = Math.hypot(dx, dy)
+    if (len < 100) continue
+    const ux = dx / len, uy = dy / len
+    const nx = -uy, ny = ux
+    const swingOut = Boolean(k.DoorSingle?.swing_out ?? k.DoorDouble?.swing_out)
+    const signN = swingOut ? -1 : 1
+    const depth = k.DoorDouble ? Math.round(o.width_mm * 0.52) : Math.round(o.width_mm * 0.92)
+    const s0 = o.offset_mm
+    const s1 = o.offset_mm + o.width_mm
+    const baseOff = w.thickness_mm * 0.5
+    const cx = pa.x + ux * ((s0 + s1) * 0.5) + nx * signN * (baseOff + depth * 0.5)
+    const cy = pa.y + uy * ((s0 + s1) * 0.5) + ny * signN * (baseOff + depth * 0.5)
+    const rotDeg = (Math.atan2(uy, ux) * 180) / Math.PI
+    zones.push({
+      code: o.code || "P",
+      corners: obbCornersMm(cx, cy, o.width_mm, depth, rotDeg, 20),
+      center: { x: Math.round(cx), y: Math.round(cy) },
+    })
+  }
+  return zones
+}
+
+/** Magnetic alignment with neighboring furniture axes within 140mm (#063). */
+export function snapAlignWithFurniture(
+  doc: PlanDoc,
+  pos: PtMm,
+  ignoreFixtureId?: number,
+): { pos: PtMm; guideX: number | null; guideY: number | null } {
+  let bestDx = 140
+  let bestDy = 140
+  let outX = pos.x
+  let outY = pos.y
+  let guideX: number | null = null
+  let guideY: number | null = null
+  for (const f of doc.fixtures) {
+    if (ignoreFixtureId !== undefined && f.id === ignoreFixtureId) continue
+    if (NON_BLOCKING_FIXTURE_KINDS.has(f.kind)) continue
+    const dx = Math.abs(f.pos.x - pos.x)
+    const dy = Math.abs(f.pos.y - pos.y)
+    if (dx < bestDx) { bestDx = dx; outX = f.pos.x; guideX = f.pos.x }
+    if (dy < bestDy) { bestDy = dy; outY = f.pos.y; guideY = f.pos.y }
+  }
+  return { pos: { x: outX, y: outY }, guideX, guideY }
+}
+
 /**
  * Interior 1:1 Footprint Collision & Clearance Check:
  * Prevents 3D meshes and furniture from overlapping/merging while allowing floors to be changed
@@ -550,10 +616,12 @@ export function checkInteriorPlacement(
   ignoreFixtureId?: number,
 ): CollisionCheckResult {
   const occupied: FootprintBox[] = []
+  const doorZones = candidate.mount === "floor" ? computeDoorSwingZones(doc) : []
   // Strict anti-merge guard: expand candidate & existing furniture boxes by +10mm per side (20mm gap, zero penetration!)
   const candVerts = obbCornersMm(candidate.x_mm, candidate.y_mm, candidate.width_mm, candidate.depth_mm, candidate.rot_deg, -10)
 
   let collidedLabel: string | null = null
+  let doorWarning: string | null = null
 
   // 1. Collect all same-mount existing fixtures on the active floor & check SAT OBB overlap
   for (const f of doc.fixtures) {
@@ -638,18 +706,33 @@ export function checkInteriorPlacement(
     }
   }
 
+  // 3. Check door swing clearance warning (helps prevent ARCH001 before dropping!)
+  if (!collidedLabel && candidate.mount === "floor" && doorZones.length > 0) {
+    const doorCheckVerts = obbCornersMm(candidate.x_mm, candidate.y_mm, candidate.width_mm, candidate.depth_mm, candidate.rot_deg, 25)
+    for (const dz of doorZones) {
+      if (polysOverlapSAT(doorCheckVerts, dz.corners)) {
+        doorWarning = `Dekat ayunan pintu ${dz.code}`
+        break
+      }
+    }
+  }
+
   if (collidedLabel) {
     return {
       ok: false,
       reason: `Area Merah: bertabrakan dengan ${collidedLabel}`,
       collidedLabel,
+      doorWarning,
       occupied,
+      doorZones,
     }
   }
   return {
     ok: true,
-    reason: "Area Hijau: kosong, siap ditempatkan",
+    reason: doorWarning ? `Area Hijau (${doorWarning})` : "Area Hijau: kosong, siap ditempatkan",
     collidedLabel: null,
+    doorWarning,
     occupied,
+    doorZones,
   }
 }

@@ -15,6 +15,7 @@ import {
   inspectGlbDimensionsMm,
   obbCornersMm,
   resolveCatalogForFixture,
+  snapAlignWithFurniture,
   snapAssetToArchitecture,
 } from "./assets_catalog"
 
@@ -89,8 +90,10 @@ let active3DCamPreset = "exterior"
 let splitCompare3DSnapA: string | null = null
 let splitCompare3DActive = false
 let draggingCatalogAssetId: string | null = null
-let drag2DAssetPreview: { item: AssetCatalogItem; pos: PtMm; rot_deg: number; check: CollisionCheckResult } | null = null
+let drag2DAssetPreview: { item: AssetCatalogItem; pos: PtMm; rot_deg: number; check: CollisionCheckResult; guideX?: number | null; guideY?: number | null } | null = null
 let dragFixturePreviewPos: PtMm | null = null
+let dragFixtureRotDeg = 0
+let dragFixtureGuides: { x: number | null; y: number | null } = { x: null, y: null }
 let dragFixtureCheck: CollisionCheckResult | null = null
 let drag3DState: {
   fixtureId: number
@@ -855,6 +858,7 @@ function syncSplitCompareOverlay() {
 let picked3DTarget:
   | { kind: "wall"; wallId: number; floorIdx: number; floorName: string; finish: string }
   | { kind: "fixture"; fixtureId: number; floorIdx: number; floorName: string; label: string; rotDeg: number }
+  | { kind: "room"; roomId: number; roomName: string; floorSku: string; centroid: PtMm; floorIdx: number }
   | { kind: "roof" }
   | null = null
 
@@ -966,6 +970,28 @@ function handlePick3DRay(origin: [number, number, number], dir: [number, number,
     if (rT !== null && rT < bestT) {
       bestT = rT
       bestHit = { kind: "roof" }
+    }
+  }
+
+  // Test room floor plane on active floor so user can click ANY room floor in 3D to swap floor material freely (#063)!
+  if (dy < -1e-4) {
+    const floorY = (doc.floor_elevation_mm || 0) * 0.001 + 0.015
+    const ft = (floorY - oy) / dy
+    if (ft > 0.05 && ft < bestT) {
+      const wx = (ox + dx * ft) * 1000
+      const wy = -(oz + dz * ft) * 1000
+      const hitRoom = snap.rooms.find(r => r.polygon.length >= 3 && pointInPoly({ x: wx, y: wy }, r.polygon))
+      if (hitRoom) {
+        bestT = ft
+        bestHit = {
+          kind: "room",
+          roomId: hitRoom.id,
+          roomName: hitRoom.name,
+          floorSku: hitRoom.floor_sku,
+          centroid: hitRoom.centroid,
+          floorIdx: doc.active_floor,
+        }
+      }
     }
   }
 
@@ -1095,6 +1121,9 @@ function handleDrag3DMove(clientX: number, clientY: number) {
       pos = snapped.pos
       rotDeg = snapped.rot_deg
     }
+  } else {
+    const aligned = snapAlignWithFurniture(doc, pos, drag3DState.fixtureId)
+    pos = aligned.pos
   }
   const cand: FootprintBox = {
     x_mm: pos.x,
@@ -1120,8 +1149,8 @@ function handleDrag3DMove(clientX: number, clientY: number) {
   })
   pushFootprintOverlays3D(cand, check, drag3DState.floorElevMm)
   setFeedback(check.ok
-    ? `AREA HIJAU (Kosong): lepas untuk memindahkan '${drag3DState.label}'.`
-    : `AREA MERAH: ${check.reason} (geser ke area hijau).`, !check.ok)
+    ? `AREA HIJAU${check.doorWarning ? ` (${check.doorWarning})` : " (Kosong)"}: lepas untuk memindahkan '${drag3DState.label}' (tekan R putar 90°, Shift+R 15°).`
+    : `AREA MERAH: ${check.reason} (geser ke area hijau atau tekan R).`, !check.ok)
 }
 
 function handleDrag3DEnd() {
@@ -1298,6 +1327,39 @@ function render3DMatBar() {
       }, `${target.label} dihapus dari 3D & 2D.`)
     }
     $("v3d-mat-close").onclick = () => { picked3DTarget = null; viewer3d?.setFootprintOverlays([]); render3DMatBar() }
+    return
+  }
+  if (picked3DTarget.kind === "room") {
+    const target = picked3DTarget
+    const floorOpts: [string, string][] = [
+      ["floor_granit_60", "Granit 60x60"],
+      ["floor_parket_oak", "Parket Oak"],
+      ["floor_keramik_km_30", "Keramik 30"],
+      ["floor_teras_batu", "Batu Teras"],
+      ["floor_paving", "Paving"],
+      ["floor_rumput", "Rumput"],
+    ]
+    bar.innerHTML = `
+      <div class="v3d-mat-head mono">
+        <span>3D LANTAI · ${target.roomName}</span>
+        <button id="v3d-mat-close" type="button" class="btn-flat mono" style="padding:1px 5px">x</button>
+      </div>
+      <div class="mono" style="font-size:9.5px;color:var(--muted)">Ganti lantai bebas 100% tanpa bergantung Area Merah/Hijau</div>
+      <div class="v3d-mat-row mono">
+        ${floorOpts.map(([sku, lbl]) => `<button type="button" class="v3d-fin-btn ${target.floorSku === sku ? "active" : ""}" data-fl-sku="${sku}">${lbl}</button>`).join("")}
+      </div>
+    `
+    bar.querySelectorAll<HTMLButtonElement>("[data-fl-sku]").forEach(btn => {
+      btn.onclick = () => {
+        const sku = btn.dataset.flSku!
+        if (runCmd({ SetRoomMeta: { anchor: target.centroid, name: target.roomName, floor_sku: sku } })) {
+          picked3DTarget = { ...target, floorSku: sku }
+          setFeedback(`Material lantai '${target.roomName}' diubah ke ${btn.textContent} (bebas kolisi, 3D + 2D + RAB sinkron).`)
+          render3DMatBar()
+        }
+      }
+    })
+    $("v3d-mat-close").onclick = () => { picked3DTarget = null; render3DMatBar() }
     return
   }
   if (picked3DTarget.kind === "wall") {
@@ -4782,6 +4844,22 @@ function renderGhostPreviews() {
       }
       ctx.restore()
     }
+    // 0. Door swing clearance amber zones (helps prevent ARCH001 before dropping!)
+    for (const dz of check.doorZones) {
+      const pts = dz.corners.map(([x, y]) => worldToScreen({ x, y }))
+      ctx.save()
+      ctx.fillStyle = "rgba(217, 119, 6, 0.14)"
+      ctx.strokeStyle = "#B45309"
+      ctx.lineWidth = 1.1
+      ctx.setLineDash([4, 3])
+      ctx.beginPath()
+      ctx.moveTo(pts[0].x, pts[0].y)
+      for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y)
+      ctx.closePath()
+      ctx.fill()
+      ctx.stroke()
+      ctx.restore()
+    }
     // 1. All existing occupied objects -> RED Area Merah
     for (const occ of check.occupied) {
       drawObb(occ, "rgba(220, 38, 38, 0.22)", "#DC2626", true, "TERISI")
@@ -4794,13 +4872,32 @@ function renderGhostPreviews() {
     }
     const cScr = worldToScreen({ x: cand.x_mm, y: cand.y_mm })
     const lbl = check.ok
-      ? `AREA HIJAU (KOSONG): ${cand.label} (${Math.round(cand.width_mm / 10)}x${Math.round(cand.depth_mm / 10)} cm)`
+      ? `AREA HIJAU${check.doorWarning ? ` (${check.doorWarning})` : " (KOSONG)"}: ${cand.label} (${Math.round(cand.width_mm / 10)}x${Math.round(cand.depth_mm / 10)} cm)`
       : `AREA MERAH: ${check.collidedLabel}`
     drawTooltip(cScr.x, cScr.y - (Math.max(cand.width_mm, cand.depth_mm) * zoom) * 0.5 - 14, lbl, !check.ok)
   }
 
+  const drawAlignGuides2D = (gx: number | null | undefined, gy: number | null | undefined) => {
+    if (gx == null && gy == null) return
+    const rect = canvas.getBoundingClientRect()
+    ctx.save()
+    ctx.strokeStyle = "#0F766E"
+    ctx.lineWidth = 1.1
+    ctx.setLineDash([5, 4])
+    if (gx != null) {
+      const sx = worldToScreen({ x: gx, y: 0 }).x
+      ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, rect.height); ctx.stroke()
+    }
+    if (gy != null) {
+      const sy = worldToScreen({ x: 0, y: gy }).y
+      ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(rect.width, sy); ctx.stroke()
+    }
+    ctx.restore()
+  }
+
   if (drag2DAssetPreview) {
     const dp = drag2DAssetPreview
+    drawAlignGuides2D(dp.guideX, dp.guideY)
     drawFootprintZones2D({
       x_mm: dp.pos.x,
       y_mm: dp.pos.y,
@@ -4817,6 +4914,7 @@ function renderGhostPreviews() {
     if (f) {
       const cat = resolveCatalogForFixture(f, assetCatalog)
       const eff = effectiveFootprintMm(f, cat)
+      drawAlignGuides2D(dragFixtureGuides.x, dragFixtureGuides.y)
       drawFootprintZones2D({
         x_mm: dragFixturePreviewPos.x,
         y_mm: dragFixturePreviewPos.y,
@@ -4824,7 +4922,7 @@ function renderGhostPreviews() {
         depth_mm: eff.depth_mm,
         height_mm: cat?.height_mm || 1000,
         mount_z_mm: cat?.mount_z_mm || 0,
-        rot_deg: f.rot_deg,
+        rot_deg: dragFixtureRotDeg,
         mount: cat?.mount ?? "floor",
         label: f.label || f.kind,
         fixtureId: f.id,
@@ -5493,7 +5591,10 @@ function bindEvents() {
           }
           clearMultiSelection()
           selectEntity("fixture", hitFix)
+          const hitObj = doc.fixtures.find(x => x.id === hitFix)
           draggingFixtureId = hitFix
+          dragFixtureRotDeg = hitObj?.rot_deg ?? 0
+          dragFixtureGuides = { x: null, y: null }
           dragInitialDoc = structuredClone(doc)
           dragMoved = false
           return
@@ -5985,23 +6086,25 @@ function bindEvents() {
       if (f) {
         const cat = resolveCatalogForFixture(f, assetCatalog)
         const eff = effectiveFootprintMm(f, cat)
+        const aligned = snapAlignWithFurniture(doc, currentSnap.pos, f.id)
+        dragFixtureGuides = { x: aligned.guideX, y: aligned.guideY }
         const cand: FootprintBox = {
-          x_mm: currentSnap.pos.x,
-          y_mm: currentSnap.pos.y,
+          x_mm: aligned.pos.x,
+          y_mm: aligned.pos.y,
           width_mm: eff.width_mm,
           depth_mm: eff.depth_mm,
           height_mm: cat?.height_mm || 1000,
           mount_z_mm: cat?.mount_z_mm || 0,
-          rot_deg: f.rot_deg,
+          rot_deg: dragFixtureRotDeg,
           mount: cat?.mount ?? "floor",
           label: f.label || f.kind,
           fixtureId: f.id,
         }
-        dragFixturePreviewPos = { ...currentSnap.pos }
+        dragFixturePreviewPos = { ...aligned.pos }
         dragFixtureCheck = checkInteriorPlacement(doc, assetCatalog, cand, f.id)
         dragMoved = true
         setFeedback(dragFixtureCheck.ok
-          ? `AREA HIJAU (Kosong): lepas untuk memindahkan '${cand.label}'.`
+          ? `AREA HIJAU${dragFixtureCheck.doorWarning ? ` (${dragFixtureCheck.doorWarning})` : " (Kosong)"}: lepas untuk memindahkan '${cand.label}' (R putar 90°, Shift+R 15°).`
           : `AREA MERAH: ${dragFixtureCheck.reason}`, !dragFixtureCheck.ok)
       }
     }
@@ -6085,12 +6188,13 @@ function bindEvents() {
           if (!previewCheck.ok) {
             setFeedback(`Dibatalkan (Area Merah): '${f?.label || "Objek"}' tidak boleh menyatu dengan ${previewCheck.collidedLabel}.`, true)
           } else if (f) {
-            const res = engine.apply(doc, { MoveFixture: { fixture_id: f.id, to: previewPos, rot_deg: f.rot_deg } })
+            const res = engine.apply(doc, { MoveFixture: { fixture_id: f.id, to: previewPos, rot_deg: dragFixtureRotDeg } })
             if (res.ok) {
               commitDoc(normalizeDoc(res.doc), `AREA HIJAU: Posisi '${f.label}' diperbarui (bisa Undo Ctrl+Z).`)
             }
           }
         }
+        dragFixtureGuides = { x: null, y: null }
         dragInitialDoc = null
         dragMoved = false
         renderCanvas()
@@ -6239,8 +6343,59 @@ function bindEvents() {
     else if (k === "5") setViewMode("3d")
     else if (k === "g") { showGrid = !showGrid; syncStatusChips(); renderCanvas() }
     else if (k === "r") {
-      if (tool === "fixture") { fixtureRotDeg = (fixtureRotDeg + 90) % 360; renderToolOptions(); renderCanvas() }
-      else if (tool === "door") cycleDoorSwing()
+      const step = e.shiftKey ? 15 : 90
+      if (drag3DState && viewer3d) {
+        drag3DState.rot_deg = (drag3DState.rot_deg + step) % 360
+        const cand: FootprintBox = {
+          x_mm: drag3DState.curPos.x,
+          y_mm: drag3DState.curPos.y,
+          width_mm: drag3DState.width_mm,
+          depth_mm: drag3DState.depth_mm,
+          height_mm: drag3DState.height_mm,
+          mount_z_mm: drag3DState.mount_z_mm,
+          rot_deg: drag3DState.rot_deg,
+          mount: drag3DState.mount,
+          label: drag3DState.label,
+          fixtureId: drag3DState.fixtureId,
+        }
+        drag3DState.check = checkInteriorPlacement(doc, assetCatalog, cand, drag3DState.fixtureId)
+        viewer3d.setDragAssetOverride(drag3DState.fixtureId, {
+          x_m: drag3DState.curPos.x * 0.001,
+          y_m: (drag3DState.floorElevMm + drag3DState.mount_z_mm) * 0.001,
+          z_m: -drag3DState.curPos.y * 0.001,
+          rot_rad: (drag3DState.rot_deg * Math.PI) / 180,
+        })
+        pushFootprintOverlays3D(cand, drag3DState.check, drag3DState.floorElevMm)
+        setFeedback(`Putar ${drag3DState.rot_deg}° (${drag3DState.check.ok ? "AREA HIJAU" : `AREA MERAH: ${drag3DState.check.collidedLabel}`}).`, !drag3DState.check.ok)
+      } else if (draggingFixtureId != null && dragFixturePreviewPos) {
+        dragFixtureRotDeg = (dragFixtureRotDeg + step) % 360
+        const f = doc.fixtures.find(x => x.id === draggingFixtureId)
+        if (f) {
+          const cat = resolveCatalogForFixture(f, assetCatalog)
+          const eff = effectiveFootprintMm(f, cat)
+          dragFixtureCheck = checkInteriorPlacement(doc, assetCatalog, {
+            x_mm: dragFixturePreviewPos.x,
+            y_mm: dragFixturePreviewPos.y,
+            width_mm: eff.width_mm,
+            depth_mm: eff.depth_mm,
+            height_mm: cat?.height_mm || 1000,
+            mount_z_mm: cat?.mount_z_mm || 0,
+            rot_deg: dragFixtureRotDeg,
+            mount: cat?.mount ?? "floor",
+            label: f.label || f.kind,
+            fixtureId: f.id,
+          }, f.id)
+          dragMoved = true
+          renderCanvas()
+        }
+      } else if (draggingCatalogAssetId != null || tool === "fixture") {
+        fixtureRotDeg = (fixtureRotDeg + step) % 360
+        renderToolOptions()
+        renderCanvas()
+      } else if (viewMode === "3d" && picked3DTarget?.kind === "fixture") {
+        const btn = document.getElementById(e.shiftKey ? "v3d-fix-rot15" : "v3d-fix-rot") as HTMLButtonElement | null
+        btn?.click()
+      } else if (tool === "door") cycleDoorSwing()
       else if (tool === "select" && selectedFixtureId != null) rotateSelectedFixture()
       else if (tool === "select" && selectedOpeningId != null) flipSelectedOpening()
     } else if (k === "/" || (k >= "0" && k <= "9") || k === "@") {
@@ -7140,9 +7295,10 @@ function bindEvents() {
           const rect = canvas.getBoundingClientRect()
           const rawPt = screenToWorld(e.clientX - rect.left, e.clientY - rect.top)
           const placed = snapAssetToArchitecture(doc, rawPt, item, fixtureRotDeg)
+          const aligned = placed.snappedWall ? { pos: placed.pos, guideX: null, guideY: null } : snapAlignWithFurniture(doc, placed.pos)
           const cand: FootprintBox = {
-            x_mm: placed.pos.x,
-            y_mm: placed.pos.y,
+            x_mm: aligned.pos.x,
+            y_mm: aligned.pos.y,
             width_mm: item.width_mm,
             depth_mm: item.depth_mm,
             height_mm: item.height_mm,
@@ -7152,7 +7308,7 @@ function bindEvents() {
             label: item.name,
           }
           const check = checkInteriorPlacement(doc, assetCatalog, cand)
-          drag2DAssetPreview = { item, pos: placed.pos, rot_deg: placed.rot_deg, check }
+          drag2DAssetPreview = { item, pos: aligned.pos, rot_deg: placed.rot_deg, check, guideX: aligned.guideX, guideY: aligned.guideY }
           renderCanvas()
         }
       }

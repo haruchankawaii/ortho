@@ -410,6 +410,34 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 
 ---
 
+## Roadmap Fase 21 (v4.2 — Interior Studio Pro, PDF 12 Lembar & 3D Zero-Lag)
+
+### #063 — Milestone 21.1: Klik Lantai Langsung di 3D, Putar Sambil Drag (`R`/`Shift+R`), Alignment Guide & Zona Ayun Pintu
+- **Status:** Done
+- **Target:**
+  - [x] Raycast klik lantai ruang langsung di Viewport 3D (`picked3DTarget.kind === "room"`) untuk mengganti material lantai bebas 100% tanpa bergantung Area Merah/Hijau, sinkron instan ke 3D, 2D, dan RAB.
+  - [x] Putar furnitur sambil menyeret (`R` +90° / `Shift+R` +15°) pada drag 3D, drag 2D, dan drag katalog aset, disertai *magnetic alignment guide* antar-furnitur (`snapAlignWithFurniture`) dan pratinjau **Zona Ayun Pintu** (`computeDoorSwingZones`) guna mencegah `ARCH001`.
+
+### #064 — Milestone 21.2: Upgrade Paket Gambar Kerja PBG/IMB PDF ke 12 Lembar (RCP Plafon + Pola Lantai & Inventaris Interior)
+- **Status:** Planned
+- **Target:**
+  - [ ] Lembar 11/12: **Denah Plafon (Reflected Ceiling Plan)** dengan garis *drop ceiling* 38cm, jalur *LED Cove* 3000K, elevasi plafon, dan titik *downlight*.
+  - [ ] Lembar 12/12: **Denah Pola & Finishing Lantai + Daftar Inventaris Aset Interior 1:1** per ruangan lintas lantai.
+
+### #065 — Milestone 21.3: Estimasi RAB Paket Interior (BOQ Furnitur) & Material Finishing Baru (Vinyl SPC, Terrazzo, Travertine, Fluted)
+- **Status:** Planned
+- **Target:**
+  - [ ] Toggle RAB **"Bangunan Saja" vs "Bangunan + Interior"** dengan tabel BOQ furnitur 1:1 (harga per aset dapat di-edit inline & masuk `.XLSX`).
+  - [ ] Material finishing tambahan (*Vinyl SPC*, *Terrazzo*, *Marmer Travertine*, *Wall Panel Fluted*) sinkron 2D, 3D PBR, dan RAB.
+
+### #066 — Milestone 21.4: 3D Shell Cache Zero-Lag, Linter Kernel `INT001` & Rilis Ortho v4.2.0
+- **Status:** Planned
+- **Target:**
+  - [ ] Pemisahan revisi `shellRev` vs `fixtureRev` agar geser/putar/pasang furnitur di 3D tidak mengekspor ulang mesh rumah (0ms lag).
+  - [ ] Linter kernel `INT001` di `ortho_lint` + Smart Copilot Auto-Fix pemisah tabrakan furnitur, verifikasi browser menyeluruh, dan paket rilis **Ortho v4.2.0**.
+
+---
+
 ## Backlog Polish Visual
 
 ### #001 — Visual Polish: Swiss International UI Refinement
