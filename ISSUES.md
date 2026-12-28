@@ -299,9 +299,9 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Elevasi per ruang (`elevation_mm` di `RoomMeta` / `RoomFace` + `SetRoomElevation`) terproyeksi nyata ke 2D, 3D (`mesh3d.blood`), & Potongan A–A/B–B (`elevation.blood`).
 
 ### #045 — Milestone 13.2: Polar Tracking (30°/45°/60°) & Preset Kualitas Material 1-Klik
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Toggle `F10 POLAR` untuk sudut 30°/45°/60° di kanvas 2D + paket kualitas 1-klik (*Ekonomis / Standar / Premium Luxury*) sinkron 2D, 3D, & RAB.
+  - [x] Toggle `F10 POLAR` untuk sudut 15°/30°/45°/60°/90° lengkap dengan garis pandu polar di kanvas 2D + paket kualitas 1-klik (*Ekonomis / Standar / Premium*) di tab `RAB` & Smart Copilot sinkron 2D, 3D, & RAB.
 
 ### #046 — Milestone 14.1: Ekspor Excel `.XLSX` Multi-Sheet Berumus Hidup (Pure-Blood) & Custom Studio Logo PDF
 - **Status:** Planned

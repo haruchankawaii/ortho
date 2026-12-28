@@ -77,6 +77,8 @@ let isoPanX = 0
 let isoPanY = 0
 let isoOrbiting = false
 let orthoLock = true
+let polarLock = false
+let polarSnappedDeg: number | null = null
 let osnapEnabled = true
 let showGrid = true
 let showStructGrid = true
@@ -3591,11 +3593,22 @@ function renderIsoCanvas(w: number, h: number) {
 function renderGhostPreviews() {
   const sp = worldToScreen(currentSnap.pos)
 
-  // Wall chain ghost + AutoCAD Dynamic Input HUD
+  // Wall chain ghost + AutoCAD Dynamic Input HUD + Polar Tracking Ray (#045)
   if (tool === "wall" && wallAnchor) {
     const a = worldToScreen(wallAnchor)
     ctx.save()
-    ctx.strokeStyle = "#E63312"
+    if (polarLock && polarSnappedDeg != null) {
+      const rad = (polarSnappedDeg * Math.PI) / 180
+      const rayLen = 2400
+      ctx.strokeStyle = "#0F6B46"
+      ctx.lineWidth = 1.1
+      ctx.setLineDash([6, 4])
+      ctx.beginPath()
+      ctx.moveTo(a.x - Math.cos(rad) * 140, a.y + Math.sin(rad) * 140)
+      ctx.lineTo(a.x + Math.cos(rad) * rayLen, a.y - Math.sin(rad) * rayLen)
+      ctx.stroke()
+    }
+    ctx.strokeStyle = "#C92A0E"
     ctx.lineWidth = Math.max(2, wallThickMm * zoom)
     ctx.globalAlpha = 0.25
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(sp.x, sp.y); ctx.stroke()
@@ -3609,7 +3622,9 @@ function renderGhostPreviews() {
     const deg = Math.round((Math.atan2(dy, dx) * 180) / Math.PI)
     const lbl = dynamicInput
       ? `INPUT: ${dynamicInput} cm [Enter]`
-      : `${(lenMm / 1000).toFixed(2)} m / ${deg} deg`
+      : polarLock && polarSnappedDeg != null
+        ? `POLAR ${((polarSnappedDeg % 360) + 360) % 360} deg / ${(lenMm / 1000).toFixed(2)} m`
+        : `${(lenMm / 1000).toFixed(2)} m / ${deg} deg`
     drawTooltip((a.x + sp.x) * 0.5, (a.y + sp.y) * 0.5 - 16, lbl, Boolean(dynamicInput))
     ctx.restore()
   }
@@ -4082,6 +4097,9 @@ function syncStatusChips() {
   const o = $("toggle-ortho")
   o.classList.toggle("active", orthoLock)
   o.textContent = `F8 ORTHO: ${orthoLock ? "ON" : "OFF"}`
+  const p = $("toggle-polar")
+  p.classList.toggle("active", polarLock)
+  p.textContent = `F10 POLAR: ${polarLock ? "ON" : "OFF"}`
   const s = $("toggle-osnap")
   s.classList.toggle("active", osnapEnabled)
   s.textContent = `F3 OSNAP: ${osnapEnabled ? "ON" : "OFF"}`
@@ -4636,15 +4654,46 @@ function bindEvents() {
       return
     }
     const snapRadiusMm = Math.max(120, Math.round(14 / zoom))
+    const activeAnchor = wallAnchor ?? dimStart ?? measureStart
+    const gridStepMm = zoom > 0.08 ? 50 : 100
     currentSnap = engine.snap({
       doc,
       cursor: pointerWorld,
-      ortho_anchor: wallAnchor ?? dimStart ?? measureStart,
-      ortho_lock: orthoLock && draggingFixtureId == null && tool !== "rect",
+      ortho_anchor: activeAnchor,
+      ortho_lock: orthoLock && !polarLock && draggingFixtureId == null && tool !== "rect",
       osnap_enabled: osnapEnabled && draggingFixtureId == null,
-      grid_mm: zoom > 0.08 ? 50 : 100,
+      grid_mm: gridStepMm,
       radius_mm: snapRadiusMm,
     })
+    polarSnappedDeg = null
+    if (polarLock && activeAnchor && draggingFixtureId == null && tool !== "rect") {
+      const strongOsnap = currentSnap.kind === "Endpoint" || currentSnap.kind === "Midpoint" || currentSnap.kind === "Intersection"
+      if (!strongOsnap) {
+        const dx = pointerWorld.x - activeAnchor.x
+        const dy = pointerWorld.y - activeAnchor.y
+        const dist = Math.hypot(dx, dy)
+        if (dist >= 80) {
+          const rawDeg = (Math.atan2(dy, dx) * 180) / Math.PI
+          const stepDeg = 15
+          const nearest = Math.round(rawDeg / stepDeg) * stepDeg
+          if (Math.abs(rawDeg - nearest) <= 6.5) {
+            const rad = (nearest * Math.PI) / 180
+            const qDist = Math.max(gridStepMm, Math.round(dist / gridStepMm) * gridStepMm)
+            currentSnap = {
+              pos: {
+                x: Math.round(activeAnchor.x + Math.cos(rad) * qDist),
+                y: Math.round(activeAnchor.y + Math.sin(rad) * qDist),
+              },
+              kind: `Polar ${((nearest % 360) + 360) % 360} deg`,
+              wall_id: null,
+              vertex_id: null,
+              offset_on_wall_mm: null,
+            }
+            polarSnappedDeg = nearest
+          }
+        }
+      }
+    }
 
     if (draggingSectionCut != null && !readOnlyShareMode) {
       const snappedY = Math.max(100, Math.round(pointerWorld.y / 50) * 50)
@@ -4841,7 +4890,8 @@ function bindEvents() {
       canvas.style.cursor = "grab"
       return
     }
-    if (e.key === "F8") { e.preventDefault(); orthoLock = !orthoLock; syncStatusChips(); return }
+    if (e.key === "F8") { e.preventDefault(); orthoLock = !orthoLock; if (orthoLock) polarLock = false; syncStatusChips(); return }
+    if (e.key === "F10") { e.preventDefault(); polarLock = !polarLock; if (polarLock) orthoLock = false; syncStatusChips(); return }
     if (e.key === "F3") { e.preventDefault(); osnapEnabled = !osnapEnabled; syncStatusChips(); return }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); doUndo(); return }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); doRedo(); return }
@@ -5692,9 +5742,84 @@ function bindEvents() {
     }
   })
 
-  $("toggle-ortho").onclick = () => { orthoLock = !orthoLock; syncStatusChips() }
+  $("toggle-ortho").onclick = () => { orthoLock = !orthoLock; if (orthoLock) polarLock = false; syncStatusChips() }
+  $("toggle-polar").onclick = () => { polarLock = !polarLock; if (polarLock) orthoLock = false; syncStatusChips() }
   $("toggle-osnap").onclick = () => { osnapEnabled = !osnapEnabled; syncStatusChips() }
   $("toggle-grid").onclick = () => { showGrid = !showGrid; syncStatusChips(); renderCanvas() }
+
+  // 1-Click Material Quality Spec Presets (#045)
+  document.querySelectorAll<HTMLButtonElement>("#rab-spec-strip button[data-spec]").forEach(btn => {
+    btn.onclick = () => {
+      if (readOnlyShareMode) { setFeedback("Mode Pratinjau Klien (Read-Only): klik Duplikat & Edit terlebih dahulu."); return }
+      const tier = btn.dataset.spec as "ekonomis" | "standar" | "premium"
+      applySpecPreset(tier)
+      document.querySelectorAll<HTMLButtonElement>("#rab-spec-strip button").forEach(b => b.classList.toggle("active", b === btn))
+    }
+  })
+}
+
+function applySpecPreset(tier: "ekonomis" | "standar" | "premium") {
+  let cur = normalizeDoc(structuredClone(doc))
+  const vMap = new Map(cur.vertices.map(v => [v.id, v.pos]))
+  let minY = Infinity
+  for (const w of cur.walls) {
+    if (w.kind === "SiteBoundary") continue
+    const a = vMap.get(w.a), b = vMap.get(w.b)
+    if (a && b && Math.abs(a.y - b.y) <= 200) {
+      const y = (a.y + b.y) * 0.5
+      if (y < minY) minY = y
+    }
+  }
+  const frontIds = new Set<number>()
+  for (const w of cur.walls) {
+    if (w.kind === "SiteBoundary") continue
+    const a = vMap.get(w.a), b = vMap.get(w.b)
+    if (a && b && Math.abs(a.y - b.y) <= 200 && Math.abs((a.y + b.y) * 0.5 - minY) <= 350) {
+      frontIds.add(w.id)
+    }
+  }
+
+  let frontIdx = 0
+  for (const w of [...cur.walls]) {
+    if (w.kind === "SiteBoundary" || w.kind === "Partition90") continue
+    const nextKind = tier === "ekonomis" ? "Brick150" : "Hebel100"
+    const nextThick = tier === "ekonomis" ? 150 : 100
+    const upd = engine.apply(cur, {
+      UpdateWall: { wall_id: w.id, kind: nextKind, thickness_mm: nextThick, height_mm: w.height_mm },
+    })
+    if (upd.ok) cur = normalizeDoc(upd.doc)
+    let nextFin = "PlasterWhite"
+    if (tier === "standar") nextFin = frontIds.has(w.id) ? "WarmCream" : "PlasterWhite"
+    if (tier === "premium") {
+      if (frontIds.has(w.id)) {
+        nextFin = frontIdx % 2 === 0 ? "AndesiteStone" : "WoodSlats"
+        frontIdx++
+      } else {
+        nextFin = "WarmCream"
+      }
+    }
+    const finRes = engine.apply(cur, { SetWallFinish: { wall_id: w.id, finish: nextFin } })
+    if (finRes.ok) cur = normalizeDoc(finRes.doc)
+  }
+
+  const roofFin = tier === "ekonomis" ? "terracotta" : tier === "standar" ? "charcoal" : "slate"
+  const rRes = engine.apply(cur, { SetRoofFinish: { finish: roofFin } })
+  if (rRes.ok) cur = normalizeDoc(rRes.doc)
+
+  const tmpSnap = engine.evaluate(cur)
+  for (const rm of tmpSnap.rooms) {
+    const rn = rm.name.toLowerCase()
+    if (rm.floor_sku === "floor_void" || rm.floor_sku === "floor_paving" || rm.floor_sku === "floor_rumput") continue
+    if (rn.includes("mandi") || rn.includes("wc") || rn.includes("toilet") || rn.includes("teras") || rn.includes("balkon") || rn.includes("carport") || rn.includes("taman")) continue
+    let sku = "floor_granit_60"
+    if (tier === "ekonomis") sku = "floor_keramik_40"
+    else if (tier === "premium" && (rn.includes("kamar") || rn.includes("suite") || rn.includes("bedroom"))) sku = "floor_parket_oak"
+    const mRes = engine.apply(cur, { SetRoomMeta: { anchor: rm.centroid, name: rm.name, floor_sku: sku } })
+    if (mRes.ok) cur = normalizeDoc(mRes.doc)
+  }
+
+  const label = tier === "ekonomis" ? "Ekonomis (Bata Merah + Keramik 40x40)" : tier === "standar" ? "Standar (Hebel + Granit 60x60 + Charcoal)" : "Premium (Andesit + Kisi Kayu + Parket Oak + Slate)"
+  commitDoc(cur, `Paket spesifikasi ${label} diterapkan (1 langkah Undo).`)
 }
 
 function switchTab(name: string) {

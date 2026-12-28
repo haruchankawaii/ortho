@@ -158,6 +158,61 @@ export function simulateCopilotPrompt(
     }
   }
 
+  // 4b. 1-Click Quality Spec Package Shortcuts (#045)
+  if (low.includes("spek ekonomis") || low.includes("paket ekonomis")) {
+    for (const w of [...cur.walls]) {
+      if (w.kind === "SiteBoundary" || w.kind === "Partition90") continue
+      const u = engine.apply(cur, { UpdateWall: { wall_id: w.id, kind: "Brick150", thickness_mm: 150, height_mm: w.height_mm } })
+      if (u.ok) cur = normalizeDoc(u.doc)
+      const f = engine.apply(cur, { SetWallFinish: { wall_id: w.id, finish: "PlasterWhite" } })
+      if (f.ok) cur = normalizeDoc(f.doc)
+    }
+    apply({ SetRoofFinish: { finish: "terracotta" } }, "Paket Spesifikasi Ekonomis (Bata Merah + Keramik 40x40 + Atap Terracotta)")
+    const tmp = engine.evaluate(cur)
+    for (const r of tmp.rooms) {
+      const rn = r.name.toLowerCase()
+      if (rn.includes("mandi") || r.floor_sku === "floor_void" || r.floor_sku === "floor_paving" || r.floor_sku === "floor_rumput") continue
+      const m = engine.apply(cur, { SetRoomMeta: { anchor: r.centroid, name: r.name, floor_sku: "floor_keramik_40" } })
+      if (m.ok) cur = normalizeDoc(m.doc)
+    }
+  } else if (low.includes("spek premium") || low.includes("paket premium")) {
+    const fronts = new Set(findFrontStructuralWallIds(cur))
+    let fi = 0
+    for (const w of [...cur.walls]) {
+      if (w.kind === "SiteBoundary" || w.kind === "Partition90") continue
+      const u = engine.apply(cur, { UpdateWall: { wall_id: w.id, kind: "Hebel100", thickness_mm: 100, height_mm: w.height_mm } })
+      if (u.ok) cur = normalizeDoc(u.doc)
+      const fin = fronts.has(w.id) ? (fi++ % 2 === 0 ? "AndesiteStone" : "WoodSlats") : "WarmCream"
+      const f = engine.apply(cur, { SetWallFinish: { wall_id: w.id, finish: fin } })
+      if (f.ok) cur = normalizeDoc(f.doc)
+    }
+    apply({ SetRoofFinish: { finish: "slate" } }, "Paket Spesifikasi Premium (Hebel + Fasad Andesit/Kayu + Parket Oak + Atap Slate)")
+    const tmp = engine.evaluate(cur)
+    for (const r of tmp.rooms) {
+      const rn = r.name.toLowerCase()
+      if (rn.includes("mandi") || r.floor_sku === "floor_void" || r.floor_sku === "floor_paving" || r.floor_sku === "floor_rumput") continue
+      const sku = rn.includes("kamar") || rn.includes("suite") ? "floor_parket_oak" : "floor_granit_60"
+      const m = engine.apply(cur, { SetRoomMeta: { anchor: r.centroid, name: r.name, floor_sku: sku } })
+      if (m.ok) cur = normalizeDoc(m.doc)
+    }
+  } else if (low.includes("spek standar") || low.includes("paket standar")) {
+    for (const w of [...cur.walls]) {
+      if (w.kind === "SiteBoundary" || w.kind === "Partition90") continue
+      const u = engine.apply(cur, { UpdateWall: { wall_id: w.id, kind: "Hebel100", thickness_mm: 100, height_mm: w.height_mm } })
+      if (u.ok) cur = normalizeDoc(u.doc)
+      const f = engine.apply(cur, { SetWallFinish: { wall_id: w.id, finish: "PlasterWhite" } })
+      if (f.ok) cur = normalizeDoc(f.doc)
+    }
+    apply({ SetRoofFinish: { finish: "charcoal" } }, "Paket Spesifikasi Standar (Hebel + Granit 60x60 + Atap Charcoal)")
+    const tmp = engine.evaluate(cur)
+    for (const r of tmp.rooms) {
+      const rn = r.name.toLowerCase()
+      if (rn.includes("mandi") || r.floor_sku === "floor_void" || r.floor_sku === "floor_paving" || r.floor_sku === "floor_rumput") continue
+      const m = engine.apply(cur, { SetRoomMeta: { anchor: r.centroid, name: r.name, floor_sku: "floor_granit_60" } })
+      if (m.ok) cur = normalizeDoc(m.doc)
+    }
+  }
+
   // 5. Room Floor Material Upgrades
   const floorSku = low.includes("parket") || low.includes("vinyl") || low.includes("kayu oak")
     ? { sku: "floor_parket_oak", lbl: "Parket Kayu Oak / Vinyl SPC" }

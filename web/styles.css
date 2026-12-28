@@ -1157,6 +1157,31 @@ button:active { transform: translateY(0.5px); }
 }
 .custom-block-chip .cb-del:hover { background: var(--accent); color: #FFFFFF; }
 
+/* 1-Click Material Quality Spec Selector (#045) */
+.spec-preset-box {
+  margin-top: var(--sp-3);
+  padding: var(--sp-2) var(--sp-2);
+  background: var(--surface-alt);
+  border: 1px solid var(--rule);
+}
+.spec-btn-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--sp-1);
+  margin-top: var(--sp-1);
+}
+.spec-btn-grid button {
+  padding: 6px 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-align: center;
+}
+.spec-btn-grid button.active {
+  background: var(--ink);
+  color: var(--bg-app);
+  border-color: var(--ink);
+}
+
 /* RAB Sub-Toggle & SNI Hardware Shopping List */
 .rab-subtoggle {
   display: grid;
