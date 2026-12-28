@@ -158,6 +158,15 @@ test "DXF R12 importer parses LINE entities into planar wall graph and detects r
     assert rooms[0].area_mm2 + rooms[1].area_mm2 == 24_000_000
 }
 
+test "DXF importer supports closed LWPOLYLINE rooms and curved ARC wall segments" {
+    let dxf = "0\nSECTION\n2\nENTITIES\n0\nLWPOLYLINE\n8\nA-WALL\n70\n1\n10\n0.0\n20\n0.0\n10\n5000.0\n20\n0.0\n10\n5000.0\n20\n4000.0\n10\n0.0\n20\n4000.0\n0\nARC\n8\nA-WALL\n10\n5000.0\n20\n2000.0\n40\n1500.0\n50\n-90.0\n51\n90.0\n0\nENDSEC\n0\nEOF\n"
+
+    let doc = import_dxf(dxf, "Polyline Arc Test")?
+    assert doc.walls.len() >= 10
+    let rooms = detect_rooms(doc)
+    assert rooms.len() >= 1
+}
+
 test "PlaceRoomModule stamps complete bathroom with walls, fixtures, and MEP atomically" {
     let doc = ortho_core.PlanDoc.empty("Stamp Test", 6000, 6000)
     let _ = apply_command(mut doc, .PlaceRoomModule {

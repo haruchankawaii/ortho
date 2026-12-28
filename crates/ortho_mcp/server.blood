@@ -370,7 +370,12 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
                         std.sys.Fs.write(a.out_path, bytes)?
                         mcp.Tool.Result.text("Exported 3D glTF 2.0 GLB to ${a.out_path}.")
                     }
-                    _ => mcp.Tool.Result.error("Unsupported format '${a.format}'. Use pdf, svg, png, dxf, csv, schedule_csv, obj, or glb.")
+                    "ifc" => {
+                        let text = ortho_export.export_ifc(doc)
+                        std.sys.write_text(a.out_path, text)?
+                        mcp.Tool.Result.text("Exported Open-BIM IFC4 STEP model to ${a.out_path}.")
+                    }
+                    _ => mcp.Tool.Result.error("Unsupported format '${a.format}'. Use pdf, svg, png, dxf, csv, xlsx, schedule_csv, shopping_csv, obj, glb, or ifc.")
                 }
             } catch {
                 _ => mcp.Tool.Result.error("Failed to export plan.")

@@ -46,9 +46,75 @@ priv fn round10_mm(v: f64) -> i64 {
     std.f64.round(v * 0.1).to_i64() * 10
 }
 
-/// Import an ASCII DXF R12 file into a semantic planar `PlanDoc` wall-graph.
-/// Automatically filters non-wall layers, normalizes coordinates to positive millimeters,
-/// merges thin double-line outlines, and inserts walls through `insert_wall_planar`.
+priv fn push_dxf_seg_by_layer(
+    cur_layer: str,
+    seg: DxfRawSeg,
+    mut wall_segs: Vec<DxfRawSeg>,
+    mut fallback_segs: Vec<DxfRawSeg>,
+) {
+    let lup = ascii_upper_dxf(cur_layer)
+    if is_wall_dxf_layer(lup) {
+        wall_segs.push(seg)
+    } else if !is_ignored_dxf_layer(lup) {
+        fallback_segs.push(seg)
+    }
+}
+
+priv fn flush_dxf_entity(
+    cur_entity: str,
+    cur_layer: str,
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    has_x0: bool,
+    has_x1: bool,
+    txt_val: str,
+    poly_pts: [(f64, f64)],
+    poly_closed: bool,
+    arc_radius: f64,
+    arc_start_deg: f64,
+    arc_end_deg: f64,
+    mut wall_segs: Vec<DxfRawSeg>,
+    mut fallback_segs: Vec<DxfRawSeg>,
+    mut texts: Vec<DxfRawText>,
+) {
+    if cur_entity == "LINE" && has_x0 && has_x1 {
+        push_dxf_seg_by_layer(cur_layer, DxfRawSeg { x0, y0, x1, y1 }, mut wall_segs, mut fallback_segs)
+    } else if cur_entity == "LWPOLYLINE" && poly_pts.len() >= 2 {
+        for pi in 0..(poly_pts.len() - 1) {
+            let a = poly_pts[pi]
+            let b = poly_pts[pi + 1]
+            push_dxf_seg_by_layer(cur_layer, DxfRawSeg { x0: a.0, y0: a.1, x1: b.0, y1: b.1 }, mut wall_segs, mut fallback_segs)
+        }
+        if poly_closed && poly_pts.len() >= 3 {
+            let a = poly_pts[poly_pts.len() - 1]
+            let b = poly_pts[0]
+            push_dxf_seg_by_layer(cur_layer, DxfRawSeg { x0: a.0, y0: a.1, x1: b.0, y1: b.1 }, mut wall_segs, mut fallback_segs)
+        }
+    } else if cur_entity == "ARC" && has_x0 && arc_radius > 0.05 {
+        let sweep = arc_end_deg - arc_start_deg
+        if sweep <= 0.0 { sweep = sweep + 360.0 }
+        let segs_n: u64 = std.f64.round(sweep / 22.5).to_u64()
+        let steps: u64 = if segs_n < 3 { 3 } else if segs_n > 24 { 24 } else { segs_n }
+        let deg2rad = 3.141_592_653_589_793 / 180.0
+        for si in 0..steps {
+            let a0 = (arc_start_deg + sweep * (si.to_f64() / steps.to_f64())) * deg2rad
+            let a1 = (arc_start_deg + sweep * ((si + 1).to_f64() / steps.to_f64())) * deg2rad
+            let sx0 = x0 + arc_radius * std.f64.cos(a0)
+            let sy0 = y0 + arc_radius * std.f64.sin(a0)
+            let sx1 = x0 + arc_radius * std.f64.cos(a1)
+            let sy1 = y0 + arc_radius * std.f64.sin(a1)
+            push_dxf_seg_by_layer(cur_layer, DxfRawSeg { x0: sx0, y0: sy0, x1: sx1, y1: sy1 }, mut wall_segs, mut fallback_segs)
+        }
+    } else if (cur_entity == "TEXT" || cur_entity == "MTEXT") && has_x0 && !txt_val.is_empty() {
+        texts.push(DxfRawText { x: x0, y: y0, text: txt_val.clone() })
+    }
+}
+
+/// Import an ASCII DXF R12/R2000+ file (`LINE`, `LWPOLYLINE`, `ARC`, `TEXT`/`MTEXT`) into a semantic
+/// planar `PlanDoc` wall-graph. Automatically filters non-wall layers, normalizes coordinates to
+/// positive millimeters, merges thin double-line outlines, and inserts walls through `insert_wall_planar`.
 pub fn import_dxf(dxf_src: str, title: str) -> ortho_core.PlanDoc fails { GeomError } {
     let raw_lines = dxf_src.split("\n")
     let lines: Vec<str> = []
@@ -63,6 +129,13 @@ pub fn import_dxf(dxf_src: str, title: str) -> ortho_core.PlanDoc fails { GeomEr
     let x1: f64 = 0.0; let y1: f64 = 0.0
     let txt_val = ""
     let has_x0 = false; let has_x1 = false
+    let poly_pts: Vec<(f64, f64)> = []
+    let poly_has_pending_x = false
+    let poly_pending_x: f64 = 0.0
+    let poly_closed = false
+    let arc_radius: f64 = 0.0
+    let arc_start_deg: f64 = 0.0
+    let arc_end_deg: f64 = 0.0
 
     let wall_segs: Vec<DxfRawSeg> = []
     let fallback_segs: Vec<DxfRawSeg> = []
@@ -79,45 +152,67 @@ pub fn import_dxf(dxf_src: str, title: str) -> ortho_core.PlanDoc fails { GeomEr
             continue
         }
         if code == "0" && ascii_upper_dxf(val) == "ENDSEC" && in_entities {
-            // Flush final entity
-            if cur_entity == "LINE" && has_x0 && has_x1 {
-                let lup = ascii_upper_dxf(cur_layer)
-                if is_wall_dxf_layer(lup) { wall_segs.push(DxfRawSeg { x0, y0, x1, y1 }) }
-                else if !is_ignored_dxf_layer(lup) { fallback_segs.push(DxfRawSeg { x0, y0, x1, y1 }) }
-            } else if cur_entity == "TEXT" && has_x0 && !txt_val.is_empty() {
-                texts.push(DxfRawText { x: x0, y: y0, text: txt_val.clone() })
-            }
+            flush_dxf_entity(
+                cur_entity, cur_layer, x0, y0, x1, y1, has_x0, has_x1, txt_val,
+                poly_pts.view_of(), poly_closed, arc_radius, arc_start_deg, arc_end_deg,
+                mut wall_segs, mut fallback_segs, mut texts,
+            )
             in_entities = false
             break
         }
         if !in_entities { continue }
 
         if code == "0" {
-            // Flush previous entity
-            if cur_entity == "LINE" && has_x0 && has_x1 {
-                let lup = ascii_upper_dxf(cur_layer)
-                if is_wall_dxf_layer(lup) { wall_segs.push(DxfRawSeg { x0, y0, x1, y1 }) }
-                else if !is_ignored_dxf_layer(lup) { fallback_segs.push(DxfRawSeg { x0, y0, x1, y1 }) }
-            } else if cur_entity == "TEXT" && has_x0 && !txt_val.is_empty() {
-                texts.push(DxfRawText { x: x0, y: y0, text: txt_val.clone() })
-            }
+            flush_dxf_entity(
+                cur_entity, cur_layer, x0, y0, x1, y1, has_x0, has_x1, txt_val,
+                poly_pts.view_of(), poly_closed, arc_radius, arc_start_deg, arc_end_deg,
+                mut wall_segs, mut fallback_segs, mut texts,
+            )
             cur_entity = ascii_upper_dxf(val)
             cur_layer = ""
             x0 = 0.0; y0 = 0.0; x1 = 0.0; y1 = 0.0
             txt_val = ""
             has_x0 = false; has_x1 = false
+            poly_pts.clear()
+            poly_has_pending_x = false
+            poly_pending_x = 0.0
+            poly_closed = false
+            arc_radius = 0.0; arc_start_deg = 0.0; arc_end_deg = 0.0
         } else if code == "8" {
             cur_layer = val.clone()
         } else if code == "10" {
-            x0 = std.num.parse_f64(val) catch { _ => 0.0 }
-            has_x0 = true
+            let parsed_x = std.num.parse_f64(val) catch { _ => 0.0 }
+            if cur_entity == "LWPOLYLINE" {
+                poly_pending_x = parsed_x
+                poly_has_pending_x = true
+            } else {
+                x0 = parsed_x
+                has_x0 = true
+            }
         } else if code == "20" {
-            y0 = std.num.parse_f64(val) catch { _ => 0.0 }
+            let parsed_y = std.num.parse_f64(val) catch { _ => 0.0 }
+            if cur_entity == "LWPOLYLINE" {
+                if poly_has_pending_x {
+                    poly_pts.push((poly_pending_x, parsed_y))
+                    poly_has_pending_x = false
+                }
+            } else {
+                y0 = parsed_y
+            }
         } else if code == "11" {
             x1 = std.num.parse_f64(val) catch { _ => 0.0 }
             has_x1 = true
         } else if code == "21" {
             y1 = std.num.parse_f64(val) catch { _ => 0.0 }
+        } else if code == "70" && cur_entity == "LWPOLYLINE" {
+            let flag = std.num.parse_i64(val) catch { _ => 0 }
+            poly_closed = (flag & 1) == 1
+        } else if code == "40" && cur_entity == "ARC" {
+            arc_radius = std.num.parse_f64(val) catch { _ => 0.0 }
+        } else if code == "50" && cur_entity == "ARC" {
+            arc_start_deg = std.num.parse_f64(val) catch { _ => 0.0 }
+        } else if code == "51" && cur_entity == "ARC" {
+            arc_end_deg = std.num.parse_f64(val) catch { _ => 0.0 }
         } else if code == "1" {
             txt_val = val.clone()
         }
@@ -125,7 +220,7 @@ pub fn import_dxf(dxf_src: str, title: str) -> ortho_core.PlanDoc fails { GeomEr
 
     let chosen = if !wall_segs.is_empty() { move wall_segs } else { move fallback_segs }
     if chosen.is_empty() {
-        fail .InvalidParam { message: "File DXF tidak mengandung segmen LINE dinding pada section ENTITIES." }
+        fail .InvalidParam { message: "File DXF tidak mengandung segmen LINE, LWPOLYLINE, atau ARC dinding pada section ENTITIES." }
     }
 
     // Detect units (if max span < 100 assume meters -> multiply by 1000; if < 1500 assume cm -> x10; else mm)

@@ -292,3 +292,23 @@ test "pure-Blood XLSX workbook packs 4 live-formula sheets into valid ZIP and PD
     let out_s = txt.to_str()?
     assert out_s.contains("PT ARSITEK NUSANTARA")
 }
+
+test "Open-BIM IFC4 STEP exporter emits valid multi-story spatial hierarchy and semantic elements" {
+    let doc = ortho_core.preset_tipe70_2lt()
+    let ifc = export_ifc(doc)
+    assert ifc.starts_with("ISO-10303-21;")
+    assert ifc.contains("FILE_SCHEMA(('IFC4'));")
+    assert ifc.contains("IFCPROJECT(")
+    assert ifc.contains("IFCSITE(")
+    assert ifc.contains("IFCBUILDING(")
+    assert ifc.contains("IFCBUILDINGSTOREY(")
+    assert ifc.contains("IFCWALLSTANDARDCASE(")
+    assert ifc.contains("IFCDOOR(")
+    assert ifc.contains("IFCWINDOW(")
+    assert ifc.contains("IFCCOLUMN(")
+    assert ifc.contains("IFCSLAB(")
+    assert ifc.contains("IFCSPACE(")
+    assert ifc.contains("Pset_OrthoRoom")
+    assert ifc.contains("IFCRELCONTAINEDINSPATIALSTRUCTURE(")
+    assert ifc.contains("END-ISO-10303-21;")
+}

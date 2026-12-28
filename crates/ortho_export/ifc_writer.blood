@@ -1,0 +1,317 @@
+namespace ortho_export
+
+priv const IFC_B64: str = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$"
+
+/// Escape single quotes and non-ASCII bytes for ISO-10303-21 STEP strings.
+priv fn ifc_str(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len() + 8)
+    let raw: [u8] = s
+    for b in raw {
+        if b == '\'' {
+            out.push_str("''")
+        } else if b >= 32u8 && b <= 126u8 {
+            out.push_byte(b)
+        } else {
+            out.push_byte(' ')
+        }
+    }
+    out.to_str() ?? ""
+}
+
+/// Deterministic 22-character IFC compressed GUID using the standard IFC base64 alphabet.
+priv fn ifc_guid(seed: u64) -> str {
+    let alpha: [u8] = IFC_B64
+    let out = std.bytes.Bytes.with_capacity(22)
+    let state: u64 = (seed % 2_147_483_647u64) + 1_047_29u64
+    state = (state * 48_271u64 + 7_919u64) % 2_147_483_647u64
+    // First char in IFC GUID is always 0..3 (128-bit UUID constraint)
+    out.push_byte(alpha[state & 3u64])
+    for _ in 1..22 {
+        state = (state * 48_271u64 + 7_919u64) % 2_147_483_647u64
+        let idx = (state >> 10u64) & 63u64
+        out.push_byte(alpha[idx])
+    }
+    out.to_str() ?? "0000000000000000000000"
+}
+
+priv fn ifc_fmt_f(v: f64) -> str {
+    let buf = std.bytes.Bytes.with_capacity(24)
+    push_f64_2(mut buf, v)
+    buf.to_str() ?? "0.00"
+}
+
+priv struct IfcBuilder {
+    priv out: std.bytes.Bytes
+    priv next_id: u64
+    priv guid_seq: u64
+}
+
+priv fn IfcBuilder.new() -> IfcBuilder {
+    IfcBuilder {
+        out: std.bytes.Bytes.with_capacity(32_768)
+        next_id: 1
+        guid_seq: 100
+    }
+}
+
+priv fn IfcBuilder.emit(mut b: IfcBuilder, entity_body: str) -> u64 {
+    let id = b.next_id
+    b.next_id += 1
+    b.out.push_str("#${id}=${entity_body};\n")
+    id
+}
+
+priv fn IfcBuilder.guid(mut b: IfcBuilder) -> str {
+    b.guid_seq += 1
+    ifc_guid(b.guid_seq)
+}
+
+priv fn join_refs(ids: [u64]) -> str {
+    let buf = std.bytes.Bytes.with_capacity(ids.len() * 8)
+    for i in 0..ids.len() {
+        if i > 0 { buf.push_byte(',') }
+        buf.push_str("#${ids[i]}")
+    }
+    buf.to_str() ?? ""
+}
+
+priv fn emit_rect_extrusion(
+    mut b: IfcBuilder,
+    subctx_id: u64,
+    cx: f64,
+    cy: f64,
+    len_x: f64,
+    len_y: f64,
+    height_z: f64,
+    dir_z_id: u64,
+) -> u64 {
+    let pt2d = b.emit("IFCCARTESIANPOINT((${ifc_fmt_f(cx)},${ifc_fmt_f(cy)}))")
+    let ax2d = b.emit("IFCAXIS2PLACEMENT2D(#${pt2d},$)")
+    let prof = b.emit("IFCRECTANGLEPROFILEDEF(.AREA.,$,#${ax2d},${ifc_fmt_f(len_x)},${ifc_fmt_f(len_y)})")
+    let pt0 = b.emit("IFCCARTESIANPOINT((0.,0.,0.))")
+    let ax3d = b.emit("IFCAXIS2PLACEMENT3D(#${pt0},$,$)")
+    let solid = b.emit("IFCEXTRUDEDAREASOLID(#${prof},#${ax3d},#${dir_z_id},${ifc_fmt_f(height_z)})")
+    let rep = b.emit("IFCSHAPEREPRESENTATION(#${subctx_id},'Body','SweptSolid',(#${solid}))")
+    b.emit("IFCPRODUCTDEFINITIONSHAPE($,$,(#${rep}))")
+}
+
+priv fn emit_poly_extrusion(
+    mut b: IfcBuilder,
+    subctx_id: u64,
+    polygon: [ortho_core.PtMm],
+    z_base: f64,
+    height_z: f64,
+    dir_z_id: u64,
+) -> u64 {
+    let pt_ids: Vec<u64> = []
+    for p in polygon {
+        let pid = b.emit("IFCCARTESIANPOINT((${ifc_fmt_f(p.x.to_f64())},${ifc_fmt_f(p.y.to_f64())}))")
+        pt_ids.push(pid)
+    }
+    if !pt_ids.is_empty() {
+        pt_ids.push(pt_ids[0])
+    }
+    let poly = b.emit("IFCPOLYLINE((${join_refs(pt_ids.view_of())}))")
+    let prof = b.emit("IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,#${poly})")
+    let orig = b.emit("IFCCARTESIANPOINT((0.,0.,${ifc_fmt_f(z_base)}))")
+    let ax3d = b.emit("IFCAXIS2PLACEMENT3D(#${orig},$,$)")
+    let solid = b.emit("IFCEXTRUDEDAREASOLID(#${prof},#${ax3d},#${dir_z_id},${ifc_fmt_f(height_z)})")
+    let rep = b.emit("IFCSHAPEREPRESENTATION(#${subctx_id},'Body','SweptSolid',(#${solid}))")
+    b.emit("IFCPRODUCTDEFINITIONSHAPE($,$,(#${rep}))")
+}
+
+/// Export a semantic multi-story Open-BIM IFC4 STEP (`.ifc`) file compatible with
+/// Revit, ArchiCAD, FreeCAD BIM, and BlenderBIM/Bonsai.
+pub fn export_ifc(doc: ortho_core.PlanDoc) -> str {
+    let b = IfcBuilder.new()
+    let title_esc = ifc_str(doc.title)
+    let arch_esc = ifc_str(if doc.architect_name.is_empty() { "Ortho Architect" } else { doc.architect_name.clone() })
+    let org_esc = ifc_str(if doc.studio_badge.is_empty() { "Ortho Studio" } else { doc.studio_badge.clone() })
+
+    b.out.push_str("ISO-10303-21;\n")
+    b.out.push_str("HEADER;\n")
+    b.out.push_str("FILE_DESCRIPTION(('ViewDefinition [ReferenceView_V1.2]'),'2;1');\n")
+    b.out.push_str("FILE_NAME('ortho-model.ifc','2026-12-28T12:00:00',('${arch_esc}'),('${org_esc}'),'Ortho 3.0','Ortho Blood BIM Kernel','');\n")
+    b.out.push_str("FILE_SCHEMA(('IFC4'));\n")
+    b.out.push_str("ENDSEC;\n")
+    b.out.push_str("DATA;\n")
+
+    // Core OwnerHistory, Units (mm / m2 / m3), and 3D Context
+    let person = b.emit("IFCPERSON($,'${arch_esc}',$,$,$,$,$,$)")
+    let org = b.emit("IFCORGANIZATION($,'${org_esc}',$,$,$)")
+    let po = b.emit("IFCPERSONANDORGANIZATION(#${person},#${org},$)")
+    let app = b.emit("IFCAPPLICATION(#${org},'3.0','Ortho','OrthoBIM')")
+    let owner = b.emit("IFCOWNERHISTORY(#${po},#${app},$,.ADDED.,$,$,$,1798459200)")
+
+    let dir_x = b.emit("IFCDIRECTION((1.,0.,0.))")
+    let _dir_y = b.emit("IFCDIRECTION((0.,1.,0.))")
+    let dir_z = b.emit("IFCDIRECTION((0.,0.,1.))")
+    let origin = b.emit("IFCCARTESIANPOINT((0.,0.,0.))")
+    let world_ax = b.emit("IFCAXIS2PLACEMENT3D(#${origin},#${dir_z},#${dir_x})")
+
+    let u_len = b.emit("IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.)")
+    let u_area = b.emit("IFCSIUNIT(*,.AREAUNIT.,$,.SQUARE_METRE.)")
+    let u_vol = b.emit("IFCSIUNIT(*,.VOLUMEUNIT.,$,.CUBIC_METRE.)")
+    let u_ang = b.emit("IFCSIUNIT(*,.PLANEANGLEUNIT.,$,.RADIAN.)")
+    let units = b.emit("IFCUNITASSIGNMENT((#${u_len},#${u_area},#${u_vol},#${u_ang}))")
+
+    let ctx = b.emit("IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,#${world_ax},$)")
+    let subctx = b.emit("IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body','Model',*,*,*,*,#${ctx},$,.MODEL_VIEW.,$)")
+
+    let g_proj = b.guid()
+    let proj = b.emit("IFCPROJECT('${g_proj}',#${owner},'${title_esc}',$,$,$,$,(#${ctx}),#${units})")
+
+    let site_pl = b.emit("IFCLOCALPLACEMENT($,#${world_ax})")
+    let g_site = b.guid()
+    let site = b.emit("IFCSITE('${g_site}',#${owner},'Site Lahan',$,$,#${site_pl},$,$,.ELEMENT.,$,$,$,$,$)")
+    let g_r1 = b.guid()
+    let _ = b.emit("IFCRELAGGREGATES('${g_r1}',#${owner},$,$,#${proj},(#${site}))")
+
+    let bldg_pl = b.emit("IFCLOCALPLACEMENT(#${site_pl},#${world_ax})")
+    let g_bldg = b.guid()
+    let bldg = b.emit("IFCBUILDING('${g_bldg}',#${owner},'${title_esc}',$,$,#${bldg_pl},$,$,.ELEMENT.,$,$,$)")
+    let g_r2 = b.guid()
+    let _ = b.emit("IFCRELAGGREGATES('${g_r2}',#${owner},$,$,#${site},(#${bldg}))")
+
+    // Collect stories (multi-story aware)
+    let floor_docs: Vec<(str, i64, ortho_core.PlanDoc)> = []
+    if doc.floors.len() <= 1 {
+        floor_docs.push((doc.floor_name.clone(), doc.floor_elevation_mm, doc.clone()))
+    } else {
+        for fi in 0..doc.floors.len() {
+            if fi == doc.active_floor {
+                floor_docs.push((doc.floor_name.clone(), doc.floor_elevation_mm, doc.clone()))
+            } else {
+                let lay = doc.floors[fi].clone()
+                let sub = doc.doc_for_layer(lay)
+                floor_docs.push((lay.name.clone(), lay.elevation_mm, move sub))
+            }
+        }
+    }
+
+    let storey_ids: Vec<u64> = []
+    for fpair in floor_docs {
+        let fname = ifc_str(fpair.0)
+        let z_elev = fpair.1.to_f64()
+        let fdoc = fpair.2.clone()
+
+        let st_pt = b.emit("IFCCARTESIANPOINT((0.,0.,${ifc_fmt_f(z_elev)}))")
+        let st_ax = b.emit("IFCAXIS2PLACEMENT3D(#${st_pt},#${dir_z},#${dir_x})")
+        let st_pl = b.emit("IFCLOCALPLACEMENT(#${bldg_pl},#${st_ax})")
+        let g_st = b.guid()
+        let st_id = b.emit("IFCBUILDINGSTOREY('${g_st}',#${owner},'${fname}',$,$,#${st_pl},$,$,.ELEMENT.,${ifc_fmt_f(z_elev)})")
+        storey_ids.push(st_id)
+
+        let elem_ids: Vec<u64> = []
+        let space_ids: Vec<u64> = []
+
+        // 1. Structural Walls (IFCWALLSTANDARDCASE) + Openings (IFCDOOR / IFCWINDOW)
+        for w in fdoc.walls {
+            if !w.kind.is_structural() { continue }
+            let .Some((pa, pb)) = ortho_geom.wall_endpoints(fdoc, w) else { continue }
+            let dx = (pb.x - pa.x).to_f64()
+            let dy = (pb.y - pa.y).to_f64()
+            let wlen = std.f64.sqrt(dx * dx + dy * dy)
+            if wlen < 50.0 { continue }
+            let ux = dx / wlen
+            let uy = dy / wlen
+            let wt = if w.thickness_mm >= 60 { w.thickness_mm.to_f64() } else { 150.0 }
+            let wh = if w.height_mm >= 500 { w.height_mm.to_f64() } else { 3000.0 }
+
+            let w_pt = b.emit("IFCCARTESIANPOINT((${ifc_fmt_f(pa.x.to_f64())},${ifc_fmt_f(pa.y.to_f64())},0.))")
+            let w_dir = b.emit("IFCDIRECTION((${ifc_fmt_f(ux)},${ifc_fmt_f(uy)},0.))")
+            let w_ax = b.emit("IFCAXIS2PLACEMENT3D(#${w_pt},#${dir_z},#${w_dir})")
+            let w_pl = b.emit("IFCLOCALPLACEMENT(#${st_pl},#${w_ax})")
+            let w_shape = emit_rect_extrusion(mut b, subctx, wlen * 0.5, 0.0, wlen, wt, wh, dir_z)
+            let g_w = b.guid()
+            let w_id = b.emit("IFCWALLSTANDARDCASE('${g_w}',#${owner},'Wall #${w.id}',$,'${w.kind.sku()}',#${w_pl},#${w_shape},'W${w.id}',.STANDARD.)")
+            elem_ids.push(w_id)
+
+            // Emit doors and windows hosted on this wall
+            for o in fdoc.openings {
+                if o.wall_id != w.id { continue }
+                let ow = o.width_mm.to_f64()
+                let oh = o.height_mm.to_f64()
+                let sill = match o.kind {
+                    .Window { sill_mm } => sill_mm.to_f64()
+                    .Vent { sill_mm } => sill_mm.to_f64()
+                    _ => 0.0
+                }
+                let ox = o.offset_mm.to_f64() + ow * 0.5
+                let o_pt = b.emit("IFCCARTESIANPOINT((${ifc_fmt_f(ox)},0.,${ifc_fmt_f(sill)}))")
+                let o_ax = b.emit("IFCAXIS2PLACEMENT3D(#${o_pt},#${dir_z},#${dir_x})")
+                let o_pl = b.emit("IFCLOCALPLACEMENT(#${w_pl},#${o_ax})")
+                let o_shape = emit_rect_extrusion(mut b, subctx, 0.0, 0.0, ow, wt + 40.0, oh, dir_z)
+                let g_o = b.guid()
+                let o_code = ifc_str(o.code)
+                let is_door = (o.kind is .DoorSingle { .. }) || (o.kind is .DoorDouble { .. }) || (o.kind is .DoorSliding) || (o.kind is .Archway)
+                let o_id = if is_door {
+                    b.emit("IFCDOOR('${g_o}',#${owner},'${o_code}',$,$,#${o_pl},#${o_shape},'${o_code}',${ifc_fmt_f(oh)},${ifc_fmt_f(ow)},.DOOR.,.SINGLE_SWING_LEFT.,$)")
+                } else {
+                    b.emit("IFCWINDOW('${g_o}',#${owner},'${o_code}',$,$,#${o_pl},#${o_shape},'${o_code}',${ifc_fmt_f(oh)},${ifc_fmt_f(ow)},.WINDOW.,.SINGLE_PANEL.,$)")
+                }
+                elem_ids.push(o_id)
+            }
+        }
+
+        // 2. Structural & Practical Columns (IFCCOLUMN)
+        for c in fdoc.columns {
+            let c_pt = b.emit("IFCCARTESIANPOINT((${ifc_fmt_f(c.pos.x.to_f64())},${ifc_fmt_f(c.pos.y.to_f64())},0.))")
+            let c_ax = b.emit("IFCAXIS2PLACEMENT3D(#${c_pt},#${dir_z},#${dir_x})")
+            let c_pl = b.emit("IFCLOCALPLACEMENT(#${st_pl},#${c_ax})")
+            let c_shape = emit_rect_extrusion(mut b, subctx, 0.0, 0.0, c.width_mm.to_f64(), c.depth_mm.to_f64(), c.height_mm.to_f64(), dir_z)
+            let g_c = b.guid()
+            let c_id = b.emit("IFCCOLUMN('${g_c}',#${owner},'${c.kind.code()} #${c.id}',$,'${c.kind.label()}',#${c_pl},#${c_shape},'C${c.id}',.COLUMN.)")
+            elem_ids.push(c_id)
+        }
+
+        // 3. Rooms (IFCSPACE) & Floor Slabs (IFCSLAB) respecting split-level elevation_mm (#044)
+        let rooms = ortho_geom.detect_rooms(fdoc)
+        for rm in rooms {
+            if rm.polygon.len() < 3 || rm.floor_sku == "floor_void" { continue }
+            let rm_name = ifc_str(rm.name)
+            let rm_elev = rm.elevation_mm.to_f64()
+
+            // Floor slab under room
+            let sl_pl = b.emit("IFCLOCALPLACEMENT(#${st_pl},#${world_ax})")
+            let sl_shape = emit_poly_extrusion(mut b, subctx, rm.polygon.view_of(), rm_elev - 150.0, 150.0, dir_z)
+            let g_sl = b.guid()
+            let sl_id = b.emit("IFCSLAB('${g_sl}',#${owner},'Slab ${rm_name}',$,'${ifc_str(rm.floor_sku)}',#${sl_pl},#${sl_shape},'SL${rm.id}',.FLOOR.)")
+            elem_ids.push(sl_id)
+
+            // Semantic Space volume (IFCSPACE)
+            let sp_pl = b.emit("IFCLOCALPLACEMENT(#${st_pl},#${world_ax})")
+            let sp_shape = emit_poly_extrusion(mut b, subctx, rm.polygon.view_of(), rm_elev, 2900.0, dir_z)
+            let g_sp = b.guid()
+            let sp_id = b.emit("IFCSPACE('${g_sp}',#${owner},'${rm_name}',$,'${ifc_str(rm.floor_sku)}',#${sp_pl},#${sp_shape},'${rm_name}',.ELEMENT.,.INTERNAL.,${ifc_fmt_f(rm_elev)})")
+            space_ids.push(sp_id)
+
+            // Room Quantity PropertySet (Area m2 & Split Elevation)
+            let area_m2 = rm.area_mm2.to_f64() / 1_000_000.0
+            let p_area = b.emit("IFCPROPERTYSINGLEVALUE('NetFloorArea_m2',$,IFCAREAMEASURE(${ifc_fmt_f(area_m2)}),$)")
+            let p_elev = b.emit("IFCPROPERTYSINGLEVALUE('SplitElevation_mm',$,IFCLENGTHMEASURE(${ifc_fmt_f(rm_elev)}),$)")
+            let g_ps = b.guid()
+            let pset = b.emit("IFCPROPERTYSET('${g_ps}',#${owner},'Pset_OrthoRoom',$,(#${p_area},#${p_elev}))")
+            let g_relp = b.guid()
+            let _ = b.emit("IFCRELDEFINESBYPROPERTIES('${g_relp}',#${owner},$,$,(#${sp_id}),#${pset})")
+        }
+
+        if !elem_ids.is_empty() {
+            let g_rel = b.guid()
+            let _ = b.emit("IFCRELCONTAINEDINSPATIALSTRUCTURE('${g_rel}',#${owner},'StoreyElements',$,(${join_refs(elem_ids.view_of())}),#${st_id})")
+        }
+        if !space_ids.is_empty() {
+            let g_sprel = b.guid()
+            let _ = b.emit("IFCRELAGGREGATES('${g_sprel}',#${owner},'StoreySpaces',$,#${st_id},(${join_refs(space_ids.view_of())}))")
+        }
+    }
+
+    if !storey_ids.is_empty() {
+        let g_rs = b.guid()
+        let _ = b.emit("IFCRELAGGREGATES('${g_rs}',#${owner},'BuildingStoreys',$,#${bldg},(${join_refs(storey_ids.view_of())}))")
+    }
+
+    b.out.push_str("ENDSEC;\n")
+    b.out.push_str("END-ISO-10303-21;\n")
+    b.out.to_str() ?? ""
+}

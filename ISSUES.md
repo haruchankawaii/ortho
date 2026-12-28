@@ -309,9 +309,9 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Generator `.xlsx` murni (`crates/ortho_export/xlsx_writer.blood`, ZIP IEEE CRC-32 + OpenXML di Blood) dengan 4 sheet (`RAB Rekap`, `Belanja SNI`, `Kurva-S`, `Jadwal Bukaan`) dan rumus hidup `=ROUND(D*F,0)` / `=SUM(...)` + stempel logo studio kustom (`studio_badge` / `SetStudioBadge`) pada Kop PDF Lembar 1 & Proposal Lembar 8.
 
 ### #047 — Milestone 15.1: Ekspor Open-BIM `.IFC` (IFC4) & Impor DXF `LWPOLYLINE`/`ARC`
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Generator `crates/ortho_export/ifc_writer.blood` (IFC4 STEP untuk Revit/ArchiCAD/FreeCAD/BlenderBIM) + upgrade parser DXF mendukung `LWPOLYLINE` & `ARC`.
+  - [x] Generator `crates/ortho_export/ifc_writer.blood` (ISO-10303-21 IFC4 STEP multi-lantai: `IFCPROJECT`, `IFCSITE`, `IFCBUILDING`, `IFCBUILDINGSTOREY`, `IFCWALLSTANDARDCASE`, `IFCDOOR`, `IFCWINDOW`, `IFCCOLUMN`, `IFCSLAB`, `IFCSPACE`, & `Pset_OrthoRoom` untuk Revit/ArchiCAD/FreeCAD/BlenderBIM) + upgrade parser DXF mendukung `LWPOLYLINE` & `ARC`.
 
 ### #048 — Milestone 15.2: Audit Antislop Delivery Gate Penuh, Uji Lintas Tema & Rilis Ortho v3.0.0
 - **Status:** Planned

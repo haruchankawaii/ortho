@@ -5107,6 +5107,12 @@ function bindEvents() {
   $("btn-export-png").onclick = triggerExportPng
   $("btn-export-svg").onclick = triggerExportSvg
   $("btn-export-dxf").onclick = triggerExportDxf
+  $("btn-export-ifc").onclick = () => {
+    closeAllPopovers()
+    const ifc = engine.exportIfc(doc)
+    downloadBlob(ifc, "ortho-model.ifc", "application/x-step;charset=utf-8")
+    setFeedback(`Open-BIM IFC4 STEP selesai (${(ifc.length / 1024).toFixed(1)} KB), siap buka di Revit/ArchiCAD/FreeCAD.`)
+  }
   $("btn-export-xlsx").onclick = () => {
     closeAllPopovers()
     const bytes = engine.exportXlsx(doc)
