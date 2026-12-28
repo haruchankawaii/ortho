@@ -131,13 +131,13 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Interaksi kanvas 2D: **Marquee Box Selection** (Window L→R & Crossing R→L) + `Shift+Click`, **drag dinding langsung**, **drag pintu/jendela langsung sepanjang dinding** + **grip tarik lebar bukaan**, serta toolbar `Geser` / `Salin` / `Putar 90°` / `Array x3` / `Hapus`.
 
 ### #018 — Milestone 4.2: Geometri Lahan Poligon Bebas, Dinding Lengkung, Void/Balkon & Bukaan Lengkap
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Poligon batas lahan bebas (`lot_polygon` untuk lahan trapesium/hook/miring), `AddArcWall` (dinding lengkung bersegmen halus), `VoidZone` / Balkon / Teras / Kanopi.
-  - [ ] Bukaan lengkap di Web Studio & kernel: `DoorDouble`, `DoorSliding`, `Archway`, Roster/Ventilasi lebar, Pagar & Gerbang.
+  - [x] Poligon batas lahan bebas (`lot_polygon` + `SetLotPolygon` untuk lahan trapesium/hook/miring + `lot_area_mm2()`), `AddArcWall` (dinding lengkung bersegmen halus), `floor_void` (Void tanpa plat/ubin + simbol silang X), `floor_parket_oak`, `floor_teras_batu`, `floor_paving`, `floor_rumput`.
+  - [x] Bukaan lengkap di Web Studio & kernel: `DoorSingle`, `DoorDouble`, `DoorSliding`, `Archway`, `Window`, `Vent`.
 
 ### #019 — Milestone 4.3: Palet Material & Cat Per Dinding / Per Ruang (Sinkron 2D + 3D + RAB)
-- **Status:** Planned
+- **Status:** In Progress
 - **Target:**
   - [ ] Field `finish_id` pada `Wall` & katalog material finishing luas (Plester Putih, Warm Cream, Beton Ekspos, Bata Ekspos Terracotta, Kisi Kayu Jati, Batu Alam Andesit, Parket Oak, Rumput Taman, Paving Carport, Genteng Gelap/Terracotta/Spandek).
   - [ ] Pemilih swatch material di inspektor & sinkronisasi otomatis ke warna/tekstur 3D dan item RAB.

@@ -66,6 +66,22 @@ pub fn lookup_item(sku: str, zone: str) -> PriceItem {
             sku: "floor_keramik_km_30", category: "Lantai", label: "Keramik Anti-Slip KM 30x30 + Pasang (1.00 m2/dus)",
             unit: "dus", unit_price_idr: 155_000, waste_pct: 12, pack_cov_cm2: 10_000,
         }
+        "floor_parket_oak" => PriceItem {
+            sku: "floor_parket_oak", category: "Lantai", label: "Parket Kayu Oak / Vinyl SPC + Pasang",
+            unit: "m2", unit_price_idr: 295_000, waste_pct: 8, pack_cov_cm2: 10_000,
+        }
+        "floor_teras_batu" => PriceItem {
+            sku: "floor_teras_batu", category: "Lantai", label: "Batu Alam Andesit Teras/Balkon + Pasang",
+            unit: "m2", unit_price_idr: 265_000, waste_pct: 8, pack_cov_cm2: 10_000,
+        }
+        "floor_paving" => PriceItem {
+            sku: "floor_paving", category: "Lantai", label: "Paving Block Carport K-300 + Pasir",
+            unit: "m2", unit_price_idr: 175_000, waste_pct: 5, pack_cov_cm2: 10_000,
+        }
+        "floor_rumput" => PriceItem {
+            sku: "floor_rumput", category: "Lantai", label: "Taman Rumput Gajah Mini + Media Tanam",
+            unit: "m2", unit_price_idr: 85_000, waste_pct: 5, pack_cov_cm2: 10_000,
+        }
         "paint_interior" => PriceItem {
             sku: "paint_interior", category: "Finishing", label: "Cat Tembok Interior 2 Lapis + Sealer (10 m2/L)",
             unit: "liter", unit_price_idr: 65_000, waste_pct: 5, pack_cov_cm2: 100_000,

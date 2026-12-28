@@ -103,6 +103,7 @@ export interface PlanDoc {
   roof_style: string
   lot_width_mm: number
   lot_depth_mm: number
+  lot_polygon?: PtMm[]
   zone: string
   next_id: number
   active_floor: number

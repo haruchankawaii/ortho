@@ -475,8 +475,13 @@
               <span class="mono">MATERIAL LANTAI</span>
               <select id="room-edit-sku">
                 <option value="floor_granit_60">Granit Tile 60x60 (1.44 m2/dus)</option>
+                <option value="floor_parket_oak">Parket Kayu Oak / Vinyl SPC</option>
                 <option value="floor_keramik_40">Keramik 40x40 (1.00 m2/dus)</option>
                 <option value="floor_keramik_km_30">Keramik Anti-Slip KM 30x30</option>
+                <option value="floor_teras_batu">Batu Alam Teras / Balkon</option>
+                <option value="floor_paving">Paving Block Carport</option>
+                <option value="floor_rumput">Taman Rumput / Area Hijau</option>
+                <option value="floor_void">VOID / Lubang Tangga (Tanpa Plat)</option>
               </select>
             </label>
             <button id="btn-save-room" type="button" class="btn-vermilion full">Simpan Perubahan Ruang</button>
@@ -513,6 +518,14 @@
                 <input id="prop-lot-d" type="number" step="50" />
               </label>
             </div>
+            <label>
+              <span class="mono">BENTUK POLIGON LAHAN</span>
+              <select id="prop-lot-shape">
+                <option value="rect">Persegi Standar</option>
+                <option value="trapezoid">Trapesium (+1.5m Melebar Belakang)</option>
+                <option value="hook">Lahan Hook / Sudut Terpotong 1.5m</option>
+              </select>
+            </label>
             <button id="btn-apply-props" type="button" class="btn-ink full">Terapkan Info Proyek</button>
           </div>
 

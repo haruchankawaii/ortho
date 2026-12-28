@@ -246,6 +246,44 @@ test "MoveWall stretches room and TransformSelection supports move, copy, array,
     assert doc.columns.len() == 1
 }
 
+test "SetLotPolygon (trapezoid) and AddArcWall (curved bay) integrate cleanly into planar wall graph" {
+    let doc = ortho_core.PlanDoc.empty("Arc & Lot Test", 8000, 12000)
+    let _ = apply_command(mut doc, .SetLotPolygon {
+        points: [
+            ortho_core.PtMm.new(0, 0),
+            ortho_core.PtMm.new(6000, 0),
+            ortho_core.PtMm.new(8000, 12000),
+            ortho_core.PtMm.new(0, 12000),
+        ]
+    })?
+    assert doc.lot_polygon.len() == 4
+    // Trapezoid area = ((6 + 8) / 2) * 12 = 84 m2 = 84_000_000 mm2
+    assert doc.lot_area_mm2() == 84_000_000
+
+    let _ = apply_command(mut doc, .AddArcWall {
+        center: ortho_core.PtMm.new(3000, 5000)
+        radius_mm: 2000
+        start_deg: 0
+        end_deg: 180
+        segments: 6
+        thickness_mm: 150
+        height_mm: 3000
+        kind: .Hebel100
+    })?
+    assert doc.walls.len() == 6
+    // Close diameter to form a semicircular bay room!
+    let _ = apply_command(mut doc, .AddWall {
+        a: ortho_core.PtMm.new(1000, 5000)
+        b: ortho_core.PtMm.new(5000, 5000)
+        thickness_mm: 150
+        height_mm: 3000
+        kind: .Hebel100
+    })?
+    let rms = detect_rooms(doc)
+    assert rms.len() == 1
+    assert rms[0].area_mm2 > 5_000_000
+}
+
 test "property: arbitrary axis-aligned rectangle always has exact W*H room area" {
     verify.property(seed: 42, trials: 40) { mut t =>
         let w_m = t.int_span(2, 12)

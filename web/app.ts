@@ -81,6 +81,10 @@ let showAudit = true
 
 let wallKind = "Hebel100"
 let wallThickMm = 150
+let wallArcMode = false
+let wallArcRadiusMm = 2000
+let wallArcSpanDeg = 180
+let doorType: "single" | "double" | "sliding" | "archway" = "single"
 let doorWidthMm = 800
 let doorSwingLeft = false
 let doorSwingOut = false
@@ -280,6 +284,7 @@ function normalizeDoc(raw: PlanDoc): PlanDoc {
   if (!Array.isArray(raw.mep_nodes)) raw.mep_nodes = []
   if (!Array.isArray(raw.mep_runs)) raw.mep_runs = []
   if (!Array.isArray(raw.floors)) raw.floors = []
+  if (!Array.isArray(raw.lot_polygon)) raw.lot_polygon = []
   if (typeof raw.active_floor !== "number") raw.active_floor = 0
   if (!raw.floor_name) raw.floor_name = "Lantai 1"
   if (typeof raw.floor_elevation_mm !== "number") raw.floor_elevation_mm = 0
@@ -588,8 +593,13 @@ function renderToolOptions() {
   if (tool === "select") {
     return
   } else if (tool === "wall") {
-    hint.textContent = "Wall: klik titik berantai; saat menarik langsung ketik panjang (cm) + Enter (Dynamic Input). Klik kanan / Esc selesai."
+    hint.textContent = wallArcMode
+      ? "Wall Lengkung: klik titik pusat busur di kanvas untuk memasang dinding lengkung halus."
+      : "Wall: klik titik berantai; ketik panjang (cm) + Enter (Dynamic Input). Klik kanan / Esc selesai."
     extra.innerHTML = `
+      <button id="opt-wall-arc" type="button" class="${wallArcMode ? "btn-vermilion" : "btn-outline"} mono">${wallArcMode ? "Lengkung ON" : "Lengkung"}</button>
+      ${wallArcMode ? `R:<input id="opt-arc-r" type="number" value="${wallArcRadiusMm / 10}" step="25" style="width:52px" />cm
+        <select id="opt-arc-span"><option value="90" ${wallArcSpanDeg === 90 ? "selected" : ""}>90°</option><option value="180" ${wallArcSpanDeg === 180 ? "selected" : ""}>180°</option></select>` : ""}
       <select id="opt-wall-kind">
         <option value="Hebel100" ${wallKind === "Hebel100" ? "selected" : ""}>Hebel 10cm</option>
         <option value="Brick150" ${wallKind === "Brick150" ? "selected" : ""}>Bata Merah 15cm</option>
@@ -597,8 +607,13 @@ function renderToolOptions() {
         <option value="Partition90" ${wallKind === "Partition90" ? "selected" : ""}>Partisi Gypsum</option>
         <option value="SiteBoundary" ${wallKind === "SiteBoundary" ? "selected" : ""}>Batas Lahan</option>
       </select>
-      <input id="opt-wall-thick" type="number" value="${wallThickMm}" step="10" style="width:62px" title="Tebal (mm)" /> mm
+      <input id="opt-wall-thick" type="number" value="${wallThickMm}" step="10" style="width:54px" title="Tebal (mm)" />mm
     `
+    $("opt-wall-arc").onclick = () => { wallArcMode = !wallArcMode; wallAnchor = null; renderToolOptions(); renderCanvas() }
+    if (wallArcMode) {
+      $<HTMLInputElement>("opt-arc-r").onchange = e => { wallArcRadiusMm = Math.max(500, (Number((e.target as HTMLInputElement).value) || 200) * 10); renderCanvas() }
+      $<HTMLSelectElement>("opt-arc-span").onchange = e => { wallArcSpanDeg = Number((e.target as HTMLSelectElement).value) || 180; renderCanvas() }
+    }
     $<HTMLSelectElement>("opt-wall-kind").onchange = e => {
       wallKind = (e.target as HTMLSelectElement).value
       wallThickMm = wallKind === "Brick150" ? 150 : wallKind === "Concrete200" ? 200 : wallKind === "Partition90" ? 90 : wallKind === "SiteBoundary" ? 50 : 120
@@ -703,9 +718,22 @@ function renderToolOptions() {
     $("opt-mir-h").onclick = () => runCmd({ MirrorPlan: { horizontal: true } })
     $("opt-mir-v").onclick = () => runCmd({ MirrorPlan: { horizontal: false } })
   } else if (tool === "door") {
-    hint.textContent = "Door: arahkan ke dinding untuk lihat preview ayun lalu klik pasang. Tekan R untuk balik arah ayun."
-    extra.innerHTML = `Lebar: <input id="opt-door-w" type="number" value="${doorWidthMm / 10}" step="10" style="width:56px" /> cm
-      <button id="opt-flip-door" type="button" class="btn-outline">Balik Ayun (R)</button>`
+    hint.textContent = "Door: pilih jenis pintu (Tunggal / Ganda / Sliding / Archway), arahkan ke dinding lalu klik pasang. Tekan R balik ayun."
+    extra.innerHTML = `
+      <select id="opt-door-type">
+        <option value="single" ${doorType === "single" ? "selected" : ""}>Pintu Tunggal</option>
+        <option value="double" ${doorType === "double" ? "selected" : ""}>Pintu Ganda (140)</option>
+        <option value="sliding" ${doorType === "sliding" ? "selected" : ""}>Pintu Sliding (180)</option>
+        <option value="archway" ${doorType === "archway" ? "selected" : ""}>Archway (120)</option>
+      </select>
+      <input id="opt-door-w" type="number" value="${doorWidthMm / 10}" step="10" style="width:52px" />cm
+      <button id="opt-flip-door" type="button" class="btn-outline">Ayun (R)</button>`
+    $<HTMLSelectElement>("opt-door-type").onchange = e => {
+      doorType = (e.target as HTMLSelectElement).value as any
+      doorWidthMm = doorType === "double" ? 1400 : doorType === "sliding" ? 1800 : doorType === "archway" ? 1200 : 800
+      renderToolOptions()
+      renderCanvas()
+    }
     $<HTMLInputElement>("opt-door-w").onchange = e => { doorWidthMm = Math.max(600, (Number((e.target as HTMLInputElement).value) || 80) * 10) }
     $("opt-flip-door").onclick = cycleDoorSwing
   } else if (tool === "window") {
@@ -1430,14 +1458,25 @@ function renderCanvas() {
     ctx.restore()
   }
 
-  // Lot boundary
-  const l0 = worldToScreen({ x: 0, y: 0 })
-  const l1 = worldToScreen({ x: doc.lot_width_mm, y: doc.lot_depth_mm })
+  // Lot boundary (supports arbitrary freeform polygon when doc.lot_polygon is set!)
   ctx.save()
   ctx.strokeStyle = pal.lotStroke
   ctx.setLineDash([5, 4])
-  ctx.lineWidth = 1
-  ctx.strokeRect(l0.x, l1.y, l1.x - l0.x, l0.y - l1.y)
+  ctx.lineWidth = 1.2
+  if (doc.lot_polygon && doc.lot_polygon.length >= 3) {
+    ctx.beginPath()
+    doc.lot_polygon.forEach((pt, idx) => {
+      const s = worldToScreen(pt)
+      if (idx === 0) ctx.moveTo(s.x, s.y)
+      else ctx.lineTo(s.x, s.y)
+    })
+    ctx.closePath()
+    ctx.stroke()
+  } else {
+    const l0 = worldToScreen({ x: 0, y: 0 })
+    const l1 = worldToScreen({ x: doc.lot_width_mm, y: doc.lot_depth_mm })
+    ctx.strokeRect(l0.x, l1.y, l1.x - l0.x, l0.y - l1.y)
+  }
   ctx.restore()
 
   // 1b. Ghost Underlay from Floor Below (when editing Lantai 2+)
@@ -1482,12 +1521,39 @@ function renderCanvas() {
     ctx.closePath()
     if (r.id === selectedRoomId) {
       ctx.fillStyle = "rgba(230, 51, 18, 0.14)"
+    } else if (r.floor_sku === "floor_void") {
+      ctx.fillStyle = themeMode === "dark" ? "rgba(20, 22, 26, 0.9)" : "#ECECE7"
+    } else if (r.floor_sku === "floor_rumput") {
+      ctx.fillStyle = themeMode === "dark" ? "#1E2D22" : "#E4EFE4"
+    } else if (r.floor_sku === "floor_teras_batu" || r.floor_sku === "floor_paving") {
+      ctx.fillStyle = themeMode === "dark" ? "#262624" : "#EAE8E1"
+    } else if (r.floor_sku === "floor_parket_oak") {
+      ctx.fillStyle = themeMode === "dark" ? "#2D2721" : "#F6EFE5"
     } else if (r.floor_sku === "floor_keramik_km_30") {
       ctx.fillStyle = pal.roomWet
     } else {
       ctx.fillStyle = pal.roomStd
     }
     ctx.fill()
+    if (r.floor_sku === "floor_void" && r.polygon.length >= 4) {
+      // Crisp architectural Void cross-X symbol
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+      for (const p of r.polygon) {
+        if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x
+        if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y
+      }
+      const a = worldToScreen({ x: x0, y: y0 }), b = worldToScreen({ x: x1, y: y1 })
+      const c = worldToScreen({ x: x1, y: y0 }), d = worldToScreen({ x: x0, y: y1 })
+      ctx.save()
+      ctx.strokeStyle = pal.muted
+      ctx.setLineDash([4, 3])
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y)
+      ctx.moveTo(c.x, c.y); ctx.lineTo(d.x, d.y)
+      ctx.stroke()
+      ctx.restore()
+    }
   }
 
   // 2b. Reference Image Underlay (drawn above room fills, beneath walls/symbols so tracing works inside rooms too!)
@@ -3163,6 +3229,22 @@ function bindEvents() {
     }
 
     if (tool === "wall") {
+      if (wallArcMode) {
+        runCmd({
+          AddArcWall: {
+            center: worldPt,
+            radius_mm: wallArcRadiusMm,
+            start_deg: 0,
+            end_deg: wallArcSpanDeg,
+            segments: wallArcSpanDeg >= 180 ? 8 : 5,
+            thickness_mm: wallThickMm,
+            height_mm: 3200,
+            kind: wallKind,
+          },
+        })
+        renderCanvas()
+        return
+      }
       if (!wallAnchor) {
         wallAnchor = worldPt
         dynamicInput = ""
@@ -3264,9 +3346,17 @@ function bindEvents() {
       const vb = w && doc.vertices.find(v => v.id === w.b)
       const wLen = va && vb ? Math.round(Math.hypot(vb.pos.x - va.pos.x, vb.pos.y - va.pos.y)) : 3000
       const offset = Math.max(0, Math.min(wLen - width, currentSnap.offset_on_wall_mm - Math.round(width / 2)))
-      const code = tool === "door" ? (width >= 900 ? "P1" : width <= 700 ? "P3" : "P2") : tool === "window" ? "J1" : "BV1"
+      const code = tool === "door"
+        ? (doorType === "double" ? "PG1" : doorType === "sliding" ? "PS1" : doorType === "archway" ? "A1" : width >= 900 ? "P1" : width <= 700 ? "P3" : "P2")
+        : tool === "window" ? "J1" : "BV1"
       const kind = tool === "door"
-        ? { DoorSingle: { swing_left: doorSwingLeft, swing_out: doorSwingOut } }
+        ? (doorType === "double"
+          ? { DoorDouble: { swing_out: doorSwingOut } }
+          : doorType === "sliding"
+          ? "DoorSliding"
+          : doorType === "archway"
+          ? "Archway"
+          : { DoorSingle: { swing_left: doorSwingLeft, swing_out: doorSwingOut } })
         : tool === "window"
         ? { Window: { sill_mm: 850 } }
         : { Vent: { sill_mm: 2100 } }
@@ -4010,8 +4100,35 @@ function bindEvents() {
     })
     const lw = Math.max(2000, Math.round((Number($<HTMLInputElement>("prop-lot-w").value) || 600) * 10))
     const ld = Math.max(2000, Math.round((Number($<HTMLInputElement>("prop-lot-d").value) || 1200) * 10))
-    if (lw !== doc.lot_width_mm || ld !== doc.lot_depth_mm) {
-      runCmd({ SetLotSize: { width_mm: lw, depth_mm: ld } })
+    const shape = $<HTMLSelectElement>("prop-lot-shape").value
+    if (shape === "trapezoid") {
+      runCmd({
+        SetLotPolygon: {
+          points: [
+            { x: 0, y: 0 },
+            { x: lw, y: 0 },
+            { x: lw + 1500, y: ld },
+            { x: 0, y: ld },
+          ],
+        },
+      })
+    } else if (shape === "hook") {
+      runCmd({
+        SetLotPolygon: {
+          points: [
+            { x: 0, y: 0 },
+            { x: Math.max(1500, lw - 1500), y: 0 },
+            { x: lw, y: 1500 },
+            { x: lw, y: ld },
+            { x: 0, y: ld },
+          ],
+        },
+      })
+    } else {
+      if (doc.lot_polygon && doc.lot_polygon.length > 0) runCmd({ SetLotPolygon: { points: [] } })
+      if (lw !== doc.lot_width_mm || ld !== doc.lot_depth_mm) {
+        runCmd({ SetLotSize: { width_mm: lw, depth_mm: ld } })
+      }
     }
   }
 

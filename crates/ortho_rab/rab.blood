@@ -208,12 +208,16 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
     }
 
     // 2. Floor tiling across all floors + upper-floor slab area + roof footprint area
-    let floor_skus: [str; 3] = [
+    let floor_skus: [str; 7] = [
         "floor_granit_60",
         "floor_keramik_40",
         "floor_keramik_km_30",
+        "floor_parket_oak",
+        "floor_teras_batu",
+        "floor_paving",
+        "floor_rumput",
     ]
-    let floor_mm2: [i64; 3] = [0, 0, 0]
+    let floor_mm2: [i64; 7] = [0, 0, 0, 0, 0, 0, 0]
     let total_floor_mm2: i64 = 0
     let upper_slab_mm2: i64 = 0
     let roof_footprint_mm2: i64 = 0
@@ -221,10 +225,15 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
     for fi in 0..floor_count {
         let story_mm2: i64 = 0
         for r in floor_rooms_all[fi] {
+            if r.floor_sku == "floor_void" { continue }
             story_mm2 += r.area_mm2
             total_floor_mm2 += r.area_mm2
             let idx: u64 = if r.floor_sku == "floor_granit_60" { 0 }
                 else if r.floor_sku == "floor_keramik_km_30" { 2 }
+                else if r.floor_sku == "floor_parket_oak" { 3 }
+                else if r.floor_sku == "floor_teras_batu" { 4 }
+                else if r.floor_sku == "floor_paving" { 5 }
+                else if r.floor_sku == "floor_rumput" { 6 }
                 else { 1 }
             floor_mm2[idx] += r.area_mm2
         }
@@ -232,31 +241,52 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         if story_mm2 > roof_footprint_mm2 { roof_footprint_mm2 = story_mm2 }
     }
 
-    for i in 0..3u64 {
+    for i in 0..7u64 {
         if floor_mm2[i] <= 0 { continue }
         let (item, def_p, is_ov) = resolve_item(doc, floor_skus[i], zone)
-        // Convert mm2 -> cm2 (/ 100), apply waste, divide by pack_cov_cm2, take ceil!
-        let area_cm2 = decimal.Decimal.from_i64(floor_mm2[i]).div_rounded(hundred, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
-        let waste_mul = decimal.Decimal.from_i64(100 + item.waste_pct).div_rounded(hundred, 2u8, .HalfEven) catch { _ => decimal.Decimal.ONE }
-        let need_cm2 = area_cm2.mul_rounded(waste_mul, 2u8, .HalfEven) catch { _ => area_cm2 }
-        let cov = decimal.Decimal.from_i64(item.pack_cov_cm2)
-        let raw_boxes = need_cm2.div_rounded(cov, 4u8, .HalfEven) catch { _ => decimal.Decimal.ONE }
-        let boxes_dec = raw_boxes.ceil() catch { _ => raw_boxes }
-        let boxes_i = boxes_dec.to_i64_trunc() catch { _ => 1 }
-        let sub = calc_idr(boxes_dec, item.unit_price_idr)
-        line_totals.push(decimal.Decimal.from_i64(sub))
-        lines.push(RabLine {
-            category: item.category
-            sku: item.sku
-            label: item.label
-            qty_display: "${boxes_i}"
-            unit: item.unit
-            unit_price_idr: item.unit_price_idr
-            default_unit_price_idr: def_p
-            is_overridden: is_ov
-            subtotal_idr: sub
-            subtotal_formatted: format_idr(sub)
-        })
+        if i <= 2 {
+            // Boxed tiles: convert mm2 -> cm2 (/ 100), apply waste, divide by pack_cov_cm2, take ceil!
+            let area_cm2 = decimal.Decimal.from_i64(floor_mm2[i]).div_rounded(hundred, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
+            let waste_mul = decimal.Decimal.from_i64(100 + item.waste_pct).div_rounded(hundred, 2u8, .HalfEven) catch { _ => decimal.Decimal.ONE }
+            let need_cm2 = area_cm2.mul_rounded(waste_mul, 2u8, .HalfEven) catch { _ => area_cm2 }
+            let cov = decimal.Decimal.from_i64(item.pack_cov_cm2)
+            let raw_boxes = need_cm2.div_rounded(cov, 4u8, .HalfEven) catch { _ => decimal.Decimal.ONE }
+            let boxes_dec = raw_boxes.ceil() catch { _ => raw_boxes }
+            let boxes_i = boxes_dec.to_i64_trunc() catch { _ => 1 }
+            let sub = calc_idr(boxes_dec, item.unit_price_idr)
+            line_totals.push(decimal.Decimal.from_i64(sub))
+            lines.push(RabLine {
+                category: item.category
+                sku: item.sku
+                label: item.label
+                qty_display: "${boxes_i}"
+                unit: item.unit
+                unit_price_idr: item.unit_price_idr
+                default_unit_price_idr: def_p
+                is_overridden: is_ov
+                subtotal_idr: sub
+                subtotal_formatted: format_idr(sub)
+            })
+        } else {
+            // Per-m2 architectural surfaces (parket, batu alam, paving, rumput)
+            let area_m2 = decimal.Decimal.from_i64(floor_mm2[i]).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
+            let waste_mul = decimal.Decimal.from_i64(100 + item.waste_pct).div_rounded(hundred, 2u8, .HalfEven) catch { _ => decimal.Decimal.ONE }
+            let bill_m2 = area_m2.mul_rounded(waste_mul, 2u8, .HalfEven) catch { _ => area_m2 }
+            let sub = calc_idr(bill_m2, item.unit_price_idr)
+            line_totals.push(decimal.Decimal.from_i64(sub))
+            lines.push(RabLine {
+                category: item.category
+                sku: item.sku
+                label: item.label
+                qty_display: bill_m2.to_str()
+                unit: item.unit
+                unit_price_idr: item.unit_price_idr
+                default_unit_price_idr: def_p
+                is_overridden: is_ov
+                subtotal_idr: sub
+                subtotal_formatted: format_idr(sub)
+            })
+        }
     }
 
     // 3. Wall paint (2 sides x 2 coats, spread 10 m2/liter)

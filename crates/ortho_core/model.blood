@@ -358,6 +358,7 @@ pub struct PlanDoc {
     pub roof_style: str = "pelana"
     pub lot_width_mm: i64 = 6000
     pub lot_depth_mm: i64 = 12000
+    pub lot_polygon: Vec<PtMm> = []
     pub zone: str = "jabodetabek"
     pub next_id: u64 = 1
     pub active_floor: u64 = 0
@@ -383,6 +384,35 @@ pub fn PlanDoc.empty(title: str, lot_w_mm: i64, lot_d_mm: i64) -> PlanDoc {
         lot_width_mm: lot_w_mm
         lot_depth_mm: lot_d_mm
     }
+}
+
+/// Return the effective site boundary polygon (custom `lot_polygon` if set, else rectangular lot).
+pub fn PlanDoc.effective_lot_polygon(doc: PlanDoc) -> Vec<PtMm> {
+    if doc.lot_polygon.len() >= 3 {
+        doc.lot_polygon.clone()
+    } else {
+        [
+            PtMm.new(0, 0),
+            PtMm.new(doc.lot_width_mm, 0),
+            PtMm.new(doc.lot_width_mm, doc.lot_depth_mm),
+            PtMm.new(0, doc.lot_depth_mm),
+        ]
+    }
+}
+
+/// Exact integer site area in mm2 using the Shoelace formula on `effective_lot_polygon()`.
+pub fn PlanDoc.lot_area_mm2(doc: PlanDoc) -> i64 {
+    let poly = doc.effective_lot_polygon()
+    let n = poly.len()
+    if n < 3 { return doc.lot_width_mm * doc.lot_depth_mm }
+    let acc: i64 = 0
+    for i in 0..n {
+        let a = poly[i]
+        let b = poly[(i + 1) % n]
+        acc += a.x * b.y - b.x * a.y
+    }
+    let abs_acc = if acc < 0 { -acc } else { acc }
+    abs_acc / 2
 }
 
 pub fn PlanDoc.alloc_id(mut doc: PlanDoc) -> u64 {
