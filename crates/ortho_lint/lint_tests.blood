@@ -139,3 +139,14 @@ test "PBG compliance calculator evaluates KDB, KLB, KDH, and GSB accurately" {
     let pc = check_pbg(vars[2], ortho_geom.detect_rooms(vars[2]).view_of())
     assert pc.kdb_ok && pc.klb_ok && pc.kdh_ok && pc.gsb_ok && pc.passed
 }
+
+test "tropical climate analyzer evaluates WFR daylighting, cross-ventilation airflow & score" {
+    let doc = ortho_core.preset_tipe45()
+    let rooms = ortho_geom.detect_rooms(doc)
+    let cl = analyze_climate(doc, rooms.view_of())
+    assert cl.total_rooms == 5
+    assert cl.overall_score >= 70
+    assert cl.cross_vent_rooms >= 4
+    assert cl.airflows.len() >= 4
+    assert cl.avg_wfr_pct_x10 >= 100
+}

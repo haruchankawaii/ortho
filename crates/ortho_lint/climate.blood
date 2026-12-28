@@ -1,0 +1,212 @@
+namespace ortho_lint
+
+/// One natural cross-ventilation airflow vector connecting two openings across a room.
+@derive(Eq, Show, std.Json)
+pub struct AirflowVector {
+    pub a: ortho_core.PtMm
+    pub b: ortho_core.PtMm
+    pub room_name: str
+}
+
+/// Per-room tropical daylighting (WFR SNI >= 10%), cross-ventilation, and West heat exposure score.
+@derive(Eq, Show, std.Json)
+pub struct RoomClimate {
+    pub room_id: u64
+    pub room_name: str
+    pub area_m2_x100: i64
+    pub window_area_m2_x100: i64
+    pub wfr_pct_x10: i64
+    pub has_cross_vent: bool
+    pub west_exposure_pct: i64
+    pub comfort_score: i64
+    pub status: str
+    pub advice: str
+}
+
+/// Whole-floor tropical daylighting & natural cross-ventilation comfort evaluation.
+@derive(Eq, Show, std.Json)
+pub struct ClimateReport {
+    pub overall_score: i64
+    pub avg_wfr_pct_x10: i64
+    pub cross_vent_rooms: u64
+    pub total_rooms: u64
+    pub rooms: Vec<RoomClimate>
+    pub airflows: Vec<AirflowVector>
+}
+
+priv struct OpVentPt {
+    priv pos: ortho_core.PtMm
+    priv nx: f64
+    priv ny: f64
+    priv is_ext: bool
+    priv is_vent: bool
+    priv is_pass: bool
+    priv area_mm2: i64
+}
+
+/// Analyze natural daylighting (Window-to-Floor Ratio), cross-ventilation airflow paths,
+/// and tropical West solar heat exposure across all interior rooms of `doc`.
+pub fn analyze_climate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> ClimateReport {
+    let rad = doc.north_deg.to_f64() * std.f64.PI / 180.0
+    // True West unit vector in plan coordinates (when north_deg=0: North=+Y, West=-X)
+    let west_x = -std.f64.cos(rad)
+    let west_y = std.f64.sin(rad)
+
+    let out_rooms: Vec<RoomClimate> = []
+    let out_airflows: Vec<AirflowVector> = []
+    let sum_score: i64 = 0
+    let sum_wfr: i64 = 0
+    let cross_count: u64 = 0
+
+    for ri in 0..rooms.len() {
+        let r = rooms[ri]
+        if r.floor_sku == "floor_void" || r.floor_sku == "floor_rumput" { continue }
+        let lower_name = ascii_lower(r.name)
+        let is_service = lower_name.contains("mandi") || lower_name.contains("gudang") || lower_name.contains("wc")
+
+        let pts: Vec<OpVentPt> = []
+        let win_mm2: i64 = 0
+        let west_weighted: f64 = 0.0
+        let west_denom: f64 = 0.0
+        let has_ext_vent = false
+
+        for o in doc.openings {
+            if !room_has_wall(r, o.wall_id) { continue }
+            let .Some(wi) = doc.find_wall_idx(o.wall_id) else { continue }
+            let w = doc.walls[wi]
+            let .Some((pa, pb)) = ortho_geom.wall_endpoints(doc, w) else { continue }
+
+            let dx = (pb.x - pa.x).to_f64()
+            let dy = (pb.y - pa.y).to_f64()
+            let wlen = std.f64.sqrt(dx * dx + dy * dy)
+            if wlen < 10.0 { continue }
+
+            let t = (o.offset_mm.to_f64() + o.width_mm.to_f64() * 0.5) / wlen
+            let mx = pa.x.to_f64() + dx * t
+            let my = pa.y.to_f64() + dy * t
+            let pos = ortho_core.PtMm.new(std.f64.round(mx).to_i64(), std.f64.round(my).to_i64())
+
+            // Unit normal pointing OUTWARD from this room's centroid
+            let nx = -dy / wlen
+            let ny = dx / wlen
+            let to_op_x = mx - r.centroid.x.to_f64()
+            let to_op_y = my - r.centroid.y.to_f64()
+            if nx * to_op_x + ny * to_op_y < 0.0 {
+                nx = -nx
+                ny = -ny
+            }
+
+            let owners: u64 = 0
+            for rk in 0..rooms.len() {
+                if room_has_wall(rooms[rk], o.wall_id) { owners += 1 }
+            }
+            let is_ext = owners == 1
+            let is_vent = o.kind.is_ventilation()
+            let is_pass = o.kind.is_passable()
+            let op_area = o.width_mm * o.height_mm
+
+            if is_ext && is_vent {
+                has_ext_vent = true
+                win_mm2 += op_area
+                let wdot = nx * west_x + ny * west_y
+                let wfrac = if wdot > 0.0 { wdot } else { 0.0 }
+                west_weighted += wfrac * op_area.to_f64()
+                west_denom += op_area.to_f64()
+            }
+
+            if (is_ext && (is_vent || is_pass)) || (!is_ext && is_pass) {
+                pts.push(OpVentPt { pos, nx, ny, is_ext, is_vent, is_pass, area_mm2: op_area })
+            }
+        }
+
+        // Detect best natural cross-ventilation airflow pair across distinct faces of this room
+        let has_cross = false
+        let best_dist: i64 = -1
+        let best_a = r.centroid
+        let best_b = r.centroid
+        for i in 0..pts.len() {
+            let a = pts[i]
+            if !a.is_ext { continue }
+            for j in 0..pts.len() {
+                if i == j { continue }
+                let b = pts[j]
+                let ndot = a.nx * b.nx + a.ny * b.ny
+                // Opposite or perpendicular wall openings allow continuous cross-breeze
+                if ndot < 0.38 {
+                    let d = ortho_geom.dist_mm(a.pos, b.pos)
+                    if d > best_dist {
+                        best_dist = d
+                        best_a = a.pos
+                        best_b = b.pos
+                        has_cross = true
+                    }
+                }
+            }
+        }
+        if has_cross {
+            cross_count += 1
+            out_airflows.push(AirflowVector { a: best_a, b: best_b, room_name: r.name.clone() })
+        }
+
+        let area_mm2 = std.num.max<i64>(100_000, r.area_mm2)
+        let wfr_pct_x10 = (win_mm2 * 1000) / area_mm2
+        let west_pct: i64 = if west_denom > 1.0 {
+            std.f64.round((west_weighted / west_denom) * 100.0).to_i64()
+        } else {
+            0
+        }
+
+        // Tropical comfort score (0..100): Daylight WFR (55) + Cross-Ventilation (30) + West Shading (15)
+        let target_wfr: i64 = if is_service { 30 } else { 100 }
+        let daylight_pts: i64 = if wfr_pct_x10 >= target_wfr + 20 {
+            55
+        } else if wfr_pct_x10 >= target_wfr {
+            48 + ((wfr_pct_x10 - target_wfr) * 7) / 20
+        } else {
+            (wfr_pct_x10 * 48) / std.num.max<i64>(1, target_wfr)
+        }
+        let vent_pts: i64 = if has_cross { 30 } else if has_ext_vent { 14 } else { 0 }
+        let therm_pts: i64 = 15 - (west_pct * 12) / 100
+        let score = std.num.max<i64>(0, std.num.min<i64>(100, daylight_pts + vent_pts + therm_pts))
+
+        let status = if score >= 78 { "Optimal" } else if score >= 55 { "Cukup" } else { "Kurang" }
+        let advice = if !has_ext_vent {
+            "Tambah jendela/bovenlight eksterior agar udara & cahaya alami masuk."
+        } else if wfr_pct_x10 < target_wfr {
+            "Perlebar bukaan jendela agar memenuhi rasio cahaya alami SNI (>= 10%)."
+        } else if !has_cross {
+            "Tambahkan bukaan/ventilasi di sisi berlawanan untuk ventilasi silang."
+        } else if west_pct >= 60 {
+            "Paparan sore sisi Barat tinggi: tambahkan topi-topi/roster peneduh."
+        } else {
+            "Optimal: pencahayaan alami & sirkulasi ventilasi silang tropis baik."
+        }
+
+        sum_score += score
+        sum_wfr += wfr_pct_x10
+        out_rooms.push(RoomClimate {
+            room_id: r.id
+            room_name: r.name.clone()
+            area_m2_x100: r.area_mm2 / 10_000
+            window_area_m2_x100: win_mm2 / 10_000
+            wfr_pct_x10
+            has_cross_vent: has_cross
+            west_exposure_pct: west_pct
+            comfort_score: score
+            status
+            advice
+        })
+    }
+
+    let n = out_rooms.len()
+    let overall = if n > 0 { sum_score / n.to_i64() } else { 0 }
+    let avg_wfr = if n > 0 { sum_wfr / n.to_i64() } else { 0 }
+    ClimateReport {
+        overall_score: overall
+        avg_wfr_pct_x10: avg_wfr
+        cross_vent_rooms: cross_count
+        total_rooms: n
+        rooms: move out_rooms
+        airflows: move out_airflows
+    }
+}

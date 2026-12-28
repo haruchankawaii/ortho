@@ -289,6 +289,32 @@ export interface PbgReport {
   issues: { code: string; severity: string; message: string }[]
 }
 
+export interface AirflowVector {
+  a: PtMm
+  b: PtMm
+  room_name: string
+}
+export interface RoomClimate {
+  room_id: number
+  room_name: string
+  area_m2_x100: number
+  window_area_m2_x100: number
+  wfr_pct_x10: number
+  has_cross_vent: boolean
+  west_exposure_pct: number
+  comfort_score: number
+  status: string
+  advice: string
+}
+export interface ClimateReport {
+  overall_score: number
+  avg_wfr_pct_x10: number
+  cross_vent_rooms: number
+  total_rooms: number
+  rooms: RoomClimate[]
+  airflows: AirflowVector[]
+}
+
 export interface ShoppingItem {
   group: string
   name: string
@@ -352,6 +378,7 @@ export interface EvalSnapshot {
     diagnostics: { code: string; severity: string; message: string; at: PtMm; related_id: number }[]
   }
   pbg: PbgReport
+  climate: ClimateReport
   rab: {
     zone: string
     zone_label: string

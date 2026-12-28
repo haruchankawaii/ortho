@@ -82,6 +82,7 @@ let showFurn = true
 let showDims = true
 let showNotes = true
 let showHatch = true
+let showClimate = false
 let showAudit = true
 
 let wallKind = "Hebel100"
@@ -1642,6 +1643,38 @@ function updatePanels() {
     `
   }
 
+  // Tropical Daylight & Cross-Ventilation Panel (#035)
+  if (snap.climate) {
+    const cl = snap.climate
+    const climEl = $("climate-panel")
+    const cls = cl.overall_score >= 78 ? "ok" : cl.overall_score >= 55 ? "warn" : "warn"
+    climEl.innerHTML = `
+      <div class="pbg-badge mono ${cls}">SKOR IKLIM TROPIS: ${cl.overall_score}/100 · WFR RATA-RATA ${(cl.avg_wfr_pct_x10 / 10).toFixed(1)}% · SILANG ${cl.cross_vent_rooms}/${cl.total_rooms} RUANG</div>
+      <div style="margin-top:6px">
+        <button id="btn-toggle-climate-map" type="button" class="btn-outline full mono">${showClimate ? "Sembunyikan Peta Aliran Angin 2D" : "Tampilkan Peta Cahaya & Aliran Angin 2D"}</button>
+      </div>
+      ${cl.rooms.map(rm => `
+        <div class="climate-row">
+          <div class="climate-row-head">
+            <span>${rm.room_name}</span>
+            <span class="climate-pill mono ${rm.status}">${rm.comfort_score}/100 · ${rm.status.toUpperCase()}</span>
+          </div>
+          <div class="climate-sub mono">WFR ${(rm.wfr_pct_x10 / 10).toFixed(1)}% (jendela ${(rm.window_area_m2_x100 / 100).toFixed(2)} m2) · ${rm.has_cross_vent ? "Ventilasi Silang OK" : "Belum Silang"}${rm.west_exposure_pct > 25 ? ` · Barat ${rm.west_exposure_pct}%` : ""}</div>
+          <div class="climate-sub">${rm.advice}</div>
+        </div>
+      `).join("")}
+    `
+    const btnMap = document.getElementById("btn-toggle-climate-map")
+    if (btnMap) {
+      btnMap.onclick = () => {
+        showClimate = !showClimate
+        syncStatusChips()
+        updatePanels()
+        renderCanvas()
+      }
+    }
+  }
+
   const lintEl = $("lint-list")
   if (snap.lint.diagnostics.length === 0) {
     lintEl.innerHTML = `<div class="lint-ok">PASS: Semua aturan arsitektur dan aksesibilitas terpenuhi (0 error, 0 warning).</div>`
@@ -2664,6 +2697,68 @@ function renderCanvas() {
     ctx.restore()
   }
 
+  // 2c. Tropical Daylight & Cross-Ventilation Heatmap + Airflow Arrows Overlay (#035)
+  if (showClimate && snap.climate) {
+    const climMap = new Map(snap.climate.rooms.map(rc => [rc.room_id, rc]))
+    ctx.save()
+    for (const r of snap.rooms) {
+      const rc = climMap.get(r.id)
+      if (!rc || r.polygon.length < 3) continue
+      ctx.beginPath()
+      r.polygon.forEach((pt, idx) => {
+        const s = worldToScreen(pt)
+        if (idx === 0) ctx.moveTo(s.x, s.y)
+        else ctx.lineTo(s.x, s.y)
+      })
+      ctx.closePath()
+      ctx.fillStyle = rc.status === "Optimal"
+        ? "rgba(27, 107, 68, 0.22)"
+        : rc.status === "Cukup"
+        ? "rgba(205, 138, 12, 0.22)"
+        : "rgba(230, 51, 18, 0.24)"
+      ctx.fill()
+      // Score badge below centroid
+      const c = worldToScreen(r.centroid)
+      const txt = `${rc.comfort_score}/100 · WFR ${(rc.wfr_pct_x10 / 10).toFixed(1)}%`
+      ctx.font = '700 9.5px "IBM Plex Mono", Consolas, monospace'
+      const tw = ctx.measureText(txt).width + 10
+      ctx.fillStyle = rc.status === "Optimal" ? "#1B6B44" : rc.status === "Cukup" ? "#8A5300" : "#E63312"
+      ctx.fillRect(c.x - tw * 0.5, c.y + 16, tw, 15)
+      ctx.fillStyle = "#FFFFFF"
+      ctx.textAlign = "center"
+      ctx.fillText(txt, c.x, c.y + 27)
+    }
+    // Cross-ventilation natural breeze arrows
+    for (const af of snap.climate.airflows) {
+      const pa = worldToScreen(af.a)
+      const pb = worldToScreen(af.b)
+      const dx = pb.x - pa.x, dy = pb.y - pa.y
+      const len = Math.hypot(dx, dy)
+      if (len < 12) continue
+      const ux = dx / len, uy = dy / len
+      ctx.strokeStyle = "#0B69A3"
+      ctx.lineWidth = 2.0
+      ctx.setLineDash([7, 4])
+      ctx.beginPath()
+      ctx.moveTo(pa.x, pa.y)
+      ctx.lineTo(pb.x, pb.y)
+      ctx.stroke()
+      ctx.setLineDash([])
+      // Arrowheads at midpoint and destination showing natural breeze flow
+      for (const frac of [0.55, 0.92]) {
+        const ax = pa.x + dx * frac, ay = pa.y + dy * frac
+        ctx.fillStyle = "#0B69A3"
+        ctx.beginPath()
+        ctx.moveTo(ax, ay)
+        ctx.lineTo(ax - ux * 8 - uy * 4.5, ay - uy * 8 + ux * 4.5)
+        ctx.lineTo(ax - ux * 8 + uy * 4.5, ay - uy * 8 - ux * 4.5)
+        ctx.closePath()
+        ctx.fill()
+      }
+    }
+    ctx.restore()
+  }
+
   if (showAudit) {
     for (const d of snap.lint.diagnostics) {
       const s = worldToScreen(d.at)
@@ -3650,6 +3745,7 @@ function syncStatusChips() {
   $("layer-dims").classList.toggle("active", showDims)
   $("layer-notes").classList.toggle("active", showNotes)
   $("layer-hatch").classList.toggle("active", showHatch)
+  $("layer-climate").classList.toggle("active", showClimate)
   $("layer-audit").classList.toggle("active", showAudit)
 }
 
@@ -4474,6 +4570,7 @@ function bindEvents() {
   $("layer-dims").onclick = () => { showDims = !showDims; syncStatusChips(); renderCanvas() }
   $("layer-notes").onclick = () => { showNotes = !showNotes; syncStatusChips(); renderCanvas() }
   $("layer-hatch").onclick = () => { showHatch = !showHatch; syncStatusChips(); renderCanvas() }
+  $("layer-climate").onclick = () => { showClimate = !showClimate; syncStatusChips(); updatePanels(); renderCanvas() }
   $("layer-audit").onclick = () => { showAudit = !showAudit; syncStatusChips(); renderCanvas() }
 
   $<HTMLSelectElement>("preset-select").onchange = e => {

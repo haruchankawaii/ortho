@@ -240,9 +240,9 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
     - **Kaca Arsitektur Fotorealistis** (refleksi langit + awan + glint matahari + kedalaman interior) & pencahayaan matahari tropis + *bounce light* + cakrawala berkabut halus.
 
 ### #035 — Milestone 10.1: Simulasi Pencahayaan Alami & Ventilasi Silang Tropis (`IKLIM`)
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Engine pure-Blood `crates/ortho_lint/climate.blood` (WFR pencahayaan alami SNI ≥ 10%, jalur ventilasi silang antar-bukaan, paparan panas Barat, skor kenyamanan tropis 0–100) + overlay `IKLIM` heatmap & panah aliran angin 2D + kartu `Audit` + MCP `plan_climate`.
+  - [x] Engine pure-Blood `crates/ortho_lint/climate.blood` (WFR pencahayaan alami SNI ≥ 10%, jalur ventilasi silang antar-bukaan, paparan panas Barat, skor kenyamanan tropis 0–100) + overlay `IKLIM` heatmap & panah aliran angin 2D + kartu `Audit` + MCP `plan_climate`.
 
 ### #036 — Milestone 10.2: Pin Komentar Review Klien di Share Link (`#share=...`) Tanpa Server
 - **Status:** Planned

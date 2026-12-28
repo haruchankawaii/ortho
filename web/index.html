@@ -278,6 +278,7 @@
               <button id="layer-dims" type="button" class="layer-btn active" title="Tampilkan / Sembunyikan Dimensi">DIMS</button>
               <button id="layer-notes" type="button" class="layer-btn active" title="Tampilkan / Sembunyikan Elevasi &amp; Catatan">NOTE</button>
               <button id="layer-hatch" type="button" class="layer-btn active" title="Tampilkan / Sembunyikan Arsiran Dinding">HATCH</button>
+              <button id="layer-climate" type="button" class="layer-btn" title="Simulasi Pencahayaan Alami (WFR) &amp; Ventilasi Silang Tropis">IKLIM</button>
               <button id="layer-audit" type="button" class="layer-btn active" title="Tampilkan / Sembunyikan Tanda Linter">AUDIT</button>
             </div>
           </div>
@@ -397,12 +398,15 @@
           <div id="sched-tasks" class="ledger-list"></div>
         </div>
 
-        <!-- TAB 2: Architectural Linter & PBG Compliance -->
+        <!-- TAB 2: Architectural Linter, Climate & PBG Compliance -->
         <div id="tab-lint" class="tab-pane" role="tabpanel">
           <div class="section-hdr mono">01 / KEPATUHAN PBG (KDB · KLB · KDH · GSB)</div>
           <div id="pbg-panel" class="pbg-panel"></div>
 
-          <div class="section-hdr mono">02 / AUDIT ARSITEKTUR &amp; ERGONOMI</div>
+          <div class="section-hdr mono">02 / IKLIM TROPIS (CAHAYA WFR &amp; VENTILASI SILANG)</div>
+          <div id="climate-panel" class="pbg-panel"></div>
+
+          <div class="section-hdr mono">03 / AUDIT ARSITEKTUR &amp; ERGONOMI</div>
           <div id="lint-list" class="ledger-list"></div>
         </div>
 
