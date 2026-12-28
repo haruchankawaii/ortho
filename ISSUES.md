@@ -186,6 +186,43 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 
 ---
 
+## Roadmap Fase 8–9 (v1.1 → v1.2 — Arsitektur Tropis, 3D Enscape-Lite & Paket PBG/Kontraktor)
+
+### #028 — Milestone 8.1: Elemen Fasad Tropis, Atap Mono-Pitch & Tangga L/U + Auto-Void
+- **Status:** Done
+- **Target:**
+  - [x] Elemen arsitektur tropis baru (`CanopyCarport`, `StairsL`, `StairsU`, `BalconyRailing`, `RosterWall`) lengkap dengan simbol 2D, mesh 3D proporsional, topi-topi jendela otomatis, item RAB otomatis, & dukungan `ARCH002` + Auto-Void lantai atas.
+  - [x] Profil atap baru **`miring` (*Atap Miring Satu Arah / Mono-Pitch Minimalis*)** di Denah Atap (`structure.blood`), Tampak 4 Sisi & Potongan (`elevation.blood`), 3D PBR (`mesh3d.blood`), dan RAB.
+
+### #029 — Milestone 8.2: 3D Enscape-Lite — SSAO, Night Bloom & Lansekap Tropis Prosedural
+- **Status:** In Progress
+- **Target:**
+  - [ ] Post-processing WebGL2 **Screen-Space Ambient Occlusion (SSAO)** + **Warm Night Bloom** untuk lampu MEP malam hari tanpa kehilangan 60 FPS.
+  - [ ] Lansekap 3D prosedural di `mesh3d.blood` (pohon tropis berkanopi, semak pagar, stepping stone taman, trotoar & jalan aspal depan) dengan `.GLB` tetap di bawah `450 KB`.
+
+### #030 — Milestone 8.3: Click-to-Select Material Langsung di 3D & Rekam Video Tur 360° (`.webm`)
+- **Status:** Planned
+- **Target:**
+  - [ ] Raycast klik dinding/atap langsung di Viewport 3D untuk mengganti cat/cladding/atap secara real-time bersama bar swatch 3D mengambang.
+  - [ ] Tombol **Video 360°** merekam tur orbit 8 detik ke `.webm` siap kirim WhatsApp langsung di browser tanpa server.
+
+### #031 — Milestone 9.1: Garis Potongan Interaktif (`A–A` & `B–B`) yang Bisa Digeser di Denah 2D
+- **Status:** Planned
+- **Target:**
+  - [ ] Field `section_cut_y_mm` & `section_cut_x_mm` + `EditCmd.SetSectionCuts` di kernel, drag langsung penanda merah `A` & biru `B` di Denah 2D dengan update instan ke mode `TAMPAK` dan PDF.
+
+### #032 — Milestone 9.2: Konverter RAB → Daftar Belanja Toko Bangunan (AHSP SNI) & Pemisahan Material vs Upah
+- **Status:** Planned
+- **Target:**
+  - [ ] Engine pure-Blood `crates/ortho_rab/shopping.blood`: konversi RAB ke satuan belanja nyata (**sak semen 50kg, m³ pasir/split/batu kali/hebel, batang besi D10/D8/D13 12m + kg, kawat bendrat, pail cat, dus keramik, batang baja ringan**) + rasio Material vs Upah Tukang, tab sub-view `Belanja Material`, ekspor `Belanja CSV`, & MCP `plan_shopping`.
+
+### #033 — Milestone 9.3: Paket Gambar Kerja PBG/IMB 8 Lembar PDF 1.7 & Rilis Ortho v1.2.0
+- **Status:** Planned
+- **Target:**
+  - [ ] Upgrade PDF 1.7 ke **8 Lembar** (*1. Denah Kerja, 2. Jadwal Bukaan & RAB, 3. MEP, 4. Tampak Depan & Potongan A–A, 5. Tampak Belakang/Kiri/Kanan & Potongan B–B, 6. Denah Fondasi & Grid As, 7. Rencana Atap & Detail Penulangan Struktur, 8. Proposal Klien, PBG, Kurva-S & Daftar Belanja Utama*) + rilis portable **Ortho v1.2.0**.
+
+---
+
 ## Backlog Polish Visual
 
 ### #001 — Visual Polish: Swiss International UI Refinement

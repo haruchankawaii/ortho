@@ -214,6 +214,22 @@ pub fn lookup_item(sku: str, zone: str) -> PriceItem {
             sku: "mep_pipe_run", category: "Plumbing", label: "Jalur Pipa PVC Air Bersih & Buangan",
             unit: "m'", unit_price_idr: 85_000, waste_pct: 0, pack_cov_cm2: 1,
         }
+        "fixture_canopy" => PriceItem {
+            sku: "fixture_canopy", category: "Atap", label: "Kanopi Carport Besi Hollow + Atap Alderon/Polycarbonate",
+            unit: "m2", unit_price_idr: 685_000, waste_pct: 0, pack_cov_cm2: 10_000,
+        }
+        "fixture_stairs_lu" => PriceItem {
+            sku: "fixture_stairs_lu", category: "Struktur", label: "Konstruksi Tangga Beton Bertulang + Railing Besi/Kayu",
+            unit: "unit", unit_price_idr: 14_500_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "fixture_railing" => PriceItem {
+            sku: "fixture_railing", category: "Finishing", label: "Railing Balkon Besi Hollow + Kaca Tempered",
+            unit: "m'", unit_price_idr: 920_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "fixture_roster" => PriceItem {
+            sku: "fixture_roster", category: "Dinding", label: "Pasangan Dinding Roster Beton Tropis 20x20cm",
+            unit: "m2", unit_price_idr: 420_000, waste_pct: 5, pack_cov_cm2: 10_000,
+        }
         _ => PriceItem {
             sku: sku.clone(), category: "Lainnya", label: "Material Standar",
             unit: "m2", unit_price_idr: 150_000, waste_pct: 10, pack_cov_cm2: 10_000,

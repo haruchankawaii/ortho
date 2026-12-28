@@ -178,6 +178,95 @@ pub fn fixture_symbol_lines(f: ortho_core.Fixture) -> Vec<SegMm> {
             push_seg(mut out, xf, -hw * 0.32, hd * 0.50, 0.0, hd * 0.75)
             push_seg(mut out, xf, hw * 0.32, hd * 0.50, 0.0, hd * 0.75)
         }
+        .StairsL => {
+            // L-shaped staircase: vertical flight on left + square landing top-left + horizontal flight right
+            let leg_w = hw * 0.95
+            let land_y = hd - leg_w
+            push_seg(mut out, xf, -hw, -hd, -hw, hd)
+            push_seg(mut out, xf, -hw, hd, hw, hd)
+            push_seg(mut out, xf, hw, hd, hw, land_y)
+            push_seg(mut out, xf, hw, land_y, -hw + leg_w, land_y)
+            push_seg(mut out, xf, -hw + leg_w, land_y, -hw + leg_w, -hd)
+            push_seg(mut out, xf, -hw + leg_w, -hd, -hw, -hd)
+            // Vertical flight treads
+            let v_steps: u64 = 7
+            let v_step = (land_y + hd) / v_steps.to_f64()
+            for i in 1..=v_steps {
+                let y = -hd + i.to_f64() * v_step
+                push_seg(mut out, xf, -hw, y, -hw + leg_w, y)
+            }
+            // Horizontal flight treads
+            let h_steps: u64 = 5
+            let h_step = (hw - (-hw + leg_w)) / h_steps.to_f64()
+            for i in 0..h_steps {
+                let x = -hw + leg_w + i.to_f64() * h_step
+                push_seg(mut out, xf, x, land_y, x, hd)
+            }
+            // L-shaped flow arrow
+            let cx_v = -hw + leg_w * 0.5
+            let cy_h = land_y + leg_w * 0.5
+            push_seg(mut out, xf, cx_v, -hd * 0.75, cx_v, cy_h)
+            push_seg(mut out, xf, cx_v, cy_h, hw * 0.78, cy_h)
+            push_seg(mut out, xf, hw * 0.58, cy_h - 140.0, hw * 0.78, cy_h)
+            push_seg(mut out, xf, hw * 0.58, cy_h + 140.0, hw * 0.78, cy_h)
+        }
+        .StairsU => {
+            // U-shaped dual-flight staircase with back landing
+            push_rect(mut out, xf, -hw, -hd, hw, hd)
+            let land_y = hd - hw * 0.90
+            push_seg(mut out, xf, -hw, land_y, hw, land_y)
+            push_seg(mut out, xf, 0.0, -hd, 0.0, land_y)
+            let steps: u64 = 7
+            let step = (land_y + hd) / steps.to_f64()
+            for i in 1..steps {
+                let y = -hd + i.to_f64() * step
+                push_seg(mut out, xf, -hw, y, 0.0, y)
+                push_seg(mut out, xf, 0.0, y, hw, y)
+            }
+            // U-turn directional arrow
+            let ly_mid = (land_y + hd) * 0.5
+            push_seg(mut out, xf, -hw * 0.5, -hd * 0.72, -hw * 0.5, ly_mid)
+            push_seg(mut out, xf, -hw * 0.5, ly_mid, hw * 0.5, ly_mid)
+            push_seg(mut out, xf, hw * 0.5, ly_mid, hw * 0.5, -hd * 0.72)
+            push_seg(mut out, xf, hw * 0.30, -hd * 0.52, hw * 0.5, -hd * 0.72)
+            push_seg(mut out, xf, hw * 0.70, -hd * 0.52, hw * 0.5, -hd * 0.72)
+        }
+        .CanopyCarport => {
+            // Canopy overhang frame + 4 corner steel posts + purlins
+            push_rect(mut out, xf, -hw, -hd, hw, hd)
+            let p = 110.0
+            push_rect(mut out, xf, -hw + 40.0, -hd + 40.0, -hw + 40.0 + p, -hd + 40.0 + p)
+            push_rect(mut out, xf, hw - 40.0 - p, -hd + 40.0, hw - 40.0, -hd + 40.0 + p)
+            push_rect(mut out, xf, -hw + 40.0, hd - 40.0 - p, -hw + 40.0 + p, hd - 40.0)
+            push_rect(mut out, xf, hw - 40.0 - p, hd - 40.0 - p, hw - 40.0, hd - 40.0)
+            for i in 1..5u64 {
+                let y = -hd + (i.to_f64() / 5.0) * (2.0 * hd)
+                push_seg(mut out, xf, -hw, y, hw, y)
+            }
+            push_seg(mut out, xf, -hw, -hd, hw, hd)
+        }
+        .BalconyRailing => {
+            push_rect(mut out, xf, -hw, -hd, hw, hd)
+            push_seg(mut out, xf, -hw, 0.0, hw, 0.0)
+            let posts: u64 = 4
+            for i in 0..=posts {
+                let x = -hw + (i.to_f64() / posts.to_f64()) * (2.0 * hw)
+                push_seg(mut out, xf, x, -hd, x, hd)
+            }
+        }
+        .RosterWall => {
+            // Perforated concrete breeze-block screen pattern
+            push_rect(mut out, xf, -hw, -hd, hw, hd)
+            let cells: u64 = 6
+            let cw = (2.0 * hw) / cells.to_f64()
+            for i in 0..cells {
+                let x0 = -hw + i.to_f64() * cw
+                let x1 = x0 + cw
+                push_seg(mut out, xf, x0, -hd, x1, hd)
+                push_seg(mut out, xf, x0, hd, x1, -hd)
+                if i > 0 { push_seg(mut out, xf, x0, -hd, x0, hd) }
+            }
+        }
     }
     out
 }

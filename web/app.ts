@@ -35,6 +35,11 @@ const FIXTURE_DEFAULTS: Record<string, [number, number]> = {
   Washbasin: [550, 450],
   CarportCar: [1800, 4200],
   StairsStraight: [1000, 2800],
+  StairsL: [1800, 2400],
+  StairsU: [2000, 2600],
+  CanopyCarport: [3000, 4800],
+  BalconyRailing: [2400, 120],
+  RosterWall: [1600, 200],
 }
 
 let engine: OrthoEngine
@@ -680,6 +685,7 @@ function renderToolOptions() {
       <select id="opt-roof-style">
         <option value="pelana" ${rStyle === "pelana" ? "selected" : ""}>Atap Pelana</option>
         <option value="limasan" ${rStyle === "limasan" ? "selected" : ""}>Atap Limasan</option>
+        <option value="miring" ${rStyle === "miring" ? "selected" : ""}>Atap Miring / Mono-Pitch</option>
         <option value="datar" ${rStyle === "datar" ? "selected" : ""}>Atap Datar / Parapet</option>
       </select>
     `
@@ -1000,6 +1006,13 @@ function renderToolOptions() {
           <option value="mod:bathroom_15x20" ${fixtureKind === "mod:bathroom_15x20" ? "selected" : ""}>[MODUL] Kamar Mandi 1.5x2m</option>
           <option value="mod:kitchen_25x20" ${fixtureKind === "mod:kitchen_25x20" ? "selected" : ""}>[MODUL] Dapur 2.5x2m</option>
           <option value="mod:bedroom_30x30" ${fixtureKind === "mod:bedroom_30x30" ? "selected" : ""}>[MODUL] Kamar Tidur 3x3m</option>
+        </optgroup>
+        <optgroup label="Fasad &amp; Arsitektur Tropis">
+          <option value="CanopyCarport" ${fixtureKind === "CanopyCarport" ? "selected" : ""}>Kanopi Carport (3.0x4.8m)</option>
+          <option value="StairsL" ${fixtureKind === "StairsL" ? "selected" : ""}>Tangga L + Bordes (1.8x2.4m)</option>
+          <option value="StairsU" ${fixtureKind === "StairsU" ? "selected" : ""}>Tangga U + Bordes (2.0x2.6m)</option>
+          <option value="BalconyRailing" ${fixtureKind === "BalconyRailing" ? "selected" : ""}>Railing Balkon Kaca (2.4m)</option>
+          <option value="RosterWall" ${fixtureKind === "RosterWall" ? "selected" : ""}>Dinding Roster Tropis (1.6m)</option>
         </optgroup>
         <optgroup label="Furnitur & Sanitair">
           <option value="BedQueen" ${fixtureKind === "BedQueen" ? "selected" : ""}>Kasur Queen (160x200)</option>

@@ -152,6 +152,13 @@ priv fn append_roof_geometry(
         rects.push(ElevRect { x: x0, z: top_z + 180, w: span, h: h_parapet - 180, kind: .Roof, label: "Parapet Atap" })
         return top_z + h_parapet
     }
+    if roof_style == "miring" {
+        let ov: i64 = 750
+        let high_h: i64 = 1250
+        rects.push(ElevRect { x: x0, z: top_z, w: span, h: high_h - 220, kind: .WallFacade, label: "Clerestory" })
+        rects.push(ElevRect { x: x0 - ov, z: top_z + high_h - 220, w: span + 2 * ov, h: 220, kind: .Roof, label: "Atap Miring (Mono-Pitch)" })
+        return top_z + high_h
+    }
     let ov: i64 = 650
     let raw_ridge = span * 28 / 100
     let ridge_h = if raw_ridge < 1200 { 1200 } else if raw_ridge > 2600 { 2600 } else { raw_ridge }
@@ -201,6 +208,32 @@ priv fn append_roof_geometry_side(
         rects.push(ElevRect { x: y0 - ov, z: top_z, w: span + 2 * ov, h: 180, kind: .Slab, label: "Lisplang Dak" })
         rects.push(ElevRect { x: y0, z: top_z + 180, w: span, h: h_parapet - 180, kind: .Roof, label: "Parapet Atap" })
         return top_z + h_parapet
+    }
+    if roof_style == "miring" {
+        let ov: i64 = 750
+        let low_h: i64 = 220
+        let high_h: i64 = 1250
+        polys.push(ElevPoly {
+            pts: [
+                ortho_core.PtMm.new(y0 - ov, top_z + high_h - 180),
+                ortho_core.PtMm.new(y0 - ov, top_z + high_h),
+                ortho_core.PtMm.new(y1 + ov, top_z + low_h),
+                ortho_core.PtMm.new(y1 + ov, top_z + low_h - 180),
+            ]
+            kind: .Roof
+            label: "Atap Miring (Mono-Pitch)"
+        })
+        polys.push(ElevPoly {
+            pts: [
+                ortho_core.PtMm.new(y0, top_z),
+                ortho_core.PtMm.new(y0, top_z + high_h - 180),
+                ortho_core.PtMm.new(y1, top_z + low_h - 180),
+                ortho_core.PtMm.new(y1, top_z),
+            ]
+            kind: .WallFacade
+            label: "Dinding Sop-Sopan"
+        })
+        return top_z + high_h
     }
     let ov: i64 = 650
     let ridge_h = if ridge_h_ref < 1200 { 1200 } else if ridge_h_ref > 2600 { 2600 } else { ridge_h_ref }

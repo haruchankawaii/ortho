@@ -441,6 +441,27 @@ pub fn apply_command(
             let w = if width_mm > 0 { width_mm } else { dw }
             let d = if depth_mm > 0 { depth_mm } else { dd }
             let fid = doc.add_fixture_raw(pos, w, d, rot_deg, label.clone(), kind)
+            // Parametric Auto-Void: placing stairs on a lower floor registers a void opening hint on the floor above
+            if kind is .StairsStraight | .StairsL | .StairsU {
+                let up_idx = doc.active_floor + 1
+                if doc.floors.len() > up_idx {
+                    let already = false
+                    for rm in doc.floors[up_idx].room_metas {
+                        if rm.floor_sku == "floor_void" && dist_mm(rm.anchor, pos) <= 1500 {
+                            already = true
+                            break
+                        }
+                    }
+                    if !already {
+                        doc.floors[up_idx].room_metas.push(ortho_core.RoomMeta {
+                            anchor: pos
+                            name: "Void Tangga"
+                            floor_sku: "floor_void"
+                        })
+                    }
+                }
+                return "Placed stairs #${fid} (SNI 16 step, optrede 18.8cm, antrede 28cm)"
+            }
             "Placed fixture #${fid}"
         }
         .UpdateFixture { fixture_id, pos, width_mm, depth_mm, rot_deg, label, kind } => {
@@ -681,6 +702,7 @@ pub fn apply_command(
             let st = match style {
                 "limasan" => "limasan"
                 "datar" => "datar"
+                "miring" => "miring"
                 _ => "pelana"
             }
             doc.roof_style = st.clone()

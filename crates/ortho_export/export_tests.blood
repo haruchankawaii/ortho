@@ -181,3 +181,49 @@ test "4-side elevations and cross-sections A-A and B-B project openings and cut 
     assert has_cut_aa
     assert has_cut_bb
 }
+
+test "tropical facade elements (Canopy, StairsL/U, Railing, Roster) and mono-pitch roof export cleanly" {
+    let doc = ortho_core.preset_tipe70_2lt()
+    let _ = ortho_geom.apply_command(mut doc, .SetRoofStyle { style: "miring" })?
+    let _ = ortho_geom.apply_command(mut doc, .PlaceFixture {
+        pos: ortho_core.PtMm.new(1800, 1800), width_mm: 0, depth_mm: 0, rot_deg: 0,
+        label: "Kanopi Carport", kind: .CanopyCarport,
+    })?
+    let _ = ortho_geom.apply_command(mut doc, .PlaceFixture {
+        pos: ortho_core.PtMm.new(4500, 4800), width_mm: 0, depth_mm: 0, rot_deg: 0,
+        label: "Tangga L", kind: .StairsL,
+    })?
+    let _ = ortho_geom.apply_command(mut doc, .PlaceFixture {
+        pos: ortho_core.PtMm.new(2500, 3600), width_mm: 0, depth_mm: 0, rot_deg: 0,
+        label: "Roster", kind: .RosterWall,
+    })?
+    let _ = ortho_geom.apply_command(mut doc, .PlaceFixture {
+        pos: ortho_core.PtMm.new(2200, 3500), width_mm: 0, depth_mm: 0, rot_deg: 0,
+        label: "Railing Balkon", kind: .BalconyRailing,
+    })?
+
+    let rp = build_roof_plan(doc)
+    assert rp.roof_style == "miring"
+    assert rp.pitch_deg == 12
+
+    let ep = build_elevations(doc)
+    assert ep.roof_style == "miring"
+
+    let rooms = ortho_geom.detect_rooms(doc)
+    let rab = ortho_rab.estimate(doc, rooms.view_of())
+    let has_canopy = false
+    let has_stairs = false
+    let has_roster = false
+    let has_railing = false
+    for l in rab.lines {
+        if l.sku == "fixture_canopy" { has_canopy = true }
+        if l.sku == "fixture_stairs_lu" { has_stairs = true }
+        if l.sku == "fixture_roster" { has_roster = true }
+        if l.sku == "fixture_railing" { has_railing = true }
+    }
+    assert has_canopy && has_stairs && has_roster && has_railing
+
+    let glb = export_glb(doc)
+    assert glb.len() > 5000
+    assert glb.len() < 600_000
+}

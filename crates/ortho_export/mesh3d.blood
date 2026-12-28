@@ -223,6 +223,116 @@ priv fn push_fixture_3d(
             // Side stringer beam
             push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, -hd, -hw + 55.0, hd, 0.0, 240.0)
         }
+        .StairsL => {
+            // L-shaped staircase: 8 vertical steps -> corner landing -> 7 horizontal steps + railing posts
+            let leg_w = hw * 0.95
+            let land_y = hd - leg_w
+            let v_steps: i64 = 8
+            let h_steps: i64 = 7
+            let step_h = 3000.0 / (v_steps + h_steps + 1).to_f64()
+            let v_step_d = (land_y + hd) / v_steps.to_f64()
+            for si in 0..v_steps {
+                let sy0 = -hd + si.to_f64() * v_step_d
+                let sz_top = (si + 1).to_f64() * step_h
+                push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, sy0, -hw + leg_w, sy0 + v_step_d + 20.0, sz_top - 65.0, sz_top)
+                if si % 3 == 0 {
+                    push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + leg_w - 50.0, sy0 + 30.0, -hw + leg_w - 15.0, sy0 + 65.0, sz_top, sz_top + 900.0)
+                }
+            }
+            // Corner landing platform
+            let land_z = (v_steps + 1).to_f64() * step_h
+            push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, land_y, -hw + leg_w, hd, land_z - 90.0, land_z)
+            // Horizontal returning flight
+            let h_step_w = (hw - (-hw + leg_w)) / h_steps.to_f64()
+            for si in 0..h_steps {
+                let sx0 = -hw + leg_w + si.to_f64() * h_step_w
+                let sz_top = (v_steps + 2 + si).to_f64() * step_h
+                push_local_box(mut m_wood, fx, fy, c, s, z0, sx0, land_y, sx0 + h_step_w + 20.0, hd, sz_top - 65.0, sz_top)
+                if si % 3 == 0 || si == h_steps - 1 {
+                    push_local_box(mut m_frames, fx, fy, c, s, z0, sx0 + 30.0, land_y + 15.0, sx0 + 65.0, land_y + 50.0, sz_top, sz_top + 900.0)
+                }
+            }
+        }
+        .StairsU => {
+            // U-shaped dual-flight staircase with wide back landing & center guardrail
+            let land_y = hd - hw * 0.90
+            let steps: i64 = 7
+            let step_h = 3000.0 / (steps * 2 + 1).to_f64()
+            let step_d = (land_y + hd) / steps.to_f64()
+            // Upward flight (left)
+            for si in 0..steps {
+                let sy0 = -hd + si.to_f64() * step_d
+                let sz_top = (si + 1).to_f64() * step_h
+                push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, sy0, -25.0, sy0 + step_d + 20.0, sz_top - 65.0, sz_top)
+            }
+            // Wide intermediate landing
+            let land_z = (steps + 1).to_f64() * step_h
+            push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, land_y, hw, hd, land_z - 95.0, land_z)
+            // Returning upward flight (right)
+            for si in 0..steps {
+                let sy1 = land_y - si.to_f64() * step_d
+                let sz_top = (steps + 2 + si).to_f64() * step_h
+                push_local_box(mut m_wood, fx, fy, c, s, z0, 25.0, sy1 - step_d - 20.0, hw, sy1, sz_top - 65.0, sz_top)
+            }
+            // Center vertical divider rail posts
+            for pi in 0..4i64 {
+                let py = -hd + (pi.to_f64() / 3.0) * (land_y + hd)
+                push_local_box(mut m_frames, fx, fy, c, s, z0, -22.0, py - 22.0, 22.0, py + 22.0, 0.0, 3200.0)
+            }
+        }
+        .CanopyCarport => {
+            // Modern Indonesian steel-hollow carport canopy + translucent skylight/alderon deck
+            let h_col = 2680.0
+            let col_w = 100.0
+            // 4 corner hollow steel columns
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + 40.0, -hd + 40.0, -hw + 40.0 + col_w, -hd + 40.0 + col_w, -185.0, h_col)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, hw - 40.0 - col_w, -hd + 40.0, hw - 40.0, -hd + 40.0 + col_w, -185.0, h_col)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + 40.0, hd - 40.0 - col_w, -hw + 40.0 + col_w, hd - 40.0, -185.0, h_col)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, hw - 40.0 - col_w, hd - 40.0 - col_w, hw - 40.0, hd - 40.0, -185.0, h_col)
+            // Perimeter fascia beams
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, -hd, hw, -hd + 85.0, h_col, h_col + 150.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, hd - 85.0, hw, hd, h_col, h_col + 150.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, -hd, -hw + 85.0, hd, h_col, h_col + 150.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, hw - 85.0, -hd, hw, hd, h_col, h_col + 150.0)
+            // Transverse steel purlins
+            for pi in 1..6i64 {
+                let py = -hd + (pi.to_f64() / 6.0) * (2.0 * hd)
+                push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + 85.0, py - 25.0, hw - 85.0, py + 25.0, h_col + 20.0, h_col + 100.0)
+            }
+            // Translucent frosted skylight / Alderon canopy roof panel
+            push_local_box(mut m_glass, fx, fy, c, s, z0, -hw + 40.0, -hd + 40.0, hw - 40.0, hd - 40.0, h_col + 105.0, h_col + 140.0)
+        }
+        .BalconyRailing => {
+            // Contemporary dark hollow posts + wooden handrail + tempered glass balustrade
+            let posts: i64 = 4
+            for pi in 0..=posts {
+                let px = -hw + (pi.to_f64() / posts.to_f64()) * (2.0 * hw)
+                push_local_box(mut m_frames, fx, fy, c, s, z0, px - 25.0, -25.0, px + 25.0, 25.0, 0.0, 960.0)
+            }
+            // Bottom rail & wooden top handrail
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, -22.0, hw, 22.0, 60.0, 100.0)
+            push_local_box(mut m_wood, fx, fy, c, s, z0, -hw - 20.0, -35.0, hw + 20.0, 35.0, 960.0, 1020.0)
+            // Tempered glass balustrade infill
+            push_local_box(mut m_glass, fx, fy, c, s, z0, -hw + 25.0, -8.0, hw - 25.0, 8.0, 100.0, 955.0)
+        }
+        .RosterWall => {
+            // Perforated tropical concrete roster breeze-block screen (horizontal + vertical ribs!)
+            let h_wall = 2800.0
+            let rows: i64 = 7
+            let cols: i64 = 6
+            let row_h = h_wall / rows.to_f64()
+            let col_w = (2.0 * hw) / cols.to_f64()
+            // Horizontal courses
+            for ri in 0..=rows {
+                let rz = ri.to_f64() * row_h
+                push_local_box(mut m_stone, fx, fy, c, s, z0, -hw, -hd, hw, hd, rz, rz + 45.0)
+            }
+            // Vertical mullions creating authentic breeze-block perforations
+            for ci in 0..=cols {
+                let cx = -hw + ci.to_f64() * col_w
+                push_local_box(mut m_stone, fx, fy, c, s, z0, cx - 22.0, -hd, cx + 22.0, hd, 0.0, h_wall + 45.0)
+            }
+        }
         .CarportCar => {
             // Sleek modern sedan silhouette (body + glazed cabin + 4 wheels)
             push_local_box(mut m_stone, fx, fy, c, s, z0, -hw + 60.0, -hd + 100.0, hw - 60.0, hd - 100.0, 240.0, 840.0)
@@ -371,6 +481,10 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
                     if is_glass {
                         // Bottom sill frame + center vertical mullion for wide windows
                         push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s0, s1, f_ht + 10.0, z0 + sill, z0 + sill + f_bar)
+                        // Tropical window sun-shading canopy ("topi-topi" concrete brow ledge above windows)
+                        if (op_top - sill) >= 750.0 && !is_sliding {
+                            push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, s0 - 110.0, s1 + 110.0, ht + 220.0, z0 + op_top + 10.0, z0 + op_top + 95.0)
+                        }
                         let ow = s1 - s0
                         if ow >= 900.0 {
                             let mid_s = (s0 + s1) * 0.5
@@ -460,7 +574,38 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
             // White soffit underside
             push_quad(mut m_walls, c3, c2, c1, c0)
 
-            if rstyle == "limasan" {
+            if rstyle == "miring" {
+                // Modern Tropical Mono-Pitch Roof: high dramatic front cantilever sloping down to rear
+                let z_front = top_z + 1320.0
+                let z_back = top_z + 200.0
+                let tf0 = mm_to_gltf(rx0, ry0, z_front)
+                let tf1 = mm_to_gltf(rx1, ry0, z_front)
+                let tb1 = mm_to_gltf(rx1, ry1, z_back)
+                let tb0 = mm_to_gltf(rx0, ry1, z_back)
+                let bf0 = mm_to_gltf(rx0, ry0, z_front - 160.0)
+                let bf1 = mm_to_gltf(rx1, ry0, z_front - 160.0)
+                let bb1 = mm_to_gltf(rx1, ry1, z_back - 160.0)
+                let bb0 = mm_to_gltf(rx0, ry1, z_back - 160.0)
+                // Sloped roof deck + underside soffit + 4 fascia edges
+                push_quad(mut m_roof, tf0, tf1, tb1, tb0)
+                push_quad(mut m_walls, bb0, bb1, bf1, bf0)
+                push_quad(mut m_frames, bf0, bf1, tf1, tf0)
+                push_quad(mut m_frames, bb1, bb0, tb0, tb1)
+                push_quad(mut m_frames, bb0, bf0, tf0, tb0)
+                push_quad(mut m_frames, bf1, bb1, tb1, tf1)
+                // Clerestory wall triangles enclosing the sloped gable gap
+                let wf0 = mm_to_gltf(top_x0, top_y0, top_z)
+                let wf1 = mm_to_gltf(top_x1, top_y0, top_z)
+                let wb1 = mm_to_gltf(top_x1, top_y1, top_z)
+                let wb0 = mm_to_gltf(top_x0, top_y1, top_z)
+                let wtf0 = mm_to_gltf(top_x0, top_y0, z_front - 170.0)
+                let wtf1 = mm_to_gltf(top_x1, top_y0, z_front - 170.0)
+                let wtb1 = mm_to_gltf(top_x1, top_y1, z_back - 150.0)
+                let wtb0 = mm_to_gltf(top_x0, top_y1, z_back - 150.0)
+                push_quad(mut m_walls, wf0, wf1, wtf1, wtf0)
+                push_quad(mut m_walls, wb0, wf0, wtf0, wtb0)
+                push_quad(mut m_walls, wf1, wb1, wtb1, wtf1)
+            } else if rstyle == "limasan" {
                 let ins_x = (rx1 - rx0) * 0.25
                 let ins_y = (ry1 - ry0) * 0.25
                 let r0 = mm_to_gltf(rx0 + ins_x, ry0 + ins_y, z_peak)

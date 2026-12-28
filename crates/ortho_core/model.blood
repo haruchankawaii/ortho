@@ -156,6 +156,11 @@ pub enum FixtureKind {
     Washbasin
     CarportCar
     StairsStraight
+    StairsL
+    StairsU
+    CanopyCarport
+    BalconyRailing
+    RosterWall
 }
 
 pub fn FixtureKind.default_size_mm(k: FixtureKind) -> (i64, i64) {
@@ -172,6 +177,11 @@ pub fn FixtureKind.default_size_mm(k: FixtureKind) -> (i64, i64) {
         .Washbasin => (550, 450)
         .CarportCar => (1800, 4200)
         .StairsStraight => (1000, 2800)
+        .StairsL => (1800, 2400)
+        .StairsU => (2000, 2600)
+        .CanopyCarport => (3000, 4800)
+        .BalconyRailing => (2400, 120)
+        .RosterWall => (1600, 200)
     }
 }
 

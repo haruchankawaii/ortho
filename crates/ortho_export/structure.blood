@@ -273,12 +273,14 @@ pub fn build_roof_plan(doc: ortho_core.PlanDoc) -> RoofPlan {
         "limasan"
     } else if doc.roof_style == "datar" {
         "datar"
+    } else if doc.roof_style == "miring" {
+        "miring"
     } else {
         "pelana"
     }
 
-    let overhang_mm: i64 = if style == "datar" { 150 } else { 800 }
-    let pitch_deg: i64 = if style == "datar" { 2 } else { 30 }
+    let overhang_mm: i64 = if style == "datar" { 150 } else if style == "miring" { 850 } else { 800 }
+    let pitch_deg: i64 = if style == "datar" { 2 } else if style == "miring" { 12 } else { 30 }
 
     let ex0 = min_x - overhang_mm
     let ey0 = min_y - overhang_mm
@@ -300,6 +302,15 @@ pub fn build_roof_plan(doc: ortho_core.PlanDoc) -> RoofPlan {
         // Drainage slope valley lines toward rear drain
         lines.push(RoofLine { a: ortho_core.PtMm.new(ex0, ey0), b: ortho_core.PtMm.new(mid_x, ey1 - 500), kind: "slope_arrow" })
         lines.push(RoofLine { a: ortho_core.PtMm.new(ex1, ey0), b: ortho_core.PtMm.new(mid_x, ey1 - 500), kind: "slope_arrow" })
+    } else if style == "miring" {
+        // Mono-pitch modern tropical roof: high front edge sloping cleanly backward to ey1
+        lines.push(RoofLine { a: ortho_core.PtMm.new(ex0, ey0), b: ortho_core.PtMm.new(ex1, ey0), kind: "ridge" })
+        let tx = ex0 + 1200
+        while tx < ex1 - 400 {
+            lines.push(RoofLine { a: ortho_core.PtMm.new(tx, ey0), b: ortho_core.PtMm.new(tx, ey1), kind: "truss" })
+            tx += 1200
+        }
+        lines.push(RoofLine { a: ortho_core.PtMm.new(mid_x, ey0 + 700), b: ortho_core.PtMm.new(mid_x, ey1 - 700), kind: "slope_arrow" })
     } else if style == "limasan" {
         if span_y >= span_x {
             let inset = span_x / 2

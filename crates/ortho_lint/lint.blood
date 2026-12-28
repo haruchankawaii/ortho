@@ -182,7 +182,7 @@ pub fn check_plan(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> Lint
             // On upper floors (elevation > 0), rooms containing a staircase connect to circulation node 0!
             if doc.floor_elevation_mm > 0 || doc.active_floor > 0 {
                 for f in doc.fixtures {
-                    if f.kind is .StairsStraight {
+                    if f.kind is .StairsStraight | .StairsL | .StairsU {
                         for ri in 0..rooms.len() {
                             if ortho_geom.point_in_polygon(f.pos, rooms[ri].polygon.view_of()) {
                                 let _ = try g.add_edge(nodes[0], nodes[ri + 1], 1u64)
