@@ -1285,11 +1285,10 @@ function renderToolOptions() {
       if (!viewer3d) return
       const dataUrl = viewer3d.capturePhotoPng(1920, 1080)
       if (!dataUrl) return
-      const a = document.createElement("a")
-      a.href = dataUrl
-      a.download = "ortho-render-3d-hd.png"
-      a.click()
-      setFeedback("Foto Render 3D HD (1920x1080 PNG) selesai diunduh!")
+      const binStr = atob(dataUrl.split(",")[1] || "")
+      const bytes = new Uint8Array(binStr.length)
+      for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i)
+      downloadBlob(bytes, "ortho-render-3d-hd.png", "image/png")
     }
     $("btn-3d-video").onclick = async () => {
       if (!viewer3d) return
@@ -3982,14 +3981,61 @@ function drawTooltip(x: number, y: number, text: string, accent = false) {
   ctx.fillText(text, x, y + 2)
 }
 
-function downloadBlob(data: Uint8Array | string, filename: string, mime: string) {
-  const blob = new Blob([data], { type: mime })
-  const url = URL.createObjectURL(blob)
+let pendingDownload: { url: string; filename: string; sizeText: string; ext: string } | null = null
+
+function closeDownloadModal(cancelled = true) {
+  $("download-modal").classList.add("hidden")
+  const prevImg = document.getElementById("dl-preview-img") as HTMLImageElement | null
+  if (prevImg) prevImg.removeAttribute("src")
+  $("dl-preview-wrap").classList.add("hidden")
+  if (pendingDownload) {
+    const oldUrl = pendingDownload.url
+    pendingDownload = null
+    setTimeout(() => URL.revokeObjectURL(oldUrl), 1500)
+  }
+  if (cancelled) setFeedback("Unduhan dibatalkan.")
+}
+
+function executePendingDownload() {
+  if (!pendingDownload) return
+  const fnInput = $<HTMLInputElement>("dl-filename-input")
+  const rawName = fnInput.value.trim() || pendingDownload.filename
+  const finalName = rawName.includes(".") ? rawName : `${rawName}.${pendingDownload.ext.toLowerCase()}`
   const a = document.createElement("a")
-  a.href = url
-  a.download = filename
+  a.href = pendingDownload.url
+  a.download = finalName
   a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  const sz = pendingDownload.sizeText
+  closeDownloadModal(false)
+  setFeedback(`Mengunduh '${finalName}' (${sz}).`)
+}
+
+function downloadBlob(data: Uint8Array | string | Blob, filename: string, mime: string) {
+  if (pendingDownload) closeDownloadModal(false)
+  const blob = data instanceof Blob ? data : new Blob([data], { type: mime })
+  const url = URL.createObjectURL(blob)
+  const ext = (filename.split(".").pop() || "FILE").toUpperCase()
+  const sizeText = blob.size >= 1024 * 1024
+    ? `${(blob.size / (1024 * 1024)).toFixed(2)} MB`
+    : `${Math.max(0.1, blob.size / 1024).toFixed(1)} KB`
+  pendingDownload = { url, filename, sizeText, ext }
+
+  $("dl-format-badge").textContent = ext
+  $("dl-size-text").textContent = `Ukuran berkas: ${sizeText}`
+  const fnInput = $<HTMLInputElement>("dl-filename-input")
+  fnInput.value = filename
+
+  const prevWrap = $("dl-preview-wrap")
+  const prevImg = document.getElementById("dl-preview-img") as HTMLImageElement | null
+  if (prevImg && (mime.startsWith("image/png") || mime.startsWith("image/svg"))) {
+    prevImg.src = url
+    prevWrap.classList.remove("hidden")
+  } else {
+    prevWrap.classList.add("hidden")
+  }
+
+  $("download-modal").classList.remove("hidden")
+  setTimeout(() => $("btn-dl-confirm").focus(), 10)
 }
 
 function deleteSelectedEntity() {
@@ -5069,6 +5115,10 @@ function bindEvents() {
     }
 
     if (e.key === "Escape") {
+      if (!$("download-modal").classList.contains("hidden")) {
+        closeDownloadModal(true)
+        return
+      }
       if (document.querySelector(".swiss-popover:not(.hidden)")) {
         closeAllPopovers()
         return
@@ -5921,6 +5971,16 @@ function bindEvents() {
       inp.value = ""
       if (val) handleCommandLine(val)
     }
+  })
+
+  $("btn-dl-close").onclick = () => closeDownloadModal(true)
+  $("btn-dl-cancel").onclick = () => closeDownloadModal(true)
+  $("btn-dl-confirm").onclick = executePendingDownload
+  $("download-modal").addEventListener("click", e => {
+    if (e.target === $("download-modal")) closeDownloadModal(true)
+  })
+  $<HTMLInputElement>("dl-filename-input").addEventListener("keydown", e => {
+    if (e.key === "Enter") { e.preventDefault(); executePendingDownload() }
   })
 
   $("toggle-ortho").onclick = () => { orthoLock = !orthoLock; if (orthoLock) polarLock = false; syncStatusChips() }

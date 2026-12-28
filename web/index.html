@@ -794,6 +794,38 @@
         <div id="copilot-preview" class="copilot-preview"></div>
       </div>
     </div>
+
+    <!-- Swiss Download Confirmation Modal (Prevents Accidental Auto-Downloads) -->
+    <div id="download-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dl-modal-title">
+      <div class="modal-box modal-compact">
+        <div class="modal-head">
+          <div>
+            <div class="micro-label mono">KONFIRMASI UNDUHAN BERKAS</div>
+            <h2 id="dl-modal-title" class="modal-title">Simpan File ke Perangkat?</h2>
+          </div>
+          <button id="btn-dl-close" type="button" class="btn-outline mono" aria-label="Batal unduh">ESC / X</button>
+        </div>
+
+        <div class="dl-meta-row mono">
+          <span id="dl-format-badge" class="dl-format-badge">PDF</span>
+          <span id="dl-size-text">0 KB</span>
+        </div>
+
+        <div id="dl-preview-wrap" class="dl-preview-wrap hidden">
+          <img id="dl-preview-img" alt="Pratinjau gambar yang akan diunduh" />
+        </div>
+
+        <label class="dl-field">
+          <span class="mono">NAMA BERKAS</span>
+          <input id="dl-filename-input" class="mono" type="text" autocomplete="off" />
+        </label>
+
+        <div class="dl-actions">
+          <button id="btn-dl-cancel" type="button" class="btn-outline mono">Batal</button>
+          <button id="btn-dl-confirm" type="button" class="btn-vermilion mono">Unduh Berkas</button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script type="module" src="/app.js"></script>
