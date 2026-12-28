@@ -289,6 +289,7 @@ function normalizeDoc(raw: PlanDoc): PlanDoc {
   if (!raw.floor_name) raw.floor_name = "Lantai 1"
   if (typeof raw.floor_elevation_mm !== "number") raw.floor_elevation_mm = 0
   if (!raw.roof_style) raw.roof_style = "pelana"
+  if (!raw.roof_finish) raw.roof_finish = "terracotta"
   return raw
 }
 
@@ -894,6 +895,10 @@ function syncEntityEditors() {
       $<HTMLSelectElement>("wall-edit-kind").value = w.kind
       $<HTMLInputElement>("wall-edit-thick").value = String(w.thickness_mm)
       $<HTMLInputElement>("wall-edit-height").value = String(w.height_mm)
+      const curFin = w.finish || "PlasterWhite"
+      document.querySelectorAll<HTMLButtonElement>("#wall-finish-swatches .swatch-btn").forEach(b => {
+        b.classList.toggle("active", b.dataset.finish === curFin)
+      })
     }
   } else if (selectedOpeningId != null) {
     const o = doc.openings.find(x => x.id === selectedOpeningId)
@@ -1148,6 +1153,7 @@ function updatePanels() {
   $<HTMLInputElement>("prop-arch").value = doc.architect_name
   $<HTMLInputElement>("prop-lot-w").value = String(doc.lot_width_mm / 10)
   $<HTMLInputElement>("prop-lot-d").value = String(doc.lot_depth_mm / 10)
+  $<HTMLSelectElement>("prop-roof-finish").value = doc.roof_finish || "terracotta"
   $<HTMLSelectElement>("zone-select").value = doc.zone
   $<HTMLSelectElement>("scale-select").value = String(doc.scale_denom)
 
@@ -1667,8 +1673,18 @@ function renderCanvas() {
       ctx.lineWidth = isSel ? 1.8 : 1
       ctx.stroke()
     } else {
+      const wDoc = doc.walls.find(x => x.id === wp.wall_id)
+      const finTint: Record<string, string> = {
+        TerracottaBrick: "#D69481",
+        WoodSlats: "#C99F78",
+        AndesiteStone: "#8D9299",
+        ExposedConcrete: "#B8BCC2",
+        WarmCream: "#EFE8DC",
+      }
       ctx.fillStyle = isSel
         ? "rgba(230, 51, 18, 0.24)"
+        : wDoc?.finish && finTint[wDoc.finish]
+        ? finTint[wDoc.finish]
         : showHatch
         ? wp.kind === "Concrete200"
           ? pal.wallFillConcrete
@@ -4050,6 +4066,15 @@ function bindEvents() {
     })
   }
   $("btn-del-wall").onclick = deleteSelectedEntity
+  document.querySelectorAll<HTMLButtonElement>("#wall-finish-swatches .swatch-btn").forEach(btn => {
+    btn.onclick = () => {
+      if (selectedWallId == null) return
+      runCmd({ SetWallFinish: { wall_id: selectedWallId, finish: btn.dataset.finish } })
+    }
+  })
+  $<HTMLSelectElement>("prop-roof-finish").onchange = e => {
+    runCmd({ SetRoofFinish: { finish: (e.target as HTMLSelectElement).value } })
+  }
 
   $("btn-save-op").onclick = () => {
     if (selectedOpeningId == null) return

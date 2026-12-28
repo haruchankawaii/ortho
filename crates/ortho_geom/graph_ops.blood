@@ -687,6 +687,24 @@ pub fn apply_command(
             doc.rev += 1
             "Profil atap diubah ke '${st}'"
         }
+        .SetRoofFinish { finish } => {
+            let rf = match finish {
+                "charcoal" => "charcoal"
+                "slate" => "slate"
+                _ => "terracotta"
+            }
+            doc.roof_finish = rf.clone()
+            doc.rev += 1
+            "Warna atap diubah ke '${rf}'"
+        }
+        .SetWallFinish { wall_id, finish } => {
+            let .Some(wi) = doc.find_wall_idx(wall_id) else {
+                fail .NotFound { what: "wall", id: wall_id }
+            }
+            doc.walls[wi].finish = finish
+            doc.rev += 1
+            "Finishing dinding #${wall_id} diperbarui"
+        }
         .PlaceRoomModule { origin, module } => {
             let (w_mm, d_mm, title_lbl, floor_sku) = match module {
                 "kitchen_25x20" => (2500i64, 2000i64, "Dapur", "floor_keramik_40")

@@ -62,6 +62,26 @@ pub struct Vertex {
     pub pos: PtMm
 }
 
+/// Visual & architectural surface finish applied to a wall (synced to 2D accent, 3D PBR, and RAB cladding).
+@derive(Copy, Eq, Hash, Show, std.Json)
+pub enum WallFinish {
+    PlasterWhite
+    WarmCream
+    ExposedConcrete
+    TerracottaBrick
+    WoodSlats
+    AndesiteStone
+}
+
+pub fn WallFinish.cladding_sku(f: WallFinish) -> str {
+    match f {
+        .TerracottaBrick => "finish_brick_exposed"
+        .WoodSlats => "finish_wood_slats"
+        .AndesiteStone => "finish_andesite"
+        _ => "none"
+    }
+}
+
 /// Parametric wall edge connecting two vertices.
 @derive(Copy, Eq, Hash, Show, std.Json)
 pub struct Wall {
@@ -71,6 +91,7 @@ pub struct Wall {
     pub thickness_mm: i64 = 150
     pub height_mm: i64 = 3000
     pub kind: WallKind = .Hebel100
+    pub finish: WallFinish = .PlasterWhite
 }
 
 /// Architectural opening hosted on a wall segment.
@@ -356,6 +377,7 @@ pub struct PlanDoc {
     pub scale_denom: u32 = 100
     pub north_deg: i32 = 0
     pub roof_style: str = "pelana"
+    pub roof_finish: str = "terracotta"
     pub lot_width_mm: i64 = 6000
     pub lot_depth_mm: i64 = 12000
     pub lot_polygon: Vec<PtMm> = []

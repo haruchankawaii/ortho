@@ -361,6 +361,34 @@ button:active { transform: translateY(0.5px); }
   font-size: 10px;
   text-align: center;
 }
+.swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 5px;
+}
+.swatch-btn {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border: 1px solid var(--rule-strong);
+  background: var(--paper);
+  font-size: 10px;
+  font-weight: 600;
+}
+.swatch-btn i {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border: 1px solid rgba(17, 17, 17, 0.35);
+  flex-shrink: 0;
+}
+.swatch-btn.active {
+  background: var(--ink);
+  color: #FFFFFF;
+  border-color: var(--accent);
+}
 #tool-hint {
   white-space: nowrap;
   overflow: hidden;

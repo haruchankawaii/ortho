@@ -111,3 +111,21 @@ test "construction schedule and S-Curve converge strictly to 100.0% across 1 and
     assert s2.total_weeks > s1.total_weeks
     assert s2.scurve[s2.scurve.len() - 1].cumulative_pct_x10 == 1000
 }
+
+test "per-wall accent finish (WoodSlats / AndesiteStone) adds exact cladding RAB line" {
+    let doc = ortho_core.preset_tipe45()
+    let base = estimate(doc, ortho_geom.detect_rooms(doc).view_of())
+    for i in 0..doc.walls.len() {
+        if doc.walls[i].kind.is_structural() {
+            doc.walls[i].finish = .WoodSlats
+            break
+        }
+    }
+    let after = estimate(doc, ortho_geom.detect_rooms(doc).view_of())
+    assert after.total_idr > base.total_idr
+    let has_wood = false
+    for l in after.lines {
+        if l.sku == "finish_wood_slats" { has_wood = true }
+    }
+    assert has_wood
+}

@@ -404,6 +404,17 @@
                 <input id="wall-edit-height" type="number" step="100" />
               </label>
             </div>
+            <div>
+              <span class="mono" style="font-size:9.5px;font-weight:600;letter-spacing:0.08em;color:var(--muted)">FINISHING / CAT DINDING (2D + 3D + RAB)</span>
+              <div id="wall-finish-swatches" class="swatch-grid">
+                <button type="button" class="swatch-btn" data-finish="PlasterWhite"><i style="background:#F4F4EE"></i><span>Putih</span></button>
+                <button type="button" class="swatch-btn" data-finish="WarmCream"><i style="background:#EAE0D0"></i><span>Cream</span></button>
+                <button type="button" class="swatch-btn" data-finish="ExposedConcrete"><i style="background:#8F9296"></i><span>Beton</span></button>
+                <button type="button" class="swatch-btn" data-finish="TerracottaBrick"><i style="background:#B45B43"></i><span>Bata</span></button>
+                <button type="button" class="swatch-btn" data-finish="WoodSlats"><i style="background:#9A6B42"></i><span>Kayu</span></button>
+                <button type="button" class="swatch-btn" data-finish="AndesiteStone"><i style="background:#555A60"></i><span>Andesit</span></button>
+              </div>
+            </div>
             <div class="prop-row-2">
               <button id="btn-save-wall" type="button" class="btn-vermilion">Simpan Dinding</button>
               <button id="btn-del-wall" type="button" class="btn-outline">Hapus (Del)</button>
@@ -524,6 +535,14 @@
                 <option value="rect">Persegi Standar</option>
                 <option value="trapezoid">Trapesium (+1.5m Melebar Belakang)</option>
                 <option value="hook">Lahan Hook / Sudut Terpotong 1.5m</option>
+              </select>
+            </label>
+            <label>
+              <span class="mono">WARNA &amp; MATERIAL ATAP (3D)</span>
+              <select id="prop-roof-finish">
+                <option value="terracotta">Terracotta Tropis</option>
+                <option value="charcoal">Charcoal Modern</option>
+                <option value="slate">Slate Minimalis</option>
               </select>
             </label>
             <button id="btn-apply-props" type="button" class="btn-ink full">Terapkan Info Proyek</button>

@@ -146,6 +146,8 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         "wall_partition_90",
     ]
     let wall_mm2: [i64; 4] = [0, 0, 0, 0]
+    let clad_skus: [str; 3] = ["finish_brick_exposed", "finish_wood_slats", "finish_andesite"]
+    let clad_mm2: [i64; 3] = [0, 0, 0]
     let paintable_mm2: i64 = 0
     let sloof_len_mm: i64 = 0
     let ring_balok_len_mm: i64 = 0
@@ -176,6 +178,12 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
             }
             wall_mm2[idx] += net
             paintable_mm2 += net
+            match w.finish {
+                .TerracottaBrick => { clad_mm2[0] += net }
+                .WoodSlats => { clad_mm2[1] += net }
+                .AndesiteStone => { clad_mm2[2] += net }
+                _ => {}
+            }
         }
     }
 
@@ -311,6 +319,29 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
             is_overridden: is_ov
             subtotal_idr: sub
             subtotal_formatted: format_idr(sub)
+        })
+    }
+
+    // 3b. Accent wall architectural claddings (Bata Ekspos, Kisi Kayu WPC, Batu Andesit)
+    for ci in 0..3u64 {
+        if clad_mm2[ci] <= 0 { continue }
+        let (citem, cdef, cov) = resolve_item(doc, clad_skus[ci], zone)
+        let carea = decimal.Decimal.from_i64(clad_mm2[ci]).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
+        let cwmul = decimal.Decimal.from_i64(100 + citem.waste_pct).div_rounded(hundred, 2u8, .HalfEven) catch { _ => decimal.Decimal.ONE }
+        let cbill = carea.mul_rounded(cwmul, 2u8, .HalfEven) catch { _ => carea }
+        let csub = calc_idr(cbill, citem.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(csub))
+        lines.push(RabLine {
+            category: citem.category
+            sku: citem.sku
+            label: citem.label
+            qty_display: cbill.to_str()
+            unit: citem.unit
+            unit_price_idr: citem.unit_price_idr
+            default_unit_price_idr: cdef
+            is_overridden: cov
+            subtotal_idr: csub
+            subtotal_formatted: format_idr(csub)
         })
     }
 

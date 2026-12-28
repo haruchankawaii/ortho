@@ -1,6 +1,14 @@
 export interface PtMm { x: number; y: number }
 
 export interface Vertex { id: number; pos: PtMm }
+export type WallFinish =
+  | "PlasterWhite"
+  | "WarmCream"
+  | "ExposedConcrete"
+  | "TerracottaBrick"
+  | "WoodSlats"
+  | "AndesiteStone"
+
 export interface Wall {
   id: number
   a: number
@@ -8,6 +16,7 @@ export interface Wall {
   thickness_mm: number
   height_mm: number
   kind: string
+  finish?: WallFinish
 }
 export interface Opening {
   id: number
@@ -101,6 +110,7 @@ export interface PlanDoc {
   scale_denom: number
   north_deg: number
   roof_style: string
+  roof_finish?: string
   lot_width_mm: number
   lot_depth_mm: number
   lot_polygon?: PtMm[]

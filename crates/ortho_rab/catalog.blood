@@ -86,6 +86,18 @@ pub fn lookup_item(sku: str, zone: str) -> PriceItem {
             sku: "paint_interior", category: "Finishing", label: "Cat Tembok Interior 2 Lapis + Sealer (10 m2/L)",
             unit: "liter", unit_price_idr: 65_000, waste_pct: 5, pack_cov_cm2: 100_000,
         }
+        "finish_brick_exposed" => PriceItem {
+            sku: "finish_brick_exposed", category: "Finishing", label: "Finishing Dinding Bata Ekspos Terracotta + Coating",
+            unit: "m2", unit_price_idr: 265_000, waste_pct: 5, pack_cov_cm2: 10_000,
+        }
+        "finish_wood_slats" => PriceItem {
+            sku: "finish_wood_slats", category: "Finishing", label: "Kisi-Kisi Kayu Jati / WPC Wall Panel + Rangka",
+            unit: "m2", unit_price_idr: 485_000, waste_pct: 5, pack_cov_cm2: 10_000,
+        }
+        "finish_andesite" => PriceItem {
+            sku: "finish_andesite", category: "Finishing", label: "Cladding Batu Alam Andesit Bakar + Coating",
+            unit: "m2", unit_price_idr: 340_000, waste_pct: 8, pack_cov_cm2: 10_000,
+        }
         "door_single" => PriceItem {
             sku: "door_single", category: "Bukaan", label: "Pintu Panel + Kusen + Engsel/Handle",
             unit: "unit", unit_price_idr: 1_850_000, waste_pct: 0, pack_cov_cm2: 1,

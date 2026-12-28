@@ -137,13 +137,13 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Bukaan lengkap di Web Studio & kernel: `DoorSingle`, `DoorDouble`, `DoorSliding`, `Archway`, `Window`, `Vent`.
 
 ### #019 — Milestone 4.3: Palet Material & Cat Per Dinding / Per Ruang (Sinkron 2D + 3D + RAB)
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Field `finish_id` pada `Wall` & katalog material finishing luas (Plester Putih, Warm Cream, Beton Ekspos, Bata Ekspos Terracotta, Kisi Kayu Jati, Batu Alam Andesit, Parket Oak, Rumput Taman, Paving Carport, Genteng Gelap/Terracotta/Spandek).
-  - [ ] Pemilih swatch material di inspektor & sinkronisasi otomatis ke warna/tekstur 3D dan item RAB.
+  - [x] Enum `WallFinish` (`PlasterWhite`, `WarmCream`, `ExposedConcrete`, `TerracottaBrick`, `WoodSlats`, `AndesiteStone`) pada `Wall` + `PlanDoc.roof_finish` (`terracotta`, `charcoal`, `slate`) + `SetWallFinish` / `SetRoofFinish` + item RAB cladding otomatis (`finish_brick_exposed`, `finish_wood_slats`, `finish_andesite`).
+  - [x] Pemilih swatch material 6 warna (`#wall-finish-swatches`) di editor dinding & sinkronisasi otomatis ke tampilan 2D, 3D, dan RAB.
 
 ### #020 — Milestone 5.1: Detail Mesh 3D Arsitektur, Furnitur 3D & Tangga Nyata (`mesh3d.blood`)
-- **Status:** Planned
+- **Status:** In Progress
 - **Target:**
   - [ ] Upgrade `mesh3d.blood` pure-Blood: kusen & daun pintu 3D (terbuka 20° + handle), kusen & mullion jendela, 12 model furnitur 3D proporsional (kasur, sofa, meja makan, dapur, sanitair, mobil), anak tangga 3D nyata + railing, serta plint teras, rumput & pagar halaman.
 
