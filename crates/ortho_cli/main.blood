@@ -2,10 +2,10 @@ namespace ortho_cli
 
 priv fn print_usage() needs { std.sys.Stdio } {
     let _ = try std.sys.Stdio.write_out(
-        "Ortho v0.1.0 — Architectural Drafting, Live RAB, Linter & AI-Native CAD (Blood)\n\n"
+        "Ortho v2.0.0 — Architectural Drafting, 3D ArchViz, Live RAB, Climate & AI-Native CAD (Blood)\n\n"
     )
     let _ = try std.sys.Stdio.write_out("Usage:\n")
-    let _ = try std.sys.Stdio.write_out("  ortho preset <tipe45|tipe70|tipe36|studio|empty> <out.ortho.json>\n")
+    let _ = try std.sys.Stdio.write_out("  ortho preset <tipe45|tipe70|ruko2lt|hook8x14|villa|tipe36|studio|empty> <out.ortho.json>\n")
     let _ = try std.sys.Stdio.write_out("  ortho inspect <file.ortho.json>\n")
     let _ = try std.sys.Stdio.write_out("  ortho lint <file.ortho.json>\n")
     let _ = try std.sys.Stdio.write_out("  ortho rab <file.ortho.json> [region]\n")

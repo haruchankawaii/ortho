@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-  Build, test, and package a portable Ortho v1.2.0 Windows x64 release bundle.
+  Build, test, and package a portable Ortho v2.0.0 Windows x64 release bundle.
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
 #>
 param(
-    [string]$Version = "1.2.0",
+    [string]$Version = "2.0.0",
     [switch]$SkipSamples
 )
 
@@ -41,11 +41,13 @@ if (-not $SkipSamples) {
     New-Item -ItemType Directory -Force -Path "samples" | Out-Null
     .\dist\ortho.exe preset tipe45 samples\rumah-tipe45.ortho.json
     .\dist\ortho.exe preset tipe70 samples\rumah-tipe70.ortho.json
+    .\dist\ortho.exe preset villa samples\villa-tropis-bali.ortho.json
     .\dist\ortho.exe export samples\rumah-tipe45.ortho.json pdf samples\paket-tukang-A4.pdf A4
     .\dist\ortho.exe export samples\rumah-tipe70.ortho.json pdf samples\paket-tukang-tipe70-A4.pdf A4
     .\dist\ortho.exe export samples\rumah-tipe45.ortho.json csv samples\rab-boq.csv
     .\dist\ortho.exe export samples\rumah-tipe70.ortho.json obj samples\rumah-tipe70-3d.obj
     .\dist\ortho.exe export samples\rumah-tipe70.ortho.json glb samples\rumah-tipe70-3d.glb
+    .\dist\ortho.exe export samples\villa-tropis-bali.ortho.json glb samples\villa-tropis-bali-3d.glb
     if ($LASTEXITCODE -ne 0) { throw "sample export failed" }
 } else {
     Write-Host "==> [5/6] Skipping sample regeneration (-SkipSamples)" -ForegroundColor Yellow
@@ -60,8 +62,11 @@ if (Test-Path $StageRoot) { Remove-Item -Recurse -Force $StageRoot }
 if (Test-Path $ZipPath) { Remove-Item -Force $ZipPath }
 New-Item -ItemType Directory -Force -Path (Join-Path $StageRoot "web\public") | Out-Null
 New-Item -ItemType Directory -Force -Path (Join-Path $StageRoot "samples") | Out-Null
+New-Item -ItemType Directory -Force -Path (Join-Path $StageRoot "scripts") | Out-Null
 
 Copy-Item "dist\ortho.exe" (Join-Path $StageRoot "ortho.exe")
+Copy-Item "Ortho.bat" (Join-Path $StageRoot "Ortho.bat")
+Copy-Item "scripts\Ortho-Desktop.ps1" (Join-Path $StageRoot "scripts\Ortho-Desktop.ps1")
 Copy-Item "README.md" (Join-Path $StageRoot "README.md")
 Copy-Item "MCP.md" (Join-Path $StageRoot "MCP.md")
 Copy-Item "ISSUES.md" (Join-Path $StageRoot "ISSUES.md")

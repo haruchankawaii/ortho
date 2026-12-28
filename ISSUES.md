@@ -265,9 +265,9 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Panel perintah bahasa alami (`web/copilot.ts`, tombol `AI COPILOT` / `Ctrl+K`) di Web Studio yang merangkai perintah `EditCmd` deterministik pada sandbox `PlanDoc` lengkap dengan preview rencana aksi, skor Iklim/PBG, & selisih RAB (`+Rp`/`-Rp`) sebelum diterapkan dalam 1 langkah Undo.
 
 ### #040 — Milestone 11.3: Verifikasi Menyeluruh & Rilis Ortho v2.0.0
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Uji menyeluruh semua preset, 12 tool MCP, 8-lembar PDF, 3D Fotorealistis, PWA `ortho-v2.0.0`, dan paket rilis portable **Ortho v2.0.0**.
+  - [x] Uji menyeluruh semua 8 preset, 42 `blood test`, 12 tool MCP v2.0, 8-lembar PDF PBG + Iklim Tropis, 3D ArchViz Fotorealistis Watertight, Smart Copilot, Client Review Pins, Native `Ctrl+S` + Desktop App Launcher (`Ortho.bat`), PWA `ortho-v2.0.0`, dan paket rilis portable **Ortho v2.0.0**.
 
 ---
 
