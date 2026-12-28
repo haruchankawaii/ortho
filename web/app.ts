@@ -209,8 +209,51 @@ function base64UrlToBytes(b64: string): Uint8Array {
   return out
 }
 
-async function encodeShareHash(d: PlanDoc): Promise<string> {
-  const raw = new TextEncoder().encode(JSON.stringify(d))
+interface ReviewPin {
+  id: number
+  floor: number
+  pos: PtMm
+  author: string
+  text: string
+  resolved: boolean
+  createdAt: string
+}
+let reviewPins: ReviewPin[] = []
+let reviewPinMode = false
+let pendingPinPos: PtMm | null = null
+
+function saveReviewPinsLocal() {
+  if (readOnlyShareMode) return
+  try { localStorage.setItem("ortho_review_pins_v1", JSON.stringify(reviewPins)) } catch {}
+}
+
+function loadReviewPinsLocal(): ReviewPin[] {
+  try {
+    const raw = localStorage.getItem("ortho_review_pins_v1")
+    if (!raw) return []
+    const arr = JSON.parse(raw)
+    return Array.isArray(arr) ? arr : []
+  } catch { return [] }
+}
+
+function setReviewPinMode(active: boolean) {
+  reviewPinMode = active
+  const btn = document.getElementById("btn-pin-mode")
+  if (btn) btn.classList.toggle("active", active)
+  canvas.style.cursor = active ? "crosshair" : ""
+  if (active) {
+    if (viewMode !== "2d") setViewMode("2d")
+    setFeedback("Mode Pin Review aktif: klik titik mana saja di denah 2D untuk menempelkan komentar.")
+  } else {
+    $("review-pin-popover").classList.add("hidden")
+    pendingPinPos = null
+  }
+  updatePanels()
+}
+
+async function encodeShareHash(d: PlanDoc, pins: ReviewPin[] = reviewPins): Promise<string> {
+  const payloadObj = pins.length > 0 ? { v: 2, doc: d, pins } : d
+  const raw = new TextEncoder().encode(JSON.stringify(payloadObj))
   if (typeof CompressionStream !== "undefined") {
     const cs = new CompressionStream("gzip")
     const writer = cs.writable.getWriter()
@@ -222,27 +265,35 @@ async function encodeShareHash(d: PlanDoc): Promise<string> {
   return `#share=raw:${bytesToBase64Url(raw)}`
 }
 
-async function decodeShareHash(hash: string): Promise<PlanDoc | null> {
+async function decodeShareHash(hash: string): Promise<{ doc: PlanDoc; pins: ReviewPin[] } | null> {
   if (!hash.startsWith("#share=")) return null
   const payload = hash.slice(7)
   try {
+    let txt = ""
     if (payload.startsWith("gz:") && typeof DecompressionStream !== "undefined") {
       const bytes = base64UrlToBytes(payload.slice(3))
       const ds = new DecompressionStream("gzip")
       const writer = ds.writable.getWriter()
       writer.write(bytes)
       writer.close()
-      const txt = await new Response(ds.readable).text()
-      return normalizeDoc(JSON.parse(txt) as PlanDoc)
-    }
-    if (payload.startsWith("raw:")) {
+      txt = await new Response(ds.readable).text()
+    } else if (payload.startsWith("raw:")) {
       const bytes = base64UrlToBytes(payload.slice(4))
-      return normalizeDoc(JSON.parse(new TextDecoder().decode(bytes)) as PlanDoc)
+      txt = new TextDecoder().decode(bytes)
+    } else {
+      return null
     }
+    const parsed = JSON.parse(txt)
+    if (parsed && parsed.v === 2 && parsed.doc) {
+      return {
+        doc: normalizeDoc(parsed.doc as PlanDoc),
+        pins: Array.isArray(parsed.pins) ? (parsed.pins as ReviewPin[]) : [],
+      }
+    }
+    return { doc: normalizeDoc(parsed as PlanDoc), pins: [] }
   } catch {
     return null
   }
-  return null
 }
 
 function setReadOnlyMode(enabled: boolean) {
@@ -1699,6 +1750,67 @@ function updatePanels() {
     })
   }
 
+  // Client Review Pins Panel (#036 — Zero-Backend Share Link Collaboration)
+  const pinsEl = $("review-pins-panel")
+  if (pinsEl) {
+    const openCount = reviewPins.filter(p => !p.resolved).length
+    pinsEl.innerHTML = `
+      <div class="pbg-badge mono ${openCount === 0 ? "ok" : "warn"}">PIN REVIEW KLIEN: ${reviewPins.length} TOTAL (${openCount} TERBUKA)</div>
+      <div class="prop-row-2" style="margin-top:6px">
+        <button id="btn-audit-add-pin" type="button" class="${reviewPinMode ? "btn-vermilion" : "btn-outline"} mono">${reviewPinMode ? "Batal Mode Pin" : "+ Tambah Pin 2D"}</button>
+        <button id="btn-audit-share-pins" type="button" class="btn-ink mono">Salin Link + Pin</button>
+      </div>
+      ${reviewPins.length === 0
+        ? `<div class="climate-sub" style="margin-top:6px">Belum ada catatan pin. Klik "+ Tambah Pin 2D" atau bagikan link ke klien untuk mengumpulkan catatan tanpa server.</div>`
+        : reviewPins.map((p, idx) => `
+          <div class="pin-card ${p.resolved ? "resolved" : ""}" data-pin-id="${p.id}">
+            <div class="pin-card-head">
+              <div><span class="pin-num-badge mono">#${idx + 1}</span> <strong>${p.author}</strong> <span class="climate-sub mono">Lt.${p.floor + 1}</span></div>
+              <span class="climate-sub mono">${p.resolved ? "SELESAI" : "TERBUKA"}</span>
+            </div>
+            <div>${p.text}</div>
+            <div class="pin-card-actions mono">
+              <button type="button" data-pin-act="focus" data-pin-id="${p.id}">Fokus</button>
+              <button type="button" data-pin-act="toggle" data-pin-id="${p.id}">${p.resolved ? "Buka Lagi" : "Tandai Selesai"}</button>
+              <button type="button" data-pin-act="del" data-pin-id="${p.id}">Hapus</button>
+            </div>
+          </div>
+        `).join("")}
+    `
+    const bAdd = document.getElementById("btn-audit-add-pin")
+    if (bAdd) bAdd.onclick = () => setReviewPinMode(!reviewPinMode)
+    const bSh = document.getElementById("btn-audit-share-pins")
+    if (bSh) bSh.onclick = () => $("btn-share-link").click()
+    pinsEl.querySelectorAll<HTMLButtonElement>("button[data-pin-act]").forEach(btn => {
+      btn.onclick = () => {
+        const pid = Number(btn.dataset.pinId)
+        const act = btn.dataset.pinAct
+        const pin = reviewPins.find(x => x.id === pid)
+        if (!pin) return
+        if (act === "focus") {
+          if (doc.active_floor !== pin.floor && pin.floor < doc.floors.length) {
+            runCmd({ SwitchFloor: { floor_index: pin.floor } })
+          }
+          highlightPoint = pin.pos
+          const r = canvas.getBoundingClientRect()
+          camX = r.width * 0.5 - pin.pos.x * zoom
+          camY = r.height * 0.5 + pin.pos.y * zoom
+          renderCanvas()
+        } else if (act === "toggle") {
+          pin.resolved = !pin.resolved
+          saveReviewPinsLocal()
+          updatePanels()
+          renderCanvas()
+        } else if (act === "del") {
+          reviewPins = reviewPins.filter(x => x.id !== pid)
+          saveReviewPinsLocal()
+          updatePanels()
+          renderCanvas()
+        }
+      }
+    })
+  }
+
   $<HTMLInputElement>("prop-title").value = doc.title
   $<HTMLInputElement>("prop-client").value = doc.client_name
   $<HTMLInputElement>("prop-arch").value = doc.architect_name
@@ -2777,6 +2889,46 @@ function renderCanvas() {
     }
   }
 
+  // 9c. Client Review Pin Markers on active floor (#036)
+  if (reviewPins.length > 0) {
+    ctx.save()
+    reviewPins.forEach((pin, idx) => {
+      if (pin.floor !== doc.active_floor) return
+      const s = worldToScreen(pin.pos)
+      const bg = pin.resolved ? "#1B6B44" : "#E63312"
+      // Pointer stem
+      ctx.strokeStyle = bg
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(s.x, s.y)
+      ctx.lineTo(s.x, s.y - 16)
+      ctx.stroke()
+      // Numbered Swiss square pin head
+      ctx.fillStyle = bg
+      ctx.fillRect(s.x - 11, s.y - 34, 22, 18)
+      ctx.strokeStyle = "#FFFFFF"
+      ctx.lineWidth = 1.2
+      ctx.strokeRect(s.x - 11, s.y - 34, 22, 18)
+      ctx.fillStyle = "#FFFFFF"
+      ctx.font = '700 10px "IBM Plex Mono", Consolas, monospace'
+      ctx.textAlign = "center"
+      ctx.fillText(`#${idx + 1}`, s.x, s.y - 21)
+      // Compact label snippet right beside the pin
+      const shortTxt = pin.text.length > 26 ? pin.text.slice(0, 24) + ".." : pin.text
+      ctx.font = '600 9.5px "Helvetica Neue", Arial, sans-serif'
+      const tw = ctx.measureText(shortTxt).width + 10
+      ctx.fillStyle = themeMode === "dark" ? "rgba(27,29,32,0.94)" : "rgba(255,255,255,0.95)"
+      ctx.fillRect(s.x + 13, s.y - 34, tw, 18)
+      ctx.strokeStyle = bg
+      ctx.lineWidth = 1
+      ctx.strokeRect(s.x + 13, s.y - 34, tw, 18)
+      ctx.fillStyle = pal.ink
+      ctx.textAlign = "left"
+      ctx.fillText(shortTxt, s.x + 18, s.y - 22)
+    })
+    ctx.restore()
+  }
+
   if (highlightPoint) {
     const s = worldToScreen(highlightPoint)
     ctx.strokeStyle = "#E63312"
@@ -3814,6 +3966,19 @@ function bindEvents() {
 
     const worldPt = currentSnap.pos
 
+    // Client / Architect Review Pin Placement Mode (works in BOTH Read-Only & Edit mode!)
+    if (reviewPinMode) {
+      pendingPinPos = screenToWorld(sx, sy)
+      $("pin-pop-coords").textContent = `PIN REVIEW #${reviewPins.length + 1} · X:${(pendingPinPos.x / 10).toFixed(0)} Y:${(pendingPinPos.y / 10).toFixed(0)} cm`
+      const authEl = $<HTMLInputElement>("pin-author")
+      if (!authEl.value.trim()) authEl.value = readOnlyShareMode ? "Klien" : "Arsitek"
+      const txtEl = $<HTMLInputElement>("pin-text")
+      txtEl.value = ""
+      $("review-pin-popover").classList.remove("hidden")
+      setTimeout(() => txtEl.focus(), 10)
+      return
+    }
+
     if (tool === "select") {
       // -1. Interactive Draggable Section Cut Markers (A-A red badges & B-B blue badges)
       if (showNotes && snap.elevation && !e.shiftKey && !readOnlyShareMode) {
@@ -4739,10 +4904,10 @@ function bindEvents() {
     ;(e.target as HTMLInputElement).value = ""
   }
 
-  // Shareable Read-Only Client Link (#share=gz:...)
-  $("btn-share-link").onclick = async () => {
+  // Shareable Read-Only Client Link + Embedded Review Pins (#share=gz:...)
+  const copyShareLink = async (prefixMsg: string) => {
     try {
-      const hash = await encodeShareHash(doc)
+      const hash = await encodeShareHash(doc, reviewPins)
       const fullUrl = `${window.location.origin}${window.location.pathname}${hash}`
       history.replaceState(null, "", hash)
       let copied = false
@@ -4750,18 +4915,51 @@ function bindEvents() {
         await navigator.clipboard.writeText(fullUrl)
         copied = true
       } catch {}
+      const pinSuffix = reviewPins.length > 0 ? ` + ${reviewPins.length} pin review` : ""
       setFeedback(copied
-        ? `Link pratinjau klien disalin (${(hash.length / 1024).toFixed(1)} KB, siap kirim via WhatsApp).`
-        : `Link pratinjau klien dibuat di URL bar (${(hash.length / 1024).toFixed(1)} KB).`)
+        ? `${prefixMsg} disalin (${(hash.length / 1024).toFixed(1)} KB${pinSuffix}, siap kirim via WhatsApp).`
+        : `${prefixMsg} dibuat di URL bar (${(hash.length / 1024).toFixed(1)} KB${pinSuffix}).`)
     } catch {
       setFeedback("Gagal membuat link share terkompresi.", true)
     }
   }
+  $("btn-share-link").onclick = () => copyShareLink("Link pratinjau klien")
+  $("btn-copy-reply-link").onclick = () => copyShareLink("Link balasan review klien")
+  $("btn-pin-mode").onclick = () => setReviewPinMode(!reviewPinMode)
+  const submitPendingPin = () => {
+    if (!pendingPinPos) return
+    const text = $<HTMLInputElement>("pin-text").value.trim()
+    if (!text) { setFeedback("Isi catatan komentar terlebih dahulu.", true); return }
+    const author = $<HTMLInputElement>("pin-author").value.trim() || (readOnlyShareMode ? "Klien" : "Arsitek")
+    reviewPins.push({
+      id: Date.now(),
+      floor: doc.active_floor || 0,
+      pos: pendingPinPos,
+      author,
+      text,
+      resolved: false,
+      createdAt: new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
+    })
+    saveReviewPinsLocal()
+    setReviewPinMode(false)
+    switchTab("lint")
+    updatePanels()
+    renderCanvas()
+    setFeedback(`Pin review #${reviewPins.length} ditambahkan oleh ${author}.`)
+  }
+  $("btn-pin-save").onclick = submitPendingPin
+  $("btn-pin-cancel").onclick = () => setReviewPinMode(false)
+  $<HTMLInputElement>("pin-text").addEventListener("keydown", e => {
+    if (e.key === "Enter") { e.preventDefault(); submitPendingPin() }
+    else if (e.key === "Escape") { e.preventDefault(); setReviewPinMode(false) }
+  })
   $("btn-clone-shared").onclick = () => {
     setReadOnlyMode(false)
+    setReviewPinMode(false)
     history.replaceState(null, "", window.location.pathname)
+    saveReviewPinsLocal()
     try { localStorage.setItem("ortho_autosave_v1", JSON.stringify(doc)) } catch {}
-    setFeedback("Denah diduplikasi ke ruang kerja lokal Anda — mode edit aktif.")
+    setFeedback("Denah & catatan review diduplikasi ke ruang kerja lokal Anda — mode edit aktif.")
   }
 
   // Quick Room Module Stamp buttons in Properti tab
@@ -5175,11 +5373,13 @@ async function boot() {
   try {
     setFeedback("Memuat mesin Blood WebAssembly (ortho.wasm)...")
     engine = await OrthoEngine.load("/ortho.wasm")
-    const sharedDoc = await decodeShareHash(window.location.hash)
-    if (sharedDoc) {
-      doc = sharedDoc
+    const shared = await decodeShareHash(window.location.hash)
+    if (shared) {
+      doc = shared.doc
+      reviewPins = shared.pins
       setReadOnlyMode(true)
     } else {
+      reviewPins = loadReviewPinsLocal()
       const saved = localStorage.getItem("ortho_autosave_v1")
       if (saved) {
         try {

@@ -245,9 +245,9 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Engine pure-Blood `crates/ortho_lint/climate.blood` (WFR pencahayaan alami SNI ≥ 10%, jalur ventilasi silang antar-bukaan, paparan panas Barat, skor kenyamanan tropis 0–100) + overlay `IKLIM` heatmap & panah aliran angin 2D + kartu `Audit` + MCP `plan_climate`.
 
 ### #036 — Milestone 10.2: Pin Komentar Review Klien di Share Link (`#share=...`) Tanpa Server
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Mode review klien pada URL terkompresi: tempel pin catatan di kanvas 2D, tandai selesai/terbuka, & salin link balasan tanpa backend/login.
+  - [x] Mode review klien pada URL terkompresi (`#share=gz:...` v2): tempel pin catatan bernomor di kanvas 2D, tandai selesai/terbuka, & salin link balasan tanpa backend/login.
 
 ### #037 — Milestone 10.3: Preset Arsitektur Indonesia Lengkap (`ruko2lt`, `hook8x14`, `villa`) & Sinkron PDF
 - **Status:** Planned
