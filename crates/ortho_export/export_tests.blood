@@ -286,23 +286,27 @@ test "pure-Blood XLSX workbook packs 4 live-formula sheets into valid ZIP and PD
     let eocd = xlsx.len() - 22
     assert xlsx[eocd] == 0x50u8 && xlsx[eocd + 1] == 0x4Bu8 && xlsx[eocd + 2] == 0x05u8 && xlsx[eocd + 3] == 0x06u8
 
-    // Store ZIP contains plain UTF-8 XML inside: verify 5 sheets and live Excel formulas
+    // Store ZIP contains plain UTF-8 XML inside: verify 6 sheets and live Excel formulas (#069)
     let raw_text = std.text.from_utf8_lossy(xlsx.view_of())
     assert raw_text.contains("RAB Rekap")
     assert raw_text.contains("Belanja SNI")
     assert raw_text.contains("Kurva-S")
     assert raw_text.contains("Jadwal Bukaan")
     assert raw_text.contains("BBS Besi SNI")
+    assert raw_text.contains("Interior 1:1")
     assert raw_text.contains("<f>ROUND(D5*F5,0)</f>")
     assert raw_text.contains("<f>ROUNDUP(G5*1.05/12,0)</f>")
     assert raw_text.contains("<f>SUM(G5:G")
+    assert raw_text.contains("<f>D5*E5</f>")
+    assert raw_text.contains("<f>SUM(F5:F")
+    assert raw_text.contains("TOTAL PAKET BANGUNAN + INTERIOR 1:1")
 
     let bbs = ortho_rab.build_bbs(doc.clone(), rab.clone())
     assert bbs.rows.len() >= 5
     assert bbs.total_bars_12m >= 20
     assert bbs.total_weight_kg >= 100
 
-    // Verify custom studio brand badge appears in PDF Title Block & Proposal
+    // Verify custom studio brand badge & Interior BOQ summary appear in PDF Title Block & Proposal
     let pdf_b = export_pdf(doc, rooms.view_of(), rab, .A4Landscape)
     let parsed = pdf.parse_doc(pdf_b.view_of())?
     let pages = pdf.collect_pages(pdf_b.view_of(), mut parsed)?
@@ -310,6 +314,8 @@ test "pure-Blood XLSX workbook packs 4 live-formula sheets into valid ZIP and PD
     pdf.extract_all_text(pdf_b.view_of(), mut parsed, pages.view_of(), mut txt)?
     let out_s = txt.to_str()?
     assert out_s.contains("PT ARSITEK NUSANTARA")
+    assert out_s.contains("OPSI PAKET: Bangunan Saja")
+    assert out_s.contains("+ Interior 1:1")
 }
 
 test "Open-BIM IFC4 STEP exporter emits valid multi-story spatial hierarchy and semantic elements" {

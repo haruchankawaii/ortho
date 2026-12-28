@@ -517,7 +517,207 @@ priv fn build_sheet5_bbs(doc: ortho_core.PlanDoc, bbs: ortho_rab.BbsReport) -> s
     s.to_str() ?? ""
 }
 
-/// Export a complete 5-sheet Microsoft Excel `.xlsx` workbook with live formulas (`=ROUND(...)`, `=ROUNDUP(...)`, `=SUM(...)`),
+/// Grouped 1:1 interior furniture / sanitary BOQ line computed purely in Blood (#069).
+pub struct InteriorBoqItem {
+    pub asset_id: str
+    pub name: str
+    pub category: str
+    pub count: i64
+    pub unit_price_idr: i64
+    pub subtotal_idr: i64
+}
+
+/// Summary of all 1:1 interior & sanitary assets across all floors of a PlanDoc (#069).
+pub struct InteriorBoqSummary {
+    pub items: Vec<InteriorBoqItem>
+    pub total_units: i64
+    pub total_idr: i64
+}
+
+priv fn interior_asset_meta(asset_id: str, kind: ortho_core.FixtureKind) -> (str, str, str, i64) {
+    if !asset_id.is_empty() {
+        if asset_id == "bed_king" { return ("bed_king", "Kasur King 180x200", "Kamar Tidur", 6_500_000) }
+        if asset_id == "bed_queen" { return ("bed_queen", "Kasur Queen 160x200", "Kamar Tidur", 5_200_000) }
+        if asset_id == "bed_single" { return ("bed_single", "Kasur Single 100x200", "Kamar Tidur", 3_400_000) }
+        if asset_id == "wardrobe" { return ("wardrobe", "Lemari Pakaian 3 Pintu", "Kamar Tidur", 5_400_000) }
+        if asset_id == "work_desk" { return ("work_desk", "Meja Kerja & Kursi", "Kamar Tidur", 2_650_000) }
+        if asset_id == "vanity_mirror" { return ("vanity_mirror", "Meja Rias & Cermin", "Kamar Tidur", 2_950_000) }
+        if asset_id == "sofa_3seat" { return ("sofa_3seat", "Sofa 3-Seater Tropis", "Ruang Tamu", 6_800_000) }
+        if asset_id == "coffee_table_rug" { return ("coffee_table_rug", "Meja Kopi & Karpet", "Ruang Tamu", 2_450_000) }
+        if asset_id == "tv_console" { return ("tv_console", "Credenza & TV 55\"", "Ruang Tamu", 4_850_000) }
+        if asset_id == "bookshelf_credenza" { return ("bookshelf_credenza", "Rak Buku Arsitektural", "Ruang Tamu", 3_600_000) }
+        if asset_id == "dining_table_4" { return ("dining_table_4", "Meja Makan + 4 Kursi", "Ruang Tamu", 4_900_000) }
+        if asset_id == "floor_lamp" { return ("floor_lamp", "Lampu Lantai Brass", "Ruang Tamu", 1_150_000) }
+        if asset_id == "indoor_plant" { return ("indoor_plant", "Tanaman Pot Indoor", "Ruang Tamu", 450_000) }
+        if asset_id == "palm_pot" { return ("palm_pot", "Palem Tropis Pot Bali", "Ruang Tamu", 650_000) }
+        if asset_id == "kitchen_stove" { return ("kitchen_stove", "Kitchen Set Kompor", "Dapur", 4_200_000) }
+        if asset_id == "kitchen_sink" { return ("kitchen_sink", "Kitchen Set Sink", "Dapur", 3_100_000) }
+        if asset_id == "kitchen_island" { return ("kitchen_island", "Kitchen Island + 2 Bar", "Dapur", 8_500_000) }
+        if asset_id == "fridge_double" { return ("fridge_double", "Kulkas 2 Pintu", "Dapur", 6_200_000) }
+        if asset_id == "laundry_washer" { return ("laundry_washer", "Mesin Cuci Front-Load", "Dapur", 5_400_000) }
+        if asset_id == "toilet_seated" { return ("toilet_seated", "Kloset Duduk Modern", "Kamar Mandi", 2_650_000) }
+        if asset_id == "washbasin" { return ("washbasin", "Wastafel & Cermin", "Kamar Mandi", 1_950_000) }
+        if asset_id == "shower_tray" { return ("shower_tray", "Shower Kaca Rainfall", "Kamar Mandi", 3_400_000) }
+        if asset_id == "bathtub_freestanding" { return ("bathtub_freestanding", "Bathtub Oval + Keran", "Kamar Mandi", 7_200_000) }
+        if asset_id == "water_heater" { return ("water_heater", "Water Heater (+1.85m)", "Elektronik", 2_850_000) }
+        if asset_id == "ac_split" { return ("ac_split", "AC Split (+2.35m)", "Elektronik", 4_250_000) }
+        if asset_id == "pendant_lamp" { return ("pendant_lamp", "Lampu Gantung Plafon", "Elektronik", 1_250_000) }
+        if asset_id == "outdoor_lounge" { return ("outdoor_lounge", "Sofa Teras Kayu Jati", "Eksterior", 4_400_000) }
+        if asset_id == "pergola_wood" { return ("pergola_wood", "Pergola Kayu Teras", "Eksterior", 9_500_000) }
+        if asset_id == "scooter_motorbike" || asset_id == "carport_car" {
+            return (asset_id.clone(), "Kendaraan Pribadi", "Eksterior", 0)
+        }
+        return (asset_id.clone(), asset_id.clone(), "Interior Kustom", 1_500_000)
+    }
+    match kind {
+        .BedKing => ("bed_king", "Kasur King 180x200", "Kamar Tidur", 6_500_000)
+        .BedQueen => ("bed_queen", "Kasur Queen 160x200", "Kamar Tidur", 5_200_000)
+        .BedSingle => ("bed_single", "Kasur Single 100x200", "Kamar Tidur", 3_400_000)
+        .Wardrobe => ("wardrobe", "Lemari Pakaian 3 Pintu", "Kamar Tidur", 5_400_000)
+        .WorkDesk => ("work_desk", "Meja Kerja & Kursi", "Kamar Tidur", 2_650_000)
+        .Sofa3Seat => ("sofa_3seat", "Sofa 3-Seater Tropis", "Ruang Tamu", 6_800_000)
+        .DiningTable4 => ("dining_table_4", "Meja Makan + 4 Kursi", "Ruang Tamu", 4_900_000)
+        .TvConsole => ("tv_console", "Credenza & TV 55\"", "Ruang Tamu", 4_850_000)
+        .IndoorPlant => ("indoor_plant", "Tanaman Pot Indoor", "Ruang Tamu", 450_000)
+        .KitchenStove => ("kitchen_stove", "Kitchen Set Kompor", "Dapur", 4_200_000)
+        .KitchenSink => ("kitchen_sink", "Kitchen Set Sink", "Dapur", 3_100_000)
+        .FridgeDouble => ("fridge_double", "Kulkas 2 Pintu", "Dapur", 6_200_000)
+        .ToiletSeated => ("toilet_seated", "Kloset Duduk Modern", "Kamar Mandi", 2_650_000)
+        .Washbasin => ("washbasin", "Wastafel & Cermin", "Kamar Mandi", 1_950_000)
+        .ShowerTray => ("shower_tray", "Shower Kaca Rainfall", "Kamar Mandi", 3_400_000)
+        .AcSplit => ("ac_split", "AC Split (+2.35m)", "Elektronik", 4_250_000)
+        .PendantLamp => ("pendant_lamp", "Lampu Gantung Plafon", "Elektronik", 1_250_000)
+        _ => ("", "", "", 0)
+    }
+}
+
+priv fn accumulate_interior_fixtures(mut items: Vec<InteriorBoqItem>, fixtures: [ortho_core.Fixture]) {
+    for f in fixtures {
+        let (aid, name, cat, price) = interior_asset_meta(f.asset_id, f.kind)
+        if aid.is_empty() || price <= 0 { continue }
+        let found = false
+        for i in 0..items.len() {
+            if items[i].asset_id == aid {
+                items[i].count += 1
+                items[i].subtotal_idr += price
+                found = true
+                break
+            }
+        }
+        if !found {
+            items.push(InteriorBoqItem {
+                asset_id: aid,
+                name,
+                category: cat,
+                count: 1,
+                unit_price_idr: price,
+                subtotal_idr: price,
+            })
+        }
+    }
+}
+
+/// Compute grouped 1:1 Interior BOQ across every floor of `doc` (used by Excel Sheet 6 & Proposal PDF Sheet 8).
+pub fn compute_interior_boq(doc: ortho_core.PlanDoc) -> InteriorBoqSummary {
+    let items: Vec<InteriorBoqItem> = []
+    if doc.floors.len() > 1 {
+        for fi in 0..doc.floors.len() {
+            if fi == doc.active_floor {
+                accumulate_interior_fixtures(mut items, doc.fixtures.view_of())
+            } else {
+                accumulate_interior_fixtures(mut items, doc.floors[fi].fixtures.view_of())
+            }
+        }
+    } else {
+        accumulate_interior_fixtures(mut items, doc.fixtures.view_of())
+    }
+    let total_units: i64 = 0
+    let total_idr: i64 = 0
+    for it in items {
+        total_units += it.count
+        total_idr += it.subtotal_idr
+    }
+    InteriorBoqSummary { items, total_units, total_idr }
+}
+
+priv fn build_sheet6_interior(doc: ortho_core.PlanDoc, rab: ortho_rab.RabReport, boq: InteriorBoqSummary) -> str {
+    let s = std.bytes.Bytes.with_capacity(8192)
+    s.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+    s.push_str("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">")
+    s.push_str("<cols>")
+    s.push_str("<col min=\"1\" max=\"1\" width=\"22\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"2\" max=\"2\" width=\"34\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"3\" max=\"3\" width=\"16\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"4\" max=\"4\" width=\"12\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"5\" max=\"5\" width=\"20\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"6\" max=\"6\" width=\"22\" customWidth=\"1\"/>")
+    s.push_str("</cols><sheetData>")
+
+    s.push_str("<row r=\"1\">")
+    cell_str(mut s, "A", 1, 2, "BOQ PAKET INTERIOR & SANITAIR 1:1 - ${doc.title}")
+    s.push_str("</row>")
+    s.push_str("<row r=\"2\">")
+    cell_str(mut s, "A", 2, 0, "Total Aset Terpasang: ${boq.total_units} unit | Estimasi Harga Satuan Retail Indonesia (IDR, dapat diubah langsung di Excel)")
+    s.push_str("</row>")
+
+    s.push_str("<row r=\"4\">")
+    cell_str(mut s, "A", 4, 1, "Kode Aset")
+    cell_str(mut s, "B", 4, 1, "Nama Furnitur / Sanitair 1:1")
+    cell_str(mut s, "C", 4, 1, "Kategori")
+    cell_str(mut s, "D", 4, 1, "Jumlah")
+    cell_str(mut s, "E", 4, 1, "Harga Satuan (IDR)")
+    cell_str(mut s, "F", 4, 1, "Subtotal (IDR)")
+    s.push_str("</row>")
+
+    let r: u64 = 5
+    for it in boq.items {
+        s.push_str("<row r=\"${r}\">")
+        cell_str(mut s, "A", r, 0, it.asset_id)
+        cell_str(mut s, "B", r, 0, it.name)
+        cell_str(mut s, "C", r, 0, it.category)
+        cell_num(mut s, "D", r, 0, "${it.count}")
+        cell_num(mut s, "E", r, 3, "${it.unit_price_idr}")
+        cell_formula(mut s, "F", r, 3, "D${r}*E${r}", "${it.subtotal_idr}")
+        s.push_str("</row>")
+        r += 1
+    }
+    if r == 5 {
+        s.push_str("<row r=\"5\">")
+        cell_str(mut s, "A", 5, 0, "-")
+        cell_str(mut s, "B", 5, 0, "Belum ada aset interior 1:1 terpasang")
+        cell_str(mut s, "C", 5, 0, "-")
+        cell_num(mut s, "D", 5, 0, "0")
+        cell_num(mut s, "E", 5, 3, "0")
+        cell_formula(mut s, "F", 5, 3, "D5*E5", "0")
+        s.push_str("</row>")
+        r = 6
+    }
+
+    let last_r = r - 1
+    let tot_int_row = r
+    s.push_str("<row r=\"${tot_int_row}\">")
+    cell_str(mut s, "B", tot_int_row, 6, "TOTAL PAKET INTERIOR 1:1")
+    cell_formula(mut s, "D", tot_int_row, 6, "SUM(D5:D${last_r})", "${boq.total_units}")
+    cell_formula(mut s, "F", tot_int_row, 4, "SUM(F5:F${last_r})", "${boq.total_idr}")
+    s.push_str("</row>")
+
+    let bld_row = tot_int_row + 2
+    s.push_str("<row r=\"${bld_row}\">")
+    cell_str(mut s, "B", bld_row, 6, "ESTIMASI BANGUNAN SAJA (RAB REKAP)")
+    cell_num(mut s, "F", bld_row, 4, "${rab.total_idr}")
+    s.push_str("</row>")
+
+    let combo_row = bld_row + 1
+    s.push_str("<row r=\"${combo_row}\">")
+    cell_str(mut s, "B", combo_row, 6, "TOTAL PAKET BANGUNAN + INTERIOR 1:1")
+    cell_formula(mut s, "F", combo_row, 4, "F${bld_row}+F${tot_int_row}", "${rab.total_idr + boq.total_idr}")
+    s.push_str("</row>")
+
+    s.push_str("</sheetData></worksheet>")
+    s.to_str() ?? ""
+}
+
+/// Export a complete 6-sheet Microsoft Excel `.xlsx` workbook with live formulas (`=ROUND(...)`, `=ROUNDUP(...)`, `=D5*E5`, `=SUM(...)`),
 /// packaged purely in Blood with standard OpenXML SpreadsheetML and IEEE CRC-32 ZIP container.
 pub fn export_xlsx(
     doc: ortho_core.PlanDoc,
@@ -527,8 +727,9 @@ pub fn export_xlsx(
     let shop = ortho_rab.build_shopping_list(rab.clone())
     let sched = ortho_rab.build_schedule(rab.clone())
     let bbs = ortho_rab.build_bbs(doc.clone(), rab.clone())
+    let int_boq = compute_interior_boq(doc.clone())
 
-    let ct = std.bytes.Bytes.with_capacity(1200)
+    let ct = std.bytes.Bytes.with_capacity(1400)
     ct.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
     ct.push_str("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">")
     ct.push_str("<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>")
@@ -540,6 +741,7 @@ pub fn export_xlsx(
     ct.push_str("<Override PartName=\"/xl/worksheets/sheet3.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>")
     ct.push_str("<Override PartName=\"/xl/worksheets/sheet4.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>")
     ct.push_str("<Override PartName=\"/xl/worksheets/sheet5.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>")
+    ct.push_str("<Override PartName=\"/xl/worksheets/sheet6.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>")
     ct.push_str("</Types>")
     let content_types = ct.to_str() ?? ""
 
@@ -550,7 +752,7 @@ pub fn export_xlsx(
     rr.push_str("</Relationships>")
     let root_rels = rr.to_str() ?? ""
 
-    let wb = std.bytes.Bytes.with_capacity(640)
+    let wb = std.bytes.Bytes.with_capacity(768)
     wb.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
     wb.push_str("<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">")
     wb.push_str("<sheets>")
@@ -559,10 +761,11 @@ pub fn export_xlsx(
     wb.push_str("<sheet name=\"Kurva-S\" sheetId=\"3\" r:id=\"rId3\"/>")
     wb.push_str("<sheet name=\"Jadwal Bukaan\" sheetId=\"4\" r:id=\"rId4\"/>")
     wb.push_str("<sheet name=\"BBS Besi SNI\" sheetId=\"5\" r:id=\"rId5\"/>")
+    wb.push_str("<sheet name=\"Interior 1:1\" sheetId=\"6\" r:id=\"rId6\"/>")
     wb.push_str("</sheets></workbook>")
     let workbook = wb.to_str() ?? ""
 
-    let wr = std.bytes.Bytes.with_capacity(1200)
+    let wr = std.bytes.Bytes.with_capacity(1400)
     wr.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
     wr.push_str("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">")
     wr.push_str("<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>")
@@ -570,7 +773,8 @@ pub fn export_xlsx(
     wr.push_str("<Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet3.xml\"/>")
     wr.push_str("<Relationship Id=\"rId4\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet4.xml\"/>")
     wr.push_str("<Relationship Id=\"rId5\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet5.xml\"/>")
-    wr.push_str("<Relationship Id=\"rId6\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>")
+    wr.push_str("<Relationship Id=\"rId6\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet6.xml\"/>")
+    wr.push_str("<Relationship Id=\"rId7\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>")
     wr.push_str("</Relationships>")
     let wb_rels = wr.to_str() ?? ""
 
@@ -609,8 +813,9 @@ pub fn export_xlsx(
     let s1 = build_sheet1_rab(doc.clone(), rab.clone())
     let s2 = build_sheet2_shopping(doc.clone(), shop)
     let s3 = build_sheet3_schedule(doc.clone(), sched)
-    let s4 = build_sheet4_openings(doc.clone(), rooms, rab)
-    let s5 = build_sheet5_bbs(doc, bbs)
+    let s4 = build_sheet4_openings(doc.clone(), rooms, rab.clone())
+    let s5 = build_sheet5_bbs(doc.clone(), bbs)
+    let s6 = build_sheet6_interior(doc, rab, int_boq)
 
     let files: Vec<(str, str)> = [
         ("[Content_Types].xml", move content_types),
@@ -623,6 +828,7 @@ pub fn export_xlsx(
         ("xl/worksheets/sheet3.xml", move s3),
         ("xl/worksheets/sheet4.xml", move s4),
         ("xl/worksheets/sheet5.xml", move s5),
+        ("xl/worksheets/sheet6.xml", move s6),
     ]
     pack_zip_store(files)
 }

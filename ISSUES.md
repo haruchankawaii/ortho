@@ -453,10 +453,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Klik langsung angka panjang dinding (chain `auto_dims` atau badge dinding terpilih) di kanvas 2D untuk membuka popover presisi `#dim-inline-editor` (cm -> `MoveVertex`).
 
 ### #069 - Milestone 22.3: Upgrade Excel `.XLSX` ke 6-Sheet Berumus (+ BOQ Interior) & Sinkron Proposal PDF
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Sheet ke-6 **`BOQ Interior 1:1`** pada `xlsx_writer.blood` dengan rumus hidup `=C5*D5` dan `=SUM(...)`.
-  - [ ] Ringkasan opsi **Bangunan Saja vs Bangunan + Interior 1:1** pada Proposal PDF Lembar 8.
+  - [x] Sheet ke-6 **`Interior 1:1`** pada `xlsx_writer.blood` dengan rumus hidup `=D5*E5`, `=SUM(...)`, dan ringkasan lintas-paket Bangunan Saja vs Bangunan + Interior 1:1.
+  - [x] Ringkasan opsi **Bangunan Saja vs Bangunan + Interior 1:1** (`OPSI PAKET`) disinkronkan pada Proposal PDF Lembar 8 (`pdf_writer.blood`).
 
 ### #070 - Milestone 22.4: Mode Presentasi Klien Full-Screen (Tur Kamera Otomatis) & Rilis Ortho v4.3.0
 - **Status:** Planned

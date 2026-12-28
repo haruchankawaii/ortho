@@ -1542,16 +1542,20 @@ priv fn build_sheet6_proposal_stream(
         ty -= 15.0
     }
 
-    // Compact SNI Material vs Labor, Store Order & Tropical Climate Score summary strip under Termin table
+    // Compact SNI Material vs Labor, Store Order, Climate & Interior BOQ summary strip under Termin table (#069)
+    let int_boq = compute_interior_boq(doc.clone())
+    let combo_idr = rab.total_idr + int_boq.total_idr
     let sh_y = ty - 10.0
     s.push_str("0.97 0.98 0.99 rg 0.78 0.82 0.86 RG 0.6 w\n")
-    pdf_rect(mut s, left_x, sh_y - 34.0, col_w, 44.0, "B")
+    pdf_rect(mut s, left_x, sh_y - 47.0, col_w, 57.0, "B")
     s.push_str("0.07 0.10 0.16 rg\n")
     pdf_text(mut s, "F2", 7.0, left_x + 8.0, sh_y - 1.0, "KOMPOSISI SNI: MATERIAL ${shop.material_pct}% (${shop.material_formatted})  |  UPAH ${shop.labor_pct}% (${shop.labor_formatted})")
     s.push_str("0.28 0.33 0.40 rg\n")
     pdf_text(mut s, "F1", 6.7, left_x + 8.0, sh_y - 14.0, "Belanja Utama: Semen 50kg = ${shop.cement_sacks} sak  |  Total Besi Beton = ${shop.rebar_total_kg} kg  (${shop.items.len()} item toko)")
     s.push_str("0.10 0.42 0.26 rg\n")
     pdf_text(mut s, "F2", 6.8, left_x + 8.0, sh_y - 27.0, "IKLIM TROPIS: Skor ${clim.overall_score}/100  |  WFR Rata-Rata ${clim.avg_wfr_pct_x10 / 10}.${clim.avg_wfr_pct_x10 % 10}%  |  Ventilasi Silang ${clim.cross_vent_rooms}/${clim.total_rooms} Ruang")
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_text(mut s, "F2", 6.6, left_x + 8.0, sh_y - 40.0, "OPSI PAKET: Bangunan Saja ${rab.total_formatted}  |  + Interior 1:1 (${int_boq.total_units} unit: ${ortho_rab.format_idr(int_boq.total_idr)}) = ${ortho_rab.format_idr(combo_idr)}")
 
     // RIGHT COLUMN SECTION 3: Vector S-Curve Chart (Kurva-S)
     s.push_str("0.07 0.10 0.16 rg\n")

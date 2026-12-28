@@ -6976,7 +6976,7 @@ function bindEvents() {
     closeAllPopovers()
     const bytes = engine.exportXlsx(doc)
     downloadBlob(bytes, "ortho-rab-lengkap.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    setFeedback(`Excel XLSX 4-Sheet berumus selesai (${(bytes.length / 1024).toFixed(1)} KB).`)
+    setFeedback(`Excel XLSX 6-Sheet berumus (+ Interior 1:1) selesai (${(bytes.length / 1024).toFixed(1)} KB).`)
   }
   $("btn-export-csv").onclick = triggerExportCsv
   $("btn-export-sched-csv").onclick = () => {
