@@ -404,9 +404,9 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Mode desain plafon (`drop_cove`, `wood`, `flat`) dengan layer 2D **Plafon (RCP)**, geometri 3D *Drop Ceiling* + *LED Cove Strip* 3000K + *per-room 3D floor veneer* bebas kolisi di `crates/ortho_export/mesh3d.blood`, serta peningkatan shader 3D PBR (refleksi lantai granit/parket, specular interior 3000K, & *floor contact AO* pada aset 1:1).
 
 ### #062 — Milestone 20.4: Verifikasi Browser Penuh & Rilis Ortho v4.1.0
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Uji browser menyeluruh (Area Merah/Hijau 2D & 3D, ganti lantai bebas, 3D drag, 30 aset GLB, RCP & PBR, Light/Dark, 0 console/WebGL errors, 0 em-dash), `blood test`, dan paket rilis **Ortho v4.1.0**.
+  - [x] Uji browser menyeluruh (Area Merah/Hijau 2D & 3D, ganti lantai bebas, 3D drag, 30 aset GLB, RCP & PBR, Light/Dark, 0 console/WebGL errors, 0 em-dash), 51/51 `blood test`, dan paket rilis **Ortho v4.1.0** (`release/ortho-v4.1.0-windows-x64.zip`).
 
 ---
 
