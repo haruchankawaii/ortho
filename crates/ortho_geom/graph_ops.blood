@@ -677,6 +677,16 @@ pub fn apply_command(
             }
             "Deleted floor #${floor_index + 1}, switched to ${doc.floor_name}"
         }
+        .SetRoofStyle { style } => {
+            let st = match style {
+                "limasan" => "limasan"
+                "datar" => "datar"
+                _ => "pelana"
+            }
+            doc.roof_style = st.clone()
+            doc.rev += 1
+            "Profil atap diubah ke '${st}'"
+        }
     }
 }
 

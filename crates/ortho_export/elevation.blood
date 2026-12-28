@@ -1,0 +1,408 @@
+namespace ortho_export
+
+/// Semantic shape kind inside an auto-generated architectural elevation or cross-section.
+@derive(Copy, Eq, Hash, Show, std.Json)
+pub enum ElevShapeKind {
+    WallFacade
+    WallCut
+    Slab
+    Roof
+    Door
+    Window
+    Vent
+    Archway
+    Column
+    GroundLine
+}
+
+@derive(Eq, Show, std.Json)
+pub struct ElevRect {
+    pub x: i64
+    pub z: i64
+    pub w: i64
+    pub h: i64
+    pub kind: ElevShapeKind
+    pub label: str
+}
+
+@derive(Eq, Show, std.Json)
+pub struct ElevPoly {
+    pub pts: Vec<ortho_core.PtMm>
+    pub kind: ElevShapeKind
+    pub label: str
+}
+
+@derive(Eq, Show, std.Json)
+pub struct ElevLevel {
+    pub z_mm: i64
+    pub label: str
+}
+
+@derive(Eq, Show, std.Json)
+pub struct ElevationDrawing {
+    pub title: str
+    pub min_x: i64
+    pub max_x: i64
+    pub max_z: i64
+    pub cut_y_mm: i64
+    pub rects: Vec<ElevRect>
+    pub polys: Vec<ElevPoly>
+    pub levels: Vec<ElevLevel>
+}
+
+@derive(Eq, Show, std.Json)
+pub struct ElevationPack {
+    pub roof_style: str
+    pub front: ElevationDrawing
+    pub section_aa: ElevationDrawing
+}
+
+priv struct StorySpec {
+    priv doc: ortho_core.PlanDoc
+    priv name: str
+    priv z0: i64
+    priv height_mm: i64
+}
+
+priv fn collect_stories(doc: ortho_core.PlanDoc) -> Vec<StorySpec> {
+    let out: Vec<StorySpec> = []
+    if doc.floors.len() <= 1 {
+        out.push(StorySpec {
+            doc: doc.clone()
+            name: doc.floor_name.clone()
+            z0: doc.floor_elevation_mm
+            height_mm: 3200
+        })
+    } else {
+        for fi in 0..doc.floors.len() {
+            if fi == doc.active_floor {
+                out.push(StorySpec {
+                    doc: doc.clone()
+                    name: doc.floor_name.clone()
+                    z0: doc.floor_elevation_mm
+                    height_mm: 3200
+                })
+            } else {
+                let lay = doc.floors[fi].clone()
+                let sub = doc.doc_for_layer(lay)
+                out.push(StorySpec {
+                    doc: move sub
+                    name: lay.name.clone()
+                    z0: lay.elevation_mm
+                    height_mm: lay.floor_height_mm
+                })
+            }
+        }
+    }
+    out
+}
+
+priv fn story_wall_bounds(d: ortho_core.PlanDoc) -> Option<(i64, i64, i64, i64, i64)> {
+    let has = false
+    let min_x: i64 = 0
+    let max_x: i64 = 0
+    let min_y: i64 = 0
+    let max_y: i64 = 0
+    let max_h: i64 = 3200
+    for w in d.walls {
+        if !w.kind.is_structural() { continue }
+        if ortho_geom.wall_endpoints(d, w) is .Some((pa, pb)) {
+            let x0 = std.num.min<i64>(pa.x, pb.x)
+            let x1 = std.num.max<i64>(pa.x, pb.x)
+            let y0 = std.num.min<i64>(pa.y, pb.y)
+            let y1 = std.num.max<i64>(pa.y, pb.y)
+            if !has {
+                min_x = x0; max_x = x1; min_y = y0; max_y = y1; max_h = w.height_mm; has = true
+            } else {
+                if x0 < min_x { min_x = x0 }
+                if x1 > max_x { max_x = x1 }
+                if y0 < min_y { min_y = y0 }
+                if y1 > max_y { max_y = y1 }
+                if w.height_mm > max_h { max_h = w.height_mm }
+            }
+        }
+    }
+    if has { .Some((min_x, max_x, min_y, max_y, max_h)) } else { .None }
+}
+
+priv fn format_elev_m(z_mm: i64) -> str {
+    if z_mm == 0 { return "+/-0.00" }
+    let sign = if z_mm > 0 { "+" } else { "-" }
+    "${sign}${format_mm_as_m(z_mm.abs())}"
+}
+
+priv fn append_roof_geometry(
+    mut rects: Vec<ElevRect>,
+    mut polys: Vec<ElevPoly>,
+    x0: i64,
+    x1: i64,
+    top_z: i64,
+    roof_style: str,
+) -> i64 {
+    let span = x1 - x0
+    if span <= 200 { return top_z }
+    if roof_style == "datar" {
+        let ov: i64 = 450
+        let h_parapet: i64 = 550
+        rects.push(ElevRect { x: x0 - ov, z: top_z, w: span + 2 * ov, h: 180, kind: .Slab, label: "Lisplang Dak" })
+        rects.push(ElevRect { x: x0, z: top_z + 180, w: span, h: h_parapet - 180, kind: .Roof, label: "Parapet Atap" })
+        return top_z + h_parapet
+    }
+    let ov: i64 = 650
+    let raw_ridge = span * 28 / 100
+    let ridge_h = if raw_ridge < 1200 { 1200 } else if raw_ridge > 2600 { 2600 } else { raw_ridge }
+    let mid_x = (x0 + x1) / 2
+    if roof_style == "limasan" {
+        let inset = span / 4
+        polys.push(ElevPoly {
+            pts: [
+                ortho_core.PtMm.new(x0 - ov, top_z),
+                ortho_core.PtMm.new(x0 + inset, top_z + ridge_h),
+                ortho_core.PtMm.new(x1 - inset, top_z + ridge_h),
+                ortho_core.PtMm.new(x1 + ov, top_z),
+            ]
+            kind: .Roof
+            label: "Atap Limasan"
+        })
+    } else {
+        polys.push(ElevPoly {
+            pts: [
+                ortho_core.PtMm.new(x0 - ov, top_z),
+                ortho_core.PtMm.new(mid_x, top_z + ridge_h),
+                ortho_core.PtMm.new(x1 + ov, top_z),
+            ]
+            kind: .Roof
+            label: "Atap Pelana"
+        })
+    }
+    // Crisp fascia / lisplang overhang line at eave level
+    rects.push(ElevRect { x: x0 - ov, z: top_z - 160, w: span + 2 * ov, h: 160, kind: .Slab, label: "Lisplang" })
+    top_z + ridge_h
+}
+
+priv fn project_opening_on_wall(
+    d: ortho_core.PlanDoc,
+    w: ortho_core.Wall,
+    o: ortho_core.Opening,
+    z0: i64,
+    mut rects: Vec<ElevRect>,
+) {
+    let .Some((pa, pb)) = ortho_geom.wall_endpoints(d, w) else { return }
+    let dx = (pb.x - pa.x).to_f64()
+    let dy = (pb.y - pa.y).to_f64()
+    let len = std.f64.sqrt(dx * dx + dy * dy)
+    if len < 10.0 { return }
+    let ux = dx / len
+    let ox0 = std.f64.round(pa.x.to_f64() + ux * o.offset_mm.to_f64()).to_i64()
+    let ox1 = std.f64.round(pa.x.to_f64() + ux * (o.offset_mm + o.width_mm).to_f64()).to_i64()
+    let rx = std.num.min<i64>(ox0, ox1)
+    let rw = (ox1 - ox0).abs()
+    if rw < 150 { return }
+
+    let (kind, sill): (ElevShapeKind, i64) = match o.kind {
+        .DoorSingle { .. } | .DoorDouble { .. } | .DoorSliding => (.Door, 0)
+        .Window { sill_mm } => (.Window, sill_mm)
+        .Vent { sill_mm } => (.Vent, sill_mm)
+        .Archway => (.Archway, 0)
+    }
+    rects.push(ElevRect {
+        x: rx
+        z: z0 + sill
+        w: rw
+        h: o.height_mm
+        kind
+        label: o.code.clone()
+    })
+}
+
+/// Automatically project Front Elevation (Tampak Depan) and Cross-Section A-A (Potongan A-A)
+/// across all stories from a `PlanDoc`.
+pub fn build_elevations(doc: ortho_core.PlanDoc) -> ElevationPack {
+    let roof_style = if doc.roof_style.is_empty() { "pelana" } else { doc.roof_style.clone() }
+    let stories = collect_stories(doc)
+
+    // Global horizontal building bounds across all stories
+    let g_min_x: i64 = 0
+    let g_max_x: i64 = doc.lot_width_mm
+    let g_min_y: i64 = 0
+    let g_max_y: i64 = doc.lot_depth_mm
+    let has_any = false
+
+    for st in stories {
+        if story_wall_bounds(st.doc) is .Some((sx0, sx1, sy0, sy1, _)) {
+            if !has_any {
+                g_min_x = sx0; g_max_x = sx1; g_min_y = sy0; g_max_y = sy1; has_any = true
+            } else {
+                if sx0 < g_min_x { g_min_x = sx0 }
+                if sx1 > g_max_x { g_max_x = sx1 }
+                if sy0 < g_min_y { g_min_y = sy0 }
+                if sy1 > g_max_y { g_max_y = sy1 }
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. FRONT ELEVATION (TAMPAK DEPAN — looking from -Y toward +Y)
+    // -------------------------------------------------------------------------
+    let f_rects: Vec<ElevRect> = []
+    let f_polys: Vec<ElevPoly> = []
+    let f_levels: Vec<ElevLevel> = []
+    f_levels.push(ElevLevel { z_mm: 0, label: "+/-0.00 Muka Lantai 1" })
+    // Plinth & ground line
+    f_rects.push(ElevRect { x: g_min_x - 350, z: -260, w: (g_max_x - g_min_x) + 700, h: 260, kind: .Slab, label: "Sloof / Plinth" })
+
+    let top_x0 = g_min_x
+    let top_x1 = g_max_x
+    let top_z: i64 = 3200
+
+    for fi in 0..stories.len() {
+        let st = stories[fi].clone()
+        let .Some((sx0, sx1, sy0, _, sh)) = story_wall_bounds(st.doc) else { continue }
+        let wh = if sh > 1000 { sh } else { st.height_mm }
+        let z0 = st.z0
+        if fi >= 1 {
+            f_levels.push(ElevLevel { z_mm: z0, label: "${format_elev_m(z0)} ${st.name}" })
+            // Upper floor concrete slab overhang line
+            f_rects.push(ElevRect { x: sx0 - 120, z: z0 - 140, w: (sx1 - sx0) + 240, h: 140, kind: .Slab, label: "Dak Lantai" })
+        }
+        // Main facade body
+        f_rects.push(ElevRect { x: sx0, z: z0, w: sx1 - sx0, h: wh, kind: .WallFacade, label: st.name.clone() })
+
+        // Front facade structural column accents
+        for col in st.doc.columns {
+            if (col.pos.y - sy0).abs() <= 250 {
+                f_rects.push(ElevRect {
+                    x: col.pos.x - col.width_mm / 2
+                    z: z0
+                    w: col.width_mm
+                    h: wh
+                    kind: .Column
+                    label: col.kind.code()
+                })
+            }
+        }
+
+        // Front-facing openings (walls near front envelope sy0, primarily horizontal)
+        for w in st.doc.walls {
+            if !w.kind.is_structural() { continue }
+            if ortho_geom.wall_endpoints(st.doc, w) is .Some((pa, pb)) {
+                let dx = (pb.x - pa.x).abs()
+                let dy = (pb.y - pa.y).abs()
+                let mid_y = (pa.y + pb.y) / 2
+                if dx >= dy && (mid_y - sy0).abs() <= 1600 {
+                    for o in st.doc.openings {
+                        if o.wall_id == w.id {
+                            project_opening_on_wall(st.doc, w, o, z0, mut f_rects)
+                        }
+                    }
+                }
+            }
+        }
+
+        top_x0 = sx0
+        top_x1 = sx1
+        top_z = z0 + wh
+    }
+
+    f_levels.push(ElevLevel { z_mm: top_z, label: "${format_elev_m(top_z)} Ring Balok" })
+    let f_peak = append_roof_geometry(mut f_rects, mut f_polys, top_x0, top_x1, top_z, roof_style)
+    if f_peak > top_z {
+        f_levels.push(ElevLevel { z_mm: f_peak, label: "${format_elev_m(f_peak)} Puncak Atap" })
+    }
+
+    let front = ElevationDrawing {
+        title: "TAMPAK DEPAN (FRONT ELEVATION)"
+        min_x: g_min_x - 800
+        max_x: g_max_x + 800
+        max_z: f_peak + 500
+        cut_y_mm: g_min_y
+        rects: move f_rects
+        polys: move f_polys
+        levels: move f_levels
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. CROSS-SECTION A-A (POTONGAN A-A — slicing horizontally through building center)
+    // -------------------------------------------------------------------------
+    let cut_y = (g_min_y + g_max_y) / 2 + 250
+    let s_rects: Vec<ElevRect> = []
+    let s_polys: Vec<ElevPoly> = []
+    let s_levels: Vec<ElevLevel> = []
+    s_levels.push(ElevLevel { z_mm: -600, label: "-0.60 Pondasi" })
+    s_levels.push(ElevLevel { z_mm: 0, label: "+/-0.00 Lantai 1" })
+
+    // Ground floor slab + strip foundation footings under outer walls
+    s_rects.push(ElevRect { x: g_min_x - 300, z: -140, w: (g_max_x - g_min_x) + 600, h: 140, kind: .Slab, label: "Lantai Kerja" })
+
+    for fi in 0..stories.len() {
+        let st = stories[fi].clone()
+        let .Some((sx0, sx1, _, _, sh)) = story_wall_bounds(st.doc) else { continue }
+        let wh = if sh > 1000 { sh } else { st.height_mm }
+        let z0 = st.z0
+        if fi >= 1 {
+            s_levels.push(ElevLevel { z_mm: z0, label: "${format_elev_m(z0)} ${st.name}" })
+            s_rects.push(ElevRect { x: sx0 - 100, z: z0 - 150, w: (sx1 - sx0) + 200, h: 150, kind: .Slab, label: "Dak Beton 12cm" })
+        }
+
+        // Interior background wall plane behind the cut
+        s_rects.push(ElevRect { x: sx0, z: z0, w: sx1 - sx0, h: wh, kind: .WallFacade, label: st.name.clone() })
+
+        // Background openings visible looking North from cut_y
+        for w in st.doc.walls {
+            if !w.kind.is_structural() { continue }
+            if ortho_geom.wall_endpoints(st.doc, w) is .Some((pa, pb)) {
+                let dx = (pb.x - pa.x).abs()
+                let dy = (pb.y - pa.y).abs()
+                let mid_y = (pa.y + pb.y) / 2
+                if dx >= dy && mid_y >= cut_y {
+                    for o in st.doc.openings {
+                        if o.wall_id == w.id {
+                            project_opening_on_wall(st.doc, w, o, z0, mut s_rects)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Sliced cut walls intersecting Y = cut_y (rendered thick & solid in section!)
+        for w in st.doc.walls {
+            if !w.kind.is_structural() { continue }
+            if ortho_geom.wall_endpoints(st.doc, w) is .Some((pa, pb)) {
+                let y_lo = std.num.min<i64>(pa.y, pb.y)
+                let y_hi = std.num.max<i64>(pa.y, pb.y)
+                if y_lo <= cut_y && y_hi >= cut_y && (y_hi - y_lo) >= 150 {
+                    let frac = (cut_y - pa.y).to_f64() / (pb.y - pa.y).to_f64()
+                    let ix = std.f64.round(pa.x.to_f64() + (pb.x - pa.x).to_f64() * frac).to_i64()
+                    let wt = if w.thickness_mm >= 90 { w.thickness_mm } else { 150 }
+                    s_rects.push(ElevRect { x: ix - wt / 2, z: z0, w: wt, h: wh, kind: .WallCut, label: "Dinding Potong" })
+                    // Footing below ground-floor cut walls
+                    if fi == 0 {
+                        s_rects.push(ElevRect { x: ix - 260, z: -600, w: 520, h: 460, kind: .Slab, label: "Pondasi" })
+                    }
+                }
+            }
+        }
+
+        // Ring balok & ceiling line at top of each story
+        s_rects.push(ElevRect { x: sx0 - 80, z: z0 + wh - 150, w: (sx1 - sx0) + 160, h: 150, kind: .WallCut, label: "Ring Balok" })
+    }
+
+    s_levels.push(ElevLevel { z_mm: top_z, label: "${format_elev_m(top_z)} Plafon / Ring Balok" })
+    let s_peak = append_roof_geometry(mut s_rects, mut s_polys, top_x0, top_x1, top_z, roof_style)
+    if s_peak > top_z {
+        s_levels.push(ElevLevel { z_mm: s_peak, label: "${format_elev_m(s_peak)} Bubungan Atap" })
+    }
+
+    let section_aa = ElevationDrawing {
+        title: "POTONGAN A-A (CROSS-SECTION @ Y=${format_mm_as_m(cut_y)}m)"
+        min_x: g_min_x - 800
+        max_x: g_max_x + 800
+        max_z: s_peak + 500
+        cut_y_mm: cut_y
+        rects: move s_rects
+        polys: move s_polys
+        levels: move s_levels
+    }
+
+    ElevationPack { roof_style, front, section_aa }
+}

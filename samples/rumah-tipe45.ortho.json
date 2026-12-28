@@ -6,10 +6,14 @@
   "architect_name": "Studio Ortho",
   "scale_denom": 100,
   "north_deg": 0,
+  "roof_style": "pelana",
   "lot_width_mm": 6000,
   "lot_depth_mm": 12000,
   "zone": "jabodetabek",
   "next_id": 99,
+  "active_floor": 0,
+  "floor_name": "Lantai 1",
+  "floor_elevation_mm": 0,
   "vertices": [
     {
       "id": 1,
@@ -1014,5 +1018,6 @@
       },
       "kind": "WasteWater"
     }
-  ]
+  ],
+  "floors": []
 }

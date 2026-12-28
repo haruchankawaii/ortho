@@ -50,6 +50,42 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 
 ---
 
+## Roadmap Fase 2 (v0.2 — Suite Gambar Kerja & Presentasi)
+
+### #007 — Milestone 2.1: Tampak Depan & Potongan Otomatis + PDF Lembar 4/4
+- **Status:** Done
+- **Target:**
+  - [x] Engine proyeksi pure-Blood (`crates/ortho_export/elevation.blood`) untuk **Tampak Depan (Front Elevation)** & **Potongan A–A (Cross-Section)** lintas lantai + profil atap (Pelana / Limasan / Datar) + garis elevasi (`+/-0.00`, `+3.20`, `+6.40`, puncak atap).
+  - [x] Mode tampilan **`TAMPAK`** di Web Studio (`2D | TAMPAK | ISO 2.5D`, shortcut `4`) dengan pilihan Tampak Depan, Potongan A–A, dan jenis atap.
+  - [x] Upgrade Paket Tukang PDF 1.7 menjadi **4 Lembar** (`Lembar 4/4: Tampak Depan & Potongan A-A`) + validasi `pkg/pdf`.
+
+### #008 — Milestone 2.2: Ekspor 3D Nyata (`.OBJ` / `.GLB`) + Simulasi Matahari ISO 2.5D
+- **Status:** In Progress
+- **Target:**
+  - [ ] Generator mesh 3D pure-Blood (`crates/ortho_export/mesh3d.blood`) dengan bukaan pintu/jendela berlubang nyata (sill, lintel, kaca, kolom, plat lantai, atap).
+  - [ ] Ekspor **Wavefront `.OBJ`** dan **Binary glTF 2.0 `.GLB`** di CLI, Wasm, MCP, dan tombol Web Studio.
+  - [ ] Simulasi **Matahari & Bayangan** (`07:00`–`17:00` + arah Utara `north_deg`) di mode **ISO 2.5D**.
+
+### #009 — Milestone 2.3: Impor & Tracing Denah (`Image Trace` + `Import DXF R12`)
+- **Status:** Planned
+- **Target:**
+  - [ ] Parser **DXF R12 Importer** (`crates/ortho_geom/dxf_import.blood`) membaca segmen dinding `LINE` langsung ke wall-graph planar Ortho + uji round-trip DXF.
+  - [ ] **Image Underlay & Kalibrasi Skala 2-Titik (`TRACE`)** di Web Studio (unggah PNG/JPG denah, klik 2 titik + panjang cm, slider opasitas).
+
+### #010 — Milestone 2.4: Generator Denah Parametrik Otomatis & Komparasi RAB (Opsi A vs B)
+- **Status:** Planned
+- **Target:**
+  - [ ] Generator denah parametrik pure-Blood (`crates/ortho_core/generator.blood`) menghasilkan 3 variasi layout valid (0 error linter) dari ukuran lahan, jumlah kamar, lantai, dan carport.
+  - [ ] **Komparasi Varian RAB (Baseline A vs Saat Ini B)** di tab RAB Web Studio dengan selisih biaya Rupiah per item & grand total.
+
+### #011 — Milestone 2.5: Offline-First PWA & Release Packaging
+- **Status:** Planned
+- **Target:**
+  - [ ] Web App Manifest (`manifest.webmanifest`), SVG icon, dan Service Worker (`sw.js`) untuk instalasi offline PWA.
+  - [ ] Skrip build rilis otomatis (`scripts/build-release.ps1`) + pembaruan `README.md`.
+
+---
+
 ## Backlog Polish Visual
 
 ### #001 — Visual Polish: Swiss International UI Refinement

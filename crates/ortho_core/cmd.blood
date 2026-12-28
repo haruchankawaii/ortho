@@ -37,6 +37,7 @@ pub enum EditCmd {
     AddFloor { name: str, copy_structure: bool }
     SwitchFloor { floor_index: u64 }
     DeleteFloor { floor_index: u64 }
+    SetRoofStyle { style: str }
 }
 
 /// Deterministic snapshot-based Undo/Redo history bounded by `max_depth`.

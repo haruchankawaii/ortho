@@ -49,7 +49,8 @@ let zoom = 0.055
 // Drafting state & layers
 let tool: Tool = "select"
 let themeMode: "light" | "dark" = "light"
-let viewMode: "2d" | "iso" = "2d"
+let viewMode: "2d" | "elev" | "iso" = "2d"
+let elevSubMode: "both" | "front" | "section" = "both"
 let isoYawDeg = -38
 let isoPitchDeg = 32
 let isoCutaway = true
@@ -166,6 +167,7 @@ function normalizeDoc(raw: PlanDoc): PlanDoc {
   if (typeof raw.active_floor !== "number") raw.active_floor = 0
   if (!raw.floor_name) raw.floor_name = "Lantai 1"
   if (typeof raw.floor_elevation_mm !== "number") raw.floor_elevation_mm = 0
+  if (!raw.roof_style) raw.roof_style = "pelana"
   return raw
 }
 
@@ -239,9 +241,10 @@ function cycleDoorSwing() {
   renderCanvas()
 }
 
-function setViewMode(next: "2d" | "iso") {
+function setViewMode(next: "2d" | "elev" | "iso") {
   viewMode = next
   $("view-2d").classList.toggle("active", viewMode === "2d")
+  $("view-elev").classList.toggle("active", viewMode === "elev")
   $("view-iso").classList.toggle("active", viewMode === "iso")
   if (viewMode === "iso") {
     isoPanX = 0
@@ -255,6 +258,31 @@ function renderToolOptions() {
   const hint = $("tool-hint")
   const extra = $("tool-extra-controls")
   extra.innerHTML = ""
+
+  if (viewMode === "elev") {
+    hint.textContent = "TAMPAK & POTONGAN OTOMATIS — Proyeksi langsung dari Wall-Graph lintas lantai (otomatis masuk PDF Lembar 4/4)."
+    const rStyle = doc?.roof_style || "pelana"
+    extra.innerHTML = `
+      <select id="opt-elev-mode">
+        <option value="both" ${elevSubMode === "both" ? "selected" : ""}>Tampak + Potongan</option>
+        <option value="front" ${elevSubMode === "front" ? "selected" : ""}>Tampak Depan</option>
+        <option value="section" ${elevSubMode === "section" ? "selected" : ""}>Potongan A-A</option>
+      </select>
+      <select id="opt-roof-style">
+        <option value="pelana" ${rStyle === "pelana" ? "selected" : ""}>Atap Pelana</option>
+        <option value="limasan" ${rStyle === "limasan" ? "selected" : ""}>Atap Limasan</option>
+        <option value="datar" ${rStyle === "datar" ? "selected" : ""}>Atap Datar / Parapet</option>
+      </select>
+    `
+    $<HTMLSelectElement>("opt-elev-mode").onchange = e => {
+      elevSubMode = (e.target as HTMLSelectElement).value as any
+      renderCanvas()
+    }
+    $<HTMLSelectElement>("opt-roof-style").onchange = e => {
+      runCmd({ SetRoofStyle: { style: (e.target as HTMLSelectElement).value } })
+    }
+    return
+  }
 
   if (viewMode === "iso") {
     const fc = Math.max(1, snap?.floors_iso?.length ?? 1)
@@ -849,6 +877,10 @@ function renderCanvas() {
     renderIsoCanvas(rect.width, rect.height)
     return
   }
+  if (viewMode === "elev") {
+    renderElevationCanvas(rect.width, rect.height)
+    return
+  }
 
   // 1. Drafting Grid
   if (showGrid) {
@@ -1351,6 +1383,152 @@ function renderCanvas() {
     ctx.fillRect(sp.x - 2, sp.y - 2, 4, 4)
   }
   ctx.restore()
+}
+
+function renderElevationCanvas(w: number, h: number) {
+  const pal = getCanvasPalette()
+  const elev = snap.elevation
+  if (!elev) return
+
+  const drawPanel = (drw: typeof elev.front, bx: number, by: number, bw: number, bh: number) => {
+    // Panel subtle frame
+    ctx.strokeStyle = pal.dimExt
+    ctx.lineWidth = 1
+    ctx.strokeRect(bx, by, bw, bh)
+
+    // Panel header
+    ctx.fillStyle = pal.ink
+    ctx.font = '700 11px "IBM Plex Mono", Consolas, monospace'
+    ctx.textAlign = "left"
+    ctx.fillText(drw.title, bx + 12, by + 20)
+
+    const spanX = Math.max(2000, drw.max_x - drw.min_x)
+    const minZ = -750
+    const spanZ = Math.max(3500, drw.max_z - minZ)
+    const drawW = bw - 190
+    const drawH = bh - 44
+    const sc = Math.min(drawW / spanX, drawH / spanZ)
+    const ox = bx + 20 + (drawW - spanX * sc) * 0.5
+    const oy = by + bh - 16 - (drawH - spanZ * sc) * 0.5
+
+    const toX = (mx: number) => ox + (mx - drw.min_x) * sc
+    const toY = (mz: number) => oy - (mz - minZ) * sc
+
+    // Ground horizon line (Z=0)
+    const gy = toY(0)
+    ctx.strokeStyle = pal.ink
+    ctx.lineWidth = 1.6
+    ctx.beginPath(); ctx.moveTo(bx + 12, gy); ctx.lineTo(bx + drawW + 18, gy); ctx.stroke()
+
+    // Elevation rects
+    for (const rc of drw.rects) {
+      const rx = toX(rc.x), ry = toY(rc.z + rc.h)
+      const rw = rc.w * sc, rh = rc.h * sc
+      if (rc.kind === "WallFacade") {
+        ctx.fillStyle = pal.roomStd
+        ctx.strokeStyle = pal.wallStroke
+        ctx.lineWidth = 1.3
+        ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh)
+      } else if (rc.kind === "WallCut") {
+        ctx.fillStyle = pal.colFill
+        ctx.strokeStyle = pal.wallStroke
+        ctx.lineWidth = 1.4
+        ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh)
+      } else if (rc.kind === "Slab") {
+        ctx.fillStyle = themeMode === "dark" ? "#3B3F47" : "#D4D4CE"
+        ctx.strokeStyle = pal.wallStroke
+        ctx.lineWidth = 1.1
+        ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh)
+      } else if (rc.kind === "Column") {
+        ctx.fillStyle = themeMode === "dark" ? "rgba(239,239,234,0.08)" : "rgba(17,17,17,0.06)"
+        ctx.strokeStyle = pal.dimSub
+        ctx.lineWidth = 0.8
+        ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh)
+      } else if (rc.kind === "Door") {
+        ctx.fillStyle = themeMode === "dark" ? "rgba(240,68,36,0.22)" : "#F6E7DF"
+        ctx.strokeStyle = pal.accent
+        ctx.lineWidth = 1.4
+        ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh)
+        ctx.strokeRect(rx + 3, ry + 3, Math.max(2, rw - 6), Math.max(2, rh - 6))
+        ctx.fillStyle = pal.accent
+        ctx.beginPath(); ctx.arc(rx + rw - 6, ry + rh * 0.52, 2.2, 0, Math.PI * 2); ctx.fill()
+        ctx.font = '700 9px "IBM Plex Mono", Consolas, monospace'
+        ctx.textAlign = "center"
+        ctx.fillText(rc.label, rx + rw * 0.5, ry + rh * 0.5 + 3)
+      } else if (rc.kind === "Window" || rc.kind === "Vent") {
+        ctx.fillStyle = themeMode === "dark" ? "rgba(82,168,255,0.24)" : "rgba(15,76,129,0.16)"
+        ctx.strokeStyle = pal.winBlue
+        ctx.lineWidth = 1.3
+        ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh)
+        ctx.beginPath()
+        ctx.moveTo(rx + rw * 0.5, ry); ctx.lineTo(rx + rw * 0.5, ry + rh)
+        ctx.stroke()
+        ctx.fillStyle = pal.winBlue
+        ctx.font = '700 8.5px "IBM Plex Mono", Consolas, monospace'
+        ctx.textAlign = "center"
+        ctx.fillText(rc.label, rx + rw * 0.5, ry - 4)
+      } else if (rc.kind === "Archway") {
+        ctx.save()
+        ctx.setLineDash([4, 3])
+        ctx.strokeStyle = pal.muted
+        ctx.lineWidth = 1.1
+        ctx.strokeRect(rx, ry, rw, rh)
+        ctx.restore()
+      } else {
+        ctx.fillStyle = themeMode === "dark" ? "#2E323A" : "#E5E3DC"
+        ctx.strokeStyle = pal.wallStroke
+        ctx.lineWidth = 1.2
+        ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh)
+      }
+    }
+
+    // Roof polygons with crisp architectural roof lines
+    for (const poly of drw.polys) {
+      if (poly.pts.length < 3) continue
+      ctx.beginPath()
+      poly.pts.forEach((p, idx) => {
+        const px = toX(p.x), py = toY(p.y)
+        if (idx === 0) ctx.moveTo(px, py)
+        else ctx.lineTo(px, py)
+      })
+      ctx.closePath()
+      ctx.fillStyle = themeMode === "dark" ? "#2B2F37" : "#E6DDD4"
+      ctx.fill()
+      ctx.strokeStyle = pal.wallStroke
+      ctx.lineWidth = 1.6
+      ctx.stroke()
+    }
+
+    // Elevation datum lines & labels on the right
+    const lblX = bx + drawW + 24
+    for (const lv of drw.levels) {
+      const ly = toY(lv.z_mm)
+      ctx.save()
+      ctx.strokeStyle = pal.dimExt
+      ctx.setLineDash([3, 3])
+      ctx.lineWidth = 0.8
+      ctx.beginPath(); ctx.moveTo(ox, ly); ctx.lineTo(lblX - 6, ly); ctx.stroke()
+      ctx.restore()
+      ctx.fillStyle = pal.accent
+      ctx.fillRect(lblX - 6, ly - 2, 4, 4)
+      ctx.fillStyle = pal.ink
+      ctx.font = '600 9.5px "IBM Plex Mono", Consolas, monospace'
+      ctx.textAlign = "left"
+      ctx.fillText(lv.label, lblX + 2, ly + 3)
+    }
+  }
+
+  const pad = 16
+  const availH = h - 76
+  if (elevSubMode === "front") {
+    drawPanel(elev.front, pad, pad, w - pad * 2, availH)
+  } else if (elevSubMode === "section") {
+    drawPanel(elev.section_aa, pad, pad, w - pad * 2, availH)
+  } else {
+    const half = (availH - 12) * 0.5
+    drawPanel(elev.front, pad, pad, w - pad * 2, half)
+    drawPanel(elev.section_aa, pad, pad + half + 12, w - pad * 2, half)
+  }
 }
 
 function renderIsoCanvas(w: number, h: number) {
@@ -2056,6 +2234,7 @@ function bindEvents() {
 
   canvas.addEventListener("wheel", e => {
     e.preventDefault()
+    if (viewMode === "elev") return
     if (viewMode === "iso") {
       const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12
       isoZoom = Math.max(0.015, Math.min(0.18, isoZoom * factor))
@@ -2079,6 +2258,7 @@ function bindEvents() {
     const sy = e.clientY - r.top
     highlightPoint = null
 
+    if (viewMode === "elev") return
     if (viewMode === "iso") {
       if (e.button === 0) {
         isoOrbiting = true
@@ -2357,7 +2537,8 @@ function bindEvents() {
       return
     }
     if (panning) {
-      if (viewMode === "iso") {
+      if (viewMode === "elev") return
+    if (viewMode === "iso") {
         isoPanX += e.clientX - panLast.x
         isoPanY += e.clientY - panLast.y
       } else {
@@ -2368,7 +2549,7 @@ function bindEvents() {
       renderCanvas()
       return
     }
-    if (viewMode === "iso") return
+    if (viewMode === "iso" || viewMode === "elev") return
     const r = canvas.getBoundingClientRect()
     const sx = e.clientX - r.left
     const sy = e.clientY - r.top
@@ -2509,6 +2690,7 @@ function bindEvents() {
     else if (k === "z") { if (viewMode === "iso") { isoZoom = 0.046; isoPanX = 0; isoPanY = 0; renderCanvas() } else fitToView() }
     else if (k === "2") setViewMode("2d")
     else if (k === "3") setViewMode("iso")
+    else if (k === "4") setViewMode("elev")
     else if (k === "g") { showGrid = !showGrid; syncStatusChips(); renderCanvas() }
     else if (k === "r") {
       if (tool === "fixture") { fixtureRotDeg = (fixtureRotDeg + 90) % 360; renderToolOptions(); renderCanvas() }
@@ -2538,6 +2720,7 @@ function bindEvents() {
   })
 
   $("view-2d").onclick = () => setViewMode("2d")
+  $("view-elev").onclick = () => setViewMode("elev")
   $("view-iso").onclick = () => setViewMode("iso")
 
   $("layer-cols").onclick = () => { showCols = !showCols; syncStatusChips(); renderCanvas() }

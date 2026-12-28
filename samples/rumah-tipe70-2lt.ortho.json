@@ -6,6 +6,7 @@
   "architect_name": "Studio Ortho",
   "scale_denom": 100,
   "north_deg": 0,
+  "roof_style": "pelana",
   "lot_width_mm": 6000,
   "lot_depth_mm": 12000,
   "zone": "jabodetabek",

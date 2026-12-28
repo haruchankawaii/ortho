@@ -30,6 +30,7 @@ pub struct EvalSnapshot {
     pub underlay_wall_polys: Vec<ortho_geom.WallSegmentPoly>
     pub underlay_columns: Vec<ortho_core.Column>
     pub floors_iso: Vec<FloorIsoData>
+    pub elevation: ortho_export.ElevationPack
     pub rooms: Vec<ortho_core.RoomFace>
     pub auto_dims: Vec<ortho_export.AutoDim>
     pub lint: ortho_lint.LintReport
@@ -181,6 +182,7 @@ pub fn wasm_evaluate(mut out: [u8], doc_bytes: [u8]) -> u32 {
         underlay_wall_polys: move underlay_wall_polys
         underlay_columns: move underlay_columns
         floors_iso: move floors_iso
+        elevation: ortho_export.build_elevations(doc)
         auto_dims: ortho_export.build_auto_dimensions(doc)
         lint: ortho_lint.check_plan(doc, rooms.view_of())
         rab: ortho_rab.estimate(doc, rooms.view_of())

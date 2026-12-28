@@ -100,6 +100,7 @@ export interface PlanDoc {
   architect_name: string
   scale_denom: number
   north_deg: number
+  roof_style: string
   lot_width_mm: number
   lot_depth_mm: number
   zone: string
@@ -146,6 +147,39 @@ export interface FloorIsoData {
   columns: Column[]
 }
 
+export interface ElevRect {
+  x: number
+  z: number
+  w: number
+  h: number
+  kind: string
+  label: string
+}
+export interface ElevPoly {
+  pts: PtMm[]
+  kind: string
+  label: string
+}
+export interface ElevLevel {
+  z_mm: number
+  label: string
+}
+export interface ElevationDrawing {
+  title: string
+  min_x: number
+  max_x: number
+  max_z: number
+  cut_y_mm: number
+  rects: ElevRect[]
+  polys: ElevPoly[]
+  levels: ElevLevel[]
+}
+export interface ElevationPack {
+  roof_style: string
+  front: ElevationDrawing
+  section_aa: ElevationDrawing
+}
+
 export interface EvalSnapshot {
   rev: number
   bounds: { min_x: number; min_y: number; max_x: number; max_y: number }
@@ -169,6 +203,7 @@ export interface EvalSnapshot {
   underlay_wall_polys: { wall_id: number; kind: string; corners: PtMm[] }[]
   underlay_columns: Column[]
   floors_iso: FloorIsoData[]
+  elevation: ElevationPack
   rooms: RoomFace[]
   auto_dims: {
     a: PtMm
