@@ -1671,6 +1671,7 @@ function renderToolOptions() {
           <option value="run:WasteWater" ${mepToolItem === "run:WasteWater" ? "selected" : ""}>-- Pipa Air Kotor (Coklat)</option>
         </optgroup>
       </select>
+      <button id="opt-autoroute-mep" type="button" class="btn-ink" title="Tarik jalur kabel listrik, pipa air bersih & buangan ortogonal secara otomatis">Auto-Route MEP</button>
     `
     $<HTMLSelectElement>("opt-mep-item").onchange = e => {
       mepToolItem = (e.target as HTMLSelectElement).value
@@ -1679,6 +1680,11 @@ function renderToolOptions() {
       syncStatusChips()
       renderToolOptions()
       renderCanvas()
+    }
+    $("opt-autoroute-mep").onclick = () => {
+      showMep = true
+      syncStatusChips()
+      runCmd("AutoRouteMep")
     }
   } else if (tool === "dim") {
     hint.textContent = dimStart
@@ -2291,6 +2297,43 @@ function updatePanels() {
         }
       }
     })
+  }
+
+  // PLN Power Load, MCB Circuit Groups & MEP Routing Summary (#054)
+  if (snap.mep_power) {
+    const mp = snap.mep_power
+    const mpEl = document.getElementById("mep-power-panel")
+    if (mpEl) {
+      mpEl.innerHTML = `
+        <div class="pbg-badge mono ok">REKOMENDASI PLN ${mp.pln_va.toLocaleString("id-ID")} VA · MCB UTAMA ${mp.main_mcb_amp}A (BEBAN ${mp.total_va} VA)</div>
+        <div class="climate-sub mono" style="margin-top:6px">
+          Lampu: ${mp.light_count} · Stop Kontak: ${mp.outlet_count} · AC: ${mp.ac_count} · Kran: ${mp.water_taps} · Drain: ${mp.floor_drains}
+        </div>
+        <div class="climate-sub mono" style="margin-top:3px">
+          Kabel: ${(mp.wire_len_m_x10 / 10).toFixed(1)}m · Pipa Bersih: ${(mp.clean_pipe_m_x10 / 10).toFixed(1)}m · Pipa Kotor: ${(mp.waste_pipe_m_x10 / 10).toFixed(1)}m
+        </div>
+        <div style="margin-top:6px">
+          <button id="btn-audit-autoroute-mep" type="button" class="btn-outline full mono">Auto-Route Kabel &amp; Pipa Ortogonal</button>
+        </div>
+        ${mp.groups.map(g => `
+          <div class="climate-row">
+            <div class="climate-row-head">
+              <span>Grup ${g.group_no}: ${g.name}</span>
+              <span class="mono">MCB ${g.mcb_amp}A</span>
+            </div>
+            <div class="climate-sub mono">${g.points} titik · ${g.load_va} VA · ${g.cable_spec}</div>
+          </div>
+        `).join("")}
+      `
+      const btnRoute = document.getElementById("btn-audit-autoroute-mep")
+      if (btnRoute) {
+        btnRoute.onclick = () => {
+          showMep = true
+          syncStatusChips()
+          runCmd("AutoRouteMep")
+        }
+      }
+    }
   }
 
   const lintEl = $("lint-list")

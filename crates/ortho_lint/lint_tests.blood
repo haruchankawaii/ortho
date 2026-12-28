@@ -226,3 +226,18 @@ test "ARCH009 flags dangerously steep stairs and SetSiteContour updates road & c
     assert doc.road_side == "hook_right"
     assert doc.slope_front_back_mm == 600
 }
+
+test "AutoRouteMep builds orthogonal wire/pipe paths and analyze_mep_power computes PLN & MCB groups" {
+    let doc = ortho_core.preset_tipe45()
+    let _ = ortho_geom.apply_command(mut doc, .AutoRouteMep)?
+    assert doc.mep_runs.len() >= 6
+
+    let mp = analyze_mep_power(doc)
+    assert mp.light_count >= 4
+    assert mp.outlet_count >= 2
+    assert mp.total_va > 0
+    assert mp.pln_va >= 900
+    assert mp.main_mcb_amp >= 4
+    assert mp.wire_len_m_x10 > 0
+    assert mp.groups.len() >= 2
+}

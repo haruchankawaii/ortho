@@ -58,6 +58,9 @@ test "MCP v1.0 tools: plan_pbg, plan_schedule, plan_set_material, and schedule_c
         let stru = handle_tool("plan_structure", r#"{"path":"p10.ortho.json"}"#)
         assert !stru.is_error()
 
+        let mep_s = handle_tool("plan_mep_summary", r#"{"path":"p10.ortho.json"}"#)
+        assert !mep_s.is_error()
+
         let sch = handle_tool("plan_schedule", r#"{"path":"p10.ortho.json"}"#)
         assert !sch.is_error()
 

@@ -355,10 +355,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Ekspor gambar panorama `360°` equirectangular (`capturePanorama360Png`, 6-face cubemap projection ke `1600x800` PNG via pop-up konfirmasi unduhan) untuk pratinjau VR klien.
 
 ### #054 — Milestone 18.1: Auto-Routing MEP & Kalkulator Daya PLN / Grup MCB
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Perintah pure-Blood `EditCmd.AutoRouteMep` menghubungkan otomatis `MCB -> Saklar -> Lampu` serta `Kran/Sanitair -> Floor Drain -> Septictank`.
-  - [ ] Engine kalkulator daya listrik `VA` & rekomendasi daya PLN (`900 / 1300 / 2200 / 3500 VA`) + tabel grup MCB di tab `Audit` & MCP `plan_mep_summary`.
+  - [x] Perintah pure-Blood `EditCmd.AutoRouteMep` menghubungkan otomatis `MCB -> Saklar -> Lampu` serta `Kran/Sanitair -> Floor Drain -> Septictank`.
+  - [x] Engine kalkulator daya listrik `VA` & rekomendasi daya PLN (`900 / 1300 / 2200 / 3500 / 5500 VA`) + tabel grup MCB di tab `Audit` & MCP `plan_mep_summary`.
 
 ### #055 — Milestone 18.2: Bar Bending Schedule (BBS SNI 2847) & PDF 10 Lembar PBG/IMB
 - **Status:** Planned

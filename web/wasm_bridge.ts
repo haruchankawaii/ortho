@@ -356,6 +356,31 @@ export interface ShoppingListReport {
   items: ShoppingItem[]
 }
 
+export interface MepCircuitGroup {
+  group_no: number
+  name: string
+  mcb_amp: number
+  points: number
+  load_va: number
+  cable_spec: string
+}
+
+export interface MepPowerReport {
+  light_count: number
+  outlet_count: number
+  ac_count: number
+  heavy_count: number
+  water_taps: number
+  floor_drains: number
+  total_va: number
+  pln_va: number
+  main_mcb_amp: number
+  wire_len_m_x10: number
+  clean_pipe_m_x10: number
+  waste_pipe_m_x10: number
+  groups: MepCircuitGroup[]
+}
+
 export interface EvalSnapshot {
   rev: number
   bounds: { min_x: number; min_y: number; max_x: number; max_y: number }
@@ -400,6 +425,7 @@ export interface EvalSnapshot {
   pbg: PbgReport
   climate: ClimateReport
   structure?: StructReport
+  mep_power?: MepPowerReport
   rab: {
     zone: string
     zone_label: string

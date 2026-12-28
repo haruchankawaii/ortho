@@ -174,6 +174,21 @@ pub fn insert_wall_planar(
     created
 }
 
+priv fn add_ortho_mep_run(mut doc: ortho_core.PlanDoc, a: ortho_core.PtMm, b: ortho_core.PtMm, k: ortho_core.MepRunKind) {
+    let rdx = a.x - b.x
+    let rdy = a.y - b.y
+    let dx = if rdx < 0 { -rdx } else { rdx }
+    let dy = if rdy < 0 { -rdy } else { rdy }
+    if dx + dy < 80 { return }
+    if dx <= 40 || dy <= 40 {
+        let _ = doc.add_mep_run_raw(a, b, k)
+    } else {
+        let elbow = ortho_core.PtMm.new(b.x, a.y)
+        let _ = doc.add_mep_run_raw(a, elbow, k)
+        let _ = doc.add_mep_run_raw(elbow, b, k)
+    }
+}
+
 /// Apply any `ortho_core.EditCmd` deterministically to `doc`.
 pub fn apply_command(
     mut doc: ortho_core.PlanDoc,
@@ -769,6 +784,70 @@ pub fn apply_command(
             doc.mep_runs = move kept
             doc.rev += 1
             "Deleted MEP run #${run_id}"
+        }
+        .AutoRouteMep => {
+            // Clear existing runs on active floor and generate clean orthogonal Manhattan routes
+            doc.mep_runs = []
+
+            let mcb_pos = ortho_core.PtMm.new(doc.lot_width_mm / 2, 3500)
+            let has_mcb = false
+            let septic_pos = ortho_core.PtMm.new(1200, 1200)
+            let has_septic = false
+            let switches: Vec<ortho_core.PtMm> = []
+            let lights: Vec<ortho_core.PtMm> = []
+            let outlets: Vec<ortho_core.PtMm> = []
+            let taps: Vec<ortho_core.PtMm> = []
+            let drains: Vec<ortho_core.PtMm> = []
+
+            for n in doc.mep_nodes {
+                match n.kind {
+                    .McbPanel => { mcb_pos = n.pos; has_mcb = true }
+                    .SepticTank => { septic_pos = n.pos; has_septic = true }
+                    .SwitchSingle | .SwitchDouble => { switches.push(n.pos) }
+                    .LightPoint => { lights.push(n.pos) }
+                    .Outlet => { outlets.push(n.pos) }
+                    .WaterTap => { taps.push(n.pos) }
+                    .FloorDrain => { drains.push(n.pos) }
+                }
+            }
+            if !has_mcb && !switches.is_empty() { mcb_pos = switches[0] }
+            if !has_septic && !drains.is_empty() { septic_pos = ortho_core.PtMm.new(1200, 900) }
+
+            // 1. Electrical wire trunk: MCB -> switches, switch -> nearest lights, MCB -> outlets
+            for sw in switches {
+                add_ortho_mep_run(mut doc, mcb_pos, sw, .Wire)
+            }
+            for lp in lights {
+                let anchor = mcb_pos
+                if !switches.is_empty() {
+                    let best_d: i64 = 999_999_999
+                    for sw in switches {
+                        let d = dist_mm(lp, sw)
+                        if d < best_d { best_d = d; anchor = sw }
+                    }
+                }
+                add_ortho_mep_run(mut doc, anchor, lp, .Wire)
+            }
+            for ot in outlets {
+                add_ortho_mep_run(mut doc, mcb_pos, ot, .Wire)
+            }
+
+            // 2. Clean water supply trunk: front PDAM inlet -> chained taps
+            if !taps.is_empty() {
+                let prev = ortho_core.PtMm.new(doc.lot_width_mm / 2, 400)
+                for tp in taps {
+                    add_ortho_mep_run(mut doc, prev, tp, .CleanWater)
+                    prev = tp
+                }
+            }
+
+            // 3. Waste water drainage: each floor drain -> septic tank
+            for dr in drains {
+                add_ortho_mep_run(mut doc, dr, septic_pos, .WasteWater)
+            }
+
+            doc.rev += 1
+            "Auto-routed ${doc.mep_runs.len()} jalur kabel & pipa MEP ortogonal"
         }
         .AddFloor { name, copy_structure } => {
             let lbl = if name.trim().is_empty() { "Lantai ${doc.floors.len() + 2}" } else { name.trim().clone() }

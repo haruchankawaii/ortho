@@ -1,0 +1,172 @@
+namespace ortho_lint
+
+/// One PUIL 2011 residential MCB circuit group.
+@derive(Eq, Show, std.Json)
+pub struct MepCircuitGroup {
+    pub group_no: u64
+    pub name: str
+    pub mcb_amp: u64
+    pub points: u64
+    pub load_va: u64
+    pub cable_spec: str
+}
+
+/// Electrical power load, Indonesian PLN subscription recommendation,
+/// MCB circuit grouping, and orthogonal MEP pipe/wire totals across all floors.
+@derive(Eq, Show, std.Json)
+pub struct MepPowerReport {
+    pub light_count: u64
+    pub outlet_count: u64
+    pub ac_count: u64
+    pub heavy_count: u64
+    pub water_taps: u64
+    pub floor_drains: u64
+    pub total_va: u64
+    pub pln_va: u64
+    pub main_mcb_amp: u64
+    pub wire_len_m_x10: i64
+    pub clean_pipe_m_x10: i64
+    pub waste_pipe_m_x10: i64
+    pub groups: Vec<MepCircuitGroup>
+}
+
+/// Calculate electrical power load, Indonesian PLN tier, MCB groups, and MEP run totals.
+pub fn analyze_mep_power(doc: ortho_core.PlanDoc) -> MepPowerReport {
+    let fdocs: Vec<ortho_core.PlanDoc> = []
+    if doc.floors.len() <= 1 {
+        fdocs.push(doc.clone())
+    } else {
+        for fi in 0..doc.floors.len() {
+            if fi == doc.active_floor {
+                fdocs.push(doc.clone())
+            } else {
+                fdocs.push(doc.doc_for_layer(doc.floors[fi]))
+            }
+        }
+    }
+
+    let light_count: u64 = 0
+    let outlet_count: u64 = 0
+    let ac_count: u64 = 0
+    let heavy_count: u64 = 0
+    let water_taps: u64 = 0
+    let floor_drains: u64 = 0
+    let heavy_va: u64 = 0
+    let wire_mm: i64 = 0
+    let clean_mm: i64 = 0
+    let waste_mm: i64 = 0
+
+    for fd in fdocs {
+        for mn in fd.mep_nodes {
+            match mn.kind {
+                .LightPoint => { light_count += 1 }
+                .Outlet => { outlet_count += 1 }
+                .WaterTap => { water_taps += 1 }
+                .FloorDrain => { floor_drains += 1 }
+                _ => ()
+            }
+        }
+        for fx in fd.fixtures {
+            match fx.kind {
+                .AcSplit => { ac_count += 1 }
+                .FridgeDouble => { heavy_count += 1; heavy_va += 180 }
+                .SwimmingPool => { heavy_count += 1; heavy_va += 600 }
+                .KitchenStove => { heavy_count += 1; heavy_va += 150 }
+                _ => ()
+            }
+        }
+        for mr in fd.mep_runs {
+            let d = ortho_geom.dist_mm(mr.a, mr.b)
+            match mr.kind {
+                .Wire => { wire_mm += d }
+                .CleanWater => { clean_mm += d }
+                .WasteWater => { waste_mm += d }
+            }
+        }
+    }
+
+    // Standard Indonesian residential PUIL 2011 diversity load assumptions:
+    // LED light point = 18 VA, general outlet (diversity 0.48) = 120 VA, 1 PK inverter AC = 750 VA
+    let light_va = light_count * 18
+    let outlet_va = outlet_count * 120
+    let ac_va = ac_count * 750
+    let total_va = light_va + outlet_va + ac_va + heavy_va
+
+    let (pln_va, main_mcb_amp) = if total_va <= 800 {
+        (900u64, 4u64)
+    } else if total_va <= 1200 {
+        (1300u64, 6u64)
+    } else if total_va <= 2000 {
+        (2200u64, 10u64)
+    } else if total_va <= 3200 {
+        (3500u64, 16u64)
+    } else if total_va <= 5000 {
+        (5500u64, 25u64)
+    } else {
+        (7700u64, 35u64)
+    }
+
+    let groups: Vec<MepCircuitGroup> = []
+    let gno: u64 = 1
+    if light_count > 0 {
+        groups.push(MepCircuitGroup {
+            group_no: gno
+            name: "Penerangan (Lampu LED)"
+            mcb_amp: 6
+            points: light_count
+            load_va: light_va
+            cable_spec: "NYM 3x1.5 mm2"
+        })
+        gno += 1
+    }
+    if outlet_count > 0 {
+        let amp: u64 = if outlet_va > 1800 { 16 } else { 10 }
+        groups.push(MepCircuitGroup {
+            group_no: gno
+            name: "Stop Kontak Umum"
+            mcb_amp: amp
+            points: outlet_count
+            load_va: outlet_va
+            cable_spec: "NYM 3x2.5 mm2"
+        })
+        gno += 1
+    }
+    if ac_count > 0 {
+        let amp: u64 = if ac_va > 1800 { 16 } else { 10 }
+        groups.push(MepCircuitGroup {
+            group_no: gno
+            name: "Unit AC Split (${ac_count} unit)"
+            mcb_amp: amp
+            points: ac_count
+            load_va: ac_va
+            cable_spec: "NYM 3x2.5 mm2"
+        })
+        gno += 1
+    }
+    if heavy_count > 0 {
+        groups.push(MepCircuitGroup {
+            group_no: gno
+            name: "Dapur / Kulkas / Pompa"
+            mcb_amp: 10
+            points: heavy_count
+            load_va: heavy_va
+            cable_spec: "NYM 3x2.5 mm2"
+        })
+    }
+
+    MepPowerReport {
+        light_count
+        outlet_count
+        ac_count
+        heavy_count
+        water_taps
+        floor_drains
+        total_va
+        pln_va
+        main_mcb_amp
+        wire_len_m_x10: (wire_mm + 50) / 100
+        clean_pipe_m_x10: (clean_mm + 50) / 100
+        waste_pipe_m_x10: (waste_mm + 50) / 100
+        groups: move groups
+    }
+}
