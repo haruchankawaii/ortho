@@ -1324,6 +1324,10 @@ function renderToolOptions() {
             <button id="btn-3d-split-toggle" type="button" class="pop-opt ${splitCompare3DActive ? "active" : ""}">${splitCompare3DActive ? "Tutup Split" : "Split A/B"}</button>
           </div>
           <button id="btn-3d-pano360" type="button" class="btn-ink full mono" style="margin-top:6px">Ekspor Panorama 360° VR (PNG)</button>
+          <div class="pop-btn-row" style="margin-top:6px">
+            <button id="btn-3d-video" type="button" class="pop-opt" title="Rekam Video Tur 360 derajat (.webm)">Video 360°</button>
+            <button id="btn-export-glb-3d" type="button" class="pop-opt" title="Unduh Model 3D PBR (.glb)">Ekspor GLB</button>
+          </div>
         </div>
       </div>
       <label style="display:flex;align-items:center;gap:4px" class="mono" title="Simulasi waktu 06:00-22:00 (Malam otomatis menyalakan Lampu MEP)">
@@ -1331,8 +1335,6 @@ function renderToolOptions() {
         <input id="v3d-sun-slider" type="range" min="6" max="22" step="0.5" value="${isoSunHour}" style="width:60px" />
       </label>
       <button id="btn-3d-photo" type="button" class="btn-vermilion mono" title="Render Foto HD 1920x1080 PNG">Foto HD</button>
-      <button id="btn-3d-video" type="button" class="btn-outline mono" title="Rekam Video Tur 360 derajat (.webm)">360°</button>
-      <button id="btn-export-glb-3d" type="button" class="btn-ink mono" title="Unduh Model 3D PBR (.glb)">GLB</button>
     `
     $<HTMLSelectElement>("v3d-cam-preset").onchange = e => {
       const val = (e.target as HTMLSelectElement).value
@@ -2199,7 +2201,7 @@ function updatePanels() {
       return `
         <div class="gantt-row">
           <div class="gantt-head">
-            <span><span class="mono" style="color:var(--accent)">${t.code}</span> ${t.name}</span>
+            <span><span class="mono" style="color:var(--accent-fg)">${t.code}</span> ${t.name}</span>
             <span class="mono">${(t.weight_pct_x10 / 10).toFixed(1)}%</span>
           </div>
           <div class="gantt-meta mono">
@@ -2212,6 +2214,7 @@ function updatePanels() {
         </div>
       `
     }).join("")
+    renderFieldTracker()
   }
 
   const badge = $("lint-badge")
@@ -3646,7 +3649,7 @@ function renderCanvas() {
     ctx.fillRect(sp.x - 2, sp.y - 2, 4, 4)
   }
   ctx.restore()
-  drawEdgeRulers(w, h, pal)
+  drawEdgeRulers(rect.width, rect.height, pal)
 }
 
 function drawEdgeRulers(w: number, h: number, pal: ReturnType<typeof getCanvasPalette>) {
@@ -6234,10 +6237,16 @@ function bindEvents() {
     if (!file) return
     try {
       const txt = await file.text()
-      if (file.name.toLowerCase().endsWith(".dxf")) {
+      const lowName = file.name.toLowerCase()
+      if (lowName.endsWith(".dxf")) {
         const imported = normalizeDoc(engine.importDxf(txt))
         clearSelection()
         commitDoc(imported, `Impor DXF '${file.name}' berhasil (${imported.walls.length} dinding).`)
+        fitToView()
+      } else if (lowName.endsWith(".ifc")) {
+        const imported = normalizeDoc(engine.importIfc(txt))
+        clearSelection()
+        commitDoc(imported, `Impor Open-BIM IFC4 '${file.name}' berhasil (${imported.walls.length} dinding, ${imported.columns.length} kolom).`)
         fitToView()
       } else {
         const parsed = normalizeDoc(JSON.parse(txt) as PlanDoc)
@@ -6246,7 +6255,7 @@ function bindEvents() {
         fitToView()
       }
     } catch {
-      setFeedback("File .ortho.json / .dxf tidak valid.", true)
+      setFeedback("File .ortho.json / .dxf / .ifc tidak valid.", true)
     }
     ;(e.target as HTMLInputElement).value = ""
   }
@@ -6440,6 +6449,27 @@ function bindEvents() {
   const splitRange = document.getElementById("v3d-split-range") as HTMLInputElement | null
   if (splitRange) splitRange.oninput = () => syncSplitCompareOverlay()
 
+  // Schedule sub-toggle: Kurva-S Rencana vs Realisasi Lapangan (#057)
+  const setSchedView = (mode: "plan" | "track") => {
+    $("sched-view-plan").classList.toggle("active", mode === "plan")
+    $("sched-view-track").classList.toggle("active", mode === "track")
+    $("sched-pane-plan").classList.toggle("hidden", mode !== "plan")
+    $("sched-pane-track").classList.toggle("hidden", mode !== "track")
+    if (mode === "track") renderFieldTracker()
+  }
+  const btnScPlan = document.getElementById("sched-view-plan")
+  const btnScTrack = document.getElementById("sched-view-track")
+  if (btnScPlan) btnScPlan.onclick = () => setSchedView("plan")
+  if (btnScTrack) btnScTrack.onclick = () => setSchedView("track")
+  const btnResetTrack = document.getElementById("btn-reset-track")
+  if (btnResetTrack) {
+    btnResetTrack.onclick = () => {
+      saveFieldRealization({})
+      renderFieldTracker()
+      setFeedback("Catatan realisasi progres & biaya lapangan direset.")
+    }
+  }
+
   // Drag & Drop 1:1 Modular 3D Assets directly onto 2D Canvas AND 3D WebGL Viewport!
   const vpWrap = document.querySelector<HTMLElement>(".viewport-wrap")
   const bindDropTarget = (el: HTMLElement, is3D: boolean) => {
@@ -6575,6 +6605,118 @@ function applySpecPreset(tier: "ekonomis" | "standar" | "premium") {
   commitDoc(cur, `Paket spesifikasi ${label} diterapkan (1 langkah Undo).`)
 }
 
+type FieldStageMap = Record<string, { pct: number; actualIdr: number }>
+
+function fieldTrackKey(): string {
+  return `ortho_realization_v1::${(doc?.title || "default").trim().toLowerCase()}`
+}
+
+function loadFieldRealization(): FieldStageMap {
+  try {
+    const raw = localStorage.getItem(fieldTrackKey())
+    return raw ? (JSON.parse(raw) as FieldStageMap) : {}
+  } catch { return {} }
+}
+
+function saveFieldRealization(data: FieldStageMap) {
+  try { localStorage.setItem(fieldTrackKey(), JSON.stringify(data)) } catch {}
+}
+
+function renderFieldTracker() {
+  const sumEl = document.getElementById("track-summary-box")
+  const listEl = document.getElementById("track-stages-list")
+  if (!sumEl || !listEl || !snap?.schedule) return
+  const sc = snap.schedule
+  const saved = loadFieldRealization()
+  const fmtRp = (v: number) => `Rp ${Math.round(v).toLocaleString("id-ID")}`
+
+  let weightedPct = 0
+  let totalActual = 0
+  let earnedBudget = 0
+  let overStages = 0
+  for (const t of sc.tasks) {
+    const entry = saved[t.code] || { pct: 0, actualIdr: 0 }
+    const pct = Math.max(0, Math.min(100, Number(entry.pct) || 0))
+    const act = Math.max(0, Number(entry.actualIdr) || 0)
+    weightedPct += (pct * t.weight_pct_x10) / 1000
+    totalActual += act
+    earnedBudget += (t.cost_idr * pct) / 100
+    if (act > t.cost_idr && t.cost_idr > 0) overStages++
+  }
+  const variance = totalActual - earnedBudget
+  const isOver = totalActual > snap.rab.total_idr || (earnedBudget > 0 && variance > earnedBudget * 0.05)
+  const badgeCls = isOver ? "warn" : "ok"
+  const badgeTxt = totalActual === 0
+    ? "BELUM ADA REALISASI TERCATAT"
+    : isOver
+    ? `WASPADA OVERBUDGET (+${fmtRp(Math.max(0, variance))})`
+    : `TERKENDALI / HEMAT (${variance <= 0 ? "-" : "+"}${fmtRp(Math.abs(variance))})`
+
+  sumEl.innerHTML = `
+    <div class="pbg-badge mono ${badgeCls}">${badgeTxt}</div>
+    <div class="shop-split-nums mono" style="margin-top:6px">
+      <div><strong style="color:var(--ink)">PROGRES AKTUAL</strong><div>${weightedPct.toFixed(1)}% dari 100%</div></div>
+      <div style="text-align:right"><strong style="color:${isOver ? "var(--accent-fg)" : "var(--ok)"}">REALISASI BIAYA</strong><div>${fmtRp(totalActual)}</div></div>
+    </div>
+    <div class="shop-kpi-row mono">
+      <span>ANGGARAN RAB: ${snap.rab.total_formatted}</span>
+      <span>TAHAP OVER: ${overStages}</span>
+    </div>
+  `
+
+  listEl.innerHTML = sc.tasks.map(t => {
+    const entry = saved[t.code] || { pct: 0, actualIdr: 0 }
+    const pct = Math.max(0, Math.min(100, Number(entry.pct) || 0))
+    const act = Math.max(0, Number(entry.actualIdr) || 0)
+    const diff = act - t.cost_idr
+    const varTxt = act === 0 ? "Belum ada pengeluaran" : diff > 0 ? `Over +${fmtRp(diff)}` : `Sisa ${fmtRp(Math.abs(diff))}`
+    const varCls = diff > 0 ? "track-var-over" : "track-var-ok"
+    return `
+      <div class="track-row">
+        <div class="gantt-head">
+          <span><span class="mono" style="color:var(--accent-fg)">${t.code}</span> ${t.name}</span>
+          <span class="mono ${varCls}" style="font-size:10px">${varTxt}</span>
+        </div>
+        <div class="gantt-meta mono">
+          <span>Anggaran RAB: ${t.cost_formatted}</span>
+          <span>Bobot ${(t.weight_pct_x10 / 10).toFixed(1)}%</span>
+        </div>
+        <div class="track-inputs mono">
+          <label>
+            <span>PROGRES %</span>
+            <input type="number" class="trk-pct" data-tcode="${t.code}" min="0" max="100" step="5" value="${pct}" />
+          </label>
+          <label>
+            <span>BIAYA AKTUAL (IDR)</span>
+            <input type="number" class="trk-idr" data-tcode="${t.code}" min="0" step="500000" value="${act}" />
+          </label>
+        </div>
+      </div>
+    `
+  }).join("")
+
+  const commitFieldInput = (code: string, pct: number, actualIdr: number) => {
+    const map = loadFieldRealization()
+    map[code] = { pct: Math.max(0, Math.min(100, pct)), actualIdr: Math.max(0, Math.round(actualIdr)) }
+    saveFieldRealization(map)
+    renderFieldTracker()
+  }
+  listEl.querySelectorAll<HTMLInputElement>(".trk-pct").forEach(inp => {
+    inp.onchange = () => {
+      const code = inp.dataset.tcode!
+      const cur = loadFieldRealization()[code] || { pct: 0, actualIdr: 0 }
+      commitFieldInput(code, Number(inp.value) || 0, cur.actualIdr)
+    }
+  })
+  listEl.querySelectorAll<HTMLInputElement>(".trk-idr").forEach(inp => {
+    inp.onchange = () => {
+      const code = inp.dataset.tcode!
+      const cur = loadFieldRealization()[code] || { pct: 0, actualIdr: 0 }
+      commitFieldInput(code, cur.pct, Number(inp.value) || 0)
+    }
+  })
+}
+
 function switchTab(name: string) {
   document.querySelectorAll<HTMLButtonElement>(".tab-btn").forEach(b => {
     const active = b.dataset.tab === name
@@ -6638,7 +6780,7 @@ async function boot() {
     }
     setFeedback(readOnlyShareMode
       ? "Mode Pratinjau Klien (Read-Only) dimuat dari link share."
-      : "Ortho v3.0 siap (Blood Wasm + 3D Studio Pro + Swiss UI + Struktur SNI + XLSX Berumus + Open-BIM IFC4).")
+      : "Ortho v4.0 siap (Blood Wasm + 18 Aset 1:1 GLB + 10-Sheet PBG PDF + BBS 5-Sheet XLSX + Open-BIM IFC4 Round-Trip + Copilot Auto-Fix).")
   } catch (err) {
     setFeedback(`Gagal memuat ortho.wasm: ${err}`, true)
     console.error(err)

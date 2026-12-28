@@ -14,6 +14,8 @@
   "lot_width_mm": 10000,
   "lot_depth_mm": 14000,
   "lot_polygon": [],
+  "road_side": "front",
+  "slope_front_back_mm": 0,
   "zone": "bali",
   "next_id": 90,
   "active_floor": 0,
@@ -501,7 +503,8 @@
       "depth_mm": 2000,
       "rot_deg": 0,
       "label": "King Bed",
-      "kind": "BedKing"
+      "kind": "BedKing",
+      "asset_id": ""
     },
     {
       "id": 64,
@@ -513,7 +516,8 @@
       "depth_mm": 2000,
       "rot_deg": 0,
       "label": "Queen Bed",
-      "kind": "BedQueen"
+      "kind": "BedQueen",
+      "asset_id": ""
     },
     {
       "id": 65,
@@ -525,7 +529,8 @@
       "depth_mm": 850,
       "rot_deg": 0,
       "label": "Sofa Lounge",
-      "kind": "Sofa3Seat"
+      "kind": "Sofa3Seat",
+      "asset_id": ""
     },
     {
       "id": 66,
@@ -537,7 +542,8 @@
       "depth_mm": 900,
       "rot_deg": 0,
       "label": "Meja Makan",
-      "kind": "DiningTable4"
+      "kind": "DiningTable4",
+      "asset_id": ""
     },
     {
       "id": 67,
@@ -549,7 +555,8 @@
       "depth_mm": 700,
       "rot_deg": 0,
       "label": "Kloset",
-      "kind": "ToiletSeated"
+      "kind": "ToiletSeated",
+      "asset_id": ""
     },
     {
       "id": 68,
@@ -561,7 +568,8 @@
       "depth_mm": 900,
       "rot_deg": 0,
       "label": "Rain Shower",
-      "kind": "ShowerTray"
+      "kind": "ShowerTray",
+      "asset_id": ""
     },
     {
       "id": 69,
@@ -573,7 +581,8 @@
       "depth_mm": 550,
       "rot_deg": 90,
       "label": "Kompor",
-      "kind": "KitchenStove"
+      "kind": "KitchenStove",
+      "asset_id": ""
     },
     {
       "id": 70,
@@ -585,7 +594,8 @@
       "depth_mm": 550,
       "rot_deg": 90,
       "label": "Sink",
-      "kind": "KitchenSink"
+      "kind": "KitchenSink",
+      "asset_id": ""
     },
     {
       "id": 71,
@@ -597,7 +607,8 @@
       "depth_mm": 3200,
       "rot_deg": 0,
       "label": "Carport",
-      "kind": "CarportCar"
+      "kind": "CarportCar",
+      "asset_id": ""
     },
     {
       "id": 72,
@@ -609,7 +620,8 @@
       "depth_mm": 3400,
       "rot_deg": 0,
       "label": "Kanopi Kayu",
-      "kind": "CanopyCarport"
+      "kind": "CanopyCarport",
+      "asset_id": ""
     },
     {
       "id": 73,
@@ -621,7 +633,8 @@
       "depth_mm": 180,
       "rot_deg": 0,
       "label": "Roster Tropis",
-      "kind": "RosterWall"
+      "kind": "RosterWall",
+      "asset_id": ""
     },
     {
       "id": 74,
@@ -633,7 +646,8 @@
       "depth_mm": 2000,
       "rot_deg": 0,
       "label": "Kolam Renang",
-      "kind": "SwimmingPool"
+      "kind": "SwimmingPool",
+      "asset_id": ""
     },
     {
       "id": 75,
@@ -645,7 +659,8 @@
       "depth_mm": 550,
       "rot_deg": 90,
       "label": "Lemari Suite",
-      "kind": "Wardrobe"
+      "kind": "Wardrobe",
+      "asset_id": ""
     },
     {
       "id": 76,
@@ -657,7 +672,8 @@
       "depth_mm": 420,
       "rot_deg": 90,
       "label": "TV Backdrop",
-      "kind": "TvConsole"
+      "kind": "TvConsole",
+      "asset_id": ""
     },
     {
       "id": 77,
@@ -669,7 +685,8 @@
       "depth_mm": 600,
       "rot_deg": 0,
       "label": "Meja Kerja",
-      "kind": "WorkDesk"
+      "kind": "WorkDesk",
+      "asset_id": ""
     }
   ],
   "room_metas": [

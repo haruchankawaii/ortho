@@ -1,0 +1,512 @@
+namespace ortho_geom
+
+@derive(Copy, Eq)
+priv struct IfcPt3 {
+    priv id: u64
+    priv x: f64
+    priv y: f64
+    priv z: f64
+}
+
+@derive(Copy, Eq)
+priv struct IfcDir2 {
+    priv id: u64
+    priv dx: f64
+    priv dy: f64
+}
+
+@derive(Copy, Eq)
+priv struct IfcAx3 {
+    priv id: u64
+    priv pt_id: u64
+    priv ref_dir_id: u64
+}
+
+@derive(Copy, Eq)
+priv struct IfcLocalPl {
+    priv id: u64
+    priv parent_id: u64
+    priv ax_id: u64
+}
+
+@derive(Copy, Eq)
+priv struct IfcRectProf {
+    priv id: u64
+    priv x_dim: f64
+    priv y_dim: f64
+}
+
+@derive(Copy, Eq)
+priv struct IfcSolidRef {
+    priv id: u64
+    priv prof_id: u64
+    priv depth: f64
+}
+
+@derive(Copy, Eq)
+priv struct IfcLinkRef {
+    priv id: u64
+    priv target_id: u64
+}
+
+priv struct IfcPolyPts {
+    priv id: u64
+    priv pt_ids: Vec<u64>
+}
+
+priv struct IfcRawEntity {
+    priv id: u64
+    priv kind: str
+    priv args: str
+}
+
+priv fn ifc_upper(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let raw: [u8] = s
+    for b in raw {
+        if b >= 'a' && b <= 'z' { out.push_byte(b - 32) }
+        else { out.push_byte(b) }
+    }
+    out.to_str() ?? s.clone()
+}
+
+/// Split top-level comma-separated STEP arguments respecting parentheses and single-quoted strings.
+priv fn split_step_args(args: str) -> Vec<str> {
+    let res: Vec<str> = []
+    let raw: [u8] = args
+    let cur = std.bytes.Bytes.with_capacity(64)
+    let depth: i32 = 0
+    let in_str = false
+    for i in 0..raw.len() {
+        let b = raw[i]
+        if b == '\'' {
+            in_str = !in_str
+            cur.push_byte(b)
+        } else if !in_str && b == '(' {
+            depth += 1
+            cur.push_byte(b)
+        } else if !in_str && b == ')' {
+            depth -= 1
+            cur.push_byte(b)
+        } else if !in_str && depth == 0 && b == ',' {
+            let txt = cur.to_str() ?? ""
+            res.push(txt.trim().clone())
+            cur = std.bytes.Bytes.with_capacity(64)
+        } else {
+            cur.push_byte(b)
+        }
+    }
+    let last = cur.to_str() ?? ""
+    if !last.trim().is_empty() {
+        res.push(last.trim().clone())
+    }
+    res
+}
+
+priv fn parse_step_ref(tok: str) -> u64 {
+    let t = tok.trim()
+    let raw: [u8] = t
+    if raw.len() < 2 || raw[0] != '#' { return 0 }
+    let acc: u64 = 0
+    for i in 1..raw.len() {
+        let b = raw[i]
+        if b >= '0' && b <= '9' {
+            acc = acc * 10 + (b - '0').to_u64()
+        } else {
+            break
+        }
+    }
+    acc
+}
+
+priv fn parse_first_ref_in_list(tok: str) -> u64 {
+    let raw: [u8] = tok
+    let i: u64 = 0
+    while i < raw.len() {
+        if raw[i] == '#' {
+            let acc: u64 = 0
+            let j = i + 1
+            while j < raw.len() && raw[j] >= '0' && raw[j] <= '9' {
+                acc = acc * 10 + (raw[j] - '0').to_u64()
+                j += 1
+            }
+            if acc > 0 { return acc }
+        }
+        i += 1
+    }
+    0
+}
+
+priv fn parse_all_refs_in_list(tok: str) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let raw: [u8] = tok
+    let i: u64 = 0
+    while i < raw.len() {
+        if raw[i] == '#' {
+            let acc: u64 = 0
+            let j = i + 1
+            while j < raw.len() && raw[j] >= '0' && raw[j] <= '9' {
+                acc = acc * 10 + (raw[j] - '0').to_u64()
+                j += 1
+            }
+            if acc > 0 { out.push(acc) }
+            i = j
+        } else {
+            i += 1
+        }
+    }
+    out
+}
+
+priv fn unquote_step_str(tok: str) -> str {
+    let t = tok.trim()
+    let raw: [u8] = t
+    if raw.len() >= 2 && raw[0] == '\'' && raw[raw.len() - 1] == '\'' {
+        let out = std.bytes.Bytes.with_capacity(raw.len())
+        let i: u64 = 1
+        while i + 1 < raw.len() {
+            if raw[i] == '\'' && i + 2 < raw.len() && raw[i + 1] == '\'' {
+                out.push_byte('\'')
+                i += 2
+            } else {
+                out.push_byte(raw[i])
+                i += 1
+            }
+        }
+        return out.to_str() ?? ""
+    }
+    ""
+}
+
+priv fn parse_num_tuple(tok: str) -> Vec<f64> {
+    let res: Vec<f64> = []
+    let t = tok.trim()
+    let raw: [u8] = t
+    let start: u64 = 0
+    let end: u64 = raw.len()
+    if end >= 2 && raw[0] == '(' && raw[end - 1] == ')' {
+        start = 1
+        end = end - 1
+    }
+    let inner = std.bytes.Bytes.with_capacity(end - start)
+    for i in start..end { inner.push_byte(raw[i]) }
+    let inner_s = inner.to_str() ?? ""
+    for part in inner_s.split(",") {
+        let p = part.trim()
+        if !p.is_empty() {
+            let v = std.num.parse_f64(p) catch { _ => 0.0 }
+            res.push(v)
+        }
+    }
+    res
+}
+
+priv fn find_ifc_pt(pts: [IfcPt3], id: u64) -> Option<IfcPt3> {
+    for p in pts { if p.id == id { return .Some(p) } }
+    .None
+}
+
+priv fn find_ifc_dir(dirs: [IfcDir2], id: u64) -> Option<IfcDir2> {
+    for d in dirs { if d.id == id { return .Some(d) } }
+    .None
+}
+
+priv fn find_ifc_ax3(axs: [IfcAx3], id: u64) -> Option<IfcAx3> {
+    for a in axs { if a.id == id { return .Some(a) } }
+    .None
+}
+
+priv fn find_ifc_pl(pls: [IfcLocalPl], id: u64) -> Option<IfcLocalPl> {
+    for p in pls { if p.id == id { return .Some(p) } }
+    .None
+}
+
+priv fn find_ifc_link(links: [IfcLinkRef], id: u64) -> u64 {
+    for l in links { if l.id == id { return l.target_id } }
+    0
+}
+
+priv fn find_ifc_solid(solids: [IfcSolidRef], id: u64) -> Option<IfcSolidRef> {
+    for s in solids { if s.id == id { return .Some(s) } }
+    .None
+}
+
+priv fn find_ifc_rect(rects: [IfcRectProf], id: u64) -> Option<IfcRectProf> {
+    for r in rects { if r.id == id { return .Some(r) } }
+    .None
+}
+
+priv fn resolve_placement_xyz_dir(
+    pl_id: u64,
+    pls: [IfcLocalPl],
+    axs: [IfcAx3],
+    pts: [IfcPt3],
+    dirs: [IfcDir2],
+) -> (f64, f64, f64, f64, f64) {
+    let wx: f64 = 0.0
+    let wy: f64 = 0.0
+    let wz: f64 = 0.0
+    let ux: f64 = 1.0
+    let uy: f64 = 0.0
+    let got_dir = false
+    let cur = pl_id
+    let guard: u64 = 0
+    while cur > 0 && guard < 12 {
+        guard += 1
+        let .Some(pl) = find_ifc_pl(pls, cur) else { break }
+        if find_ifc_ax3(axs, pl.ax_id) is .Some(ax) {
+            if find_ifc_pt(pts, ax.pt_id) is .Some(pt) {
+                wx += pt.x
+                wy += pt.y
+                wz += pt.z
+            }
+            if !got_dir && ax.ref_dir_id > 0 {
+                if find_ifc_dir(dirs, ax.ref_dir_id) is .Some(d) {
+                    let dl = std.f64.sqrt(d.dx * d.dx + d.dy * d.dy)
+                    if dl > 0.001 {
+                        ux = d.dx / dl
+                        uy = d.dy / dl
+                        got_dir = true
+                    }
+                }
+            }
+        }
+        cur = pl.parent_id
+    }
+    (wx, wy, wz, ux, uy)
+}
+
+/// Import an Open-BIM ISO-10303-21 IFC4 STEP (`.ifc`) file (`IFCWALLSTANDARDCASE`, `IFCWALL`,
+/// `IFCCOLUMN`, `IFCSPACE`) into a semantic planar Ortho `PlanDoc` for instant auditing & RAB.
+pub fn import_ifc(ifc_src: str, title: str) -> ortho_core.PlanDoc fails { GeomError } {
+    let entities: Vec<IfcRawEntity> = []
+    let unit_scale_to_mm: f64 = 1.0
+    let saw_milli = false
+    let saw_metre = false
+
+    for raw_ln in ifc_src.split("\n") {
+        let ln = raw_ln.trim()
+        if !ln.starts_with("#") { continue }
+        let bytes: [u8] = ln
+        let eq_idx: u64 = 0
+        for i in 0..bytes.len() {
+            if bytes[i] == '=' { eq_idx = i; break }
+        }
+        if eq_idx < 2 { continue }
+        let id: u64 = 0
+        for i in 1..eq_idx {
+            if bytes[i] >= '0' && bytes[i] <= '9' {
+                id = id * 10 + (bytes[i] - '0').to_u64()
+            }
+        }
+        if id == 0 { continue }
+
+        let lparen: u64 = 0
+        for i in (eq_idx + 1)..bytes.len() {
+            if bytes[i] == '(' { lparen = i; break }
+        }
+        let rparen: u64 = 0
+        let k = bytes.len()
+        while k > lparen {
+            k -= 1
+            if bytes[k] == ')' { rparen = k; break }
+        }
+        if lparen <= eq_idx || rparen <= lparen { continue }
+
+        let kb = std.bytes.Bytes.with_capacity(lparen - eq_idx)
+        for i in (eq_idx + 1)..lparen { kb.push_byte(bytes[i]) }
+        let kind_s = ifc_upper((kb.to_str() ?? "").trim())
+
+        let ab = std.bytes.Bytes.with_capacity(rparen - lparen)
+        for i in (lparen + 1)..rparen { ab.push_byte(bytes[i]) }
+        let args_s = ab.to_str() ?? ""
+
+        if kind_s == "IFCSIUNIT" && args_s.contains(".LENGTHUNIT.") {
+            if args_s.contains(".MILLI.") { saw_milli = true }
+            else if args_s.contains(".METRE.") { saw_metre = true }
+        }
+        entities.push(IfcRawEntity { id, kind: move kind_s, args: move args_s })
+    }
+
+    if saw_metre && !saw_milli { unit_scale_to_mm = 1000.0 }
+
+    let pts: Vec<IfcPt3> = []
+    let dirs: Vec<IfcDir2> = []
+    let axs: Vec<IfcAx3> = []
+    let pls: Vec<IfcLocalPl> = []
+    let rects: Vec<IfcRectProf> = []
+    let solids: Vec<IfcSolidRef> = []
+    let shape_reps: Vec<IfcLinkRef> = []
+    let prod_shapes: Vec<IfcLinkRef> = []
+    let polylines: Vec<IfcPolyPts> = []
+    let arb_profs: Vec<IfcLinkRef> = []
+
+    for e in entities {
+        let parts = split_step_args(e.args)
+        if e.kind == "IFCCARTESIANPOINT" && parts.len() >= 1 {
+            let nums = parse_num_tuple(parts[0])
+            let px = if nums.len() >= 1 { nums[0] * unit_scale_to_mm } else { 0.0 }
+            let py = if nums.len() >= 2 { nums[1] * unit_scale_to_mm } else { 0.0 }
+            let pz = if nums.len() >= 3 { nums[2] * unit_scale_to_mm } else { 0.0 }
+            pts.push(IfcPt3 { id: e.id, x: px, y: py, z: pz })
+        } else if e.kind == "IFCDIRECTION" && parts.len() >= 1 {
+            let nums = parse_num_tuple(parts[0])
+            let dx = if nums.len() >= 1 { nums[0] } else { 1.0 }
+            let dy = if nums.len() >= 2 { nums[1] } else { 0.0 }
+            dirs.push(IfcDir2 { id: e.id, dx, dy })
+        } else if e.kind == "IFCAXIS2PLACEMENT3D" && parts.len() >= 1 {
+            let pt_id = parse_step_ref(parts[0])
+            let ref_id = if parts.len() >= 3 { parse_step_ref(parts[2]) } else { 0 }
+            axs.push(IfcAx3 { id: e.id, pt_id, ref_dir_id: ref_id })
+        } else if e.kind == "IFCLOCALPLACEMENT" && parts.len() >= 2 {
+            let par_id = parse_step_ref(parts[0])
+            let ax_id = parse_step_ref(parts[1])
+            pls.push(IfcLocalPl { id: e.id, parent_id: par_id, ax_id })
+        } else if e.kind == "IFCRECTANGLEPROFILEDEF" && parts.len() >= 5 {
+            let xd = (std.num.parse_f64(parts[3]) catch { _ => 1000.0 }) * unit_scale_to_mm
+            let yd = (std.num.parse_f64(parts[4]) catch { _ => 150.0 }) * unit_scale_to_mm
+            rects.push(IfcRectProf { id: e.id, x_dim: xd, y_dim: yd })
+        } else if e.kind == "IFCPOLYLINE" && parts.len() >= 1 {
+            let pids = parse_all_refs_in_list(parts[0])
+            polylines.push(IfcPolyPts { id: e.id, pt_ids: move pids })
+        } else if e.kind == "IFCARBITRARYCLOSEDPROFILEDEF" && parts.len() >= 3 {
+            let pl_ref = parse_step_ref(parts[2])
+            arb_profs.push(IfcLinkRef { id: e.id, target_id: pl_ref })
+        } else if e.kind == "IFCEXTRUDEDAREASOLID" && parts.len() >= 4 {
+            let prof_id = parse_step_ref(parts[0])
+            let depth = (std.num.parse_f64(parts[3]) catch { _ => 3000.0 }) * unit_scale_to_mm
+            solids.push(IfcSolidRef { id: e.id, prof_id, depth })
+        } else if e.kind == "IFCSHAPEREPRESENTATION" && parts.len() >= 4 {
+            let sol_id = parse_first_ref_in_list(parts[3])
+            shape_reps.push(IfcLinkRef { id: e.id, target_id: sol_id })
+        } else if e.kind == "IFCPRODUCTDEFINITIONSHAPE" && parts.len() >= 3 {
+            let rep_id = parse_first_ref_in_list(parts[2])
+            prod_shapes.push(IfcLinkRef { id: e.id, target_id: rep_id })
+        }
+    }
+
+    // Collect ground-level walls, columns & semantic room spaces
+    let raw_walls: Vec<(f64, f64, f64, f64, i64, i64, f64)> = []
+    let raw_cols: Vec<(f64, f64, i64, i64, i64, f64)> = []
+    let raw_spaces: Vec<(f64, f64, str, f64)> = []
+    let min_z: f64 = 1_000_000_000.0
+
+    for e in entities {
+        let parts = split_step_args(e.args)
+        if (e.kind == "IFCWALLSTANDARDCASE" || e.kind == "IFCWALL") && parts.len() >= 7 {
+            let pl_id = parse_step_ref(parts[5])
+            let sh_id = parse_step_ref(parts[6])
+            let (wx, wy, wz, ux, uy) = resolve_placement_xyz_dir(pl_id, pls.view_of(), axs.view_of(), pts.view_of(), dirs.view_of())
+            let rep_id = find_ifc_link(prod_shapes.view_of(), sh_id)
+            let sol_id = find_ifc_link(shape_reps.view_of(), rep_id)
+            if find_ifc_solid(solids.view_of(), sol_id) is .Some(sol) {
+                if find_ifc_rect(rects.view_of(), sol.prof_id) is .Some(rc) {
+                    let wlen = std.num.max<f64>(rc.x_dim, rc.y_dim)
+                    let wthick = std.num.min<f64>(rc.x_dim, rc.y_dim)
+                    if wlen >= 120.0 {
+                        let bx = wx + ux * wlen
+                        let by = wy + uy * wlen
+                        let t_mm = std.num.max<i64>(90, std.num.min<i64>(300, std.f64.round(wthick).to_i64()))
+                        let h_mm = std.num.max<i64>(1800, std.f64.round(sol.depth).to_i64())
+                        if wz < min_z { min_z = wz }
+                        raw_walls.push((wx, wy, bx, by, t_mm, h_mm, wz))
+                    }
+                }
+            }
+        } else if e.kind == "IFCCOLUMN" && parts.len() >= 7 {
+            let pl_id = parse_step_ref(parts[5])
+            let sh_id = parse_step_ref(parts[6])
+            let (wx, wy, wz, _, _) = resolve_placement_xyz_dir(pl_id, pls.view_of(), axs.view_of(), pts.view_of(), dirs.view_of())
+            let rep_id = find_ifc_link(prod_shapes.view_of(), sh_id)
+            let sol_id = find_ifc_link(shape_reps.view_of(), rep_id)
+            let cw: i64 = 150
+            let cd: i64 = 150
+            let ch: i64 = 3200
+            if find_ifc_solid(solids.view_of(), sol_id) is .Some(sol) {
+                ch = std.num.max<i64>(2000, std.f64.round(sol.depth).to_i64())
+                if find_ifc_rect(rects.view_of(), sol.prof_id) is .Some(rc) {
+                    cw = std.num.max<i64>(120, std.f64.round(rc.x_dim).to_i64())
+                    cd = std.num.max<i64>(120, std.f64.round(rc.y_dim).to_i64())
+                }
+            }
+            raw_cols.push((wx, wy, cw, cd, ch, wz))
+        } else if e.kind == "IFCSPACE" && parts.len() >= 7 {
+            let name = unquote_step_str(parts[2])
+            let pl_id = parse_step_ref(parts[5])
+            let sh_id = parse_step_ref(parts[6])
+            let (ox, oy, oz, _, _) = resolve_placement_xyz_dir(pl_id, pls.view_of(), axs.view_of(), pts.view_of(), dirs.view_of())
+            let rep_id = find_ifc_link(prod_shapes.view_of(), sh_id)
+            let sol_id = find_ifc_link(shape_reps.view_of(), rep_id)
+            if !name.is_empty() && find_ifc_solid(solids.view_of(), sol_id) is .Some(sol) {
+                let pline_id = find_ifc_link(arb_profs.view_of(), sol.prof_id)
+                for pl in polylines {
+                    if pl.id == pline_id && pl.pt_ids.len() >= 3 {
+                        let sx: f64 = 0.0
+                        let sy: f64 = 0.0
+                        let cnt: u64 = 0
+                        let n_use = if pl.pt_ids[0] == pl.pt_ids[pl.pt_ids.len() - 1] { pl.pt_ids.len() - 1 } else { pl.pt_ids.len() }
+                        for pi in 0..n_use {
+                            if find_ifc_pt(pts.view_of(), pl.pt_ids[pi]) is .Some(p) {
+                                sx += p.x + ox
+                                sy += p.y + oy
+                                cnt += 1
+                            }
+                        }
+                        if cnt > 0 {
+                            raw_spaces.push((sx / cnt.to_f64(), sy / cnt.to_f64(), name.clone(), oz))
+                        }
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    if raw_walls.is_empty() {
+        fail .InvalidParam { message: "Tidak ditemukan dinding IFCWALL/IFCWALLSTANDARDCASE yang valid di file .ifc" }
+    }
+
+    // Filter to ground story (within 600mm of min_z) and normalize into positive lot bounds
+    let min_x: f64 = 1_000_000_000.0
+    let min_y: f64 = 1_000_000_000.0
+    let max_x: f64 = -1_000_000_000.0
+    let max_y: f64 = -1_000_000_000.0
+    for w in raw_walls {
+        if w.6 > min_z + 600.0 { continue }
+        if w.0 < min_x { min_x = w.0 }; if w.2 < min_x { min_x = w.2 }
+        if w.1 < min_y { min_y = w.1 }; if w.3 < min_y { min_y = w.3 }
+        if w.0 > max_x { max_x = w.0 }; if w.2 > max_x { max_x = w.2 }
+        if w.1 > max_y { max_y = w.1 }; if w.3 > max_y { max_y = w.3 }
+    }
+    let shift_x = if min_x < 500.0 { 1000.0 - min_x } else { 0.0 }
+    let shift_y = if min_y < 500.0 { 1000.0 - min_y } else { 0.0 }
+    let lot_w = std.num.max<i64>(6000, round10_mm(max_x + shift_x + 1000.0))
+    let lot_d = std.num.max<i64>(10000, round10_mm(max_y + shift_y + 1000.0))
+
+    let doc = ortho_core.PlanDoc.empty(if title.is_empty() { "Impor Open-BIM IFC4" } else { title.clone() }, lot_w, lot_d)
+
+    for w in raw_walls {
+        if w.6 > min_z + 600.0 { continue }
+        let pa = ortho_core.PtMm.new(round10_mm(w.0 + shift_x), round10_mm(w.1 + shift_y))
+        let pb = ortho_core.PtMm.new(round10_mm(w.2 + shift_x), round10_mm(w.3 + shift_y))
+        if dist_mm(pa, pb) < 100 { continue }
+        let kind: ortho_core.WallKind = if w.4 >= 190 { .Concrete200 } else if w.4 >= 140 { .Brick150 } else { .Hebel100 }
+        let _ = insert_wall_planar(mut doc, pa, pb, w.4, w.5, kind)?
+    }
+
+    for c in raw_cols {
+        if c.5 > min_z + 600.0 { continue }
+        let pos = ortho_core.PtMm.new(round10_mm(c.0 + shift_x), round10_mm(c.1 + shift_y))
+        let ckind: ortho_core.ColumnKind = if c.2 >= 240 { .Struktur250 } else if c.2 >= 190 { .Struktur200 } else { .Praktis150 }
+        let _ = doc.add_column_raw(pos, c.2, c.3, c.4, ckind)
+    }
+
+    for sp in raw_spaces {
+        if sp.3 > min_z + 600.0 { continue }
+        let pt = ortho_core.PtMm.new(round10_mm(sp.0 + shift_x), round10_mm(sp.1 + shift_y))
+        doc.set_room_meta(pt, sp.2.clone(), "floor_granit_60")
+    }
+
+    doc.rev += 1
+    doc
+}

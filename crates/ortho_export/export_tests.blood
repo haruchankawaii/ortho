@@ -328,3 +328,13 @@ test "Open-BIM IFC4 STEP exporter emits valid multi-story spatial hierarchy and 
     assert ifc.contains("IFCRELCONTAINEDINSPATIALSTRUCTURE(")
     assert ifc.contains("END-ISO-10303-21;")
 }
+
+test "Open-BIM IFC4 round-trip: export_ifc -> import_ifc recovers planar walls, columns & rooms" {
+    let orig = ortho_core.preset_tipe45()
+    let ifc_text = export_ifc(orig)
+    let reimported = ortho_geom.import_ifc(ifc_text, "Roundtrip Tipe 45")?
+    assert reimported.walls.len() >= 8
+    assert reimported.columns.len() >= 4
+    let rooms = ortho_geom.detect_rooms(reimported)
+    assert rooms.len() >= 4
+}

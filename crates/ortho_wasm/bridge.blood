@@ -384,6 +384,13 @@ pub fn wasm_import_dxf(mut out: [u8], dxf_bytes: [u8]) -> u32 {
     write_str(mut out, doc.to_json())
 }
 
+@export("ortho_wasm_import_ifc")
+pub fn wasm_import_ifc(mut out: [u8], ifc_bytes: [u8]) -> u32 {
+    let src = std.text.from_utf8_lossy(ifc_bytes)
+    let doc = ortho_geom.import_ifc(src, "Denah Impor IFC4") catch { _ => return 0u32 }
+    write_str(mut out, doc.to_json())
+}
+
 @export("ortho_wasm_generate")
 pub fn wasm_generate(mut out: [u8], spec_bytes: [u8]) -> u32 {
     let src = std.text.from_utf8_lossy(spec_bytes)

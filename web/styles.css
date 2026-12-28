@@ -1845,7 +1845,7 @@ button:active { transform: translateY(0.5px); }
 }
 .copilot-kpi .k { font-size: var(--text-xs); color: var(--muted); font-weight: 700; }
 .copilot-kpi .v { font-size: 14px; font-weight: 800; margin-top: 2px; }
-.copilot-kpi .v.up { color: var(--accent); }
+.copilot-kpi .v.up { color: var(--accent-fg); }
 .copilot-kpi .v.down { color: var(--ok); }
 .copilot-steps {
   list-style: none;
@@ -1886,12 +1886,44 @@ button:active { transform: translateY(0.5px); }
 }
 .climate-pill.Optimal { background: var(--ok-tint); color: var(--ok); border-color: var(--ok); }
 .climate-pill.Cukup { background: var(--warn-tint); color: var(--warn); border-color: var(--warn); }
-.climate-pill.Kurang { background: var(--accent-tint); color: var(--accent); border-color: var(--accent); }
+.climate-pill.Kurang { background: var(--accent-tint); color: var(--accent-fg); border-color: var(--accent); }
 .climate-sub { font-size: 10px; color: var(--muted); }
+
+/* Field Progress & Budget Realization Tracker (#057) */
+.track-row {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.track-inputs {
+  display: grid;
+  grid-template-columns: 78px 1fr;
+  gap: 8px;
+}
+.track-inputs label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 9.5px;
+  color: var(--muted);
+}
+.track-inputs input {
+  width: 100%;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--rule-strong);
+  padding: 4px 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.track-inputs input:focus { border-color: var(--accent); outline: none; }
+.track-var-ok { color: var(--ok); font-weight: 700; }
+.track-var-over { color: var(--accent-fg); font-weight: 700; }
 
 @media (max-width: 1560px) {
   .brand { padding: 0 10px; gap: 6px; }
-  .brand-meta { display: none; }
   .ctrl-lbl { display: none; }
   .ctrl-cell { padding: 0 7px; gap: 4px; }
   .ctrl-cell select { max-width: 138px; font-size: 11.5px; }

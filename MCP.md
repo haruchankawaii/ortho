@@ -1,7 +1,7 @@
-# Ortho AI Copilot - Panduan Integrasi MCP v3.0 (`ortho mcp`)
+# Ortho AI Copilot - Panduan Integrasi MCP v4.0 (`ortho mcp`)
 
-**Ortho v3.0** menyertakan server **Model Context Protocol (MCP)** bawaan berbasis stdio (`pkg/mcp` + `pkg/mcp/stdio` di Blood).
-Dengan `ortho mcp`, agen AI (Claude Desktop, Cursor, Antigravity, dll.) dapat merancang denah (8 preset termasuk Ruko 2 Lt, Rumah Hook 3 KT & Villa Tropis Bali), mengatur elevasi split-level & stempel studio PDF, mengganti material dinding/atap, mengaudit **PBG (`KDB`/`KLB`/`KDH`/`GSB`)**, **Iklim Tropis (`WFR` & Ventilasi Silang)**, dan **Struktur SNI (`STR001` sampai `STR004` + Balok `L/12`)**, menghitung RAB, **Daftar Belanja Toko Bangunan AHSP SNI**, & **Kurva-S**, serta mengekspor **Paket PBG/IMB 8 Lembar PDF, Excel `.XLSX` 4-Sheet Berumus Hidup, Open-BIM `.IFC` (IFC4), & 3D Studio Pro `.GLB`** secara langsung.
+**Ortho v4.0** menyertakan server **Model Context Protocol (MCP)** bawaan berbasis stdio (`pkg/mcp` + `pkg/mcp/stdio` di Blood).
+Dengan `ortho mcp`, agen AI (Claude Desktop, Cursor, Antigravity, dll.) dapat merancang denah (8 preset termasuk Ruko 2 Lt, Rumah Hook 3 KT & Villa Tropis Bali), mengatur elevasi split-level, kontur lahan & stempel studio PDF, menjalankan Auto-Routing MEP, mengaudit **PBG (`KDB`/`KLB`/`KDH`/`GSB`)**, **Iklim Tropis (`WFR` & Ventilasi Silang)**, **Struktur SNI (`STR001` sampai `STR004`)**, dan **Daya PLN / Grup MCB**, menghitung RAB, **Daftar Belanja Toko Bangunan AHSP SNI**, **Bar Bending Schedule (BBS 12m)**, & **Kurva-S**, serta mengekspor **Paket PBG/IMB 10 Lembar PDF, Excel `.XLSX` 5-Sheet Berumus Hidup, Open-BIM `.IFC` (IFC4), & 3D Studio Pro `.GLB`** secara langsung.
 
 ---
 
@@ -20,20 +20,21 @@ Dengan `ortho mcp`, agen AI (Claude Desktop, Cursor, Antigravity, dll.) dapat me
 
 ---
 
-## 2. Daftar Tool MCP v3.0 Tersedia (13 Tools)
+## 2. Daftar Tool MCP v4.0 Tersedia (14 Tools)
 
 | Tool | Fungsi | Argumen Utama |
 |---|---|---|
 | `plan_preset` | Buat `.ortho.json` dari 8 preset (`tipe45`, `tipe70`, `ruko2lt`, `hook8x14`, `villa`, `tipe36`, `studio`, `empty`) | `preset`, `out_path` |
 | `plan_generate` | Hasilkan denah parametrik valid (`0 ERR`) dari ukuran lahan, kamar, lantai, & carport | `lot_width_mm`, `lot_depth_mm`, `bedrooms`, `floors`, `has_carport?`, `zone?`, `out_path` |
-| `plan_inspect` | Inspeksi lengkap: lantai, daftar ruang (`m2`), linter `ARCH001`..`ARCH008`, & RAB | `path` |
-| `plan_apply` | Terapkan `EditCmd` (`AddWall`, `AddWallRect`, `AddArcWall`, `MoveWall`, `TransformSelection`, `SetSectionCuts`, `SetRoomElevation`, `SetStudioBadge`, `PlaceRoomModule`, `PlaceFixture`, `AutoPlaceColumns`, `PlaceOpening`, `PlaceMepNode`, `SetWallFinish`, `SetRoofFinish`, `SetRoofStyle`, `SetLotPolygon`, `SetPriceOverride`, `AddFloor`, `SwitchFloor`) | `path`, `cmd` |
-| `plan_lint` | Audit arsitektur & MEP (`ARCH001`..`ARCH008`) | `path` |
+| `plan_inspect` | Inspeksi lengkap: lantai, daftar ruang (`m2`), linter `ARCH001`..`ARCH009`, & RAB | `path` |
+| `plan_apply` | Terapkan `EditCmd` (`AddWall`, `TrimWallAt`, `AutoRouteMep`, `SetSiteContour`, `AddWallRect`, `AddArcWall`, `MoveWall`, `TransformSelection`, `SetSectionCuts`, `SetRoomElevation`, `SetStudioBadge`, `PlaceRoomModule`, `PlaceFixture`, `SetFixtureAsset`, `AutoPlaceColumns`, `PlaceOpening`, `UpdateOpening`, `PlaceMepNode`, `SetWallFinish`, `SetRoofFinish`, `SetRoofStyle`, `SetLotPolygon`, `SetPriceOverride`, `AddFloor`, `SwitchFloor`) | `path`, `cmd` |
+| `plan_lint` | Audit arsitektur, ergonomi tangga & MEP (`ARCH001`..`ARCH009`) | `path` |
 | `plan_pbg` | Audit tata ruang **PBG Indonesia** (`KDB <= 60%`, `KLB <= 1.20`, `KDH >= 15%`, `GSB >= 3.0m`) | `path` |
 | `plan_climate` | Analisis **Iklim Tropis**: rasio cahaya alami **WFR SNI (>= 10%)**, jalur **ventilasi silang**, paparan panas **Barat**, & skor kenyamanan 0..100 | `path` |
 | `plan_structure` | Audit **Struktur SNI 2847**: deteksi *floating column* lintas lantai (`STR001`), bentang dinding > 4.5m (`STR002`), sudut tanpa kolom (`STR003`), & rekomendasi balok `L/12` (`STR004`) | `path` |
-| `plan_rab` | Hitung estimasi RAB eksak lintas lantai | `path`, `zone?` |
+| `plan_mep_summary` | Kalkulator beban listrik `VA`, rekomendasi paket **PLN (`900` sampai `7700 VA`)**, grup **MCB PUIL**, serta total panjang kabel & pipa air lintas lantai | `path` |
+| `plan_rab` | Hitung estimasi RAB eksak lintas lantai termasuk kontur Cut/Fill & drainase | `path`, `zone?` |
 | `plan_shopping` | Konversi RAB ke **Daftar Belanja Toko Bangunan (AHSP SNI)** (sak semen, m3 pasir/split/hebel, batang besi & kg, pail cat, dll.) + pemisahan **Material vs Upah Tukang** | `path` |
 | `plan_schedule` | Jadwal pelaksanaan 7 tahap, durasi minggu, tim tukang & data kumulatif **Kurva-S** | `path` |
 | `plan_set_material` | Ubah finishing dinding (`PlasterWhite`, `WarmCream`, `ExposedConcrete`, `TerracottaBrick`, `WoodSlats`, `AndesiteStone`) dan/atau atap (`terracotta`, `charcoal`, `slate`) | `path`, `wall_id?`, `finish?`, `roof_finish?` |
-| `plan_export` | Ekspor multi-format: `pdf` (**8 lembar** A4/A3), `xlsx` (**Excel 4-sheet berumus**), `ifc` (**Open-BIM IFC4**), `png`, `svg`, `dxf`, `csv` (RAB), `shopping_csv`, `schedule_csv`, `obj`, `glb` (3D Studio Pro) | `path`, `format`, `out_path`, `paper?` |
+| `plan_export` | Ekspor multi-format: `pdf` (**10 lembar** A4/A3 + Site Plan + Detail 1:20 + BBS), `xlsx` (**Excel 5-sheet berumus + BBS**), `ifc` (**Open-BIM IFC4**), `png`, `svg`, `dxf`, `csv` (RAB), `shopping_csv`, `schedule_csv`, `obj`, `glb` (3D Studio Pro) | `path`, `format`, `out_path`, `paper?` |

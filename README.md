@@ -1,26 +1,28 @@
-# Ortho (v3.0)
+# Ortho (v4.0)
 
-Software drafting arsitektur 2D, 2.5D & **3D Studio Pro WebGL2 PBR Watertight** bergaya AutoCAD dengan **Antarmuka Swiss International Design**, **Semantic Wall-Graph**, **Linter Struktur SNI (`STR001` sampai `STR004`)**, **Split-Level Elevations**, **Polar Tracking (`F10 POLAR`)**, **Ekspor Excel `.XLSX` 4-Sheet Berumus Hidup**, **Open-BIM `.IFC` (IFC4 STEP)**, **Impor DXF `LINE`/`LWPOLYLINE`/`ARC`**, **Simulasi Iklim Tropis (`IKLIM`)**, **Smart Copilot (`Ctrl+K`)**, **Paket PBG/IMB 8 Lembar PDF 1.7**, **Native Disk Save (`Ctrl+S`) & Windows Desktop App (`Ortho.bat`)**, dan **AI-Native MCP v3.0 (13 Tools)**, dibangun 100% menggunakan bahasa pemrograman **Blood (`v0.0.25`)**.
+Software drafting arsitektur 2D, 2.5D & **3D Studio Pro WebGL2 PBR Watertight** dengan **18 Aset 3D Skala 1:1 (Blender GLB)**, **Antarmuka Swiss International Design**, **Semantic Wall-Graph**, **Auto-Trim T/X**, **Kalkulator Tangga SNI (`ARCH009`)**, **Site Plan Kontur Cut & Fill**, **Auto-Routing MEP & Kalkulator Daya PLN/MCB**, **Bar Bending Schedule (BBS SNI 2847)**, **Paket PBG/IMB 10 Lembar PDF 1.7**, **Excel `.XLSX` 5-Sheet Berumus Hidup**, **Open-BIM `.IFC` Round-Trip (Ekspor & Impor)**, **Smart Copilot v2 Auto-Fix 1-Klik**, **Pelacak Realisasi Lapangan**, dan **AI-Native MCP v4.0 (14 Tools)**, dibangun 100% menggunakan bahasa pemrograman **Blood (`v0.0.25`)**.
 
-## Fitur Utama (v3.0.0)
+## Fitur Utama (v4.0.0)
 
-- **3D Studio Pro Watertight & Ultra-Ringan (`3D`, shortcut `5`):**
-  - Geometri eksterior 100% kedap (anti-bolong) di semua sudut, lantai bertingkat, dan atap: lubang *void* tangga nyata antar-lantai (`push_slab_with_cutout`), balkon *setback* otomatis ber-railing kaca + jati, kolam renang dengan **shader air reflektif beriak animasi**, lampu downlight LED *emissive* 3000K dari titik MEP, kabinet dapur atas, furnitur interior lengkap (`Wardrobe`, `TvConsole`, `WorkDesk`, `SlidingGate`), pohon tropis organik, serta jalan lingkungan bermarka prosedural.
-  - **Live 3D Section Box** (slider potong X & Tinggi Z real-time pada shadow & PBR shader), pilihan **Warna Kusen** (`Charcoal`, `Putih`, `Kayu Jati`, `Bronze`), preset **Latar 3D** (`Taman Tropis` / `Studio Putih`), **Click-to-Select Material langsung di 3D**, **`Foto HD` (`1920x1080` PNG)**, dan **1-Klik Rekam Video Tur `360°` (`.webm`)**.
-- **Antarmuka Swiss International Design & Terverifikasi WCAG AA:**
-  - Grid modular ketat, skala tipografi `1.25`, spasi konsisten `4/8/16/24/32/48/64px`, kontras Terang & Gelap terverifikasi WCAG AA/AAA, serta topbar reduktif dengan popover **`File ▾`**, **`Ekspor ▾`**, dan **`Layer ▾`**.
-- **Linter Struktur SNI (`STR001` sampai `STR004`) & Elevasi Split-Level Nyata:**
-  - Engine pure-Blood (`crates/ortho_lint/structure_lint.blood`) mendeteksi *floating column* lintas lantai, bentang dinding > 4.5 m tanpa kolom tengah, sudut struktur tanpa kolom, serta rekomendasi dimensi balok SNI 2847 (`L/12`).
-  - Elevasi per ruang (`elevation_mm`) terproyeksi nyata pada label 2D, Potongan A-A/B-B, 3D PBR, dan Open-BIM IFC4.
-- **Drafting Presisi: `F10 POLAR` & Paket Spesifikasi Kualitas 1-Klik:**
-  - Polar Tracking (`15°/30°/45°/60°/90°`) dengan garis pandu langsung di kanvas 2D, plus paket spesifikasi 1-klik (**Ekonomis / Standar / Premium**) di tab `RAB` & Smart Copilot yang memperbarui 2D, 3D, dan RAB dalam 1 langkah Undo.
-- **Ekspor Excel `.XLSX` 4-Sheet Berumus Hidup & Open-BIM `.IFC` (IFC4 STEP):**
-  - Generator `.xlsx` murni Blood (`crates/ortho_export/xlsx_writer.blood`, ZIP IEEE CRC-32 + OpenXML tanpa dependensi eksternal) menghasilkan 4 sheet (`RAB Rekap`, `Belanja SNI`, `Kurva-S`, `Jadwal Bukaan`) dengan rumus `=ROUND(D*F,0)` dan `=SUM(...)`.
-  - Generator Open-BIM `.ifc` (`crates/ortho_export/ifc_writer.blood`) mengekspor hierarki penuh `IFCPROJECT -> IFCSITE -> IFCBUILDING -> IFCBUILDINGSTOREY` lengkap dengan `IFCWALLSTANDARDCASE`, `IFCDOOR`, `IFCWINDOW`, `IFCCOLUMN`, `IFCSLAB`, `IFCSPACE`, dan `Pset_OrthoRoom` untuk Revit, ArchiCAD, FreeCAD BIM, dan BlenderBIM.
-  - Upgrade impor DXF (`crates/ortho_geom/dxf_import.blood`) mendukung `LINE`, `LWPOLYLINE` (terbuka/tertutup), `ARC` (dinding lengkung), dan `TEXT`/`MTEXT`.
-- **Paket Gambar Kerja PBG/IMB 8 Lembar PDF 1.7 + Stempel Logo Studio Kustom:**
-  - Kop PDF Lembar 1 & Proposal Lembar 8 menampilkan monogram & nama studio kustom (`studio_badge`) bersama 8 lembar gambar kerja lengkap, PBG (`KDB`/`KLB`/`KDH`/`GSB`), Iklim Tropis (WFR & Ventilasi Silang), Kurva-S, Termin 4 tahap, dan Ringkasan Belanja SNI.
-- **AI-Native MCP v3.0 Server:** 13 tool MCP siap pakai termasuk `plan_structure`, `plan_climate`, `plan_pbg`, `plan_shopping`, `plan_schedule`, serta ekspor `xlsx` dan `ifc` (lihat [MCP.md](MCP.md)).
+- **Perpustakaan 18 Aset 3D Skala 1:1 & Multi-GLB Instancing (`Aset` + `3D`, shortcut `5`):**
+  - 18 aset 3D skala `1:1` dunia nyata hasil produksi Blender 4.5.17 LTS (`web/assets/models/*.glb`, total `797 KB`, glTF 2.0 murni tanpa Draco) dengan **Drag & Drop langsung ke kanvas 2D & viewport 3D**, **Auto-Align ke dinding/lantai/plafon**, **Impor Aset `.GLB` Kustom (1:1)**, serta **Klik-Edit Aset 3D langsung** (Putar 90°, Geser 25cm, Duplikat, Hapus).
+  - Bangunan parametrik tetap dinamis mengikuti ukuran real-time (dinding, plat, void tangga nyata, atap, tangga, kolam renang beriak, bukaan 9-slice), dilengkapi **Kamera Interior Otomatis per Ruang**, **Mode Architectural Clay / Maket Putih**, **Komparasi 3D Split-Screen (Opsi A vs B)**, **Live 3D Section Box**, **`Foto HD` (`1920x1080` PNG)**, **Ekspor Panorama `360°` VR (`1600x800` PNG)**, dan **Rekam Video Tur `360°` (`.webm`)**.
+- **Drafting Presisi, Tangga SNI & Site Plan Kontur:**
+  - `EditCmd.TrimWallAt` (Auto-Trim segmen T/X), **Penggaris Tepi Kanvas 2D (`m`)**, pengubah jenis bukaan di tempat, **Polar Tracking (`F10 POLAR`)**, **Kalkulator Tangga SNI (`ARCH009`)**, serta **Site Plan & Kontur Lahan** (Depan / Hook 2 Jalan / Tusuk Sate + Cut & Fill otomatis ke RAB).
+- **Auto-Routing MEP, Daya PLN/MCB & Linter Struktur SNI:**
+  - `EditCmd.AutoRouteMep` menghubungkan jalur kabel listrik, pipa air bersih, dan air buangan ortogonal secara otomatis.
+  - Kalkulator daya listrik `VA` & rekomendasi paket **PLN (`900` hingga `7700 VA`) + Grup MCB PUIL** di tab `Audit` & MCP `plan_mep_summary`.
+  - Linter Struktur SNI 2847 (`STR001` sampai `STR004`), Elevasi Split-Level nyata, PBG (`KDB`/`KLB`/`KDH`/`GSB`), dan Iklim Tropis (`WFR` & Ventilasi Silang).
+- **Bar Bending Schedule (BBS SNI 2847), Excel 5-Sheet & PDF 10 Lembar PBG/IMB:**
+  - Engine pure-Blood (`crates/ortho_rab/bbs.blood`) menghitung **Daftar Potong Besi 12m (BBS)** per elemen struktur (Footplat, Sloof, Kolom, Balok, Dak) lengkap dengan berat `kg` SNI 2052.
+  - Ekspor **Excel `.XLSX` 5-Sheet Berumus Hidup** (`RAB Rekap`, `Belanja SNI`, `Kurva-S`, `Jadwal Bukaan`, `BBS Besi SNI`) dengan rumus `=ROUND(...)`, `=ROUNDUP(...)`, dan `=SUM(...)`.
+  - Ekspor **Paket Gambar Kerja PBG/IMB 10 Lembar PDF 1.7** (Lembar 9: Site Plan, Jalan, GSB & Drainase; Lembar 10: Detail Kusen Pintu/Jendela Skala 1:20 & Bar Bending Schedule) dengan stempel studio kustom.
+- **Smart Copilot v2 Auto-Fix 1-Klik, Open-BIM `.IFC` Round-Trip & Pelacak Realisasi:**
+  - Tombol **Auto-Fix Semua Temuan (1-Klik)** di Smart Copilot & tab `Audit` memperbaiki *floating column*, kolom bentang > 4.5m, tabrakan pintu, MEP hilang, tangga curam, dan ruang gelap WFR < 10% dengan preview Diff & Delta RAB dalam 1 Undo.
+  - **Open-BIM `.IFC` (IFC4 STEP) Round-Trip**: ekspor (`ifc_writer.blood`) dan impor (`ifc_import.blood`, CLI `ortho import-ifc`, Web `Buka .ifc`) kompatibel dengan Revit, ArchiCAD, FreeCAD BIM, dan BlenderBIM.
+  - **Pelacak Realisasi Lapangan (Rencana vs Aktual)** di tab `Jadwal` untuk mencatat progres `%` dan pengeluaran aktual per tahap dengan deteksi *overbudget* lokal.
+  - **Pop-up Konfirmasi Unduhan Swiss** pada seluruh aksi ekspor agar mencegah unduhan tidak sengaja.
+- **AI-Native MCP v4.0 Server:** 14 tool MCP siap pakai termasuk `plan_mep_summary`, `plan_structure`, `plan_climate`, `plan_pbg`, `plan_shopping`, `plan_schedule`, serta ekspor `pdf` 10-lembar, `xlsx` 5-sheet, dan `ifc` (lihat [MCP.md](MCP.md)).
 
 ## Cara Menjalankan & Build Rilis
 
@@ -28,7 +30,7 @@ Software drafting arsitektur 2D, 2.5D & **3D Studio Pro WebGL2 PBR Watertight** 
 # 1. Jalankan Ortho sebagai Aplikasi Desktop Windows mandiri (klik ganda Ortho.bat)
 .\Ortho.bat
 
-# 2. Build, uji 47 blood test, & paketkan rilis portable v3.0.0 dalam 1 perintah
+# 2. Build, uji 51 blood test, & paketkan rilis portable v4.0.0 dalam 1 perintah
 powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
 
 # 3. Atau jalankan server lokal pengembangan

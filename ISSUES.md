@@ -372,15 +372,15 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Tombol *"Auto-Fix Semua Temuan (1-Klik)"* di Smart Copilot & tab `Audit` (`simulateCopilotAutoFix` di `web/copilot.ts`) yang otomatis memperbaiki *floating column* (`STR001`), kolom bentang > 4.5m (`STR002/003`), pintu menabrak furnitur (`ARCH001`), lampu/stop kontak/floor drain hilang (`ARCH007/008`), tangga curam (`ARCH009`), ruang gelap WFR < 10%, serta auto-routing MEP dengan pratinjau Diff & Delta RAB dalam 1 Undo.
 
 ### #057 — Milestone 19.2: Impor `.IFC` (Round-Trip Open-BIM) & Pelacak Realisasi Proyek (Rencana vs Aktual)
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Parser pure-Blood `crates/ortho_geom/ifc_import.blood` membaca file `.ifc` (IFC4 `IFCWALLSTANDARDCASE`, `IFCCOLUMN`, `IFCSPACE`) kembali ke `PlanDoc` untuk audit & RAB instan.
-  - [ ] Sub-tab pelacak realisasi progres mingguan Kurva-S & pengeluaran aktual vs anggaran RAB (deteksi *overbudget* lokal di `.ortho.json`).
+  - [x] Parser pure-Blood `crates/ortho_geom/ifc_import.blood` membaca file `.ifc` (IFC4 `IFCWALLSTANDARDCASE`, `IFCWALL`, `IFCCOLUMN`, `IFCSPACE`) kembali ke `PlanDoc` untuk audit & RAB instan (CLI `ortho import-ifc`, Wasm `ortho_wasm_import_ifc`, tombol Web `Buka .ifc`, & uji round-trip penuh).
+  - [x] Sub-tab pelacak realisasi progres mingguan Kurva-S & pengeluaran aktual vs anggaran RAB (`Realisasi Lapangan` di tab `Jadwal` dengan deteksi *overbudget* otomatis tersimpan per proyek).
 
 ### #058 — Milestone 19.3: Audit Antislop Delivery Gate Penuh & Rilis Ortho v4.0.0
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Verifikasi menyeluruh 50+ `blood test`, audit penuh 4 blok Antislop Delivery Gate (Light & Dark, WCAG AA/AAA, 0 em-dash, 0 console/WebGL error), pembaruan `README.md` / `MCP.md`, dan paket rilis portable **Ortho v4.0.0**.
+  - [x] Verifikasi menyeluruh 51/51 `blood test`, validasi 5-sheet `.XLSX` berumus (Python `zipfile` + XML), audit penuh 4 blok Antislop Delivery Gate (Light & Dark, WCAG AA/AAA, 0 em-dash, 0 console/WebGL error), pembaruan `README.md` / `MCP.md`, dan paket rilis portable **Ortho v4.0.0** (`release/ortho-v4.0.0-windows-x64.zip`).
 
 ---
 

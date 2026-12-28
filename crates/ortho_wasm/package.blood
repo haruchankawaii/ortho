@@ -22,6 +22,7 @@ Package {
             "ortho_wasm_export_glb_shell",
             "ortho_wasm_export_ifc",
             "ortho_wasm_import_dxf",
+            "ortho_wasm_import_ifc",
             "ortho_wasm_generate",
         ]
     }

@@ -14,6 +14,8 @@
   "lot_width_mm": 6000,
   "lot_depth_mm": 12000,
   "lot_polygon": [],
+  "road_side": "front",
+  "slope_front_back_mm": 0,
   "zone": "jabodetabek",
   "next_id": 153,
   "active_floor": 0,
@@ -490,7 +492,8 @@
       "depth_mm": 2000,
       "rot_deg": 0,
       "label": "Kasur Queen",
-      "kind": "BedQueen"
+      "kind": "BedQueen",
+      "asset_id": ""
     },
     {
       "id": 51,
@@ -502,7 +505,8 @@
       "depth_mm": 2000,
       "rot_deg": 90,
       "label": "Kasur Single",
-      "kind": "BedSingle"
+      "kind": "BedSingle",
+      "asset_id": ""
     },
     {
       "id": 52,
@@ -514,7 +518,8 @@
       "depth_mm": 700,
       "rot_deg": 0,
       "label": "Kloset",
-      "kind": "ToiletSeated"
+      "kind": "ToiletSeated",
+      "asset_id": ""
     },
     {
       "id": 53,
@@ -526,7 +531,8 @@
       "depth_mm": 900,
       "rot_deg": 0,
       "label": "Shower",
-      "kind": "ShowerTray"
+      "kind": "ShowerTray",
+      "asset_id": ""
     },
     {
       "id": 54,
@@ -538,7 +544,8 @@
       "depth_mm": 850,
       "rot_deg": 90,
       "label": "Sofa 3-Seat",
-      "kind": "Sofa3Seat"
+      "kind": "Sofa3Seat",
+      "asset_id": ""
     },
     {
       "id": 55,
@@ -550,7 +557,8 @@
       "depth_mm": 550,
       "rot_deg": 90,
       "label": "Kompor",
-      "kind": "KitchenStove"
+      "kind": "KitchenStove",
+      "asset_id": ""
     },
     {
       "id": 56,
@@ -562,7 +570,8 @@
       "depth_mm": 550,
       "rot_deg": 90,
       "label": "Sink",
-      "kind": "KitchenSink"
+      "kind": "KitchenSink",
+      "asset_id": ""
     },
     {
       "id": 57,
@@ -574,7 +583,8 @@
       "depth_mm": 3200,
       "rot_deg": 0,
       "label": "Carport",
-      "kind": "CarportCar"
+      "kind": "CarportCar",
+      "asset_id": ""
     },
     {
       "id": 99,
@@ -586,7 +596,8 @@
       "depth_mm": 2800,
       "rot_deg": 0,
       "label": "Tangga Naik",
-      "kind": "StairsStraight"
+      "kind": "StairsStraight",
+      "asset_id": ""
     }
   ],
   "room_metas": [
@@ -1539,7 +1550,8 @@
           "depth_mm": 2000,
           "rot_deg": 0,
           "label": "Kasur Queen",
-          "kind": "BedQueen"
+          "kind": "BedQueen",
+          "asset_id": ""
         },
         {
           "id": 51,
@@ -1551,7 +1563,8 @@
           "depth_mm": 2000,
           "rot_deg": 90,
           "label": "Kasur Single",
-          "kind": "BedSingle"
+          "kind": "BedSingle",
+          "asset_id": ""
         },
         {
           "id": 52,
@@ -1563,7 +1576,8 @@
           "depth_mm": 700,
           "rot_deg": 0,
           "label": "Kloset",
-          "kind": "ToiletSeated"
+          "kind": "ToiletSeated",
+          "asset_id": ""
         },
         {
           "id": 53,
@@ -1575,7 +1589,8 @@
           "depth_mm": 900,
           "rot_deg": 0,
           "label": "Shower",
-          "kind": "ShowerTray"
+          "kind": "ShowerTray",
+          "asset_id": ""
         },
         {
           "id": 54,
@@ -1587,7 +1602,8 @@
           "depth_mm": 850,
           "rot_deg": 90,
           "label": "Sofa 3-Seat",
-          "kind": "Sofa3Seat"
+          "kind": "Sofa3Seat",
+          "asset_id": ""
         },
         {
           "id": 55,
@@ -1599,7 +1615,8 @@
           "depth_mm": 550,
           "rot_deg": 90,
           "label": "Kompor",
-          "kind": "KitchenStove"
+          "kind": "KitchenStove",
+          "asset_id": ""
         },
         {
           "id": 56,
@@ -1611,7 +1628,8 @@
           "depth_mm": 550,
           "rot_deg": 90,
           "label": "Sink",
-          "kind": "KitchenSink"
+          "kind": "KitchenSink",
+          "asset_id": ""
         },
         {
           "id": 57,
@@ -1623,7 +1641,8 @@
           "depth_mm": 3200,
           "rot_deg": 0,
           "label": "Carport",
-          "kind": "CarportCar"
+          "kind": "CarportCar",
+          "asset_id": ""
         },
         {
           "id": 99,
@@ -1635,7 +1654,8 @@
           "depth_mm": 2800,
           "rot_deg": 0,
           "label": "Tangga Naik",
-          "kind": "StairsStraight"
+          "kind": "StairsStraight",
+          "asset_id": ""
         }
       ],
       "room_metas": [
@@ -2414,7 +2434,8 @@
           "depth_mm": 2000,
           "rot_deg": 0,
           "label": "Kasur Utama",
-          "kind": "BedQueen"
+          "kind": "BedQueen",
+          "asset_id": ""
         },
         {
           "id": 140,
@@ -2426,7 +2447,8 @@
           "depth_mm": 2000,
           "rot_deg": 0,
           "label": "Kasur Anak",
-          "kind": "BedSingle"
+          "kind": "BedSingle",
+          "asset_id": ""
         },
         {
           "id": 141,
@@ -2438,7 +2460,8 @@
           "depth_mm": 2600,
           "rot_deg": 0,
           "label": "Tangga Turun",
-          "kind": "StairsStraight"
+          "kind": "StairsStraight",
+          "asset_id": ""
         },
         {
           "id": 142,
@@ -2450,7 +2473,8 @@
           "depth_mm": 700,
           "rot_deg": 0,
           "label": "Kloset Atas",
-          "kind": "ToiletSeated"
+          "kind": "ToiletSeated",
+          "asset_id": ""
         }
       ],
       "room_metas": [

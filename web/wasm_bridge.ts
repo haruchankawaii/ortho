@@ -535,6 +535,7 @@ interface OrthoExports {
   ortho_wasm_export_glb_shell: WasmFn
   ortho_wasm_export_ifc: WasmFn
   ortho_wasm_import_dxf: WasmFn
+  ortho_wasm_import_ifc: WasmFn
   ortho_wasm_generate: WasmFn
 }
 
@@ -655,6 +656,10 @@ export class OrthoEngine {
 
   importDxf(dxfText: string): PlanDoc {
     return this.callJson<PlanDoc>(this.api.ortho_wasm_import_dxf, dxfText)
+  }
+
+  importIfc(ifcText: string): PlanDoc {
+    return this.callJson<PlanDoc>(this.api.ortho_wasm_import_ifc, ifcText)
   }
 
   generate(spec: LayoutSpec): GeneratedVariantOut[] {
