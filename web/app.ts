@@ -118,6 +118,7 @@ let draggingWallId: number | null = null
 let dragWallLastWorld: PtMm = { x: 0, y: 0 }
 let draggingOpeningId: number | null = null
 let draggingOpeningHandle: "slide" | "start" | "end" | null = null
+let draggingSectionCut: "aa" | "bb" | null = null
 let dragInitialDoc: PlanDoc | null = null
 let dragMoved = false
 
@@ -3684,6 +3685,32 @@ function bindEvents() {
     const worldPt = currentSnap.pos
 
     if (tool === "select") {
+      // -1. Interactive Draggable Section Cut Markers (A-A red badges & B-B blue badges)
+      if (showNotes && snap.elevation && !e.shiftKey && !readOnlyShareMode) {
+        const b = snap.bounds
+        const cutY = snap.elevation.section_aa?.cut_y_mm
+        const cutX = snap.elevation.section_bb?.cut_y_mm
+        if (typeof cutY === "number") {
+          const a0 = worldToScreen({ x: b.min_x - 650, y: cutY })
+          const a1 = worldToScreen({ x: b.max_x + 650, y: cutY })
+          if (Math.hypot(a0.x - sx, a0.y - sy) <= 13 || Math.hypot(a1.x - sx, a1.y - sy) <= 13) {
+            draggingSectionCut = "aa"
+            dragInitialDoc = structuredClone(doc)
+            dragMoved = false
+            return
+          }
+        }
+        if (typeof cutX === "number") {
+          const b0 = worldToScreen({ x: cutX, y: b.min_y - 650 })
+          const b1 = worldToScreen({ x: cutX, y: b.max_y + 650 })
+          if (Math.hypot(b0.x - sx, b0.y - sy) <= 13 || Math.hypot(b1.x - sx, b1.y - sy) <= 13) {
+            draggingSectionCut = "bb"
+            dragInitialDoc = structuredClone(doc)
+            dragMoved = false
+            return
+          }
+        }
+      }
       // 0. Selected Opening interactive Slide / Width-Resize Grips
       if (selectedOpeningId != null && !e.shiftKey) {
         const op = snap.opening_renders.find(x => x.opening_id === selectedOpeningId)
@@ -4089,6 +4116,25 @@ function bindEvents() {
       radius_mm: snapRadiusMm,
     })
 
+    if (draggingSectionCut != null && !readOnlyShareMode) {
+      const snappedY = Math.max(100, Math.round(pointerWorld.y / 50) * 50)
+      const snappedX = Math.max(100, Math.round(pointerWorld.x / 50) * 50)
+      const cmd = draggingSectionCut === "aa"
+        ? { SetSectionCuts: { cut_y_mm: snappedY, cut_x_mm: -1 } }
+        : { SetSectionCuts: { cut_y_mm: -1, cut_x_mm: snappedX } }
+      const res = engine.apply(doc, cmd)
+      if (res.ok) {
+        doc = res.doc
+        snap = engine.evaluate(doc)
+        dragMoved = true
+        setFeedback(draggingSectionCut === "aa"
+          ? `Potongan A-A @ Y = ${(snappedY / 1000).toFixed(2)} m (TAMPAK & PDF sinkron)`
+          : `Potongan B-B @ X = ${(snappedX / 1000).toFixed(2)} m (TAMPAK & PDF sinkron)`)
+      }
+      renderCanvas()
+      return
+    }
+
     if (draggingVertexId != null) {
       const res = engine.apply(doc, { MoveVertex: { vertex_id: draggingVertexId, to: currentSnap.pos } })
       if (res.ok) {
@@ -4220,6 +4266,18 @@ function bindEvents() {
       marqueeStartScreen = null
       marqueeCurScreen = null
       renderCanvas()
+    }
+    if (draggingSectionCut != null) {
+      if (dragMoved && dragInitialDoc) {
+        undoStack.push(dragInitialDoc)
+        if (undoStack.length > 60) undoStack.shift()
+        redoStack.length = 0
+        try { localStorage.setItem("ortho_autosave_v1", JSON.stringify(doc)) } catch {}
+        setFeedback(`Garis potongan ${draggingSectionCut === "aa" ? "A-A" : "B-B"} disimpan (bisa di-Undo Ctrl+Z).`)
+      }
+      draggingSectionCut = null
+      dragInitialDoc = null
+      dragMoved = false
     }
     if (draggingVertexId != null || draggingFixtureId != null || draggingWallId != null || draggingOpeningId != null) {
       const msg = draggingVertexId != null

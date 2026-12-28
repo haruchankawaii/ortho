@@ -207,12 +207,12 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Tombol **`360°`** merekam tur orbit 6.5 detik ke `.webm` (`MediaRecorder` + `captureStream`) siap kirim WhatsApp langsung di browser tanpa server.
 
 ### #031 — Milestone 9.1: Garis Potongan Interaktif (`A–A` & `B–B`) yang Bisa Digeser di Denah 2D
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Field `section_cut_y_mm` & `section_cut_x_mm` + `EditCmd.SetSectionCuts` di kernel, drag langsung penanda merah `A` & biru `B` di Denah 2D dengan update instan ke mode `TAMPAK` dan PDF.
+  - [x] Field `section_cut_y_mm` & `section_cut_x_mm` + `EditCmd.SetSectionCuts` di kernel, drag langsung penanda merah `A` & biru `B` di Denah 2D dengan update instan ke mode `TAMPAK`, PDF, & Undo/Redo `Ctrl+Z`.
 
 ### #032 — Milestone 9.2: Konverter RAB → Daftar Belanja Toko Bangunan (AHSP SNI) & Pemisahan Material vs Upah
-- **Status:** Planned
+- **Status:** In Progress
 - **Target:**
   - [ ] Engine pure-Blood `crates/ortho_rab/shopping.blood`: konversi RAB ke satuan belanja nyata (**sak semen 50kg, m³ pasir/split/batu kali/hebel, batang besi D10/D8/D13 12m + kg, kawat bendrat, pail cat, dus keramik, batang baja ringan**) + rasio Material vs Upah Tukang, tab sub-view `Belanja Material`, ekspor `Belanja CSV`, & MCP `plan_shopping`.
 

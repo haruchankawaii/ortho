@@ -463,9 +463,9 @@ pub fn build_elevations(doc: ortho_core.PlanDoc) -> ElevationPack {
     }
 
     // -------------------------------------------------------------------------
-    // 2. CROSS-SECTION A-A (POTONGAN A-A — slicing horizontally through building center)
+    // 2. CROSS-SECTION A-A (POTONGAN A-A — slicing horizontally through building center or custom Y)
     // -------------------------------------------------------------------------
-    let cut_y = (g_min_y + g_max_y) / 2 + 250
+    let cut_y = if doc.section_cut_y_mm > 0 { doc.section_cut_y_mm } else { (g_min_y + g_max_y) / 2 + 250 }
     let s_rects: Vec<ElevRect> = []
     let s_polys: Vec<ElevPoly> = []
     let s_levels: Vec<ElevLevel> = []
@@ -741,9 +741,9 @@ pub fn build_elevations(doc: ortho_core.PlanDoc) -> ElevationPack {
     }
 
     // -------------------------------------------------------------------------
-    // 6. CROSS-SECTION B-B (POTONGAN B-B — slicing vertically at X = cut_x, looking East)
+    // 6. CROSS-SECTION B-B (POTONGAN B-B — slicing vertically at X = cut_x or custom X, looking East)
     // -------------------------------------------------------------------------
-    let cut_x = (g_min_x + g_max_x) / 2 + 150
+    let cut_x = if doc.section_cut_x_mm > 0 { doc.section_cut_x_mm } else { (g_min_x + g_max_x) / 2 + 150 }
     let sb_rects: Vec<ElevRect> = []
     let sb_polys: Vec<ElevPoly> = []
     let sb_levels: Vec<ElevLevel> = []

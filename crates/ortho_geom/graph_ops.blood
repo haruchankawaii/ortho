@@ -727,6 +727,12 @@ pub fn apply_command(
             doc.rev += 1
             "Finishing dinding #${wall_id} diperbarui"
         }
+        .SetSectionCuts { cut_y_mm, cut_x_mm } => {
+            if cut_y_mm >= 0 { doc.section_cut_y_mm = cut_y_mm }
+            if cut_x_mm >= 0 { doc.section_cut_x_mm = cut_x_mm }
+            doc.rev += 1
+            "Garis potongan diperbarui (A-A Y=${doc.section_cut_y_mm / 10}cm, B-B X=${doc.section_cut_x_mm / 10}cm)"
+        }
         .PlaceRoomModule { origin, module } => {
             let (w_mm, d_mm, title_lbl, floor_sku) = match module {
                 "kitchen_25x20" => (2500i64, 2000i64, "Dapur", "floor_keramik_40")

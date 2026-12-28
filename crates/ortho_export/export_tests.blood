@@ -180,6 +180,11 @@ test "4-side elevations and cross-sections A-A and B-B project openings and cut 
     }
     assert has_cut_aa
     assert has_cut_bb
+
+    let _ = ortho_geom.apply_command(mut doc, .SetSectionCuts { cut_y_mm: 4800, cut_x_mm: 2400 })?
+    let ep_custom = build_elevations(doc)
+    assert ep_custom.section_aa.cut_y_mm == 4800
+    assert ep_custom.section_bb.cut_y_mm == 2400
 }
 
 test "tropical facade elements (Canopy, StairsL/U, Railing, Roster) and mono-pitch roof export cleanly" {

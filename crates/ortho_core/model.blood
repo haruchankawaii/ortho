@@ -388,6 +388,8 @@ pub struct PlanDoc {
     pub north_deg: i32 = 0
     pub roof_style: str = "pelana"
     pub roof_finish: str = "terracotta"
+    pub section_cut_y_mm: i64 = 0
+    pub section_cut_x_mm: i64 = 0
     pub lot_width_mm: i64 = 6000
     pub lot_depth_mm: i64 = 12000
     pub lot_polygon: Vec<PtMm> = []

@@ -111,6 +111,8 @@ export interface PlanDoc {
   north_deg: number
   roof_style: string
   roof_finish?: string
+  section_cut_y_mm?: number
+  section_cut_x_mm?: number
   lot_width_mm: number
   lot_depth_mm: number
   lot_polygon?: PtMm[]

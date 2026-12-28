@@ -42,6 +42,7 @@ pub enum EditCmd {
     SetRoofStyle { style: str }
     SetRoofFinish { finish: str }
     SetWallFinish { wall_id: u64, finish: WallFinish }
+    SetSectionCuts { cut_y_mm: i64, cut_x_mm: i64 }
     PlaceRoomModule { origin: PtMm, module: str }
     MoveWall { wall_id: u64, dx: i64, dy: i64 }
     TransformSelection {
