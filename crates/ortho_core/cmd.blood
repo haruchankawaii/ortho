@@ -10,6 +10,7 @@ pub enum EditCmd {
     MirrorPlan { horizontal: bool }
     MoveVertex { vertex_id: u64, to: PtMm }
     DeleteWall { wall_id: u64 }
+    TrimWallAt { wall_id: u64, click: PtMm }
     UpdateWall { wall_id: u64, thickness_mm: i64, height_mm: i64, kind: WallKind }
     PlaceOpening { wall_id: u64, offset_mm: i64, width_mm: i64, height_mm: i64, code: str, kind: OpeningKind }
     UpdateOpening { opening_id: u64, offset_mm: i64, width_mm: i64, height_mm: i64, code: str, kind: OpeningKind }

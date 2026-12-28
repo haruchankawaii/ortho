@@ -52,6 +52,7 @@ priv fn split_wall_at(
         thickness_mm: w.thickness_mm
         height_mm: w.height_mm
         kind: w.kind
+        finish: w.finish
     })
 
     // Migrate hosted openings to the appropriate half
@@ -364,6 +365,77 @@ pub fn apply_command(
             doc.prune_orphan_vertices()
             doc.rev += 1
             "Deleted wall #${wall_id}"
+        }
+        .TrimWallAt { wall_id, click } => {
+            let .Some(wi) = doc.find_wall_idx(wall_id) else {
+                fail .NotFound { what: "wall", id: wall_id }
+            }
+            let w0 = doc.walls[wi]
+            let .Some((pa, pb)) = wall_endpoints(doc, w0) else {
+                fail .NotFound { what: "wall", id: wall_id }
+            }
+            // Collect interior cutting points from intersecting walls & near T-junctions
+            let cut_pts: Vec<ortho_core.PtMm> = []
+            for ow in doc.walls {
+                if ow.id == wall_id { continue }
+                let .Some((oa, ob)) = wall_endpoints(doc, ow) else { continue }
+                if seg_proper_intersect(pa, pb, oa, ob) is .Some(ix) {
+                    if point_strictly_on_seg(ix, pa, pb, 25) { cut_pts.push(ix) }
+                }
+                if point_strictly_on_seg(oa, pa, pb, 25) { cut_pts.push(oa) }
+                if point_strictly_on_seg(ob, pa, pb, 25) { cut_pts.push(ob) }
+            }
+            for v in doc.vertices {
+                if v.id != w0.a && v.id != w0.b && point_strictly_on_seg(v.pos, pa, pb, 25) {
+                    cut_pts.push(v.pos)
+                }
+            }
+
+            let target_del_id = wall_id
+            if !cut_pts.is_empty() {
+                // Split wall_id (and any created child segments) at every interior cut point
+                let piece_ids: Vec<u64> = [wall_id]
+                for cp in cut_pts {
+                    let cur_pieces = piece_ids.clone()
+                    for pid in cur_pieces {
+                        let .Some(pwi) = doc.find_wall_idx(pid) else { continue }
+                        let .Some((sa, sb)) = wall_endpoints(doc, doc.walls[pwi]) else { continue }
+                        if point_strictly_on_seg(cp, sa, sb, 25) {
+                            let before_len = doc.walls.len()
+                            split_wall_at(mut doc, pid, cp)
+                            if doc.walls.len() > before_len {
+                                piece_ids.push(doc.walls[doc.walls.len() - 1].id)
+                            }
+                            break
+                        }
+                    }
+                }
+                // Pick only the sub-segment closest to `click` to trim away!
+                let best_d: i64 = 1_000_000_000
+                for pid in piece_ids {
+                    let .Some(pwi) = doc.find_wall_idx(pid) else { continue }
+                    let .Some((sa, sb)) = wall_endpoints(doc, doc.walls[pwi]) else { continue }
+                    let pr = project_point_on_seg(click, sa, sb)
+                    if pr.dist_mm < best_d {
+                        best_d = pr.dist_mm
+                        target_del_id = pid
+                    }
+                }
+            }
+
+            let next_walls: Vec<ortho_core.Wall> = []
+            for w in doc.walls {
+                if w.id != target_del_id { next_walls.push(w) }
+            }
+            doc.walls = move next_walls
+            let next_ops: Vec<ortho_core.Opening> = []
+            for o in doc.openings {
+                if o.wall_id != target_del_id { next_ops.push(o.clone()) }
+            }
+            doc.openings = move next_ops
+            doc.prune_orphan_vertices()
+            doc.rev += 1
+            if cut_pts.is_empty() { "Trimmed/deleted wall #${target_del_id}" } else { "Trimmed wall segment #${target_del_id} at T/X junction" }
         }
         .UpdateWall { wall_id, thickness_mm, height_mm, kind } => {
             let .Some(wi) = doc.find_wall_idx(wall_id) else {

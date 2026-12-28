@@ -329,6 +329,59 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Engine **Multi-GLB Instancing WebGL2** (`viewer3d.ts` + `export_glb_shell` di `mesh3d.blood`): bangunan parametrik (dinding, plat, atap, tangga, kolam, bukaan 9-slice) tetap dinamis mengikuti ukuran real-time, sementara seluruh furnitur & aset interior dirender dari `.GLB` 1:1 dengan casting bayangan `2048px` PCF & pencahayaan PBR penuh.
   - [x] Tab Katalog Visual **`Aset`** dengan filter kategori, **Drag & Drop langsung ke kanvas 2D & viewport 3D**, **Auto-Align ke Dinding/Lantai/Plafon**, serta **Impor Aset `.GLB` Kustom (1:1)**.
 
+### #050 — Milestone 16.1: Auto-Trim Segmen T/X, Penggaris Kanvas, Tukar Bukaan & Klik-Edit Aset 3D
+- **Status:** Done
+- **Target:**
+  - [x] Perintah kernel `EditCmd.TrimWallAt` memotong segmen dinding tepat di perpotongan T/X (hanya membuang bagian yang diklik).
+  - [x] Penggaris tepi kanvas 2D (`m`/`cm`) + indikator posisi kursor presisi dan pengubah jenis bukaan langsung di `#opening-editor` (Pintu Tunggal / Ganda / Sliding / Archway / Jendela / Bovenlight).
+  - [x] Raycast klik-edit aset 1:1 langsung di Viewport 3D (Putar 90°, Geser 25cm arah mata angin, Duplikat, atau Hapus langsung di 3D).
+
+### #051 — Milestone 16.2: Kalkulator Tangga SNI (`ARCH009`) & Site Plan Kontur (Cut & Fill)
+- **Status:** Planned
+- **Target:**
+  - [ ] Kalkulator tangga SNI otomatis (jumlah anak tangga, *optrade*, *antrade*, & sudut kemiringan) + peringatan linter `ARCH009` bila tangga terlalu curam.
+  - [ ] Site Plan & Kontur Lahan (`road_side`: Depan / Hook 2 Jalan / Tusuk Sate, saluran drainase keliling, dan kemiringan kontur `slope_front_back_mm` dengan volume Cut & Fill otomatis masuk RAB).
+
+### #052 — Milestone 17.1: Kamera Interior Otomatis per Ruang & Mode Architectural Clay Model
+- **Status:** Planned
+- **Target:**
+  - [ ] Preset kamera 3D interior otomatis per ruangan dari poligon ruang (1-klik lompat ke *Ruang Tamu*, *Kamar Utama*, *Dapur*, *Kolam*).
+  - [ ] Mode presentasi **Architectural Clay / Maket Putih** di shader PBR 3D + lampu dinding eksterior taman.
+
+### #053 — Milestone 17.2: Komparasi 3D Split-Screen (Opsi A vs B) & Ekspor Panorama `360°`
+- **Status:** Planned
+- **Target:**
+  - [ ] Slider split-screen langsung di Viewport 3D untuk membandingkan Baseline Opsi A vs desain aktif B secara visual.
+  - [ ] Ekspor gambar panorama `360°` equirectangular (`2048x1024` PNG) langsung dari WebGL2 untuk pratinjau VR klien.
+
+### #054 — Milestone 18.1: Auto-Routing MEP & Kalkulator Daya PLN / Grup MCB
+- **Status:** Planned
+- **Target:**
+  - [ ] Perintah pure-Blood `EditCmd.AutoRouteMep` menghubungkan otomatis `MCB -> Saklar -> Lampu` serta `Kran/Sanitair -> Floor Drain -> Septictank`.
+  - [ ] Engine kalkulator daya listrik `VA` & rekomendasi daya PLN (`900 / 1300 / 2200 / 3500 VA`) + tabel grup MCB di tab `Audit` & MCP `plan_mep_summary`.
+
+### #055 — Milestone 18.2: Bar Bending Schedule (BBS SNI 2847) & PDF 10 Lembar PBG/IMB
+- **Status:** Planned
+- **Target:**
+  - [ ] Engine pure-Blood `crates/ortho_rab/bbs.blood` menghitung **Daftar Potong Besi 12m (BBS)** per elemen struktur (Footplat, Sloof, Kolom, Balok Induk, Dak) sebagai **Sheet ke-5** pada ekspor Excel `.XLSX`.
+  - [ ] Upgrade paket gambar kerja PDF 1.7 ke **10 Lembar PBG/IMB** (Lembar 9: Site Plan, Jalan, GSB & Drainase; Lembar 10: Detail Pintu/Jendela Skala 1:20 & Bar Bending Schedule).
+
+### #056 — Milestone 19.1: Smart Copilot v2 (*Auto-Fix* 1-Klik untuk ARCH / STR / PBG / IKLIM)
+- **Status:** Planned
+- **Target:**
+  - [ ] Tombol *"Simulasikan Auto-Fix Semua Temuan"* di Smart Copilot & tab `Audit` yang otomatis memperbaiki *floating column*, kolom bentang > 4.5m, pintu menabrak furnitur, lampu/floor drain hilang, dan ruang gelap WFR < 10% dengan pratinjau Diff & Delta RAB dalam 1 Undo.
+
+### #057 — Milestone 19.2: Impor `.IFC` (Round-Trip Open-BIM) & Pelacak Realisasi Proyek (Rencana vs Aktual)
+- **Status:** Planned
+- **Target:**
+  - [ ] Parser pure-Blood `crates/ortho_geom/ifc_import.blood` membaca file `.ifc` (IFC4 `IFCWALLSTANDARDCASE`, `IFCCOLUMN`, `IFCSPACE`) kembali ke `PlanDoc` untuk audit & RAB instan.
+  - [ ] Sub-tab pelacak realisasi progres mingguan Kurva-S & pengeluaran aktual vs anggaran RAB (deteksi *overbudget* lokal di `.ortho.json`).
+
+### #058 — Milestone 19.3: Audit Antislop Delivery Gate Penuh & Rilis Ortho v4.0.0
+- **Status:** Planned
+- **Target:**
+  - [ ] Verifikasi menyeluruh 50+ `blood test`, audit penuh 4 blok Antislop Delivery Gate (Light & Dark, WCAG AA/AAA, 0 em-dash, 0 console/WebGL error), pembaruan `README.md` / `MCP.md`, dan paket rilis portable **Ortho v4.0.0**.
+
 ---
 
 ## Backlog Polish Visual

@@ -167,6 +167,26 @@ test "DXF importer supports closed LWPOLYLINE rooms and curved ARC wall segments
     assert rooms.len() >= 1
 }
 
+test "TrimWallAt splits wall at T/X junction and removes only the clicked sub-segment" {
+    let doc = ortho_core.PlanDoc.empty("Trim Test", 6000, 6000)
+    // Add one continuous 6m horizontal wall and an unsplit crossing vertical cutter (raw)
+    let wid = doc.add_wall_raw(ortho_core.PtMm.new(0, 2000), ortho_core.PtMm.new(6000, 2000), 150, 3000, .Hebel100)
+    let _ = doc.add_wall_raw(ortho_core.PtMm.new(4000, 0), ortho_core.PtMm.new(4000, 4000), 150, 3000, .Hebel100)
+
+    // Trim the right overhanging tail (around x=5200) -> keeps [0..4000] intact!
+    let _ = apply_command(mut doc, .TrimWallAt { wall_id: wid, click: ortho_core.PtMm.new(5200, 2000) })?
+    assert doc.walls.len() == 2
+    let found_kept = false
+    for w in doc.walls {
+        if wall_endpoints(doc, w) is .Some((sa, sb)) {
+            if sa == ortho_core.PtMm.new(0, 2000) && sb == ortho_core.PtMm.new(4000, 2000) {
+                found_kept = true
+            }
+        }
+    }
+    assert found_kept
+}
+
 test "PlaceRoomModule stamps complete bathroom with walls, fixtures, and MEP atomically" {
     let doc = ortho_core.PlanDoc.empty("Stamp Test", 6000, 6000)
     let _ = apply_command(mut doc, .PlaceRoomModule {

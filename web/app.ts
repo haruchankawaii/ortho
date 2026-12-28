@@ -771,7 +771,11 @@ function setViewMode(next: "2d" | "elev" | "iso" | "3d") {
   renderCanvas()
 }
 
-let picked3DTarget: { kind: "wall"; wallId: number; floorIdx: number; floorName: string; finish: string } | { kind: "roof" } | null = null
+let picked3DTarget:
+  | { kind: "wall"; wallId: number; floorIdx: number; floorName: string; finish: string }
+  | { kind: "fixture"; fixtureId: number; floorIdx: number; floorName: string; label: string; rotDeg: number }
+  | { kind: "roof" }
+  | null = null
 
 function intersectRayBox(
   ox: number, oy: number, oz: number,
@@ -810,14 +814,33 @@ function handlePick3DRay(origin: [number, number, number], dir: [number, number,
 
   const floors = doc.floors && doc.floors.length > 1
     ? doc.floors.map((fl, idx) => idx === doc.active_floor
-      ? { name: doc.floor_name, elev: doc.floor_elevation_mm, walls: doc.walls, vertices: doc.vertices, idx }
-      : { name: fl.name, elev: fl.elevation_mm, walls: fl.walls, vertices: fl.vertices, idx })
-    : [{ name: doc.floor_name || "Lantai 1", elev: doc.floor_elevation_mm || 0, walls: doc.walls, vertices: doc.vertices, idx: 0 }]
+      ? { name: doc.floor_name, elev: doc.floor_elevation_mm, walls: doc.walls, vertices: doc.vertices, fixtures: doc.fixtures, idx }
+      : { name: fl.name, elev: fl.elevation_mm, walls: fl.walls, vertices: fl.vertices, fixtures: fl.fixtures, idx })
+    : [{ name: doc.floor_name || "Lantai 1", elev: doc.floor_elevation_mm || 0, walls: doc.walls, vertices: doc.vertices, fixtures: doc.fixtures, idx: 0 }]
 
   let roofMinX = Infinity, roofMaxX = -Infinity, roofMinZ = Infinity, roofMaxZ = -Infinity, roofTopY = 3.2
 
   for (const fl of floors) {
     const z0 = fl.elev * 0.001
+    // Test 1:1 3D Fixtures first (click sofa/bed/kitchen/car directly in 3D to rotate/nudge/delete!)
+    for (const f of fl.fixtures) {
+      const cat = (f.asset_id && assetCatalog.find(a => a.id === f.asset_id)) || assetCatalog.find(a => a.fixtureKind === f.kind)
+      const hw = Math.max(0.22, (f.width_mm || 800) * 0.0005)
+      const hd = Math.max(0.22, (f.depth_mm || 600) * 0.0005)
+      const fh = Math.max(0.55, (cat?.height_mm || 1100) * 0.001)
+      const fy0 = z0 + ((cat?.mount_z_mm || 0) * 0.001)
+      const fx = f.pos.x * 0.001, fz = -f.pos.y * 0.001
+      const rad = (f.rot_deg * Math.PI) / 180
+      const c = Math.cos(rad), s = Math.sin(rad)
+      const rx = ox - fx, rz = oz - fz
+      const lx = rx * c - rz * s, lz = rx * s + rz * c
+      const ldx = dx * c - dz * s, ldz = dx * s + dz * c
+      const fHit = intersectRayBox(lx, oy, lz, ldx, dy, ldz, -hw, hw, fy0, fy0 + fh, -hd, hd)
+      if (fHit !== null && fHit < bestT) {
+        bestT = fHit
+        bestHit = { kind: "fixture", fixtureId: f.id, floorIdx: fl.idx, floorName: fl.name, label: f.label || f.kind, rotDeg: f.rot_deg }
+      }
+    }
     for (const w of fl.walls) {
       if (w.kind === "SiteBoundary") continue
       const va = fl.vertices.find(v => v.id === w.a)
@@ -875,6 +898,81 @@ function render3DMatBar() {
     return
   }
   bar.classList.remove("hidden")
+  if (picked3DTarget.kind === "fixture") {
+    const target = picked3DTarget
+    bar.innerHTML = `
+      <div class="v3d-mat-head mono">
+        <span>3D ASET 1:1 · ${target.label} (${target.rotDeg}°)</span>
+        <button id="v3d-mat-close" type="button" class="btn-flat mono" style="padding:1px 5px">x</button>
+      </div>
+      <div class="v3d-mat-row mono">
+        <button id="v3d-fix-rot" type="button" class="v3d-fin-btn">Putar 90°</button>
+        <button id="v3d-fix-l" type="button" class="v3d-fin-btn" title="Geser Kiri 25cm">Kiri</button>
+        <button id="v3d-fix-r" type="button" class="v3d-fin-btn" title="Geser Kanan 25cm">Kanan</button>
+        <button id="v3d-fix-u" type="button" class="v3d-fin-btn" title="Geser Atas 25cm">Atas</button>
+        <button id="v3d-fix-d" type="button" class="v3d-fin-btn" title="Geser Bawah 25cm">Bawah</button>
+        <button id="v3d-fix-dup" type="button" class="v3d-fin-btn">Duplikat</button>
+        <button id="v3d-fix-del" type="button" class="v3d-fin-btn" style="color:var(--accent-fg)">Hapus</button>
+      </div>
+    `
+    const runOnFixtureFloor = (fn: (cur: PlanDoc) => PlanDoc | null, msg: string) => {
+      const prevFloor = doc.active_floor
+      let cur = structuredClone(doc)
+      if (target.floorIdx !== prevFloor && cur.floors.length > target.floorIdx) {
+        const sw = engine.apply(cur, { SwitchFloor: { floor_index: target.floorIdx } })
+        if (sw.ok) cur = normalizeDoc(sw.doc)
+      }
+      const next = fn(cur)
+      if (!next) return
+      cur = next
+      if (target.floorIdx !== prevFloor && cur.floors.length > prevFloor) {
+        const sw2 = engine.apply(cur, { SwitchFloor: { floor_index: prevFloor } })
+        if (sw2.ok) cur = normalizeDoc(sw2.doc)
+      }
+      commitDoc(cur, msg)
+      render3DMatBar()
+    }
+    const nudge = (dxMm: number, dyMm: number, dRot: number, lbl: string) => {
+      runOnFixtureFloor(cur => {
+        const f = cur.fixtures.find(x => x.id === target.fixtureId)
+        if (!f) return null
+        const nRot = ((f.rot_deg + dRot) % 360 + 360) % 360
+        const r = engine.apply(cur, { MoveFixture: { fixture_id: f.id, to: { x: f.pos.x + dxMm, y: f.pos.y + dyMm }, rot_deg: nRot } })
+        if (r.ok) {
+          picked3DTarget = { ...target, rotDeg: nRot }
+          return normalizeDoc(r.doc)
+        }
+        return null
+      }, `${target.label}: ${lbl} (3D + 2D sinkron).`)
+    }
+    $("v3d-fix-rot").onclick = () => nudge(0, 0, 90, "diputar 90 derajat")
+    $("v3d-fix-l").onclick = () => nudge(-250, 0, 0, "digeser kiri 25cm")
+    $("v3d-fix-r").onclick = () => nudge(250, 0, 0, "digeser kanan 25cm")
+    $("v3d-fix-u").onclick = () => nudge(0, 250, 0, "digeser atas 25cm")
+    $("v3d-fix-d").onclick = () => nudge(0, -250, 0, "digeser bawah 25cm")
+    $("v3d-fix-dup").onclick = () => {
+      runOnFixtureFloor(cur => {
+        const f = cur.fixtures.find(x => x.id === target.fixtureId)
+        if (!f) return null
+        const r = engine.apply(cur, {
+          PlaceFixture: { pos: { x: f.pos.x + 500, y: f.pos.y }, width_mm: f.width_mm, depth_mm: f.depth_mm, rot_deg: f.rot_deg, label: f.label, kind: f.kind },
+        })
+        return r.ok ? normalizeDoc(r.doc) : null
+      }, `${target.label} diduplikasi 1:1.`)
+    }
+    $("v3d-fix-del").onclick = () => {
+      runOnFixtureFloor(cur => {
+        const r = engine.apply(cur, { DeleteFixture: { fixture_id: target.fixtureId } })
+        if (r.ok) {
+          picked3DTarget = null
+          return normalizeDoc(r.doc)
+        }
+        return null
+      }, `${target.label} dihapus dari 3D & 2D.`)
+    }
+    $("v3d-mat-close").onclick = () => { picked3DTarget = null; render3DMatBar() }
+    return
+  }
   if (picked3DTarget.kind === "wall") {
     const target = picked3DTarget
     const finishes: [string, string][] = [
@@ -1706,6 +1804,9 @@ function syncEntityEditors() {
     const o = doc.openings.find(x => x.id === selectedOpeningId)
     if (o) {
       oEd.classList.remove("hidden")
+      const kindKey = typeof o.kind === "string" ? o.kind : Object.keys(o.kind || {})[0] || "DoorSingle"
+      const kSel = document.getElementById("op-edit-kind") as HTMLSelectElement | null
+      if (kSel) kSel.value = kindKey
       $<HTMLInputElement>("op-edit-code").value = o.code
       $<HTMLInputElement>("op-edit-offset").value = String(Math.round(o.offset_mm / 10))
       $<HTMLInputElement>("op-edit-w").value = String(Math.round(o.width_mm / 10))
@@ -3298,6 +3399,81 @@ function renderCanvas() {
     ctx.fillRect(sp.x - 2, sp.y - 2, 4, 4)
   }
   ctx.restore()
+  drawEdgeRulers(w, h, pal)
+}
+
+function drawEdgeRulers(w: number, h: number, pal: ReturnType<typeof getCanvasPalette>) {
+  const rs = 18
+  const stepMm = zoom > 0.08 ? 500 : zoom > 0.035 ? 1000 : 2000
+  const subStep = stepMm / 2
+  const bg = themeMode === "dark" ? "#17181B" : "#FFFFFF"
+  const ruleLine = themeMode === "dark" ? "#2A2C32" : "#DFDFD8"
+  ctx.save()
+  ctx.fillStyle = bg
+  ctx.fillRect(0, 0, w, rs)
+  ctx.fillRect(0, 0, rs, h)
+  ctx.strokeStyle = ruleLine
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.moveTo(0, rs + 0.5); ctx.lineTo(w, rs + 0.5)
+  ctx.moveTo(rs + 0.5, 0); ctx.lineTo(rs + 0.5, h)
+  ctx.stroke()
+
+  ctx.font = '600 8.5px "IBM Plex Mono", Consolas, monospace'
+  ctx.fillStyle = pal.muted
+  ctx.strokeStyle = pal.muted
+
+  const worldLeft = Math.floor((0 - camX) / zoom / subStep) * subStep
+  const worldRight = Math.ceil((w - camX) / zoom / subStep) * subStep
+  ctx.textAlign = "left"
+  for (let wx = worldLeft; wx <= worldRight; wx += subStep) {
+    const sx = camX + wx * zoom
+    if (sx < rs + 4 || sx > w) continue
+    const isMaj = Math.abs(wx % stepMm) < 1
+    ctx.beginPath()
+    ctx.moveTo(sx, isMaj ? 4 : 11)
+    ctx.lineTo(sx, rs)
+    ctx.stroke()
+    if (isMaj) {
+      ctx.fillText(`${(wx / 1000).toFixed(stepMm < 1000 ? 1 : 0)}m`, sx + 2, 10)
+    }
+  }
+
+  const worldBot = Math.floor((camY - h) / zoom / subStep) * subStep
+  const worldTop = Math.ceil((camY - 0) / zoom / subStep) * subStep
+  for (let wy = worldBot; wy <= worldTop; wy += subStep) {
+    const sy = camY - wy * zoom
+    if (sy < rs + 4 || sy > h) continue
+    const isMaj = Math.abs(wy % stepMm) < 1
+    ctx.beginPath()
+    ctx.moveTo(isMaj ? 4 : 11, sy)
+    ctx.lineTo(rs, sy)
+    ctx.stroke()
+    if (isMaj) {
+      ctx.save()
+      ctx.translate(10, sy - 2)
+      ctx.rotate(-Math.PI / 2)
+      ctx.fillText(`${(wy / 1000).toFixed(stepMm < 1000 ? 1 : 0)}m`, 0, 0)
+      ctx.restore()
+    }
+  }
+
+  // Live vermilion cursor indicator ticks on top & left rulers
+  const curS = worldToScreen(currentSnap.pos)
+  ctx.strokeStyle = "#C92A0E"
+  ctx.lineWidth = 1.5
+  if (curS.x >= rs && curS.x <= w) {
+    ctx.beginPath(); ctx.moveTo(curS.x, 0); ctx.lineTo(curS.x, rs); ctx.stroke()
+  }
+  if (curS.y >= rs && curS.y <= h) {
+    ctx.beginPath(); ctx.moveTo(0, curS.y); ctx.lineTo(rs, curS.y); ctx.stroke()
+  }
+  ctx.fillStyle = bg
+  ctx.fillRect(0, 0, rs, rs)
+  ctx.fillStyle = pal.ink
+  ctx.textAlign = "center"
+  ctx.fillText("m", rs * 0.5, 12)
+  ctx.restore()
 }
 
 function renderElevationCanvas(w: number, h: number) {
@@ -4818,7 +4994,7 @@ function bindEvents() {
       const hitFix = hitTestFixture(pointerWorld)
       if (hitFix != null) { runCmd({ DeleteFixture: { fixture_id: hitFix } }); return }
       const hitW = currentSnap.wall_id ?? hitTestWall(pointerWorld)
-      if (hitW != null) { runCmd({ DeleteWall: { wall_id: hitW } }) }
+      if (hitW != null) { runCmd({ TrimWallAt: { wall_id: hitW, click: pointerWorld } }) }
     }
   })
 
@@ -5861,6 +6037,15 @@ function bindEvents() {
     if (selectedOpeningId == null) return
     const o = doc.openings.find(x => x.id === selectedOpeningId)
     if (!o) return
+    const kindSel = ($<HTMLSelectElement>("op-edit-kind")?.value || "")
+    const prevSwing = o.kind?.DoorSingle?.swing || o.kind?.DoorDouble?.swing || "LeftIn"
+    let nextKind: any = o.kind
+    if (kindSel === "DoorSingle") nextKind = { DoorSingle: { swing: prevSwing } }
+    else if (kindSel === "DoorDouble") nextKind = { DoorDouble: { swing: prevSwing } }
+    else if (kindSel === "DoorSliding") nextKind = "DoorSliding"
+    else if (kindSel === "Archway") nextKind = "Archway"
+    else if (kindSel === "Window") nextKind = { Window: { sill_mm: o.kind?.Window?.sill_mm ?? 900 } }
+    else if (kindSel === "Vent") nextKind = { Vent: { sill_mm: o.kind?.Vent?.sill_mm ?? 2100 } }
     runCmd({
       UpdateOpening: {
         opening_id: o.id,
@@ -5868,7 +6053,7 @@ function bindEvents() {
         offset_mm: Math.max(0, Math.round((Number($<HTMLInputElement>("op-edit-offset").value) || 0) * 10)),
         width_mm: Math.max(300, Math.round((Number($<HTMLInputElement>("op-edit-w").value) || 80) * 10)),
         height_mm: Math.max(300, Math.round((Number($<HTMLInputElement>("op-edit-h").value) || 210) * 10)),
-        kind: o.kind,
+        kind: nextKind,
       },
     })
   }
