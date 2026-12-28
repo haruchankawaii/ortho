@@ -175,12 +175,12 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Upgrade PDF 1.7 ke **6 Lembar** (*Lembar 6/6: ORTHO PROPOSAL — 4 kartu KPI, Ringkasan PBG KDB/KLB/KDH/GSB, Grafik Kurva-S Vektor, Rekomendasi Termin 30/35/30/5%, Tabel 7 Tahap, & Blok Tanda Tangan Klien/Perancang*) + tombol **`Proposal PDF`** di tab `Jadwal` + uji ekstraksi `pkg/pdf` & verifikasi visual sampel 6 lembar.
 
 ### #026 — Milestone 7.1: Multi-Proyek Workspace Manager, Riwayat Revisi & Modul Kustom
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Manajer banyak proyek lokal (`IndexedDB` / `localStorage`) dengan daftar proyek, duplikat, snapshot revisi (`Rev 1 / Rev 2 / Final`), dan **Simpan Seleksi sebagai Modul Kustom**.
+  - [x] Manajer banyak proyek lokal (`localStorage` `ortho_workspace_projects_v1` & `ortho_revisions_v1`) dengan modal Swiss **`Proyek`** (Simpan/Buka/Duplikat/Hapus proyek + Snapshot Revisi `Rev 1 / Rev 2 / Final` + delta RAB + Pulihkan) serta **Simpan Seleksi sebagai Modul Kustom (`ortho_custom_blocks_v1`)** yang dapat ditempel ulang secara atomik di proyek mana pun.
 
 ### #027 — Milestone 7.2: Katalog Harga AHSP CSV Impor/Ekspor, MCP v1.0 & Rilis v1.0.0
-- **Status:** Planned
+- **Status:** In Progress
 - **Target:**
   - [ ] Impor/ekspor katalog harga material kustom (`.csv`/`.json`), perluasan MCP (`plan_pbg`, `plan_schedule`, `plan_set_material`), dan rilis portable **Ortho v1.0.0**.
 

@@ -889,6 +889,72 @@ button:active { transform: translateY(0.5px); }
 .pbg-v { font-size: 13px; font-weight: 800; color: var(--ink); margin-top: 2px; }
 .pbg-lim { font-size: 9.5px; color: var(--muted); }
 
+/* Multi-Project Manager, Revisions & Custom Blocks */
+.proj-bar {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 8px;
+}
+.proj-bar input {
+  flex: 1;
+  min-width: 0;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--rule-strong);
+  padding: 6px 9px;
+  font-size: 12px;
+}
+.proj-bar input:focus { border-color: var(--accent); background: var(--surface); outline: none; }
+.proj-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow-y: auto;
+  border-top: 1px solid var(--rule);
+}
+.proj-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 6px;
+  border-bottom: 1px solid var(--rule);
+}
+.proj-row:hover { background: var(--paper); }
+.proj-info { min-width: 0; }
+.proj-name { font-size: 12.5px; font-weight: 700; color: var(--ink); }
+.proj-meta { font-size: 10px; color: var(--muted); margin-top: 2px; }
+.proj-actions { display: flex; gap: 5px; flex-shrink: 0; }
+.proj-actions button { padding: 4px 7px; font-size: 10px; }
+.proj-empty { padding: 10px 4px; font-size: 11px; color: var(--muted); }
+
+.custom-blocks-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+.custom-block-chip {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--rule-strong);
+  background: var(--surface-alt);
+}
+.custom-block-chip .cb-stamp {
+  padding: 4px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.custom-block-chip .cb-stamp:hover { background: var(--ink); color: #FFFFFF; }
+.custom-block-chip .cb-del {
+  padding: 4px 6px;
+  font-size: 10px;
+  color: var(--muted);
+  border-left: 1px solid var(--rule);
+}
+.custom-block-chip .cb-del:hover { background: var(--accent); color: #FFFFFF; }
+
 /* Hairline Ledger Rows (Zero boxed cards!) */
 .ledger-list {
   display: flex;
@@ -1126,14 +1192,14 @@ button:active { transform: translateY(0.5px); }
 }
 
 @media (max-width: 1280px) {
-  .brand { padding: 0 8px; gap: 5px; }
-  .ctrl-cell { padding: 0 4px; }
-  .ctrl-cell select { max-width: 102px; font-size: 10.5px; }
-  .btn-flat { padding: 5px 4px; font-size: 10px; }
-  #btn-generator { padding: 4px 5px; font-size: 10px; }
-  .sep-v { margin: 0 2px; }
-  .export-strip { margin-left: 3px; }
-  .export-strip button { padding: 5px 5.5px; font-size: 10px; }
+  .brand { padding: 0 7px; gap: 4px; }
+  .ctrl-cell { padding: 0 3px; }
+  .ctrl-cell select { max-width: 88px; font-size: 10px; }
+  .btn-flat { padding: 4px 3.5px; font-size: 10px; }
+  #btn-generator { padding: 4px 4.5px; font-size: 10px; }
+  .sep-v { margin: 0 1px; }
+  .export-strip { margin-left: 2px; }
+  .export-strip button { padding: 5px 5px; font-size: 9.8px; }
   .workspace { grid-template-columns: 52px 1fr 312px; }
   .tool-options { padding: 4px 10px; gap: 8px; }
   .layer-btn { padding: 3px 5px; font-size: 9px; }

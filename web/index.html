@@ -64,6 +64,7 @@
       </div>
 
       <nav class="topbar-right" aria-label="Aksi dokumen dan ekspor">
+        <button id="btn-projects" type="button" class="btn-flat mono" title="Manajer Multi-Proyek Lokal &amp; Riwayat Revisi">Proyek</button>
         <button id="btn-share-link" type="button" class="btn-flat mono" title="Buat &amp; salin link pratinjau klien (Read-Only, tanpa backend)">Share</button>
         <button id="btn-generator" type="button" class="btn-outline mono" title="Parametric Auto-Layout Generator — buat 3 variasi denah otomatis dari ukuran lahan">Auto</button>
         <button id="btn-theme" type="button" class="btn-flat mono" title="Ganti Tema: Archival Paper (Terang) / Drafting Slate (Gelap)">DARK</button>
@@ -508,6 +509,8 @@
             <button type="button" class="btn-outline mono stamp-quick-btn" data-mod="kitchen_25x20">+ Dapur 2.5x2m</button>
             <button type="button" class="btn-outline mono stamp-quick-btn" data-mod="bedroom_30x30">+ KT 3x3m</button>
           </div>
+          <div id="custom-blocks-list" class="custom-blocks-list"></div>
+          <button id="btn-open-projects-tab" type="button" class="btn-outline full mono" style="margin-top:8px">Manajer Proyek &amp; Riwayat Revisi</button>
 
           <div class="section-hdr mono">01 / KOP GAMBAR PROYEK</div>
           <div class="prop-form">
@@ -626,6 +629,33 @@
         </div>
 
         <div id="gen-results" class="gen-grid"></div>
+      </div>
+    </div>
+
+    <!-- Multi-Project Workspace Manager & Revision History Modal -->
+    <div id="projects-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="projects-modal-title">
+      <div class="modal-box">
+        <div class="modal-head">
+          <div>
+            <div class="micro-label mono">00 / LOCAL WORKSPACE &amp; VERSIONING</div>
+            <h2 id="projects-modal-title" class="modal-title">Manajer Proyek &amp; Riwayat Revisi</h2>
+          </div>
+          <button id="btn-proj-close" type="button" class="btn-outline mono" aria-label="Tutup modal proyek">ESC / X</button>
+        </div>
+
+        <div class="section-hdr mono" style="margin-top:12px">01 / PROYEK LOKAL TERSIMPAN</div>
+        <div class="proj-bar">
+          <input id="proj-save-name" type="text" placeholder="Nama proyek baru / pembaruan..." />
+          <button id="btn-proj-save" type="button" class="btn-vermilion mono">+ Simpan Proyek Aktif</button>
+        </div>
+        <div id="proj-list" class="proj-list"></div>
+
+        <div class="section-hdr mono" style="margin-top:16px">02 / SNAPSHOT REVISI (REV 1 / REV 2 / FINAL)</div>
+        <div class="proj-bar">
+          <input id="rev-save-label" type="text" placeholder="Label revisi (mis. Rev 1 - Denah Awal)" />
+          <button id="btn-rev-save" type="button" class="btn-ink mono">+ Simpan Snapshot Revisi</button>
+        </div>
+        <div id="rev-list" class="proj-list"></div>
       </div>
     </div>
   </div>

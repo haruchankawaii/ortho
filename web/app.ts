@@ -151,6 +151,33 @@ interface RabBaseline {
   total_idr: number
   lines: Record<string, number>
 }
+interface SavedProject {
+  id: string
+  name: string
+  updatedAt: string
+  floorCount: number
+  areaM2: string
+  rabFormatted: string
+  doc: PlanDoc
+}
+interface ProjectRevision {
+  id: string
+  projectTitle: string
+  label: string
+  createdAt: string
+  rabIdr: number
+  rabFormatted: string
+  doc: PlanDoc
+}
+interface CustomBlock {
+  id: string
+  name: string
+  walls: { a: PtMm; b: PtMm; thickness_mm: number; height_mm: number; kind: string; finish?: string }[]
+  fixtures: { pos: PtMm; width_mm: number; depth_mm: number; rot_deg: number; label: string; kind: string }[]
+  columns: { pos: PtMm; width_mm: number; depth_mm: number; height_mm: number; kind: string }[]
+  mep_nodes: { pos: PtMm; kind: string; circuit: string }[]
+}
+let customBlocks: CustomBlock[] = []
 let rabBaseline: RabBaseline | null = null
 let lastGeneratedVariants: GeneratedVariantOut[] = []
 let readOnlyShareMode = false
@@ -291,6 +318,169 @@ function normalizeDoc(raw: PlanDoc): PlanDoc {
   if (!raw.roof_style) raw.roof_style = "pelana"
   if (!raw.roof_finish) raw.roof_finish = "terracotta"
   return raw
+}
+
+function loadSavedProjects(): SavedProject[] {
+  try {
+    const raw = localStorage.getItem("ortho_workspace_projects_v1")
+    return raw ? (JSON.parse(raw) as SavedProject[]) : []
+  } catch { return [] }
+}
+function saveSavedProjects(list: SavedProject[]) {
+  try { localStorage.setItem("ortho_workspace_projects_v1", JSON.stringify(list)) } catch {}
+}
+function loadRevisions(): ProjectRevision[] {
+  try {
+    const raw = localStorage.getItem("ortho_revisions_v1")
+    return raw ? (JSON.parse(raw) as ProjectRevision[]) : []
+  } catch { return [] }
+}
+function saveRevisions(list: ProjectRevision[]) {
+  try { localStorage.setItem("ortho_revisions_v1", JSON.stringify(list)) } catch {}
+}
+function loadCustomBlocks(): CustomBlock[] {
+  try {
+    const raw = localStorage.getItem("ortho_custom_blocks_v1")
+    return raw ? (JSON.parse(raw) as CustomBlock[]) : []
+  } catch { return [] }
+}
+function saveCustomBlocks(list: CustomBlock[]) {
+  try { localStorage.setItem("ortho_custom_blocks_v1", JSON.stringify(list)) } catch {}
+}
+
+function renderCustomBlocksPanel() {
+  const el = document.getElementById("custom-blocks-list")
+  if (!el) return
+  if (customBlocks.length === 0) {
+    el.innerHTML = ""
+    return
+  }
+  el.innerHTML = customBlocks.map(b => `
+    <span class="custom-block-chip mono">
+      <button type="button" class="cb-stamp" data-cbid="${b.id}" title="Tempelkan modul kustom '${b.name}'">+ ${b.name}</button>
+      <button type="button" class="cb-del" data-cbdel="${b.id}" title="Hapus modul kustom">x</button>
+    </span>
+  `).join("")
+  el.querySelectorAll<HTMLButtonElement>(".cb-stamp").forEach(btn => {
+    btn.onclick = () => {
+      fixtureKind = `custom:${btn.dataset.cbid}`
+      setViewMode("2d")
+      setTool("fixture")
+      setFeedback(`Klik di kanvas untuk menempelkan ${btn.textContent?.trim()}.`)
+    }
+  })
+  el.querySelectorAll<HTMLButtonElement>(".cb-del").forEach(btn => {
+    btn.onclick = () => {
+      customBlocks = customBlocks.filter(x => x.id !== btn.dataset.cbdel)
+      saveCustomBlocks(customBlocks)
+      renderCustomBlocksPanel()
+    }
+  })
+}
+
+function saveSelectionAsCustomBlock() {
+  if (multiCount() === 0) return
+  const pts: PtMm[] = []
+  const selWalls: CustomBlock["walls"] = []
+  const selFix: CustomBlock["fixtures"] = []
+  const selCols: CustomBlock["columns"] = []
+  const selMep: CustomBlock["mep_nodes"] = []
+
+  for (const wid of multiWalls) {
+    const w = doc.walls.find(x => x.id === wid)
+    const va = w && doc.vertices.find(v => v.id === w.a)
+    const vb = w && doc.vertices.find(v => v.id === w.b)
+    if (w && va && vb) {
+      pts.push(va.pos, vb.pos)
+      selWalls.push({ a: { ...va.pos }, b: { ...vb.pos }, thickness_mm: w.thickness_mm, height_mm: w.height_mm, kind: w.kind, finish: w.finish })
+    }
+  }
+  for (const fid of multiFixtures) {
+    const f = doc.fixtures.find(x => x.id === fid)
+    if (f) {
+      pts.push(f.pos)
+      selFix.push({ pos: { ...f.pos }, width_mm: f.width_mm, depth_mm: f.depth_mm, rot_deg: f.rot_deg, label: f.label, kind: f.kind })
+    }
+  }
+  for (const cid of multiColumns) {
+    const c = doc.columns.find(x => x.id === cid)
+    if (c) {
+      pts.push(c.pos)
+      selCols.push({ pos: { ...c.pos }, width_mm: c.width_mm, depth_mm: c.depth_mm, height_mm: c.height_mm, kind: c.kind })
+    }
+  }
+  for (const mid of multiMepNodes) {
+    const m = doc.mep_nodes.find(x => x.id === mid)
+    if (m) {
+      pts.push(m.pos)
+      selMep.push({ pos: { ...m.pos }, kind: m.kind, circuit: m.circuit })
+    }
+  }
+  if (pts.length === 0) return
+  const minX = Math.min(...pts.map(p => p.x))
+  const minY = Math.min(...pts.map(p => p.y))
+  const block: CustomBlock = {
+    id: `cb_${Date.now()}`,
+    name: `Blok ${customBlocks.length + 1}`,
+    walls: selWalls.map(w => ({ ...w, a: { x: w.a.x - minX, y: w.a.y - minY }, b: { x: w.b.x - minX, y: w.b.y - minY } })),
+    fixtures: selFix.map(f => ({ ...f, pos: { x: f.pos.x - minX, y: f.pos.y - minY } })),
+    columns: selCols.map(c => ({ ...c, pos: { x: c.pos.x - minX, y: c.pos.y - minY } })),
+    mep_nodes: selMep.map(m => ({ ...m, pos: { x: m.pos.x - minX, y: m.pos.y - minY } })),
+  }
+  customBlocks.push(block)
+  saveCustomBlocks(customBlocks)
+  renderCustomBlocksPanel()
+  switchTab("props")
+  setFeedback(`Modul kustom '${block.name}' disimpan (${selWalls.length} dinding, ${selFix.length} furnitur, ${selCols.length} kolom, ${selMep.length} MEP).`)
+}
+
+function stampCustomBlock(block: CustomBlock, origin: PtMm) {
+  if (readOnlyShareMode) {
+    setFeedback("Mode Pratinjau Read-Only: klik 'Duplikat & Edit' untuk mengubah denah.", true)
+    return
+  }
+  let cur = structuredClone(doc)
+  let okAny = false
+  for (const w of block.walls) {
+    const res = engine.apply(cur, {
+      AddWall: {
+        a: { x: origin.x + w.a.x, y: origin.y + w.a.y },
+        b: { x: origin.x + w.b.x, y: origin.y + w.b.y },
+        thickness_mm: w.thickness_mm,
+        height_mm: w.height_mm,
+        kind: w.kind,
+      },
+    })
+    if (res.ok) { cur = normalizeDoc(res.doc); okAny = true }
+  }
+  for (const f of block.fixtures) {
+    const res = engine.apply(cur, {
+      PlaceFixture: {
+        pos: { x: origin.x + f.pos.x, y: origin.y + f.pos.y },
+        width_mm: f.width_mm,
+        depth_mm: f.depth_mm,
+        rot_deg: f.rot_deg,
+        label: f.label,
+        kind: f.kind,
+      },
+    })
+    if (res.ok) { cur = normalizeDoc(res.doc); okAny = true }
+  }
+  for (const c of block.columns) {
+    const res = engine.apply(cur, {
+      PlaceColumn: { pos: { x: origin.x + c.pos.x, y: origin.y + c.pos.y }, kind: c.kind },
+    })
+    if (res.ok) { cur = normalizeDoc(res.doc); okAny = true }
+  }
+  for (const m of block.mep_nodes) {
+    const res = engine.apply(cur, {
+      PlaceMepNode: { pos: { x: origin.x + m.pos.x, y: origin.y + m.pos.y }, kind: m.kind, circuit: m.circuit },
+    })
+    if (res.ok) { cur = normalizeDoc(res.doc); okAny = true }
+  }
+  if (okAny) {
+    commitDoc(cur, `Modul kustom '${block.name}' ditempelkan.`)
+  }
 }
 
 function multiCount(): number {
@@ -626,6 +816,7 @@ function renderToolOptions() {
         <button id="btn-multi-copy" type="button" class="btn-outline mono">Salin</button>
         <button id="btn-multi-rot" type="button" class="btn-outline mono">Putar 90°</button>
         <button id="btn-multi-arr" type="button" class="btn-outline mono">Array x3</button>
+        <button id="btn-multi-save-block" type="button" class="btn-outline mono" title="Simpan elemen terpilih sebagai Modul Kustom">Simpan Blok</button>
         <button id="btn-multi-del" type="button" class="btn-vermilion mono">Hapus</button>
         <button id="btn-multi-clr" type="button" class="btn-flat mono" title="Batalkan seleksi (Esc)">x</button>
       `
@@ -635,6 +826,7 @@ function renderToolOptions() {
       $("btn-multi-copy").onclick = () => runMultiTransform("copy")
       $("btn-multi-rot").onclick = () => runMultiTransform("rotate", 90)
       $("btn-multi-arr").onclick = () => runMultiTransform("array", 0, 3)
+      $("btn-multi-save-block").onclick = saveSelectionAsCustomBlock
       $("btn-multi-del").onclick = () => runMultiTransform("delete")
       $("btn-multi-clr").onclick = () => { clearSelection(); renderCanvas() }
     } else {
@@ -3544,6 +3736,9 @@ function bindEvents() {
     if (tool === "fixture") {
       if (fixtureKind.startsWith("mod:")) {
         runCmd({ PlaceRoomModule: { origin: worldPt, module: fixtureKind.slice(4) } })
+      } else if (fixtureKind.startsWith("custom:")) {
+        const blk = customBlocks.find(b => b.id === fixtureKind.slice(7))
+        if (blk) stampCustomBlock(blk, worldPt)
       } else {
         runCmd({ PlaceFixture: { pos: worldPt, width_mm: 0, depth_mm: 0, rot_deg: fixtureRotDeg, label: fixtureKind, kind: fixtureKind } })
       }
@@ -3910,7 +4105,11 @@ function bindEvents() {
     }
 
     const k = e.key.toLowerCase()
-    if (k === "escape") { setTool("select"); clearSelection() }
+    if (k === "escape") {
+      $("gen-modal").classList.add("hidden")
+      $("projects-modal").classList.add("hidden")
+      setTool("select"); clearSelection()
+    }
     else if (k === "s") setTool("select")
     else if (k === "w") setTool("wall")
     else if (k === "b") setTool("rect")
@@ -4169,6 +4368,151 @@ function bindEvents() {
     if (e.target === $("gen-modal")) closeGenModal()
   })
 
+  // Multi-Project Workspace Manager & Revision History Modal
+  const openProjectsModal = () => {
+    $<HTMLInputElement>("proj-save-name").value = doc.title || "Proyek Baru"
+    const revs = loadRevisions()
+    $<HTMLInputElement>("rev-save-label").value = `Rev ${revs.length + 1}`
+    renderProjectsModal()
+    $("projects-modal").classList.remove("hidden")
+  }
+  const closeProjectsModal = () => $("projects-modal").classList.add("hidden")
+  const renderProjectsModal = () => {
+    const projs = loadSavedProjects()
+    const projEl = $("proj-list")
+    if (projs.length === 0) {
+      projEl.innerHTML = `<div class="proj-empty mono">Belum ada proyek lokal tersimpan. Klik "+ Simpan Proyek Aktif" di atas.</div>`
+    } else {
+      projEl.innerHTML = projs.map(p => `
+        <div class="proj-row">
+          <div class="proj-info">
+            <div class="proj-name">${p.name}</div>
+            <div class="proj-meta mono">${p.areaM2} m2 · ${p.floorCount} Lt · ${p.rabFormatted} · ${p.updatedAt}</div>
+          </div>
+          <div class="proj-actions mono">
+            <button type="button" class="btn-ink proj-open-btn" data-pid="${p.id}">Buka</button>
+            <button type="button" class="btn-outline proj-dup-btn" data-pid="${p.id}">Duplikat</button>
+            <button type="button" class="btn-flat proj-del-btn" data-pid="${p.id}">Hapus</button>
+          </div>
+        </div>
+      `).join("")
+      projEl.querySelectorAll<HTMLButtonElement>(".proj-open-btn").forEach(b => {
+        b.onclick = () => {
+          const item = loadSavedProjects().find(x => x.id === b.dataset.pid)
+          if (!item) return
+          clearSelection()
+          commitDoc(normalizeDoc(structuredClone(item.doc)), `Membuka proyek '${item.name}'.`)
+          closeProjectsModal()
+          fitToView()
+        }
+      })
+      projEl.querySelectorAll<HTMLButtonElement>(".proj-dup-btn").forEach(b => {
+        b.onclick = () => {
+          const all = loadSavedProjects()
+          const item = all.find(x => x.id === b.dataset.pid)
+          if (!item) return
+          const copy: SavedProject = {
+            ...structuredClone(item),
+            id: `p_${Date.now()}`,
+            name: `${item.name} (Salinan)`,
+            updatedAt: new Date().toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short" }),
+          }
+          all.unshift(copy)
+          saveSavedProjects(all)
+          renderProjectsModal()
+          setFeedback(`Proyek diduplikasi sebagai '${copy.name}'.`)
+        }
+      })
+      projEl.querySelectorAll<HTMLButtonElement>(".proj-del-btn").forEach(b => {
+        b.onclick = () => {
+          saveSavedProjects(loadSavedProjects().filter(x => x.id !== b.dataset.pid))
+          renderProjectsModal()
+        }
+      })
+    }
+
+    const revs = loadRevisions()
+    const revEl = $("rev-list")
+    if (revs.length === 0) {
+      revEl.innerHTML = `<div class="proj-empty mono">Belum ada snapshot revisi. Simpan "Rev 1" sebelum mengubah desain besar.</div>`
+    } else {
+      revEl.innerHTML = revs.map(rv => {
+        const diff = snap.rab.total_idr - rv.rabIdr
+        const dTxt = diff === 0 ? "sama" : diff > 0 ? `+Rp ${diff.toLocaleString("id-ID")} saat ini` : `-Rp ${Math.abs(diff).toLocaleString("id-ID")} saat ini`
+        return `
+          <div class="proj-row">
+            <div class="proj-info">
+              <div class="proj-name">${rv.label} <span class="mono" style="font-size:10px;color:var(--muted)">(${rv.projectTitle})</span></div>
+              <div class="proj-meta mono">${rv.rabFormatted} · ${dTxt} · ${rv.createdAt}</div>
+            </div>
+            <div class="proj-actions mono">
+              <button type="button" class="btn-ink rev-rest-btn" data-rid="${rv.id}">Pulihkan</button>
+              <button type="button" class="btn-flat rev-del-btn" data-rid="${rv.id}">Hapus</button>
+            </div>
+          </div>
+        `
+      }).join("")
+      revEl.querySelectorAll<HTMLButtonElement>(".rev-rest-btn").forEach(b => {
+        b.onclick = () => {
+          const item = loadRevisions().find(x => x.id === b.dataset.rid)
+          if (!item) return
+          clearSelection()
+          commitDoc(normalizeDoc(structuredClone(item.doc)), `Memulihkan snapshot '${item.label}'.`)
+          closeProjectsModal()
+          fitToView()
+        }
+      })
+      revEl.querySelectorAll<HTMLButtonElement>(".rev-del-btn").forEach(b => {
+        b.onclick = () => {
+          saveRevisions(loadRevisions().filter(x => x.id !== b.dataset.rid))
+          renderProjectsModal()
+        }
+      })
+    }
+  }
+  $("btn-projects").onclick = openProjectsModal
+  $("btn-open-projects-tab").onclick = openProjectsModal
+  $("btn-proj-close").onclick = closeProjectsModal
+  $("projects-modal").addEventListener("click", e => {
+    if (e.target === $("projects-modal")) closeProjectsModal()
+  })
+  $("btn-proj-save").onclick = () => {
+    const name = $<HTMLInputElement>("proj-save-name").value.trim() || doc.title || "Proyek Ortho"
+    const all = loadSavedProjects()
+    const entry: SavedProject = {
+      id: `p_${Date.now()}`,
+      name,
+      updatedAt: new Date().toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short" }),
+      floorCount: snap.rab.floor_count || 1,
+      areaM2: (snap.rab.total_floor_m2_x100 / 100).toFixed(1),
+      rabFormatted: snap.rab.total_formatted,
+      doc: structuredClone(doc),
+    }
+    const existingIdx = all.findIndex(x => x.name.toLowerCase() === name.toLowerCase())
+    if (existingIdx >= 0) all[existingIdx] = { ...entry, id: all[existingIdx].id }
+    else all.unshift(entry)
+    saveSavedProjects(all)
+    renderProjectsModal()
+    setFeedback(`Proyek '${name}' tersimpan di Workspace lokal (${all.length} proyek).`)
+  }
+  $("btn-rev-save").onclick = () => {
+    const revs = loadRevisions()
+    const label = $<HTMLInputElement>("rev-save-label").value.trim() || `Rev ${revs.length + 1}`
+    revs.unshift({
+      id: `r_${Date.now()}`,
+      projectTitle: doc.title || "Proyek",
+      label,
+      createdAt: new Date().toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short" }),
+      rabIdr: snap.rab.total_idr,
+      rabFormatted: snap.rab.total_formatted,
+      doc: structuredClone(doc),
+    })
+    saveRevisions(revs)
+    $<HTMLInputElement>("rev-save-label").value = `Rev ${revs.length + 1}`
+    renderProjectsModal()
+    setFeedback(`Snapshot '${label}' (${snap.rab.total_formatted}) disimpan.`)
+  }
+
   $("btn-save-json").onclick = () => {
     downloadBlob(JSON.stringify(doc, null, 2), "proyek.ortho.json", "application/json")
     setFeedback("Disimpan ke proyek.ortho.json")
@@ -4387,6 +4731,8 @@ async function boot() {
       const savedBase = localStorage.getItem("ortho_rab_baseline_v1")
       if (savedBase) rabBaseline = JSON.parse(savedBase) as RabBaseline
     } catch {}
+    customBlocks = loadCustomBlocks()
+    renderCustomBlocksPanel()
     bindEvents()
     syncStatusChips()
     renderToolOptions()
