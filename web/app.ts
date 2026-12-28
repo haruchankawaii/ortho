@@ -4266,6 +4266,66 @@ function bindEvents() {
     setFeedback("Baseline A dihapus.")
   }
 
+  // Custom AHSP Price Catalog CSV Export / Import
+  $("btn-export-prices").onclick = () => {
+    const rows = ["sku,category,label,unit,unit_price_idr"]
+    for (const l of snap.rab.lines) {
+      const safeLbl = `"${String(l.label).replace(/"/g, '""')}"`
+      rows.push(`${l.sku},${l.category},${safeLbl},${l.unit},${l.unit_price_idr}`)
+    }
+    downloadBlob("\uFEFF" + rows.join("\r\n"), "ortho-harga-ahsp.csv", "text/csv;charset=utf-8")
+    setFeedback(`Katalog harga AHSP (${snap.rab.lines.length} item) diekspor ke ortho-harga-ahsp.csv.`)
+  }
+  $("btn-import-prices").onclick = () => $("price-import-input").click()
+  $<HTMLInputElement>("price-import-input").onchange = async e => {
+    const file = (e.target as HTMLInputElement).files?.[0]
+    if (!file) return
+    try {
+      const txt = (await file.text()).replace(/^\uFEFF/, "")
+      const pairs: { sku: string; price: number }[] = []
+      if (file.name.toLowerCase().endsWith(".json")) {
+        const parsed = JSON.parse(txt)
+        if (Array.isArray(parsed)) {
+          for (const it of parsed) {
+            if (it?.sku && typeof it.unit_price_idr === "number") pairs.push({ sku: String(it.sku), price: Math.round(it.unit_price_idr) })
+          }
+        } else if (parsed && typeof parsed === "object") {
+          for (const [k, v] of Object.entries(parsed)) {
+            if (typeof v === "number") pairs.push({ sku: k, price: Math.round(v) })
+          }
+        }
+      } else {
+        const lines = txt.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
+        for (const ln of lines) {
+          if (ln.toLowerCase().startsWith("sku,")) continue
+          // Parse first field as SKU and last numeric field as unit_price_idr
+          const firstComma = ln.indexOf(",")
+          const lastComma = ln.lastIndexOf(",")
+          if (firstComma > 0 && lastComma >= firstComma) {
+            const sku = ln.slice(0, firstComma).replace(/^"|"$/g, "").trim()
+            const rawPrice = ln.slice(lastComma + 1).replace(/[^0-9]/g, "")
+            const price = Number(rawPrice)
+            if (sku && Number.isFinite(price) && price > 0) pairs.push({ sku, price })
+          }
+        }
+      }
+      if (pairs.length === 0) {
+        setFeedback("Tidak ada baris sku/harga valid di file AHSP.", true)
+      } else {
+        let cur = structuredClone(doc)
+        let applied = 0
+        for (const p of pairs) {
+          const res = engine.apply(cur, { SetPriceOverride: { sku: p.sku, unit_price_idr: p.price } })
+          if (res.ok) { cur = normalizeDoc(res.doc); applied++ }
+        }
+        if (applied > 0) commitDoc(cur, `Mengimpor ${applied} harga satuan AHSP dari '${file.name}'.`)
+      }
+    } catch {
+      setFeedback("Gagal membaca file katalog harga AHSP (.csv / .json).", true)
+    }
+    ;(e.target as HTMLInputElement).value = ""
+  }
+
   // Shareable Read-Only Client Link (#share=gz:...)
   $("btn-share-link").onclick = async () => {
     try {
@@ -4743,7 +4803,7 @@ async function boot() {
     }
     setFeedback(readOnlyShareMode
       ? "Mode Pratinjau Klien (Read-Only) dimuat dari link share."
-      : "Ortho v0.3 siap (Blood Wasm + WebGL 3D + Offline PWA aktif).")
+      : "Ortho v1.0 siap (Blood Wasm + 3D PBR + Audit PBG + Offline PWA aktif).")
   } catch (err) {
     setFeedback(`Gagal memuat ortho.wasm: ${err}`, true)
     console.error(err)

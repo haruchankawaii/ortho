@@ -180,9 +180,9 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Manajer banyak proyek lokal (`localStorage` `ortho_workspace_projects_v1` & `ortho_revisions_v1`) dengan modal Swiss **`Proyek`** (Simpan/Buka/Duplikat/Hapus proyek + Snapshot Revisi `Rev 1 / Rev 2 / Final` + delta RAB + Pulihkan) serta **Simpan Seleksi sebagai Modul Kustom (`ortho_custom_blocks_v1`)** yang dapat ditempel ulang secara atomik di proyek mana pun.
 
 ### #027 — Milestone 7.2: Katalog Harga AHSP CSV Impor/Ekspor, MCP v1.0 & Rilis v1.0.0
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Impor/ekspor katalog harga material kustom (`.csv`/`.json`), perluasan MCP (`plan_pbg`, `plan_schedule`, `plan_set_material`), dan rilis portable **Ortho v1.0.0**.
+  - [x] Impor/ekspor katalog harga satuan material AHSP kustom (`Ekspor Harga` `.csv` / `Impor Harga` `.csv` & `.json`) di tab `RAB`, perluasan **MCP v1.0** (`plan_pbg`, `plan_schedule`, `plan_set_material`, ekspor `schedule_csv` & PDF 6 lembar), update PWA `ortho-v1.0.0`, serta paket rilis portable **Ortho v1.0.0** (`scripts/build-release.ps1`).
 
 ---
 

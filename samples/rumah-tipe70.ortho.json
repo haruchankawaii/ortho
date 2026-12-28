@@ -7,8 +7,10 @@
   "scale_denom": 100,
   "north_deg": 0,
   "roof_style": "pelana",
+  "roof_finish": "terracotta",
   "lot_width_mm": 6000,
   "lot_depth_mm": 12000,
+  "lot_polygon": [],
   "zone": "jabodetabek",
   "next_id": 153,
   "active_floor": 0,
@@ -135,7 +137,8 @@
       "b": 2,
       "thickness_mm": 50,
       "height_mm": 1000,
-      "kind": "SiteBoundary"
+      "kind": "SiteBoundary",
+      "finish": "PlasterWhite"
     },
     {
       "id": 5,
@@ -143,7 +146,8 @@
       "b": 4,
       "thickness_mm": 50,
       "height_mm": 1000,
-      "kind": "SiteBoundary"
+      "kind": "SiteBoundary",
+      "finish": "PlasterWhite"
     },
     {
       "id": 7,
@@ -151,7 +155,8 @@
       "b": 6,
       "thickness_mm": 50,
       "height_mm": 1000,
-      "kind": "SiteBoundary"
+      "kind": "SiteBoundary",
+      "finish": "PlasterWhite"
     },
     {
       "id": 10,
@@ -159,7 +164,8 @@
       "b": 9,
       "thickness_mm": 50,
       "height_mm": 1000,
-      "kind": "SiteBoundary"
+      "kind": "SiteBoundary",
+      "finish": "PlasterWhite"
     },
     {
       "id": 12,
@@ -167,7 +173,8 @@
       "b": 11,
       "thickness_mm": 50,
       "height_mm": 1000,
-      "kind": "SiteBoundary"
+      "kind": "SiteBoundary",
+      "finish": "PlasterWhite"
     },
     {
       "id": 14,
@@ -175,7 +182,8 @@
       "b": 11,
       "thickness_mm": 50,
       "height_mm": 1000,
-      "kind": "SiteBoundary"
+      "kind": "SiteBoundary",
+      "finish": "PlasterWhite"
     },
     {
       "id": 16,
@@ -183,7 +191,8 @@
       "b": 15,
       "thickness_mm": 150,
       "height_mm": 3200,
-      "kind": "Hebel100"
+      "kind": "Hebel100",
+      "finish": "PlasterWhite"
     },
     {
       "id": 17,
@@ -191,7 +200,8 @@
       "b": 4,
       "thickness_mm": 150,
       "height_mm": 3200,
-      "kind": "Hebel100"
+      "kind": "Hebel100",
+      "finish": "PlasterWhite"
     },
     {
       "id": 19,
@@ -199,7 +209,8 @@
       "b": 18,
       "thickness_mm": 150,
       "height_mm": 3200,
-      "kind": "Hebel100"
+      "kind": "Hebel100",
+      "finish": "PlasterWhite"
     },
     {
       "id": 21,
@@ -207,7 +218,8 @@
       "b": 20,
       "thickness_mm": 150,
       "height_mm": 3200,
-      "kind": "Hebel100"
+      "kind": "Hebel100",
+      "finish": "PlasterWhite"
     },
     {
       "id": 22,
@@ -215,7 +227,8 @@
       "b": 8,
       "thickness_mm": 150,
       "height_mm": 3200,
-      "kind": "Hebel100"
+      "kind": "Hebel100",
+      "finish": "PlasterWhite"
     },
     {
       "id": 24,
@@ -223,7 +236,8 @@
       "b": 23,
       "thickness_mm": 150,
       "height_mm": 3200,
-      "kind": "Hebel100"
+      "kind": "Hebel100",
+      "finish": "PlasterWhite"
     },
     {
       "id": 25,
@@ -231,7 +245,8 @@
       "b": 13,
       "thickness_mm": 150,
       "height_mm": 3200,
-      "kind": "Hebel100"
+      "kind": "Hebel100",
+      "finish": "PlasterWhite"
     },
     {
       "id": 27,
@@ -239,7 +254,8 @@
       "b": 26,
       "thickness_mm": 150,
       "height_mm": 3200,
-      "kind": "Hebel100"
+      "kind": "Hebel100",
+      "finish": "PlasterWhite"
     },
     {
       "id": 28,
@@ -247,7 +263,8 @@
       "b": 13,
       "thickness_mm": 150,
       "height_mm": 3200,
-      "kind": "Hebel100"
+      "kind": "Hebel100",
+      "finish": "PlasterWhite"
     },
     {
       "id": 30,
@@ -255,7 +272,8 @@
       "b": 29,
       "thickness_mm": 120,
       "height_mm": 3200,
-      "kind": "Hebel100"
+      "kind": "Hebel100",
+      "finish": "PlasterWhite"
     },
     {
       "id": 32,
@@ -263,7 +281,8 @@
       "b": 31,
       "thickness_mm": 120,
       "height_mm": 3200,
-      "kind": "Hebel100"
+      "kind": "Hebel100",
+      "finish": "PlasterWhite"
     },
     {
       "id": 34,
@@ -271,7 +290,8 @@
       "b": 33,
       "thickness_mm": 120,
       "height_mm": 3200,
-      "kind": "Hebel100"
+      "kind": "Hebel100",
+      "finish": "PlasterWhite"
     },
     {
       "id": 35,
@@ -279,7 +299,8 @@
       "b": 23,
       "thickness_mm": 120,
       "height_mm": 3200,
-      "kind": "Hebel100"
+      "kind": "Hebel100",
+      "finish": "PlasterWhite"
     },
     {
       "id": 36,
@@ -287,7 +308,8 @@
       "b": 29,
       "thickness_mm": 120,
       "height_mm": 3200,
-      "kind": "Hebel100"
+      "kind": "Hebel100",
+      "finish": "PlasterWhite"
     },
     {
       "id": 37,
@@ -295,7 +317,8 @@
       "b": 33,
       "thickness_mm": 120,
       "height_mm": 3200,
-      "kind": "Hebel100"
+      "kind": "Hebel100",
+      "finish": "PlasterWhite"
     },
     {
       "id": 38,
@@ -303,7 +326,8 @@
       "b": 26,
       "thickness_mm": 120,
       "height_mm": 3200,
-      "kind": "Partition90"
+      "kind": "Partition90",
+      "finish": "PlasterWhite"
     }
   ],
   "openings": [
@@ -1157,7 +1181,8 @@
           "b": 2,
           "thickness_mm": 50,
           "height_mm": 1000,
-          "kind": "SiteBoundary"
+          "kind": "SiteBoundary",
+          "finish": "PlasterWhite"
         },
         {
           "id": 5,
@@ -1165,7 +1190,8 @@
           "b": 4,
           "thickness_mm": 50,
           "height_mm": 1000,
-          "kind": "SiteBoundary"
+          "kind": "SiteBoundary",
+          "finish": "PlasterWhite"
         },
         {
           "id": 7,
@@ -1173,7 +1199,8 @@
           "b": 6,
           "thickness_mm": 50,
           "height_mm": 1000,
-          "kind": "SiteBoundary"
+          "kind": "SiteBoundary",
+          "finish": "PlasterWhite"
         },
         {
           "id": 10,
@@ -1181,7 +1208,8 @@
           "b": 9,
           "thickness_mm": 50,
           "height_mm": 1000,
-          "kind": "SiteBoundary"
+          "kind": "SiteBoundary",
+          "finish": "PlasterWhite"
         },
         {
           "id": 12,
@@ -1189,7 +1217,8 @@
           "b": 11,
           "thickness_mm": 50,
           "height_mm": 1000,
-          "kind": "SiteBoundary"
+          "kind": "SiteBoundary",
+          "finish": "PlasterWhite"
         },
         {
           "id": 14,
@@ -1197,7 +1226,8 @@
           "b": 11,
           "thickness_mm": 50,
           "height_mm": 1000,
-          "kind": "SiteBoundary"
+          "kind": "SiteBoundary",
+          "finish": "PlasterWhite"
         },
         {
           "id": 16,
@@ -1205,7 +1235,8 @@
           "b": 15,
           "thickness_mm": 150,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 17,
@@ -1213,7 +1244,8 @@
           "b": 4,
           "thickness_mm": 150,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 19,
@@ -1221,7 +1253,8 @@
           "b": 18,
           "thickness_mm": 150,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 21,
@@ -1229,7 +1262,8 @@
           "b": 20,
           "thickness_mm": 150,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 22,
@@ -1237,7 +1271,8 @@
           "b": 8,
           "thickness_mm": 150,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 24,
@@ -1245,7 +1280,8 @@
           "b": 23,
           "thickness_mm": 150,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 25,
@@ -1253,7 +1289,8 @@
           "b": 13,
           "thickness_mm": 150,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 27,
@@ -1261,7 +1298,8 @@
           "b": 26,
           "thickness_mm": 150,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 28,
@@ -1269,7 +1307,8 @@
           "b": 13,
           "thickness_mm": 150,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 30,
@@ -1277,7 +1316,8 @@
           "b": 29,
           "thickness_mm": 120,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 32,
@@ -1285,7 +1325,8 @@
           "b": 31,
           "thickness_mm": 120,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 34,
@@ -1293,7 +1334,8 @@
           "b": 33,
           "thickness_mm": 120,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 35,
@@ -1301,7 +1343,8 @@
           "b": 23,
           "thickness_mm": 120,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 36,
@@ -1309,7 +1352,8 @@
           "b": 29,
           "thickness_mm": 120,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 37,
@@ -1317,7 +1361,8 @@
           "b": 33,
           "thickness_mm": 120,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 38,
@@ -1325,7 +1370,8 @@
           "b": 26,
           "thickness_mm": 120,
           "height_mm": 3200,
-          "kind": "Partition90"
+          "kind": "Partition90",
+          "finish": "PlasterWhite"
         }
       ],
       "openings": [
@@ -2136,7 +2182,8 @@
           "b": 101,
           "thickness_mm": 150,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 104,
@@ -2144,7 +2191,8 @@
           "b": 103,
           "thickness_mm": 150,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 106,
@@ -2152,7 +2200,8 @@
           "b": 105,
           "thickness_mm": 150,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 108,
@@ -2160,7 +2209,8 @@
           "b": 107,
           "thickness_mm": 150,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 110,
@@ -2168,7 +2218,8 @@
           "b": 109,
           "thickness_mm": 150,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 112,
@@ -2176,7 +2227,8 @@
           "b": 111,
           "thickness_mm": 150,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 114,
@@ -2184,7 +2236,8 @@
           "b": 113,
           "thickness_mm": 150,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 115,
@@ -2192,7 +2245,8 @@
           "b": 111,
           "thickness_mm": 150,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 117,
@@ -2200,7 +2254,8 @@
           "b": 116,
           "thickness_mm": 120,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 119,
@@ -2208,7 +2263,8 @@
           "b": 118,
           "thickness_mm": 120,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 120,
@@ -2216,7 +2272,8 @@
           "b": 109,
           "thickness_mm": 120,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 121,
@@ -2224,7 +2281,8 @@
           "b": 116,
           "thickness_mm": 120,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         },
         {
           "id": 122,
@@ -2232,7 +2290,8 @@
           "b": 113,
           "thickness_mm": 120,
           "height_mm": 3200,
-          "kind": "Hebel100"
+          "kind": "Hebel100",
+          "finish": "PlasterWhite"
         }
       ],
       "openings": [

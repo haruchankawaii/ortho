@@ -43,3 +43,27 @@ test "MCP AI Copilot end-to-end: 2-story tipe70 + price override + floor switch 
         assert std.sys.Fs.exists("villa-lt2.pdf")?
     }
 }
+
+test "MCP v1.0 tools: plan_pbg, plan_schedule, plan_set_material, and schedule_csv export" {
+    provide { std.sys.MemFs } {
+        let p = handle_tool("plan_preset", r#"{"preset":"tipe45","out_path":"p10.ortho.json"}"#)
+        assert !p.is_error()
+
+        let pbg = handle_tool("plan_pbg", r#"{"path":"p10.ortho.json"}"#)
+        assert !pbg.is_error()
+
+        let sch = handle_tool("plan_schedule", r#"{"path":"p10.ortho.json"}"#)
+        assert !sch.is_error()
+
+        let first_wid = ortho_core.preset_tipe45().walls[0].id
+        let mat_one = handle_tool("plan_set_material", "{\"path\":\"p10.ortho.json\",\"wall_id\":${first_wid},\"finish\":\"TerracottaBrick\",\"roof_finish\":\"charcoal\"}")
+        assert !mat_one.is_error()
+
+        let mat_all = handle_tool("plan_set_material", r#"{"path":"p10.ortho.json","finish":"AndesiteStone"}"#)
+        assert !mat_all.is_error()
+
+        let ex = handle_tool("plan_export", r#"{"path":"p10.ortho.json","format":"schedule_csv","out_path":"kurva-s.csv"}"#)
+        assert !ex.is_error()
+        assert std.sys.Fs.exists("kurva-s.csv")?
+    }
+}

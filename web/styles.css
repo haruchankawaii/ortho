@@ -661,8 +661,9 @@ button:active { transform: translateY(0.5px); }
 
 .rab-compare-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   margin-top: 12px;
 }
 .rab-compare-actions button {

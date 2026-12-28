@@ -20,7 +20,7 @@
             <rect x="13" y="3" width="8" height="8" fill="#E63312" />
           </svg>
           <h1 class="brand-name">ORTHO</h1>
-          <span class="brand-meta mono">0.3 / WASM</span>
+          <span class="brand-meta mono">1.0 / WASM</span>
         </div>
 
         <label class="ctrl-cell">
@@ -335,6 +335,9 @@
             <div class="rab-compare-actions">
               <button id="btn-save-baseline" type="button" class="btn-outline mono" title="Simpan RAB saat ini sebagai Baseline A untuk perbandingan biaya A/B">Simpan Opsi A</button>
               <button id="btn-clear-baseline" type="button" class="btn-flat mono hidden" title="Hapus Baseline A">Hapus A</button>
+              <button id="btn-export-prices" type="button" class="btn-flat mono" title="Unduh katalog harga satuan proyek (CSV AHSP)">Ekspor Harga</button>
+              <button id="btn-import-prices" type="button" class="btn-flat mono" title="Impor katalog harga satuan kustom (.csv / .json)">Impor Harga</button>
+              <input id="price-import-input" type="file" accept=".csv,.json" hidden />
             </div>
             <div id="rab-delta-banner" class="rab-delta-banner mono hidden"></div>
           </section>

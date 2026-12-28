@@ -43,6 +43,14 @@ priv struct GenArgs {
 }
 
 @derive(std.Json)
+priv struct MaterialArgs {
+    pub path: str
+    pub wall_id: u64 = 0
+    pub finish: str = ""
+    pub roof_finish: str = ""
+}
+
+@derive(std.Json)
 priv struct InspectOut {
     pub title: str
     pub floor_name: str
@@ -75,9 +83,12 @@ priv fn save_plan(path: str, doc: ortho_core.PlanDoc) needs { std.sys.Fs } fails
 pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
     let s_path = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"}},"required":["path"]}"#)?
     let s_path_lint = s_path.clone()
+    let s_path_pbg = s_path.clone()
+    let s_path_sched = s_path.clone()
     let s_preset = mcp.Schema.parse(r#"{"type":"object","properties":{"preset":{"type":"string"},"out_path":{"type":"string"}},"required":["preset","out_path"]}"#)?
     let s_apply = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"cmd":{"type":"object"}},"required":["path","cmd"]}"#)?
     let s_rab = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"zone":{"type":"string"}},"required":["path"]}"#)?
+    let s_mat = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"wall_id":{"type":"integer"},"finish":{"type":"string"},"roof_finish":{"type":"string"}},"required":["path"]}"#)?
     let s_export = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"format":{"type":"string"},"out_path":{"type":"string"},"paper":{"type":"string"}},"required":["path","format","out_path"]}"#)?
     let s_gen = mcp.Schema.parse(r#"{"type":"object","properties":{"lot_width_mm":{"type":"integer"},"lot_depth_mm":{"type":"integer"},"bedrooms":{"type":"integer"},"floors":{"type":"integer"},"has_carport":{"type":"boolean"},"zone":{"type":"string"},"out_path":{"type":"string"}},"required":["out_path"]}"#)?
 
@@ -85,10 +96,13 @@ pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
         mcp.Tool.new("plan_preset", "Create a new Ortho floor plan file from a residential preset (tipe45, tipe70, tipe36, studio, empty).", move s_preset),
         mcp.Tool.new("plan_generate", "Generate a valid 0-error parametric residential floor plan from lot size, bedrooms, and story count.", move s_gen),
         mcp.Tool.new("plan_inspect", "Inspect an Ortho floor plan: returns active floor info, detected rooms with m2 areas, architectural/MEP lint report, and exact Rupiah RAB.", move s_path),
-        mcp.Tool.new("plan_apply", "Apply any EditCmd (AddWall, AddWallRect, FilletWalls, MirrorPlan, PlaceOpening, UpdateOpening, PlaceFixture, AutoPlaceColumns, PlaceMepNode, AddMepRun, SetPriceOverride, AddFloor, SwitchFloor, SetRoomMeta, etc.) to an Ortho plan file.", move s_apply),
+        mcp.Tool.new("plan_apply", "Apply any EditCmd (AddWall, AddWallRect, AddArcWall, MoveWall, TransformSelection, FilletWalls, MirrorPlan, PlaceOpening, UpdateOpening, PlaceFixture, PlaceRoomModule, AutoPlaceColumns, PlaceMepNode, AddMepRun, SetWallFinish, SetRoofFinish, SetLotPolygon, SetPriceOverride, AddFloor, SwitchFloor, SetRoomMeta, etc.) to an Ortho plan file.", move s_apply),
         mcp.Tool.new("plan_lint", "Run Ortho's real-time architectural & MEP linter (ARCH001-ARCH008: door collisions, room/stair reachability, ventilation, lighting/outlets, bathroom floor drain).", move s_path_lint),
-        mcp.Tool.new("plan_rab", "Calculate parametric BOQ & exact Rupiah RAB across all floors (structure, walls, tiling, ceiling, roof, openings, MEP, and custom price overrides).", move s_rab),
-        mcp.Tool.new("plan_export", "Export Paket Tukang deliverables (pdf 3-sheet, svg, png, dxf, csv) from an Ortho plan file.", move s_export),
+        mcp.Tool.new("plan_pbg", "Run Indonesian PBG zoning compliance audit (KDB <= 60%, KLB <= 1.20, KDH >= 15%, GSB >= 3.0m) across all stories.", move s_path_pbg),
+        mcp.Tool.new("plan_rab", "Calculate parametric BOQ & exact Rupiah RAB across all floors (foundation, structure, walls, cladding, tiling, ceiling, roof C75/reng, openings, MEP, and custom price overrides).", move s_rab),
+        mcp.Tool.new("plan_schedule", "Generate deterministic construction timeline (7 phases, duration weeks, crew recommendation, and weekly cumulative S-Curve / Kurva-S) from the plan's RAB.", move s_path_sched),
+        mcp.Tool.new("plan_set_material", "Set architectural wall finish (PlasterWhite, WarmCream, ExposedConcrete, TerracottaBrick, WoodSlats, AndesiteStone) and/or roof finish (terracotta, charcoal, slate) synced to 2D, 3D PBR & RAB.", move s_mat),
+        mcp.Tool.new("plan_export", "Export Paket Tukang & Proposal deliverables (pdf 6-sheet, svg, png, dxf, csv, schedule_csv, obj, glb) from an Ortho plan file.", move s_export),
     ])?
 }
 
@@ -180,6 +194,17 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
                 _ => mcp.Tool.Result.error("Failed to lint plan.")
             }
         }
+        "plan_pbg" => {
+            try {
+                let a = std.json.decode<PathArgs>(args_json)?
+                let doc = load_plan(a.path)?
+                let rooms = ortho_geom.detect_rooms(doc)
+                let pbg = ortho_lint.check_pbg(doc, rooms.view_of())
+                mcp.Tool.Result.text(std.json.encode<ortho_lint.PbgReport>(pbg))
+            } catch {
+                _ => mcp.Tool.Result.error("Failed to run PBG compliance audit.")
+            }
+        }
         "plan_rab" => {
             try {
                 let a = std.json.decode<RabArgs>(args_json)?
@@ -190,6 +215,60 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
                 mcp.Tool.Result.text(std.json.encode<ortho_rab.RabReport>(rab))
             } catch {
                 _ => mcp.Tool.Result.error("Failed to calculate RAB.")
+            }
+        }
+        "plan_schedule" => {
+            try {
+                let a = std.json.decode<PathArgs>(args_json)?
+                let doc = load_plan(a.path)?
+                let rooms = ortho_geom.detect_rooms(doc)
+                let rab = ortho_rab.estimate(doc, rooms.view_of())
+                let sched = ortho_rab.build_schedule(rab)
+                mcp.Tool.Result.text(std.json.encode<ortho_rab.ScheduleReport>(sched))
+            } catch {
+                _ => mcp.Tool.Result.error("Failed to build construction schedule & S-Curve.")
+            }
+        }
+        "plan_set_material" => {
+            try {
+                let a = std.json.decode<MaterialArgs>(args_json)?
+                let doc = load_plan(a.path)?
+                let notes = std.bytes.Bytes.new()
+                if !a.finish.is_empty() {
+                    let wf: ortho_core.WallFinish = match a.finish {
+                        "WarmCream" => .WarmCream
+                        "ExposedConcrete" => .ExposedConcrete
+                        "TerracottaBrick" => .TerracottaBrick
+                        "WoodSlats" => .WoodSlats
+                        "AndesiteStone" => .AndesiteStone
+                        _ => .PlasterWhite
+                    }
+                    if a.wall_id > 0 {
+                        let msg = ortho_geom.apply_command(mut doc, .SetWallFinish { wall_id: a.wall_id, finish: wf })?
+                        notes.push_str(msg)
+                    } else {
+                        let updated: u64 = 0
+                        for i in 0..doc.walls.len() {
+                            if doc.walls[i].kind.is_structural() {
+                                doc.walls[i].finish = wf
+                                updated += 1
+                            }
+                        }
+                        notes.push_str("Updated finish on ${updated} walls")
+                    }
+                }
+                if !a.roof_finish.is_empty() {
+                    if notes.len() > 0 { notes.push_str("; ") }
+                    let msg = ortho_geom.apply_command(mut doc, .SetRoofFinish { finish: a.roof_finish })?
+                    notes.push_str(msg)
+                }
+                save_plan(a.path, doc.clone())?
+                let rooms = ortho_geom.detect_rooms(doc)
+                let rab = ortho_rab.estimate(doc, rooms.view_of())
+                let summary = notes.to_str()?
+                mcp.Tool.Result.text("${summary}. Updated RAB: ${rab.total_formatted}.")
+            } catch {
+                _ => mcp.Tool.Result.error("Failed to update wall/roof material.")
             }
         }
         "plan_export" => {
@@ -225,6 +304,12 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
                         std.sys.write_text(a.out_path, text)?
                         mcp.Tool.Result.text("Exported RAB & BOQ CSV to ${a.out_path}.")
                     }
+                    "schedule_csv" => {
+                        let sched = ortho_rab.build_schedule(rab)
+                        let text = ortho_export.export_schedule_csv(doc, sched)
+                        std.sys.write_text(a.out_path, text)?
+                        mcp.Tool.Result.text("Exported Construction Schedule & S-Curve CSV to ${a.out_path}.")
+                    }
                     "obj" => {
                         let text = ortho_export.export_obj(doc)
                         std.sys.write_text(a.out_path, text)?
@@ -235,7 +320,7 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
                         std.sys.Fs.write(a.out_path, bytes)?
                         mcp.Tool.Result.text("Exported 3D glTF 2.0 GLB to ${a.out_path}.")
                     }
-                    _ => mcp.Tool.Result.error("Unsupported format '${a.format}'. Use pdf, svg, png, dxf, csv, obj, or glb.")
+                    _ => mcp.Tool.Result.error("Unsupported format '${a.format}'. Use pdf, svg, png, dxf, csv, schedule_csv, obj, or glb.")
                 }
             } catch {
                 _ => mcp.Tool.Result.error("Failed to export plan.")
@@ -249,7 +334,7 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
 pub fn run_stdio() -> u8 needs { std.sys.Stdio, std.sys.Fs } {
     try {
         let catalog = build_catalog()?
-        let session = mcp.Session.new(mcp.Session.Config.new("ortho", "0.1.0"), move catalog)?
+        let session = mcp.Session.new(mcp.Session.Config.new("ortho", "1.0.0"), move catalog)?
         let runner = mcp.stdio.Runner.new()
         while runner.next(mut session)? is .Some(event) {
             match move event {
