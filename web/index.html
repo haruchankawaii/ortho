@@ -20,7 +20,7 @@
             <rect x="13" y="3" width="8" height="8" fill="#E63312" />
           </svg>
           <h1 class="brand-name">ORTHO</h1>
-          <span class="brand-meta mono">0.2 / WASM</span>
+          <span class="brand-meta mono">0.3 / WASM</span>
         </div>
 
         <label class="ctrl-cell">
@@ -64,6 +64,7 @@
       </div>
 
       <nav class="topbar-right" aria-label="Aksi dokumen dan ekspor">
+        <button id="btn-share-link" type="button" class="btn-flat mono" title="Buat &amp; salin link pratinjau klien (Read-Only, tanpa backend)">Share</button>
         <button id="btn-generator" type="button" class="btn-outline mono" title="Parametric Auto-Layout Generator — buat 3 variasi denah otomatis dari ukuran lahan">Auto</button>
         <button id="btn-theme" type="button" class="btn-flat mono" title="Ganti Tema: Archival Paper (Terang) / Drafting Slate (Gelap)">DARK</button>
         <span class="sep-v" aria-hidden="true"></span>
@@ -252,6 +253,10 @@
 
       <!-- Center Swiss Drafting Table Viewport -->
       <section class="viewport-wrap" aria-label="Kanvas Denah">
+        <div id="readonly-banner" class="readonly-banner hidden">
+          <span class="mono">MODE PRATINJAU KLIEN (READ-ONLY) — Denah, 3D &amp; RAB dibagikan via link</span>
+          <button id="btn-clone-shared" type="button" class="btn-vermilion mono">Duplikat &amp; Edit</button>
+        </div>
         <div id="tool-options" class="tool-options">
           <span id="tool-hint">Mode Select: klik dinding, pintu/jendela, furnitur, atau ruang untuk edit properti. Drag sudut/furnitur langsung.</span>
           <div class="options-right">
@@ -475,6 +480,13 @@
               </select>
             </label>
             <button id="btn-save-room" type="button" class="btn-vermilion full">Simpan Perubahan Ruang</button>
+          </div>
+
+          <div class="section-hdr mono">00 / LIBRARY MODUL RUANG SIAP PAKAI</div>
+          <div class="module-btn-grid">
+            <button type="button" class="btn-outline mono stamp-quick-btn" data-mod="bathroom_15x20">+ KM 1.5x2m</button>
+            <button type="button" class="btn-outline mono stamp-quick-btn" data-mod="kitchen_25x20">+ Dapur 2.5x2m</button>
+            <button type="button" class="btn-outline mono stamp-quick-btn" data-mod="bedroom_30x30">+ KT 3x3m</button>
           </div>
 
           <div class="section-hdr mono">01 / KOP GAMBAR PROYEK</div>

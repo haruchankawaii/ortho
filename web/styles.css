@@ -337,6 +337,30 @@ button:active { transform: translateY(0.5px); }
   font-size: 12px;
   color: var(--muted);
 }
+.readonly-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 14px;
+  background: var(--ink);
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 700;
+  border-bottom: 1px solid var(--accent);
+}
+.readonly-banner button { padding: 4px 10px; font-size: 10.5px; }
+.module-btn-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 10px 0 4px;
+}
+.module-btn-grid button {
+  padding: 6px 4px;
+  font-size: 10px;
+  text-align: center;
+}
 #tool-hint {
   white-space: nowrap;
   overflow: hidden;
@@ -1046,13 +1070,14 @@ button:active { transform: translateY(0.5px); }
 }
 
 @media (max-width: 1280px) {
-  .ctrl-cell { padding: 0 5px; }
-  .ctrl-cell select { max-width: 112px; font-size: 11px; }
-  .btn-flat { padding: 5px 5px; font-size: 10.5px; }
-  #btn-generator { padding: 4px 6px; font-size: 10.5px; }
-  .sep-v { margin: 0 3px; }
-  .export-strip { margin-left: 4px; }
-  .export-strip button { padding: 5px 6px; font-size: 10px; }
+  .brand { padding: 0 8px; gap: 5px; }
+  .ctrl-cell { padding: 0 4px; }
+  .ctrl-cell select { max-width: 102px; font-size: 10.5px; }
+  .btn-flat { padding: 5px 4px; font-size: 10px; }
+  #btn-generator { padding: 4px 5px; font-size: 10px; }
+  .sep-v { margin: 0 2px; }
+  .export-strip { margin-left: 3px; }
+  .export-strip button { padding: 5px 5.5px; font-size: 10px; }
   .workspace { grid-template-columns: 52px 1fr 312px; }
   .tool-options { padding: 4px 10px; gap: 8px; }
   .layer-btn { padding: 3px 5px; font-size: 9px; }

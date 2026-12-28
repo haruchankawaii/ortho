@@ -134,6 +134,68 @@ interface RabBaseline {
 }
 let rabBaseline: RabBaseline | null = null
 let lastGeneratedVariants: GeneratedVariantOut[] = []
+let readOnlyShareMode = false
+
+const ROOM_MODULE_SIZES: Record<string, [number, number, string]> = {
+  "mod:bathroom_15x20": [1500, 2000, "MODUL KM 1.5x2m"],
+  "mod:kitchen_25x20": [2500, 2000, "MODUL DAPUR 2.5x2m"],
+  "mod:bedroom_30x30": [3000, 3000, "MODUL KT 3x3m"],
+}
+
+function bytesToBase64Url(bytes: Uint8Array): string {
+  let bin = ""
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i])
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
+}
+
+function base64UrlToBytes(b64: string): Uint8Array {
+  const std = b64.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((b64.length + 3) % 4)
+  const bin = atob(std)
+  const out = new Uint8Array(bin.length)
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i)
+  return out
+}
+
+async function encodeShareHash(d: PlanDoc): Promise<string> {
+  const raw = new TextEncoder().encode(JSON.stringify(d))
+  if (typeof CompressionStream !== "undefined") {
+    const cs = new CompressionStream("gzip")
+    const writer = cs.writable.getWriter()
+    writer.write(raw)
+    writer.close()
+    const buf = new Uint8Array(await new Response(cs.readable).arrayBuffer())
+    return `#share=gz:${bytesToBase64Url(buf)}`
+  }
+  return `#share=raw:${bytesToBase64Url(raw)}`
+}
+
+async function decodeShareHash(hash: string): Promise<PlanDoc | null> {
+  if (!hash.startsWith("#share=")) return null
+  const payload = hash.slice(7)
+  try {
+    if (payload.startsWith("gz:") && typeof DecompressionStream !== "undefined") {
+      const bytes = base64UrlToBytes(payload.slice(3))
+      const ds = new DecompressionStream("gzip")
+      const writer = ds.writable.getWriter()
+      writer.write(bytes)
+      writer.close()
+      const txt = await new Response(ds.readable).text()
+      return normalizeDoc(JSON.parse(txt) as PlanDoc)
+    }
+    if (payload.startsWith("raw:")) {
+      const bytes = base64UrlToBytes(payload.slice(4))
+      return normalizeDoc(JSON.parse(new TextDecoder().decode(bytes)) as PlanDoc)
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
+function setReadOnlyMode(enabled: boolean) {
+  readOnlyShareMode = enabled
+  $("readonly-banner").classList.toggle("hidden", !enabled)
+}
 let selectedOpeningId: number | null = null
 let selectedFixtureId: number | null = null
 let selectedColumnId: number | null = null
@@ -171,6 +233,10 @@ function pushUndoSnapshot(prev: PlanDoc) {
 }
 
 function commitDoc(next: PlanDoc, message?: string) {
+  if (readOnlyShareMode) {
+    setFeedback("Mode Pratinjau Klien (Read-Only): klik 'Duplikat & Edit' untuk mengubah denah.", true)
+    return
+  }
   pushUndoSnapshot(structuredClone(doc))
   doc = next
   recomputeAndRender()
@@ -178,6 +244,10 @@ function commitDoc(next: PlanDoc, message?: string) {
 }
 
 function runCmd(cmd: any): boolean {
+  if (readOnlyShareMode) {
+    setFeedback("Mode Pratinjau Klien (Read-Only): klik 'Duplikat & Edit' terlebih dahulu.", true)
+    return false
+  }
   const res = engine.apply(doc, cmd)
   if (!res.ok) {
     setFeedback(res.message, true)
@@ -565,26 +635,37 @@ function renderToolOptions() {
     extra.innerHTML = `Lebar: <input id="opt-vent-w" type="number" value="${ventWidthMm / 10}" step="10" style="width:56px" /> cm`
     $<HTMLInputElement>("opt-vent-w").onchange = e => { ventWidthMm = Math.max(300, (Number((e.target as HTMLInputElement).value) || 60) * 10) }
   } else if (tool === "fixture") {
-    hint.textContent = "Furniture: klik di kanvas untuk menaruh simbol arsitektur. Tekan R untuk putar 90 derajat."
+    const isMod = fixtureKind.startsWith("mod:")
+    hint.textContent = isMod
+      ? "Modul Ruang Instan: klik 1 titik pojok kiri-bawah di kanvas untuk memasang paket dinding + bukaan + furnitur + MEP sekaligus."
+      : "Furniture / Modul: klik di kanvas untuk menaruh simbol arsitektur atau modul ruang siap pakai. Tekan R putar 90°."
     extra.innerHTML = `
       <select id="opt-fix-kind">
-        <option value="BedQueen" ${fixtureKind === "BedQueen" ? "selected" : ""}>Kasur Queen (160x200)</option>
-        <option value="BedSingle" ${fixtureKind === "BedSingle" ? "selected" : ""}>Kasur Single (100x200)</option>
-        <option value="BedKing" ${fixtureKind === "BedKing" ? "selected" : ""}>Kasur King (180x200)</option>
-        <option value="Sofa3Seat" ${fixtureKind === "Sofa3Seat" ? "selected" : ""}>Sofa 3-Seat</option>
-        <option value="DiningTable4" ${fixtureKind === "DiningTable4" ? "selected" : ""}>Meja Makan 4 Kursi</option>
-        <option value="KitchenStove" ${fixtureKind === "KitchenStove" ? "selected" : ""}>Kompor 2 Tungku</option>
-        <option value="KitchenSink" ${fixtureKind === "KitchenSink" ? "selected" : ""}>Kitchen Sink</option>
-        <option value="ToiletSeated" ${fixtureKind === "ToiletSeated" ? "selected" : ""}>Kloset Duduk</option>
-        <option value="ShowerTray" ${fixtureKind === "ShowerTray" ? "selected" : ""}>Shower 90x90</option>
-        <option value="Washbasin" ${fixtureKind === "Washbasin" ? "selected" : ""}>Wastafel</option>
-        <option value="StairsStraight" ${fixtureKind === "StairsStraight" ? "selected" : ""}>Tangga Lurus</option>
-        <option value="CarportCar" ${fixtureKind === "CarportCar" ? "selected" : ""}>Carport Mobil</option>
+        <optgroup label="Modul Ruang Instan (1-Klik)">
+          <option value="mod:bathroom_15x20" ${fixtureKind === "mod:bathroom_15x20" ? "selected" : ""}>[MODUL] Kamar Mandi 1.5x2m</option>
+          <option value="mod:kitchen_25x20" ${fixtureKind === "mod:kitchen_25x20" ? "selected" : ""}>[MODUL] Dapur 2.5x2m</option>
+          <option value="mod:bedroom_30x30" ${fixtureKind === "mod:bedroom_30x30" ? "selected" : ""}>[MODUL] Kamar Tidur 3x3m</option>
+        </optgroup>
+        <optgroup label="Furnitur & Sanitair">
+          <option value="BedQueen" ${fixtureKind === "BedQueen" ? "selected" : ""}>Kasur Queen (160x200)</option>
+          <option value="BedSingle" ${fixtureKind === "BedSingle" ? "selected" : ""}>Kasur Single (100x200)</option>
+          <option value="BedKing" ${fixtureKind === "BedKing" ? "selected" : ""}>Kasur King (180x200)</option>
+          <option value="Sofa3Seat" ${fixtureKind === "Sofa3Seat" ? "selected" : ""}>Sofa 3-Seat</option>
+          <option value="DiningTable4" ${fixtureKind === "DiningTable4" ? "selected" : ""}>Meja Makan 4 Kursi</option>
+          <option value="KitchenStove" ${fixtureKind === "KitchenStove" ? "selected" : ""}>Kompor 2 Tungku</option>
+          <option value="KitchenSink" ${fixtureKind === "KitchenSink" ? "selected" : ""}>Kitchen Sink</option>
+          <option value="ToiletSeated" ${fixtureKind === "ToiletSeated" ? "selected" : ""}>Kloset Duduk</option>
+          <option value="ShowerTray" ${fixtureKind === "ShowerTray" ? "selected" : ""}>Shower 90x90</option>
+          <option value="Washbasin" ${fixtureKind === "Washbasin" ? "selected" : ""}>Wastafel</option>
+          <option value="StairsStraight" ${fixtureKind === "StairsStraight" ? "selected" : ""}>Tangga Lurus</option>
+          <option value="CarportCar" ${fixtureKind === "CarportCar" ? "selected" : ""}>Carport Mobil</option>
+        </optgroup>
       </select>
-      <button id="opt-rot-fix" type="button" class="btn-outline">Putar ${fixtureRotDeg}° (R)</button>
+      ${isMod ? "" : `<button id="opt-rot-fix" type="button" class="btn-outline">Putar ${fixtureRotDeg}° (R)</button>`}
     `
-    $<HTMLSelectElement>("opt-fix-kind").onchange = e => { fixtureKind = (e.target as HTMLSelectElement).value; renderCanvas() }
-    $("opt-rot-fix").onclick = () => { fixtureRotDeg = (fixtureRotDeg + 90) % 360; renderToolOptions(); renderCanvas() }
+    $<HTMLSelectElement>("opt-fix-kind").onchange = e => { fixtureKind = (e.target as HTMLSelectElement).value; renderToolOptions(); renderCanvas() }
+    const rotBtn = document.getElementById("opt-rot-fix")
+    if (rotBtn) rotBtn.onclick = () => { fixtureRotDeg = (fixtureRotDeg + 90) % 360; renderToolOptions(); renderCanvas() }
   } else if (tool === "offset") {
     hint.textContent = offsetSourceWallId
       ? "Offset: arahkan ke sisi target untuk preview lalu klik untuk membuat dinding sejajar."
@@ -663,7 +744,9 @@ function renderToolOptions() {
 
 function recomputeAndRender() {
   snap = engine.evaluate(doc)
-  try { localStorage.setItem("ortho_autosave_v1", JSON.stringify(doc)) } catch {}
+  if (!readOnlyShareMode) {
+    try { localStorage.setItem("ortho_autosave_v1", JSON.stringify(doc)) } catch {}
+  }
   // Prune stale selections if an entity was deleted or undone
   if (selectedWallId != null && !doc.walls.some(w => w.id === selectedWallId)) selectedWallId = null
   if (selectedOpeningId != null && !doc.openings.some(o => o.id === selectedOpeningId)) selectedOpeningId = null
@@ -2423,21 +2506,36 @@ function renderGhostPreviews() {
     }
   }
 
-  // Fixture ghost preview
+  // Fixture or Room Module Stamp ghost preview
   if (tool === "fixture") {
-    const [fw, fd] = FIXTURE_DEFAULTS[fixtureKind] ?? [1000, 1000]
-    ctx.save()
-    ctx.translate(sp.x, sp.y)
-    ctx.rotate((-fixtureRotDeg * Math.PI) / 180)
-    const wPx = fw * zoom, dPx = fd * zoom
-    ctx.fillStyle = "rgba(230, 51, 18, 0.12)"
-    ctx.strokeStyle = "#E63312"
-    ctx.setLineDash([4, 3])
-    ctx.lineWidth = 1.4
-    ctx.fillRect(-wPx / 2, -dPx / 2, wPx, dPx)
-    ctx.strokeRect(-wPx / 2, -dPx / 2, wPx, dPx)
-    ctx.restore()
-    drawTooltip(sp.x, sp.y - (Math.max(fw, fd) * zoom) * 0.5 - 14, `${fixtureKind} (${fixtureRotDeg} deg)`)
+    const modInfo = ROOM_MODULE_SIZES[fixtureKind]
+    if (modInfo) {
+      const [mw, md, mlbl] = modInfo
+      const tr = worldToScreen({ x: currentSnap.pos.x + mw, y: currentSnap.pos.y + md })
+      ctx.save()
+      ctx.fillStyle = "rgba(230, 51, 18, 0.12)"
+      ctx.strokeStyle = "#E63312"
+      ctx.setLineDash([5, 3])
+      ctx.lineWidth = 1.8
+      ctx.fillRect(sp.x, tr.y, tr.x - sp.x, sp.y - tr.y)
+      ctx.strokeRect(sp.x, tr.y, tr.x - sp.x, sp.y - tr.y)
+      ctx.restore()
+      drawTooltip((sp.x + tr.x) * 0.5, tr.y - 12, `${mlbl} (${mw / 10}x${md / 10} cm)`, true)
+    } else {
+      const [fw, fd] = FIXTURE_DEFAULTS[fixtureKind] ?? [1000, 1000]
+      ctx.save()
+      ctx.translate(sp.x, sp.y)
+      ctx.rotate((-fixtureRotDeg * Math.PI) / 180)
+      const wPx = fw * zoom, dPx = fd * zoom
+      ctx.fillStyle = "rgba(230, 51, 18, 0.12)"
+      ctx.strokeStyle = "#E63312"
+      ctx.setLineDash([4, 3])
+      ctx.lineWidth = 1.4
+      ctx.fillRect(-wPx / 2, -dPx / 2, wPx, dPx)
+      ctx.strokeRect(-wPx / 2, -dPx / 2, wPx, dPx)
+      ctx.restore()
+      drawTooltip(sp.x, sp.y - (Math.max(fw, fd) * zoom) * 0.5 - 14, `${fixtureKind} (${fixtureRotDeg} deg)`)
+    }
   }
 
   // Offset parallel wall ghost preview
@@ -3001,7 +3099,11 @@ function bindEvents() {
     }
 
     if (tool === "fixture") {
-      runCmd({ PlaceFixture: { pos: worldPt, width_mm: 0, depth_mm: 0, rot_deg: fixtureRotDeg, label: fixtureKind, kind: fixtureKind } })
+      if (fixtureKind.startsWith("mod:")) {
+        runCmd({ PlaceRoomModule: { origin: worldPt, module: fixtureKind.slice(4) } })
+      } else {
+        runCmd({ PlaceFixture: { pos: worldPt, width_mm: 0, depth_mm: 0, rot_deg: fixtureRotDeg, label: fixtureKind, kind: fixtureKind } })
+      }
       return
     }
 
@@ -3405,6 +3507,41 @@ function bindEvents() {
     setFeedback("Baseline A dihapus.")
   }
 
+  // Shareable Read-Only Client Link (#share=gz:...)
+  $("btn-share-link").onclick = async () => {
+    try {
+      const hash = await encodeShareHash(doc)
+      const fullUrl = `${window.location.origin}${window.location.pathname}${hash}`
+      history.replaceState(null, "", hash)
+      let copied = false
+      try {
+        await navigator.clipboard.writeText(fullUrl)
+        copied = true
+      } catch {}
+      setFeedback(copied
+        ? `Link pratinjau klien disalin (${(hash.length / 1024).toFixed(1)} KB, siap kirim via WhatsApp).`
+        : `Link pratinjau klien dibuat di URL bar (${(hash.length / 1024).toFixed(1)} KB).`)
+    } catch {
+      setFeedback("Gagal membuat link share terkompresi.", true)
+    }
+  }
+  $("btn-clone-shared").onclick = () => {
+    setReadOnlyMode(false)
+    history.replaceState(null, "", window.location.pathname)
+    try { localStorage.setItem("ortho_autosave_v1", JSON.stringify(doc)) } catch {}
+    setFeedback("Denah diduplikasi ke ruang kerja lokal Anda — mode edit aktif.")
+  }
+
+  // Quick Room Module Stamp buttons in Properti tab
+  document.querySelectorAll<HTMLButtonElement>(".stamp-quick-btn").forEach(btn => {
+    btn.onclick = () => {
+      fixtureKind = `mod:${btn.dataset.mod}`
+      setViewMode("2d")
+      setTool("fixture")
+      setFeedback(`Klik di kanvas untuk menempelkan ${btn.textContent?.trim()}.`)
+    }
+  })
+
   // Parametric Auto-Layout Generator Modal
   const openGenModal = () => {
     $<HTMLInputElement>("gen-w").value = String(Math.max(5, Math.min(14, Math.round(doc.lot_width_mm / 100) / 10)))
@@ -3625,21 +3762,26 @@ async function boot() {
   try {
     setFeedback("Memuat mesin Blood WebAssembly (ortho.wasm)...")
     engine = await OrthoEngine.load("/ortho.wasm")
-    const saved = localStorage.getItem("ortho_autosave_v1")
-    if (saved) {
-      try {
-        const parsed = normalizeDoc(JSON.parse(saved) as PlanDoc)
-        // If user never edited from old default tipe45 (without columns or MEP), upgrade seamlessly
-        if (parsed.rev === 1 && (parsed.columns.length === 0 || parsed.mep_nodes.length === 0) && parsed.title.includes("Tipe 45")) {
+    const sharedDoc = await decodeShareHash(window.location.hash)
+    if (sharedDoc) {
+      doc = sharedDoc
+      setReadOnlyMode(true)
+    } else {
+      const saved = localStorage.getItem("ortho_autosave_v1")
+      if (saved) {
+        try {
+          const parsed = normalizeDoc(JSON.parse(saved) as PlanDoc)
+          if (parsed.rev === 1 && (parsed.columns.length === 0 || parsed.mep_nodes.length === 0) && parsed.title.includes("Tipe 45")) {
+            doc = engine.preset("tipe45")
+          } else {
+            doc = parsed
+          }
+        } catch {
           doc = engine.preset("tipe45")
-        } else {
-          doc = parsed
         }
-      } catch {
+      } else {
         doc = engine.preset("tipe45")
       }
-    } else {
-      doc = engine.preset("tipe45")
     }
     try {
       const savedTheme = localStorage.getItem("ortho_theme_v1")
@@ -3657,7 +3799,9 @@ async function boot() {
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {})
     }
-    setFeedback("Ortho v0.2 siap (Blood Wasm + Offline PWA aktif).")
+    setFeedback(readOnlyShareMode
+      ? "Mode Pratinjau Klien (Read-Only) dimuat dari link share."
+      : "Ortho v0.3 siap (Blood Wasm + WebGL 3D + Offline PWA aktif).")
   } catch (err) {
     setFeedback(`Gagal memuat ortho.wasm: ${err}`, true)
     console.error(err)

@@ -45,10 +45,10 @@ Ganti `C:\\Path\\To\\ortho\\dist\\ortho.exe` dengan path absolut binary `ortho.e
 | `plan_preset` | Buat dokumen `.ortho.json` dari preset (`tipe45`, `tipe70`, `tipe36`, `studio`, `empty`) | `preset`, `out_path` |
 | `plan_generate` | Hasilkan 3 variasi denah parametrik valid (`0 ERR`) dari ukuran lahan, kamar, lantai, & carport, lalu simpan variasi terpilih | `lot_width_mm`, `lot_depth_mm`, `bedrooms`, `floors`, `has_carport?`, `zone?`, `variant_index?`, `out_path` |
 | `plan_inspect` | Inspeksi lengkap: info lantai, daftar ruang (`m2`), hasil linter `ARCH001`–`ARCH008`, & rincian RAB | `path` |
-| `plan_apply` | Terapkan satu perintah `EditCmd` secara deterministik (dinding, persegi, fillet, mirror, kolom, bukaan, furnitur, MEP, atap, harga kustom, multi-lantai) | `path`, `cmd` |
+| `plan_apply` | Terapkan satu perintah `EditCmd` secara deterministik (dinding, persegi, modul ruang instan `PlaceRoomModule`, fillet, mirror, kolom, bukaan, furnitur, MEP, atap, harga kustom, multi-lantai) | `path`, `cmd` |
 | `plan_lint` | Jalankan audit arsitektur & MEP (`ARCH001`–`ARCH008`) | `path` |
-| `plan_rab` | Hitung estimasi RAB lintas lantai (opsional override `zone`: `jabodetabek`, `jateng`, `jatim`, `bali`, `sumatera`) | `path`, `zone?` |
-| `plan_export` | Ekspor **Paket Tukang & 3D**: `pdf` (4 lembar A4/A3 termasuk Tampak/Potongan), `png` (HD 2400px), `svg`, `dxf` (R12), `csv` (Excel/Sheets), `obj` (3D Wavefront), `glb` (3D glTF 2.0 PBR) | `path`, `format`, `out_path`, `paper?` |
+| `plan_rab` | Hitung estimasi RAB lintas lantai (termasuk fondasi & rangka baja ringan C75/reng; opsional override `zone`) | `path`, `zone?` |
+| `plan_export` | Ekspor **Paket Tukang & 3D**: `pdf` (5 lembar A4/A3: Denah, RAB, MEP, Tampak/Potongan, & Fondasi/Grid As), `png` (HD 2400px), `svg`, `dxf` (R12 + `S-GRID`/`S-FNDN`/`S-ROOF`), `csv` (Excel/Sheets), `obj` (3D Wavefront), `glb` (3D glTF 2.0 PBR) | `path`, `format`, `out_path`, `paper?` |
 
 ---
 

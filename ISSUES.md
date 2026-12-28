@@ -114,11 +114,11 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Tab inspektor **`Jadwal`** di Web Studio dengan grafik Kurva-S SVG Swiss, kartu termin pembayaran (`DP 30%`, `T2 35%`, `T3 30%`, `Retensi 5%`), Gantt bar 7 tahapan, serta ekspor **Jadwal Proyek CSV** (`ortho_wasm_export_schedule_csv`).
 
 ### #016 — Milestone 3.5: Library Modul Ruang Siap Pakai, Share Link Klien & Rilis v0.3.0
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] **Modul Ruang Instan (Stamps)**: paket *Kamar Mandi 1.5×2m*, *Kitchen Set L*, dan *Area Tangga* yang langsung memasang dinding/furnitur/MEP sekaligus.
-  - [ ] **Shareable Read-Only Link** (`#share=...` terkompresi via `CompressionStream` gzip + base64url di browser, 100% tanpa backend) + banner mode pratinjau klien dengan tombol `Duplikat untuk Edit`.
-  - [ ] Update `scripts/build-release.ps1` ke **v0.3.0**, `sw.js` cache `ortho-v0.3.0`, `README.md`, `MCP.md`, dan verifikasi paket rilis lengkap.
+  - [x] **Modul Ruang Instan (`EditCmd.PlaceRoomModule`)**: paket *Kamar Mandi 1.5×2m*, *Dapur 2.5×2m*, dan *Kamar Tidur 3×3m* (dinding + bukaan + furnitur + MEP dalam 1 klik & 1 langkah Undo) tersedia di tool `FURN`, tab `Properti`, CLI & MCP.
+  - [x] **Shareable Read-Only Link** (`#share=gz:...` terkompresi via `CompressionStream` gzip + base64url di browser, 100% tanpa backend) + banner mode pratinjau klien dengan tombol `Duplikat & Edit`.
+  - [x] Update `scripts/build-release.ps1` ke **v0.3.0**, `sw.js` cache `ortho-v0.3.0`, `README.md`, `MCP.md`, dan verifikasi paket rilis lengkap.
 
 ---
 

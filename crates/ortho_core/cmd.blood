@@ -38,6 +38,7 @@ pub enum EditCmd {
     SwitchFloor { floor_index: u64 }
     DeleteFloor { floor_index: u64 }
     SetRoofStyle { style: str }
+    PlaceRoomModule { origin: PtMm, module: str }
 }
 
 /// Deterministic snapshot-based Undo/Redo history bounded by `max_depth`.

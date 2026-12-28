@@ -687,6 +687,61 @@ pub fn apply_command(
             doc.rev += 1
             "Profil atap diubah ke '${st}'"
         }
+        .PlaceRoomModule { origin, module } => {
+            let (w_mm, d_mm, title_lbl, floor_sku) = match module {
+                "kitchen_25x20" => (2500i64, 2000i64, "Dapur", "floor_keramik_40")
+                "bedroom_30x30" => (3000i64, 3000i64, "Kamar Tidur", "floor_granit_60")
+                _ => (1500i64, 2000i64, "Kamar Mandi", "floor_keramik_km_30")
+            }
+            let x0 = origin.x
+            let y0 = origin.y
+            let x1 = x0 + w_mm
+            let y1 = y0 + d_mm
+            let p0 = ortho_core.PtMm.new(x0, y0)
+            let p1 = ortho_core.PtMm.new(x1, y0)
+            let p2 = ortho_core.PtMm.new(x1, y1)
+            let p3 = ortho_core.PtMm.new(x0, y1)
+
+            let wbs = insert_wall_planar(mut doc, p0, p1, 120, 3200, .Hebel100)?
+            let _ = insert_wall_planar(mut doc, p1, p2, 120, 3200, .Hebel100)?
+            let wts = insert_wall_planar(mut doc, p2, p3, 120, 3200, .Hebel100)?
+            let _ = insert_wall_planar(mut doc, p3, p0, 120, 3200, .Hebel100)?
+            let wb: u64 = if !wbs.is_empty() { wbs[0] } else { 0 }
+            let wt: u64 = if !wts.is_empty() { wts[0] } else { 0 }
+
+            let cx = x0 + w_mm / 2
+            let cy = y0 + d_mm / 2
+            doc.set_room_meta(ortho_core.PtMm.new(cx, cy), title_lbl.clone(), floor_sku.clone())
+
+            if module == "kitchen_25x20" {
+                if wb > 0 { let _ = doc.add_opening_raw(wb, 300, 1200, 2200, "A1", .Archway) }
+                if wt > 0 { let _ = doc.add_opening_raw(wt, 750, 1000, 1100, "J3", .Window { sill_mm: 1100 }) }
+                let _ = doc.add_fixture_raw(ortho_core.PtMm.new(x0 + 650, y1 - 450), 750, 550, 0, "Kompor", .KitchenStove)
+                let _ = doc.add_fixture_raw(ortho_core.PtMm.new(x1 - 650, y1 - 450), 800, 550, 0, "Sink", .KitchenSink)
+                let _ = doc.add_mep_node_raw(ortho_core.PtMm.new(cx, cy), .LightPoint, "G2")
+                let _ = doc.add_mep_node_raw(ortho_core.PtMm.new(x0 + 300, y1 - 300), .Outlet, "P2")
+                let _ = doc.add_mep_node_raw(ortho_core.PtMm.new(x1 - 550, y1 - 250), .WaterTap, "AB")
+            } else if module == "bedroom_30x30" {
+                if wb > 0 { let _ = doc.add_opening_raw(wb, 300, 800, 2100, "P2", .DoorSingle { swing_left: false, swing_out: false }) }
+                if wt > 0 { let _ = doc.add_opening_raw(wt, 900, 1200, 1400, "J1", .Window { sill_mm: 800 }) }
+                let _ = doc.add_fixture_raw(ortho_core.PtMm.new(x1 - 1050, y1 - 1200), 1600, 2000, 0, "Kasur Queen", .BedQueen)
+                let _ = doc.add_mep_node_raw(ortho_core.PtMm.new(cx, cy), .LightPoint, "G1")
+                let _ = doc.add_mep_node_raw(ortho_core.PtMm.new(x1 - 250, cy), .Outlet, "P1")
+                let _ = doc.add_mep_node_raw(ortho_core.PtMm.new(x0 + 1250, y0 + 200), .SwitchSingle, "G1")
+            } else {
+                if wb > 0 { let _ = doc.add_opening_raw(wb, 250, 700, 2000, "P3", .DoorSingle { swing_left: false, swing_out: false }) }
+                if wt > 0 { let _ = doc.add_opening_raw(wt, 450, 600, 400, "BV1", .Vent { sill_mm: 2100 }) }
+                let _ = doc.add_fixture_raw(ortho_core.PtMm.new(x0 + 420, y1 - 550), 450, 700, 0, "Kloset", .ToiletSeated)
+                let _ = doc.add_fixture_raw(ortho_core.PtMm.new(x1 - 480, y1 - 500), 800, 800, 0, "Shower", .ShowerTray)
+                let _ = doc.add_note_raw(ortho_core.PtMm.new(cx, cy - 250), "-0.05", .Elevation)
+                let _ = doc.add_mep_node_raw(ortho_core.PtMm.new(cx, cy), .LightPoint, "G1")
+                let _ = doc.add_mep_node_raw(ortho_core.PtMm.new(x1 - 350, y1 - 350), .FloorDrain, "AK")
+                let _ = doc.add_mep_node_raw(ortho_core.PtMm.new(x0 + 300, y1 - 250), .WaterTap, "AB")
+            }
+
+            doc.rev += 1
+            "Modul ruang '${title_lbl}' dipasang (dinding + bukaan + furnitur + MEP)"
+        }
     }
 }
 
