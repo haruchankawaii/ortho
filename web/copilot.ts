@@ -55,6 +55,9 @@ export function simulateCopilotPrompt(
   if (!low) {
     return { ok: false, summary: "Masukkan instruksi desain arsitektur.", steps: [], previewDoc: null, beforeSnap, afterSnap: null, deltaRabIdr: 0 }
   }
+  if (low.includes("auto fix") || low.includes("autofix") || low.includes("auto-fix") || low.includes("perbaiki semua") || low.includes("perbaiki audit")) {
+    return simulateCopilotAutoFix(baseDoc, beforeSnap, engine, normalizeDoc)
+  }
 
   let cur = normalizeDoc(structuredClone(baseDoc))
   const steps: string[] = []
@@ -313,6 +316,196 @@ export function simulateCopilotPrompt(
   return {
     ok: true,
     summary: `${steps.length} aksi disimulasikan, RAB ${fmtSignedIdr(deltaRabIdr)}`,
+    steps,
+    previewDoc: cur,
+    beforeSnap,
+    afterSnap,
+    deltaRabIdr,
+  }
+}
+
+/**
+ * Smart Copilot v2 Deterministic Auto-Fix Engine (#056):
+ * Automatically fixes floating columns (STR001), long spans/missing corner columns (STR002/003),
+ * door-furniture collisions (ARCH001), missing MEP light/outlet/drain (ARCH007/008),
+ * steep stairs (ARCH009), dark rooms (WFR < 10%), and unrouted MEP paths in 1 atomic Undo.
+ */
+export function simulateCopilotAutoFix(
+  baseDoc: PlanDoc,
+  beforeSnap: EvalSnapshot,
+  engine: OrthoEngine,
+  normalizeDoc: (d: PlanDoc) => PlanDoc,
+): CopilotPlanResult {
+  let cur = normalizeDoc(structuredClone(baseDoc))
+  const steps: string[] = []
+  let snapNow = beforeSnap
+
+  const apply = (cmd: any, label: string): boolean => {
+    const res = engine.apply(cur, cmd)
+    if (res.ok) {
+      cur = normalizeDoc(res.doc)
+      steps.push(label)
+      return true
+    }
+    return false
+  }
+
+  // 1. STR001: Floating column on upper floor -> add supporting Struktur200 directly underneath on floor below
+  const str001 = (snapNow.structure?.diagnostics || []).filter(d => d.code === "STR001")
+  if (str001.length > 0 && cur.floors.length > 1) {
+    const origFloor = cur.active_floor
+    const targetBelow = origFloor > 0 ? origFloor - 1 : 0
+    const sw = engine.apply(cur, { SwitchFloor: { floor_index: targetBelow } })
+    if (sw.ok) {
+      cur = normalizeDoc(sw.doc)
+      for (const dg of str001) {
+        apply(
+          { PlaceColumn: { pos: dg.at, width_mm: 200, depth_mm: 200, height_mm: 3200, kind: "Struktur200" } },
+          `STR001: Tambah kolom tumpuan K1 20x20 di lantai ${targetBelow + 1} (${Math.round(dg.at.x / 10)}, ${Math.round(dg.at.y / 10)} cm)`,
+        )
+      }
+      const swBack = engine.apply(cur, { SwitchFloor: { floor_index: origFloor } })
+      if (swBack.ok) cur = normalizeDoc(swBack.doc)
+    }
+    snapNow = engine.evaluate(cur)
+  }
+
+  // 2. STR002 / STR003: Long spans > 4.5m or missing corner columns -> AutoPlaceColumns
+  const needCols = (snapNow.structure?.long_spans || 0) > 0 ||
+    (snapNow.structure?.diagnostics || []).some(d => d.code === "STR003")
+  if (needCols) {
+    const colKind = cur.floors.length > 1 ? "Struktur200" : "Praktis150"
+    if (apply({ AutoPlaceColumns: { kind: colKind, max_span_mm: 3500 } }, `STR002/003: Auto-tempatkan kolom ${colKind} pada sudut & bentang > 3.5m`)) {
+      snapNow = engine.evaluate(cur)
+    }
+  }
+
+  // 3. ARCH001: Door swing colliding with furniture -> nudge colliding fixture 55cm away
+  const arch001 = snapNow.lint.diagnostics.filter(d => d.code === "ARCH001")
+  for (const dg of arch001) {
+    let bestFix: typeof cur.fixtures[0] | null = null
+    let bestD = 2200
+    for (const f of cur.fixtures) {
+      const dist = Math.hypot(f.pos.x - dg.at.x, f.pos.y - dg.at.y)
+      if (dist < bestD) { bestD = dist; bestFix = f }
+    }
+    if (bestFix) {
+      const vx = bestFix.pos.x - dg.at.x
+      const vy = bestFix.pos.y - dg.at.y
+      const len = Math.hypot(vx, vy) || 1
+      const nx = Math.round((bestFix.pos.x + (vx / len) * 550) / 50) * 50
+      const ny = Math.round((bestFix.pos.y + (vy / len) * 550) / 50) * 50
+      apply(
+        { MoveFixture: { fixture_id: bestFix.id, to: { x: nx, y: ny }, rot_deg: bestFix.rot_deg } },
+        `ARCH001: Geser '${bestFix.label}' 55cm agar bebas dari ayunan pintu`,
+      )
+    }
+  }
+
+  // 4. ARCH007 / ARCH008: Missing lights, outlets, or bathroom floor drain
+  let addedMep = false
+  for (const dg of snapNow.lint.diagnostics) {
+    const lowMsg = dg.message.toLowerCase()
+    if (dg.code === "ARCH008") {
+      if (apply({ PlaceMepNode: { pos: { x: dg.at.x + 250, y: dg.at.y + 250 }, kind: "FloorDrain", circuit: "AK" } },
+        "ARCH008: Tambah titik Floor Drain (FD) pada kamar mandi")) addedMep = true
+    } else if (dg.code === "ARCH007") {
+      if (lowMsg.includes("lampu")) {
+        if (apply({ PlaceMepNode: { pos: dg.at, kind: "LightPoint", circuit: "G1" } },
+          "ARCH007: Tambah titik Lampu LED (LP) di pusat ruang")) addedMep = true
+      }
+      if (lowMsg.includes("stop kontak") || lowMsg.includes("outlet")) {
+        if (apply({ PlaceMepNode: { pos: { x: dg.at.x + 300, y: dg.at.y }, kind: "Outlet", circuit: "P1" } },
+          "ARCH007: Tambah Stop Kontak (SK) di ruang utama")) addedMep = true
+      }
+    }
+  }
+
+  // 5. ARCH009: Dangerously steep straight stairs -> extend run length to 300cm SNI
+  const hasArch009 = snapNow.lint.diagnostics.some(d => d.code === "ARCH009")
+  if (hasArch009) {
+    for (const f of [...cur.fixtures]) {
+      if (f.kind === "StairsStraight" && Math.max(f.width_mm, f.depth_mm) < 2800) {
+        const wNew = f.width_mm >= f.depth_mm ? 3000 : f.width_mm
+        const dNew = f.depth_mm > f.width_mm ? 3000 : f.depth_mm
+        apply(
+          { UpdateFixture: { fixture_id: f.id, pos: f.pos, width_mm: wNew, depth_mm: dNew, rot_deg: f.rot_deg, label: f.label, kind: f.kind } },
+          `ARCH009: Perpanjang jalur tangga '${f.label}' ke 300cm agar kemiringan sesuai SNI`,
+        )
+      }
+    }
+  }
+
+  // 6. Climate WFR < 10% (Dark habitable room) -> widen window or place 120x140 window on exterior wall
+  snapNow = engine.evaluate(cur)
+  const vMap = new Map(cur.vertices.map(v => [v.id, v.pos]))
+  for (const cr of (snapNow.climate?.rooms || [])) {
+    if (cr.wfr_pct_x10 >= 100) continue
+    const rn = cr.room_name.toLowerCase()
+    if (rn.includes("mandi") || rn.includes("wc") || rn.includes("gudang") || rn.includes("void")) continue
+    const rFace = snapNow.rooms.find(r => r.name === cr.room_name)
+    if (!rFace) continue
+    // First try widening an existing window on this room's walls
+    const existingWin = cur.openings.find(o => rFace.wall_ids.includes(o.wall_id) && o.kind?.Window && o.width_mm < 1500)
+    if (existingWin) {
+      apply(
+        {
+          UpdateOpening: {
+            opening_id: existingWin.id,
+            offset_mm: Math.max(150, existingWin.offset_mm - 150),
+            width_mm: 1600,
+            height_mm: Math.max(1400, existingWin.height_mm),
+            code: existingWin.code,
+            kind: existingWin.kind,
+          },
+        },
+        `Iklim WFR: Lebarkan jendela ${existingWin.code} di '${cr.room_name}' menjadi 160x140cm`,
+      )
+      continue
+    }
+    // Otherwise add a fresh 120x140 window on the longest wall of this room with no opening
+    let bestWall: typeof cur.walls[0] | null = null
+    let bestLen = 1400
+    for (const wid of rFace.wall_ids) {
+      const w = cur.walls.find(x => x.id === wid)
+      if (!w || w.kind === "SiteBoundary") continue
+      if (cur.openings.some(o => o.wall_id === w.id)) continue
+      const pa = vMap.get(w.a), pb = vMap.get(w.b)
+      if (!pa || !pb) continue
+      const wl = Math.hypot(pb.x - pa.x, pb.y - pa.y)
+      if (wl > bestLen) { bestLen = wl; bestWall = w }
+    }
+    if (bestWall) {
+      const off = Math.max(200, Math.round((bestLen - 1200) * 0.5))
+      apply(
+        { PlaceOpening: { wall_id: bestWall.id, offset_mm: off, width_mm: 1200, height_mm: 1400, code: "J1", kind: { Window: { sill_mm: 850 } } } },
+        `Iklim WFR: Tambah jendela J1 120x140cm pada '${cr.room_name}' (WFR >= 10% SNI)`,
+      )
+    }
+  }
+
+  // 7. Auto-route orthogonal MEP wires/pipes if nodes were added or runs are missing
+  if (addedMep || (cur.mep_nodes.length >= 2 && cur.mep_runs.length === 0)) {
+    apply("AutoRouteMep", "MEP Auto-Route: Hubungkan jalur kabel & pipa air ortogonal otomatis")
+  }
+
+  if (steps.length === 0) {
+    return {
+      ok: false,
+      summary: "Semua audit Struktur SNI, Arsitektur, MEP, dan Iklim sudah LULUS (0 temuan perlu diperbaiki).",
+      steps: [],
+      previewDoc: null,
+      beforeSnap,
+      afterSnap: null,
+      deltaRabIdr: 0,
+    }
+  }
+
+  const afterSnap = engine.evaluate(cur)
+  const deltaRabIdr = afterSnap.rab.total_idr - beforeSnap.rab.total_idr
+  return {
+    ok: true,
+    summary: `Auto-Fix: ${steps.length} perbaikan disimulasikan, RAB ${fmtSignedIdr(deltaRabIdr)}`,
     steps,
     previewDoc: cur,
     beforeSnap,

@@ -367,9 +367,9 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Upgrade paket gambar kerja PDF 1.7 ke **10 Lembar PBG/IMB** (Lembar 9: Site Plan, Jalan, GSB & Drainase; Lembar 10: Detail Pintu/Jendela Skala 1:20 & Bar Bending Schedule).
 
 ### #056 — Milestone 19.1: Smart Copilot v2 (*Auto-Fix* 1-Klik untuk ARCH / STR / PBG / IKLIM)
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Tombol *"Simulasikan Auto-Fix Semua Temuan"* di Smart Copilot & tab `Audit` yang otomatis memperbaiki *floating column*, kolom bentang > 4.5m, pintu menabrak furnitur, lampu/floor drain hilang, dan ruang gelap WFR < 10% dengan pratinjau Diff & Delta RAB dalam 1 Undo.
+  - [x] Tombol *"Auto-Fix Semua Temuan (1-Klik)"* di Smart Copilot & tab `Audit` (`simulateCopilotAutoFix` di `web/copilot.ts`) yang otomatis memperbaiki *floating column* (`STR001`), kolom bentang > 4.5m (`STR002/003`), pintu menabrak furnitur (`ARCH001`), lampu/stop kontak/floor drain hilang (`ARCH007/008`), tangga curam (`ARCH009`), ruang gelap WFR < 10%, serta auto-routing MEP dengan pratinjau Diff & Delta RAB dalam 1 Undo.
 
 ### #057 — Milestone 19.2: Impor `.IFC` (Round-Trip Open-BIM) & Pelacak Realisasi Proyek (Rencana vs Aktual)
 - **Status:** Planned

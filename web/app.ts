@@ -1,6 +1,6 @@
 import { OrthoEngine, PlanDoc, EvalSnapshot, PtMm, SnapResult, GeneratedVariantOut } from "./wasm_bridge"
 import { OrthoViewer3D } from "./viewer3d"
-import { CopilotPlanResult, formatCopilotDelta, simulateCopilotPrompt } from "./copilot"
+import { CopilotPlanResult, formatCopilotDelta, simulateCopilotAutoFix, simulateCopilotPrompt } from "./copilot"
 import {
   AssetCatalogItem,
   DEFAULT_ASSET_CATALOG,
@@ -6000,18 +6000,18 @@ function bindEvents() {
     setTimeout(() => $<HTMLInputElement>("copilot-input").focus(), 10)
   }
   const closeCopilotModal = () => $("copilot-modal").classList.add("hidden")
-  const runCopilotSim = () => {
-    const prompt = $<HTMLInputElement>("copilot-input").value.trim()
+  const renderCopilotPlanResult = (res: CopilotPlanResult) => {
     const outEl = $("copilot-preview")
-    const res = simulateCopilotPrompt(prompt, doc, snap, engine, normalizeDoc)
     lastCopilotPlan = res.ok ? res : null
     if (!res.ok || !res.afterSnap) {
-      outEl.innerHTML = `<div class="lint-card Warning">${res.summary}</div>`
+      outEl.innerHTML = `<div class="lint-card ${res.summary.includes("LULUS") ? "Info" : "Warning"}">${res.summary}</div>`
       return
     }
     const deltaCls = res.deltaRabIdr > 0 ? "up" : res.deltaRabIdr < 0 ? "down" : ""
     const climBefore = res.beforeSnap.climate?.overall_score ?? 0
     const climAfter = res.afterSnap.climate?.overall_score ?? 0
+    const strBefore = (res.beforeSnap.structure?.floating_cols ?? 0) + (res.beforeSnap.structure?.long_spans ?? 0)
+    const strAfter = (res.afterSnap.structure?.floating_cols ?? 0) + (res.afterSnap.structure?.long_spans ?? 0)
     outEl.innerHTML = `
       <div class="copilot-diff-card">
         <div class="copilot-kpi-row mono">
@@ -6021,9 +6021,9 @@ function bindEvents() {
             <div class="climate-sub">${res.beforeSnap.rab.total_formatted} &rarr; ${res.afterSnap.rab.total_formatted}</div>
           </div>
           <div class="copilot-kpi">
-            <div class="k">AUDIT &amp; PBG</div>
-            <div class="v">${res.afterSnap.lint.error_count} ERR · ${res.afterSnap.pbg.passed ? "PBG LULUS" : "CEK PBG"}</div>
-            <div class="climate-sub">Luas ${(res.afterSnap.rab.total_floor_m2_x100 / 100).toFixed(1)} m2</div>
+            <div class="k">AUDIT &amp; STRUKTUR</div>
+            <div class="v">${res.afterSnap.lint.error_count} ERR · ${res.afterSnap.lint.warning_count} W</div>
+            <div class="climate-sub">Struktur: ${strBefore} &rarr; ${strAfter} · ${res.afterSnap.pbg.passed ? "PBG OK" : "Cek PBG"}</div>
           </div>
           <div class="copilot-kpi">
             <div class="k">SKOR IKLIM TROPIS</div>
@@ -6052,14 +6052,27 @@ function bindEvents() {
     const bDisc = document.getElementById("btn-copilot-discard")
     if (bDisc) bDisc.onclick = closeCopilotModal
   }
+  const runCopilotSim = () => {
+    const prompt = $<HTMLInputElement>("copilot-input").value.trim()
+    renderCopilotPlanResult(simulateCopilotPrompt(prompt, doc, snap, engine, normalizeDoc))
+  }
+  const runCopilotAutoFix = () => {
+    openCopilotModal()
+    $<HTMLInputElement>("copilot-input").value = "Auto-Fix Semua Temuan Audit & Struktur"
+    renderCopilotPlanResult(simulateCopilotAutoFix(doc, snap, engine, normalizeDoc))
+  }
   $("btn-copilot").onclick = openCopilotModal
   $("btn-copilot-close").onclick = closeCopilotModal
   $("btn-copilot-sim").onclick = runCopilotSim
+  const btnAutoFixCop = document.getElementById("btn-copilot-autofix")
+  if (btnAutoFixCop) btnAutoFixCop.onclick = runCopilotAutoFix
+  const btnAutoFixAud = document.getElementById("btn-audit-autofix")
+  if (btnAutoFixAud) btnAutoFixAud.onclick = runCopilotAutoFix
   $<HTMLInputElement>("copilot-input").addEventListener("keydown", e => {
     if (e.key === "Enter") { e.preventDefault(); runCopilotSim() }
     else if (e.key === "Escape") { e.preventDefault(); closeCopilotModal() }
   })
-  document.querySelectorAll<HTMLButtonElement>(".copilot-chip").forEach(btn => {
+  document.querySelectorAll<HTMLButtonElement>(".copilot-chip[data-prompt]").forEach(btn => {
     btn.onclick = () => {
       $<HTMLInputElement>("copilot-input").value = btn.dataset.prompt || ""
       runCopilotSim()

@@ -480,6 +480,9 @@
 
         <!-- TAB 2: Architectural Linter, Climate & PBG Compliance -->
         <div id="tab-lint" class="tab-pane" role="tabpanel">
+          <div style="margin-bottom:10px">
+            <button id="btn-audit-autofix" type="button" class="btn-vermilion full mono" title="Simulasikan perbaikan otomatis 1-klik untuk seluruh temuan Struktur, Arsitektur, MEP &amp; Iklim dengan preview Diff">Auto-Fix Semua Temuan (1-Klik)</button>
+          </div>
           <div class="section-hdr mono">01 / KEPATUHAN PBG (KDB · KLB · KDH · GSB)</div>
           <div id="pbg-panel" class="pbg-panel"></div>
 
@@ -823,6 +826,7 @@
         </div>
 
         <div class="copilot-chips mono" aria-label="Contoh perintah cepat">
+          <button id="btn-copilot-autofix" type="button" class="copilot-chip" style="border-color:var(--accent);color:var(--accent-fg)">Auto-Fix Semua Temuan</button>
           <button type="button" class="copilot-chip" data-prompt="Ganti atap miring charcoal + pasang kanopi carport">Atap Miring + Kanopi</button>
           <button type="button" class="copilot-chip" data-prompt="Ubah dinding depan jadi batu andesit + lantai kamar parket oak">Andesit + Parket Oak</button>
           <button type="button" class="copilot-chip" data-prompt="Pasang roster + ubah dinding depan kisi kayu + wilayah bali">Roster + Kisi Kayu + Bali</button>
