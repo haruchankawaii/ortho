@@ -267,6 +267,48 @@ pub fn fixture_symbol_lines(f: ortho_core.Fixture) -> Vec<SegMm> {
                 if i > 0 { push_seg(mut out, xf, x0, -hd, x0, hd) }
             }
         }
+        .SwimmingPool => {
+            // Architectural pool coping deck + inner water basin + entry steps + ripple strokes
+            push_rect(mut out, xf, -hw, -hd, hw, hd)
+            push_rect(mut out, xf, -hw + 220.0, -hd + 220.0, hw - 220.0, hd - 220.0)
+            // Entry steps on left corner
+            for si in 1..4u64 {
+                let sx = -hw + 220.0 + si.to_f64() * 260.0
+                push_seg(mut out, xf, sx, -hd + 220.0, sx, -hd + 950.0)
+            }
+            push_seg(mut out, xf, -hw + 220.0, -hd + 950.0, -hw + 1000.0, -hd + 950.0)
+            // Crisp diagonal water hatch waves
+            for wi in 0..4i64 {
+                let wx = -hw * 0.45 + wi.to_f64() * (hw * 0.34)
+                push_seg(mut out, xf, wx - 220.0, -180.0, wx + 220.0, 180.0)
+            }
+        }
+        .SlidingGate => {
+            // Sliding gate frame + ground track rail + directional arrow
+            push_rect(mut out, xf, -hw, -hd, hw, hd)
+            push_seg(mut out, xf, -hw - 400.0, 0.0, hw + 400.0, 0.0)
+            push_seg(mut out, xf, -hw * 0.45, hd + 180.0, hw * 0.45, hd + 180.0)
+            push_seg(mut out, xf, hw * 0.25, hd + 80.0, hw * 0.45, hd + 180.0)
+            push_seg(mut out, xf, hw * 0.25, hd + 280.0, hw * 0.45, hd + 180.0)
+        }
+        .Wardrobe => {
+            // Architectural closet rectangle with X cross-hatch & center divider
+            push_rect(mut out, xf, -hw, -hd, hw, hd)
+            push_seg(mut out, xf, 0.0, -hd, 0.0, hd)
+            push_seg(mut out, xf, -hw, -hd, 0.0, hd)
+            push_seg(mut out, xf, 0.0, -hd, hw, hd)
+        }
+        .TvConsole => {
+            // Low media console + slim wall-mounted screen indicator
+            push_rect(mut out, xf, -hw, -hd, hw, hd)
+            push_rect(mut out, xf, -hw * 0.65, hd - 95.0, hw * 0.65, hd - 20.0)
+        }
+        .WorkDesk => {
+            // Desk tabletop + monitor + tucked desk chair
+            push_rect(mut out, xf, -hw, -hd, hw, hd)
+            push_rect(mut out, xf, -280.0, hd - 160.0, 280.0, hd - 70.0)
+            push_rect(mut out, xf, -220.0, -hd - 280.0, 220.0, -hd + 40.0)
+        }
     }
     out
 }

@@ -312,7 +312,7 @@ priv fn is_col_in_wall(d: ortho_core.PlanDoc, col: ortho_core.Column) -> bool {
     false
 }
 
-/// Emit detailed 3D furniture, multi-step stairs, tropical facade elements, and contoured car.
+/// Emit detailed 3D furniture, multi-step stairs, tropical facade elements, swimming pool, and contoured car.
 priv fn push_fixture_3d(
     mut m_wood: MeshPart,
     mut m_frames: MeshPart,
@@ -320,6 +320,7 @@ priv fn push_fixture_3d(
     mut m_ceramic: MeshPart,
     mut m_glass: MeshPart,
     mut m_stone: MeshPart,
+    mut m_water: MeshPart,
     f: ortho_core.Fixture,
     z0: f64,
 ) {
@@ -367,12 +368,17 @@ priv fn push_fixture_3d(
             push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, -hd, hw, hd, 0.0, 810.0)
             push_local_box(mut m_stone, fx, fy, c, s, z0, -hw - 15.0, -hd - 15.0, hw + 15.0, hd + 15.0, 810.0, 855.0)
             push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + 80.0, -hd + 80.0, hw - 80.0, hd - 80.0, 855.0, 895.0)
+            // Upper kitchen wall cabinet + sleek cooker hood
+            push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, hd - 340.0, hw, hd, 1580.0, 2260.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + 40.0, hd - 380.0, hw - 40.0, hd - 20.0, 1480.0, 1580.0)
         }
         .KitchenSink => {
             push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, -hd, hw, hd, 0.0, 810.0)
             push_local_box(mut m_stone, fx, fy, c, s, z0, -hw - 15.0, -hd - 15.0, hw + 15.0, hd + 15.0, 810.0, 855.0)
             push_local_box(mut m_ceramic, fx, fy, c, s, z0, -hw + 90.0, -hd + 90.0, hw - 90.0, hd - 90.0, 840.0, 885.0)
             push_local_box(mut m_frames, fx, fy, c, s, z0, -20.0, hd - 110.0, 20.0, hd - 60.0, 855.0, 1080.0)
+            // Upper kitchen dish cabinet
+            push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, hd - 340.0, hw, hd, 1580.0, 2260.0)
         }
         .ToiletSeated => {
             push_local_box(mut m_ceramic, fx, fy, c, s, z0, -hw + 20.0, hd - 210.0, hw - 20.0, hd, 360.0, 790.0)
@@ -526,6 +532,68 @@ priv fn push_fixture_3d(
                 push_local_wheel(mut m_ceramic, fx, fy, c, s, z0 + car_z, hw - 55.0, hw - 25.0, wy, 305.0, 185.0, 10)
             }
         }
+        .SwimmingPool => {
+            // Luxury resort swimming pool: stone coping deck rim, sunken tiled basin, teak sun-deck edge, ladder & reflective water!
+            let rim = 240.0
+            let pz = -185.0
+            // 4 stone coping rim borders around the water basin
+            push_local_box(mut m_stone, fx, fy, c, s, z0 + pz, -hw, -hd, hw, -hd + rim, 0.0, 185.0)
+            push_local_box(mut m_stone, fx, fy, c, s, z0 + pz, -hw, hd - rim, hw, hd, 0.0, 185.0)
+            push_local_box(mut m_stone, fx, fy, c, s, z0 + pz, -hw, -hd + rim, -hw + rim, hd - rim, 0.0, 185.0)
+            push_local_box(mut m_stone, fx, fy, c, s, z0 + pz, hw - rim, -hd + rim, hw, hd - rim, 0.0, 185.0)
+            // Deep turquoise ceramic basin floor + inner mosaic walls
+            push_local_box(mut m_ceramic, fx, fy, c, s, z0 + pz, -hw + rim, -hd + rim, hw - rim, hd - rim, -20.0, 40.0)
+            // Translucent animated-shader water plane (Material #14 Water!)
+            push_local_box(mut m_water, fx, fy, c, s, z0 + pz, -hw + rim - 10.0, -hd + rim - 10.0, hw - rim + 10.0, hd - rim + 10.0, 42.0, 145.0)
+            // Stainless steel pool entry handrails on corner
+            push_local_box(mut m_frames, fx, fy, c, s, z0 + pz, -hw + 120.0, -hd + 340.0, -hw + 155.0, -hd + 375.0, 180.0, 820.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0 + pz, -hw + 120.0, -hd + 780.0, -hw + 155.0, -hd + 815.0, 180.0, 820.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0 + pz, -hw + 120.0, -hd + 340.0, -hw + 420.0, -hd + 375.0, 785.0, 820.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0 + pz, -hw + 120.0, -hd + 780.0, -hw + 420.0, -hd + 815.0, 785.0, 820.0)
+        }
+        .SlidingGate => {
+            // Contemporary dark-steel & warm teak horizontal wood-slat sliding driveway gate + steel floor rail
+            let gz = -140.0
+            push_local_box(mut m_frames, fx, fy, c, s, z0 + gz, -hw - 350.0, -35.0, hw + 350.0, 35.0, 0.0, 28.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0 + gz, -hw, -45.0, -hw + 65.0, 45.0, 28.0, 1540.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0 + gz, hw - 65.0, -45.0, hw, 45.0, 28.0, 1540.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0 + gz, -hw, -45.0, hw, 45.0, 28.0, 95.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0 + gz, -hw, -45.0, hw, 45.0, 1475.0, 1540.0)
+            for si in 0..8i64 {
+                let sz = 145.0 + si.to_f64() * 165.0
+                push_local_box(mut m_wood, fx, fy, c, s, z0 + gz, -hw + 65.0, -24.0, hw - 65.0, 24.0, sz, sz + 115.0)
+            }
+        }
+        .Wardrobe => {
+            // Full-height 2.2m modern wardrobe with oak carcass, clean matte doors & vertical dark pulls
+            push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, -hd, hw, hd, 0.0, 2200.0)
+            push_local_box(mut m_fabric, fx, fy, c, s, z0, -hw + 30.0, -hd - 18.0, -12.0, -hd + 5.0, 60.0, 2140.0)
+            push_local_box(mut m_fabric, fx, fy, c, s, z0, 12.0, -hd - 18.0, hw - 30.0, -hd + 5.0, 60.0, 2140.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -55.0, -hd - 34.0, -32.0, -hd - 14.0, 880.0, 1340.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, 32.0, -hd - 34.0, 55.0, -hd - 14.0, 880.0, 1340.0)
+        }
+        .TvConsole => {
+            // Contemporary floating media credenza + vertical teak fluted backdrop + 55-inch wall-mounted TV!
+            push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, -hd, hw, hd, 140.0, 520.0)
+            push_local_box(mut m_stone, fx, fy, c, s, z0, -hw - 10.0, -hd - 10.0, hw + 10.0, hd + 10.0, 520.0, 555.0)
+            // Wall-mounted vertical teak accent panel
+            push_local_box(mut m_wood, fx, fy, c, s, z0, -hw * 0.92, hd - 55.0, hw * 0.92, hd, 560.0, 2250.0)
+            // Slim 55-inch matte dark TV screen
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -640.0, hd - 105.0, 640.0, hd - 50.0, 920.0, 1660.0)
+        }
+        .WorkDesk => {
+            // Studio work desk + steel legs + widescreen monitor + minimalist desk chair
+            push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, -hd, hw, hd, 720.0, 765.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + 40.0, -hd + 40.0, -hw + 95.0, hd - 40.0, 0.0, 720.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, hw - 95.0, -hd + 40.0, hw - 40.0, hd - 40.0, 0.0, 720.0)
+            // Monitor & stand
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -280.0, hd - 155.0, 280.0, hd - 115.0, 860.0, 1210.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -40.0, hd - 160.0, 40.0, hd - 90.0, 765.0, 865.0)
+            // Ergonomic chair tucked in front
+            push_local_box(mut m_fabric, fx, fy, c, s, z0, -220.0, -hd - 260.0, 220.0, -hd + 80.0, 430.0, 485.0)
+            push_local_box(mut m_fabric, fx, fy, c, s, z0, -210.0, -hd - 280.0, 210.0, -hd - 220.0, 485.0, 900.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -35.0, -hd - 125.0, 35.0, -hd - 55.0, 0.0, 430.0)
+        }
     }
 }
 
@@ -599,6 +667,8 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
     let m_lawn = MeshPart.new("Lawn")
     let m_foliage = MeshPart.new("Foliage")
     let m_asphalt = MeshPart.new("Asphalt")
+    let m_water = MeshPart.new("Water")
+    let m_lamp = MeshPart.new("Lamp")
 
     let lw = doc.lot_width_mm.to_f64()
     let ld = doc.lot_depth_mm.to_f64()
@@ -705,16 +775,55 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
                 push_tropical_tree(mut m_wood, mut m_foliage, lw + 2450.0, ld * 0.78, -185.0, 1.02)
             }
 
-            // CRITICAL ANTI-HOLE FIX: EVERY story gets a FULL-FOOTPRINT watertight ceiling/deck slab!
-            // Intermediate stories project +115mm as an architectural concrete slab band with dark drip trim;
-            // the top story stays flush (74mm) under the roof so the upper facade & gable wall are 100% seamless!
+            // CRITICAL ANTI-HOLE FIX: EVERY story gets a FULL-FOOTPRINT watertight ceiling/deck slab,
+            // WITH A TRUE STAIRCASE VOID CUTOUT on intermediate stories so stairs genuinely connect Lantai 1 -> Lantai 2 in 3D Walk!
             let deck_z0 = z0 + story_h - 150.0
             let deck_z1 = z0 + story_h
             let is_top_story = (fi + 1 >= stories.len())
             let deck_pad: f64 = if is_top_story { 72.0 } else { 115.0 }
-            push_aabb_mm(mut m_slabs, sx0 - deck_pad, sy0 - deck_pad, sx1 + deck_pad, sy1 + deck_pad, deck_z0, deck_z1)
+            let dx0 = sx0 - deck_pad; let dx1 = sx1 + deck_pad
+            let dy0 = sy0 - deck_pad; let dy1 = sy1 + deck_pad
+
+            let has_stair_void = false
+            let vx0: f64 = 0.0; let vy0: f64 = 0.0; let vx1: f64 = 0.0; let vy1: f64 = 0.0
             if !is_top_story {
-                push_aabb_mm(mut m_frames, sx0 - deck_pad - 10.0, sy0 - deck_pad - 10.0, sx1 + deck_pad + 10.0, sy0 - deck_pad + 16.0, deck_z0 - 8.0, deck_z1 + 6.0)
+                for sf in d.fixtures {
+                    if sf.kind is .StairsStraight | .StairsL | .StairsU {
+                        let hw_s = (if (sf.rot_deg % 180) != 0 { sf.depth_mm } else { sf.width_mm }).to_f64() * 0.5
+                        let hd_s = (if (sf.rot_deg % 180) != 0 { sf.width_mm } else { sf.depth_mm }).to_f64() * 0.5
+                        let cx0 = std.num.max<f64>(sx0 + 180.0, sf.pos.x.to_f64() - hw_s)
+                        let cx1 = std.num.min<f64>(sx1 - 180.0, sf.pos.x.to_f64() + hw_s)
+                        let cy0 = std.num.max<f64>(sy0 + 180.0, sf.pos.y.to_f64() - hd_s)
+                        let cy1 = std.num.min<f64>(sy1 - 180.0, sf.pos.y.to_f64() + hd_s)
+                        // Also keep void strictly inside upper floor footprint so balcony deck never has an open drop!
+                        if fi + 1 < stories.len() && b_has[fi + 1] {
+                            cx0 = std.num.max<f64>(cx0, b_x0[fi + 1] + 180.0)
+                            cx1 = std.num.min<f64>(cx1, b_x1[fi + 1] - 180.0)
+                            cy0 = std.num.max<f64>(cy0, b_y0[fi + 1] + 180.0)
+                            cy1 = std.num.min<f64>(cy1, b_y1[fi + 1] - 180.0)
+                        }
+                        if cx1 > cx0 + 450.0 && cy1 > cy0 + 450.0 {
+                            vx0 = cx0; vy0 = cy0; vx1 = cx1; vy1 = cy1
+                            has_stair_void = true
+                            break
+                        }
+                    }
+                }
+            }
+
+            if has_stair_void {
+                // 4 watertight rectangular slab strips framing the genuine open 3D stairwell void!
+                push_aabb_mm(mut m_slabs, dx0, dy0, vx0, dy1, deck_z0, deck_z1)
+                push_aabb_mm(mut m_slabs, vx1, dy0, dx1, dy1, deck_z0, deck_z1)
+                push_aabb_mm(mut m_slabs, vx0, dy0, vx1, vy0, deck_z0, deck_z1)
+                push_aabb_mm(mut m_slabs, vx0, vy1, vx1, dy1, deck_z0, deck_z1)
+                // Sleek stairwell guardrail on upper floor edge
+                push_balcony_rail_segment(mut m_frames, mut m_wood, mut m_glass, vx0, vy0, vx0, vy1, deck_z1)
+            } else {
+                push_aabb_mm(mut m_slabs, dx0, dy0, dx1, dy1, deck_z0, deck_z1)
+            }
+            if !is_top_story {
+                push_aabb_mm(mut m_frames, dx0 - 10.0, dy0 - 10.0, dx1 + 10.0, dy0 + 16.0, deck_z0 - 8.0, deck_z1 + 6.0)
             }
 
             // Automatic Glass & Teak Balcony Balustrade if the next story above steps back from front edge!
@@ -928,9 +1037,20 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
             push_aabb_mm(mut m_stone, col.pos.x.to_f64() - hw - 22.0, col.pos.y.to_f64() - hd - 22.0, col.pos.x.to_f64() + hw + 22.0, col.pos.y.to_f64() + hd + 22.0, z0, z0 + 180.0)
         }
 
-        // 3D Interior Furniture, Stairs & Tropical Facade Fixtures
+        // 3D Interior Furniture, Stairs, Swimming Pool & Tropical Facade Fixtures
         for f in d.fixtures {
-            push_fixture_3d(mut m_wood, mut m_frames, mut m_fabric, mut m_ceramic, mut m_glass, mut m_stone, f, z0)
+            push_fixture_3d(mut m_wood, mut m_frames, mut m_fabric, mut m_ceramic, mut m_glass, mut m_stone, mut m_water, f, z0)
+        }
+
+        // Recessed Warm LED Ceiling Downlights directly from MEP LightPoints!
+        let ceil_z = z0 + story_h - 155.0
+        for mn in d.mep_nodes {
+            if mn.kind is .LightPoint {
+                let lx = mn.pos.x.to_f64()
+                let ly = mn.pos.y.to_f64()
+                push_aabb_mm(mut m_frames, lx - 95.0, ly - 95.0, lx + 95.0, ly + 95.0, ceil_z - 14.0, ceil_z + 4.0)
+                push_aabb_mm(mut m_lamp, lx - 72.0, ly - 72.0, lx + 72.0, ly + 72.0, ceil_z - 22.0, ceil_z - 8.0)
+            }
         }
     }
 
@@ -1086,6 +1206,8 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
     if !m_lawn.indices.is_empty() { parts.push(move m_lawn) }
     if !m_foliage.indices.is_empty() { parts.push(move m_foliage) }
     if !m_asphalt.indices.is_empty() { parts.push(move m_asphalt) }
+    if !m_water.indices.is_empty() { parts.push(move m_water) }
+    if !m_lamp.indices.is_empty() { parts.push(move m_lamp) }
     parts
 }
 
@@ -1146,6 +1268,8 @@ priv fn mat_index_for_name(name: str) -> u64 {
         "Lawn" => 11
         "Foliage" => 12
         "Asphalt" => 13
+        "Water" => 14
+        "Lamp" => 15
         _ => 11
     }
 }
@@ -1251,7 +1375,9 @@ pub fn export_glb(doc: ortho_core.PlanDoc) -> Vec<u8> {
     json.push_str("{\"name\":\"StoneWall\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.34,0.36,0.39,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.84}},")
     json.push_str("{\"name\":\"Lawn\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.28,0.44,0.22,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.94}},")
     json.push_str("{\"name\":\"Foliage\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.19,0.40,0.17,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.84}},")
-    json.push_str("{\"name\":\"Asphalt\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.21,0.22,0.25,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.86}}")
+    json.push_str("{\"name\":\"Asphalt\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.21,0.22,0.25,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.86}},")
+    json.push_str("{\"name\":\"Water\",\"alphaMode\":\"BLEND\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.08,0.58,0.70,0.82],\"metallicFactor\":0.05,\"roughnessFactor\":0.07}},")
+    json.push_str("{\"name\":\"Lamp\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[1.0,0.93,0.76,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.25}}")
     json.push_str("],\"meshes\":[{\"name\":\"Building\",\"primitives\":[")
     json.push_bytes(prim_json.view_of())
     json.push_str("]}],\"accessors\":[")

@@ -724,11 +724,13 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         })
     }
 
-    // 9. Tropical Architectural Fixtures (Carport Canopy, L/U Stairs, Balcony Railing, Concrete Roster)
+    // 9. Tropical Architectural Fixtures (Carport Canopy, L/U Stairs, Balcony Railing, Roster, Pool, Sliding Gate)
     let canopy_mm2: i64 = 0
     let stairs_lu_cnt: i64 = 0
     let railing_len_mm: i64 = 0
     let roster_mm2: i64 = 0
+    let pool_mm2: i64 = 0
+    let gate_mm2: i64 = 0
     for fi in 0..floor_count {
         for f in floor_docs[fi].fixtures {
             match f.kind {
@@ -736,6 +738,8 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
                 .StairsL | .StairsU => { stairs_lu_cnt += 1 }
                 .BalconyRailing => { railing_len_mm += std.num.max<i64>(f.width_mm, f.depth_mm) }
                 .RosterWall => { roster_mm2 += std.num.max<i64>(f.width_mm, f.depth_mm) * 2800 }
+                .SwimmingPool => { pool_mm2 += f.width_mm * f.depth_mm }
+                .SlidingGate => { gate_mm2 += std.num.max<i64>(f.width_mm, f.depth_mm) * 1600 }
                 _ => ()
             }
         }
@@ -776,6 +780,28 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
     if roster_mm2 > 0 {
         let qty = decimal.Decimal.from_i64(roster_mm2).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
         let (it, df, ov) = resolve_item(doc, "fixture_roster", zone)
+        let sub = calc_idr(qty, it.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(sub))
+        lines.push(RabLine {
+            category: it.category, sku: it.sku, label: it.label, qty_display: qty.to_str(),
+            unit: it.unit, unit_price_idr: it.unit_price_idr, default_unit_price_idr: df,
+            is_overridden: ov, subtotal_idr: sub, subtotal_formatted: format_idr(sub),
+        })
+    }
+    if pool_mm2 > 0 {
+        let qty = decimal.Decimal.from_i64(pool_mm2).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
+        let (it, df, ov) = resolve_item(doc, "fixture_pool", zone)
+        let sub = calc_idr(qty, it.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(sub))
+        lines.push(RabLine {
+            category: it.category, sku: it.sku, label: it.label, qty_display: qty.to_str(),
+            unit: it.unit, unit_price_idr: it.unit_price_idr, default_unit_price_idr: df,
+            is_overridden: ov, subtotal_idr: sub, subtotal_formatted: format_idr(sub),
+        })
+    }
+    if gate_mm2 > 0 {
+        let qty = decimal.Decimal.from_i64(gate_mm2).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
+        let (it, df, ov) = resolve_item(doc, "fixture_gate", zone)
         let sub = calc_idr(qty, it.unit_price_idr)
         line_totals.push(decimal.Decimal.from_i64(sub))
         lines.push(RabLine {

@@ -22,6 +22,7 @@ interface GlbPrim {
   isTransparent: boolean
   isRoof: boolean
   isLawn: boolean
+  isEnvContext: boolean
 }
 
 export interface PointLight3D {
@@ -129,6 +130,7 @@ const SKY_FS = `
   uniform vec3 uSunDir;
   uniform float uNightMix;
   uniform float uDarkMode;
+  uniform float uStudioMode;
 
   vec3 aces(vec3 x) {
     return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
@@ -151,6 +153,13 @@ const SKY_FS = `
 
   void main() {
     vec3 rd = normalize(uCamFwd + vUv.x * uAspect * uTanHalfFov * uCamRight + vUv.y * uTanHalfFov * uCamUp);
+    if (uStudioMode > 0.5) {
+      float t = clamp(rd.y * 0.8 + 0.35, 0.0, 1.0);
+      vec3 topC = uDarkMode > 0.5 ? vec3(0.11, 0.12, 0.14) : vec3(0.92, 0.92, 0.90);
+      vec3 botC = uDarkMode > 0.5 ? vec3(0.16, 0.17, 0.19) : vec3(0.98, 0.98, 0.96);
+      gl_FragColor = vec4(mix(botC, topC, t), 1.0);
+      return;
+    }
     float up = clamp(rd.y, 0.0, 1.0);
     vec3 sunD = normalize(uSunDir);
     float sunElev = clamp(sunD.y, -0.2, 1.0);
@@ -209,7 +218,7 @@ const SHADOW_VS = `
 
 const SHADOW_FS = `
   precision highp float;
-  uniform float uClipY;
+  uniform vec3 uClipBox;
   varying vec3 vWorldPos;
 
   vec4 packDepth(float d) {
@@ -221,7 +230,7 @@ const SHADOW_FS = `
   }
 
   void main() {
-    if (vWorldPos.y > uClipY) discard;
+    if (vWorldPos.y > uClipBox.y || vWorldPos.x > uClipBox.x || vWorldPos.z < -uClipBox.z) discard;
     gl_FragColor = packDepth(gl_FragCoord.z);
   }
 `
@@ -251,8 +260,10 @@ const PBR_FS = `
   uniform vec3 uCamPos;
   uniform vec3 uSunDir;
   uniform float uNightMix;
-  uniform float uClipY;
+  uniform vec3 uClipBox;
   uniform float uDarkMode;
+  uniform float uStudioMode;
+  uniform float uTime;
   uniform sampler2D uShadowMap;
   uniform float uShadowEnabled;
   uniform vec3 uPointLights[12];
@@ -307,7 +318,7 @@ const PBR_FS = `
   }
 
   void main() {
-    if (vWorldPos.y > uClipY) discard;
+    if (vWorldPos.y > uClipBox.y || vWorldPos.x > uClipBox.x || vWorldPos.z < -uClipBox.z) discard;
 
     vec3 N = normalize(vNorm);
     vec3 V = normalize(uCamPos - vWorldPos);
@@ -429,12 +440,48 @@ const PBR_FS = `
       float isLane = smoothstep(0.075, 0.055, abs(wp.z - 4.55)) * step(0.55, fract(wp.x / 3.6));
       albedo = mix(albedo, vec3(0.76, 0.75, 0.72), isLane);
       rough = mix(0.78, 0.62, isLane);
+    } else if (mid == 14) {
+      // Animated Reflective Tropical Swimming Pool Water (ripples, turquoise depth absorption & sky Fresnel!)
+      float w1 = sin(wp.x * 6.5 + wp.z * 3.8 + uTime * 2.0) * 0.5 + 0.5;
+      float w2 = cos(wp.x * 4.2 - wp.z * 8.4 + uTime * 1.55) * 0.5 + 0.5;
+      float nxW = cos(wp.x * 6.5 + wp.z * 3.8 + uTime * 2.0) * 0.08 + sin(wp.z * 11.0 - uTime * 2.4) * 0.05;
+      float nzW = -sin(wp.x * 4.2 - wp.z * 8.4 + uTime * 1.55) * 0.08 + cos(wp.x * 9.5 + uTime * 1.9) * 0.05;
+      vec3 Nw = normalize(vec3(nxW, 1.0, nzW));
+      float ndvW = max(dot(Nw, V), 0.0);
+      float fres = 0.12 + 0.84 * pow(1.0 - ndvW, 3.4);
+      vec3 Rw = reflect(-V, Nw);
+      vec3 skyR = mix(
+        mix(vec3(0.66, 0.84, 0.96), vec3(0.14, 0.42, 0.84), clamp(Rw.y * 1.2 + 0.25, 0.0, 1.0)),
+        vec3(0.04, 0.08, 0.16),
+        uNightMix
+      );
+      vec3 Hw = normalize(L + V);
+      float glint = pow(max(dot(Nw, Hw), 0.0), 220.0) * (1.0 - uNightMix) * 4.5;
+      // Subtle turquoise mosaic tile refraction & caustic shimmer
+      vec2 mUv = fract(wp.xz * 4.5 + Nw.xz * 0.35);
+      float tileGrid = smoothstep(0.0, 0.06, mUv.x) * smoothstep(0.0, 0.06, mUv.y);
+      float caustic = pow(w1 * w2, 1.8) * 0.45 * (1.0 - uNightMix * 0.7);
+      vec3 waterDeep = mix(vec3(0.02, 0.28, 0.40), vec3(0.06, 0.52, 0.62), tileGrid * 0.7 + caustic);
+      vec3 poolGlow = vec3(0.12, 0.72, 0.82) * uNightMix * 0.55;
+      vec3 wCol = mix(waterDeep + poolGlow, skyR, fres) + vec3(1.0, 0.98, 0.92) * glint;
+      gl_FragColor = vec4(pow(aces(wCol), vec3(1.0 / 2.2)), 0.84);
+      return;
+    } else if (mid == 15) {
+      // Warm 3000K Architectural Recessed LED Ceiling Downlight
+      vec3 ledCol = vec3(1.0, 0.90, 0.70) * (1.35 + uLightBoost * 3.8);
+      gl_FragColor = vec4(pow(aces(ledCol), vec3(1.0 / 2.2)), 1.0);
+      return;
     } else if (mid == 99) {
-      // Distant green tropical parkland horizon surround
-      float g1 = vnoise(wp.xz * 0.11);
-      float g2 = vnoise(wp.xz * 0.85);
-      albedo = mix(vec3(0.075, 0.135, 0.052), vec3(0.125, 0.195, 0.078), g1 * 0.65 + g2 * 0.35);
-      rough = 0.96;
+      // Distant ground surround (lush parkland OR clean Studio White gallery sweep!)
+      if (uStudioMode > 0.5) {
+        albedo = uDarkMode > 0.5 ? vec3(0.08, 0.085, 0.095) : vec3(0.86, 0.86, 0.83);
+        rough = 0.92;
+      } else {
+        float g1 = vnoise(wp.xz * 0.11);
+        float g2 = vnoise(wp.xz * 0.85);
+        albedo = mix(vec3(0.075, 0.135, 0.052), vec3(0.125, 0.195, 0.078), g1 * 0.65 + g2 * 0.35);
+        rough = 0.96;
+      }
     }
 
     // Physical Architectural Float Glass: luxury smoke-blue interior depth + crisp sky/cloud Fresnel sheen!
@@ -523,12 +570,14 @@ const PBR_FS = `
     // Gentle far-distance atmospheric haze (zero fog washout on the house itself; smooth horizon fade!)
     float camDist = length(uCamPos - wp);
     float fogT = smoothstep(42.0, 128.0, camDist);
-    vec3 fogCol = mix(
-      mix(vec3(0.76, 0.85, 0.94), vec3(0.98, 0.68, 0.44), golden * 0.65),
-      vec3(0.05, 0.075, 0.13),
-      uNightMix
-    );
-    if (uDarkMode > 0.5 && uNightMix < 0.5) fogCol *= 0.46;
+    vec3 fogCol = uStudioMode > 0.5
+      ? (uDarkMode > 0.5 ? vec3(0.12, 0.13, 0.15) : vec3(0.95, 0.95, 0.93))
+      : mix(
+        mix(vec3(0.76, 0.85, 0.94), vec3(0.98, 0.68, 0.44), golden * 0.65),
+        vec3(0.05, 0.075, 0.13),
+        uNightMix
+      );
+    if (uStudioMode < 0.5 && uDarkMode > 0.5 && uNightMix < 0.5) fogCol *= 0.46;
     color = mix(color, fogCol, fogT * (mid == 99 || mid == 13 ? 0.98 : 0.18));
 
     vec3 mapped = pow(aces(color), vec3(1.0 / 2.2));
@@ -655,7 +704,14 @@ export class OrthoViewer3D {
   public sunHour = 9.5    // 6.0 .. 22.0 (morning -> noon -> sunset -> night!)
   public northDeg = 0
   public darkMode = false
+  public envPreset: "garden" | "studio" = "garden"
+  public frameColor: [number, number, number] | null = null
+  public sectionClipY = 99.0  // Live 3D Section Box height clip (m)
+  public sectionClipX = 99.0  // Live 3D Section Box X clip (m)
+  public sectionClipZ = 99.0  // Live 3D Section Box depth clip (m)
   public pointLights: PointLight3D[] = []
+  private waterTimer: number | null = null
+  private hasWater = false
 
   private yaw = 0.44
   private pitch = 0.17
@@ -836,6 +892,8 @@ export class OrthoViewer3D {
       const mat = gltf.materials?.[matIdx]
       const isLawn = mat?.name === "Lawn" || mat?.name === "Asphalt" || matIdx === 11 || matIdx === 13
       const isFoliage = mat?.name === "Foliage" || matIdx === 12
+      const isEnvContext = isLawn || isFoliage
+      if (mat?.name === "Water" || matIdx === 14) this.hasWater = true
       const isWallOrRoof = mat?.name === "Walls" || mat?.name === "Roof" || matIdx === 0 || matIdx === 4
       if (isWallOrRoof && posAcc.min && posAcc.max) {
         minX = Math.min(minX, posAcc.min[0]); maxX = Math.max(maxX, posAcc.max[0])
@@ -870,9 +928,10 @@ export class OrthoViewer3D {
         color: [cf[0], cf[1], cf[2], cf[3]],
         metallic: pbr.metallicFactor ?? 0.0,
         roughness: pbr.roughnessFactor ?? 0.78,
-        isTransparent: mat?.alphaMode === "BLEND" || cf[3] < 0.99,
+        isTransparent: mat?.alphaMode === "BLEND" || cf[3] < 0.99 || matIdx === 14,
         isRoof: mat?.name === "Roof" || matIdx === 4,
         isLawn,
+        isEnvContext,
       })
     }
 
@@ -1164,7 +1223,7 @@ export class OrthoViewer3D {
     return { sunDir: [sx, sy, sz], nightMix }
   }
 
-  private renderShadowPass(sunDir: [number, number, number], clipY: number) {
+  private renderShadowPass(sunDir: [number, number, number], clipBox: [number, number, number]) {
     const gl = this.gl!
     if (!this.shadowFbo || !this.shadowProg) return
 
@@ -1188,13 +1247,14 @@ export class OrthoViewer3D {
 
     gl.useProgram(this.shadowProg)
     gl.uniformMatrix4fv(gl.getUniformLocation(this.shadowProg, "uLightMvp"), false, this.cachedLightMvp)
-    gl.uniform1f(gl.getUniformLocation(this.shadowProg, "uClipY"), clipY)
+    gl.uniform3f(gl.getUniformLocation(this.shadowProg, "uClipBox"), clipBox[0], clipBox[1], clipBox[2])
     const locPos = gl.getAttribLocation(this.shadowProg, "aPos")
     const idxType = this.supportsUint32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT
 
     for (const p of this.prims) {
       if (p.isTransparent || p.isLawn) continue
-      if (p.isRoof && (!this.showRoof || this.cutawayLevel > 0)) continue
+      if (this.envPreset === "studio" && p.isEnvContext) continue
+      if (p.isRoof && (!this.showRoof || this.cutawayLevel > 0 || clipBox[1] < this.maxY - 0.1)) continue
       gl.bindBuffer(gl.ARRAY_BUFFER, p.posBuf)
       gl.enableVertexAttribArray(locPos)
       gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0)
@@ -1233,11 +1293,14 @@ export class OrthoViewer3D {
     }
 
     const { sunDir, nightMix } = this.getSunParams()
-    const clipY = this.cutawayLevel === 1 ? 2.45 : this.cutawayLevel === 2 ? 5.65 : 99.0
+    const baseClipY = this.cutawayLevel === 1 ? 2.45 : this.cutawayLevel === 2 ? 5.65 : 99.0
+    const effClipY = Math.min(baseClipY, this.sectionClipY)
+    const clipBox: [number, number, number] = [this.sectionClipX, effClipY, this.sectionClipZ]
+    const studioF = this.envPreset === "studio" ? 1.0 : 0.0
 
     // 1. Cached 2048x2048 Sun Shadow Pass (re-runs only when sun/cutaway/model changes!)
     if (this.shadowDirty && this.shadowFbo && nightMix < 0.92) {
-      this.renderShadowPass(sunDir, clipY)
+      this.renderShadowPass(sunDir, clipBox)
     }
 
     // 2. Main Camera & Basis Vectors
@@ -1291,6 +1354,7 @@ export class OrthoViewer3D {
     gl.uniform3f(gl.getUniformLocation(this.skyProg, "uSunDir"), sunDir[0], sunDir[1], sunDir[2])
     gl.uniform1f(gl.getUniformLocation(this.skyProg, "uNightMix"), nightMix)
     gl.uniform1f(gl.getUniformLocation(this.skyProg, "uDarkMode"), this.darkMode ? 1.0 : 0.0)
+    gl.uniform1f(gl.getUniformLocation(this.skyProg, "uStudioMode"), studioF)
     const locSky = gl.getAttribLocation(this.skyProg, "aQuad")
     gl.bindBuffer(gl.ARRAY_BUFFER, this.skyQuadBuf)
     gl.enableVertexAttribArray(locSky)
@@ -1307,8 +1371,10 @@ export class OrthoViewer3D {
     gl.uniform3f(gl.getUniformLocation(this.pbrProg, "uCamPos"), eye[0], eye[1], eye[2])
     gl.uniform3f(gl.getUniformLocation(this.pbrProg, "uSunDir"), sunDir[0], sunDir[1], sunDir[2])
     gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uNightMix"), nightMix)
-    gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uClipY"), clipY)
+    gl.uniform3f(gl.getUniformLocation(this.pbrProg, "uClipBox"), clipBox[0], clipBox[1], clipBox[2])
     gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uDarkMode"), this.darkMode ? 1.0 : 0.0)
+    gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uStudioMode"), studioF)
+    gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uTime"), (performance.now() * 0.001) % 628.0)
 
     if (this.shadowTex) {
       gl.activeTexture(gl.TEXTURE0)
@@ -1355,8 +1421,12 @@ export class OrthoViewer3D {
 
     const idxType = this.supportsUint32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT
     const drawPrim = (p: GlbPrim) => {
-      if (p.isRoof && (!this.showRoof || this.cutawayLevel > 0)) return
-      gl.uniform4f(uColor, p.color[0], p.color[1], p.color[2], p.color[3])
+      if (this.envPreset === "studio" && p.isEnvContext) return
+      if (p.isRoof && (!this.showRoof || this.cutawayLevel > 0 || effClipY < this.maxY - 0.1)) return
+      const col = (p.matIndex === 6 && this.frameColor)
+        ? [this.frameColor[0], this.frameColor[1], this.frameColor[2], p.color[3]]
+        : p.color
+      gl.uniform4f(uColor, col[0], col[1], col[2], col[3])
       gl.uniform1f(uMetal, p.metallic)
       gl.uniform1f(uRough, p.roughness)
       gl.uniform1f(uMatId, p.matIndex)

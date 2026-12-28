@@ -230,6 +230,14 @@ pub fn lookup_item(sku: str, zone: str) -> PriceItem {
             sku: "fixture_roster", category: "Dinding", label: "Pasangan Dinding Roster Beton Tropis 20x20cm",
             unit: "m2", unit_price_idr: 420_000, waste_pct: 5, pack_cov_cm2: 10_000,
         }
+        "fixture_pool" => PriceItem {
+            sku: "fixture_pool", category: "Lansekap", label: "Kolam Renang Beton Bertulang + Mozaik + Pompa Sirkulasi",
+            unit: "m2", unit_price_idr: 3_850_000, waste_pct: 0, pack_cov_cm2: 10_000,
+        }
+        "fixture_gate" => PriceItem {
+            sku: "fixture_gate", category: "Finishing", label: "Gerbang Geser Besi Hollow + Woodplank Conwood",
+            unit: "m2", unit_price_idr: 1_450_000, waste_pct: 0, pack_cov_cm2: 10_000,
+        }
         _ => PriceItem {
             sku: sku.clone(), category: "Lainnya", label: "Material Standar",
             unit: "m2", unit_price_idr: 150_000, waste_pct: 10, pack_cov_cm2: 10_000,

@@ -237,3 +237,25 @@ test "tropical facade elements (Canopy, StairsL/U, Railing, Roster) and mono-pit
     assert glb.len() > 5000
     assert glb.len() < 600_000
 }
+
+test "3D interior pro: SwimmingPool Water material, Lamp LEDs, SlidingGate & Villa RAB export cleanly" {
+    let villa = ortho_core.preset_by_name("villa")
+    let _ = ortho_geom.apply_command(mut villa, .PlaceFixture {
+        pos: ortho_core.PtMm.new(7600, 200), width_mm: 3000, depth_mm: 160, rot_deg: 0,
+        label: "Gerbang Geser", kind: .SlidingGate,
+    })?
+    let obj = export_obj(villa)
+    assert obj.contains("o Water")
+    assert obj.contains("o Lamp")
+    let glb = export_glb(villa)
+    assert glb.len() > 10_000
+    assert glb.len() < 600_000
+    let rab = ortho_rab.estimate(villa, ortho_geom.detect_rooms(villa).view_of())
+    let has_pool = false
+    let has_gate = false
+    for l in rab.lines {
+        if l.sku == "fixture_pool" { has_pool = true }
+        if l.sku == "fixture_gate" { has_gate = true }
+    }
+    assert has_pool && has_gate
+}

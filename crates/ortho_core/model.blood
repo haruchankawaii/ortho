@@ -161,6 +161,11 @@ pub enum FixtureKind {
     CanopyCarport
     BalconyRailing
     RosterWall
+    SwimmingPool
+    SlidingGate
+    Wardrobe
+    TvConsole
+    WorkDesk
 }
 
 pub fn FixtureKind.default_size_mm(k: FixtureKind) -> (i64, i64) {
@@ -182,6 +187,11 @@ pub fn FixtureKind.default_size_mm(k: FixtureKind) -> (i64, i64) {
         .CanopyCarport => (3000, 4800)
         .BalconyRailing => (2400, 120)
         .RosterWall => (1600, 200)
+        .SwimmingPool => (5000, 2400)
+        .SlidingGate => (3000, 160)
+        .Wardrobe => (1600, 600)
+        .TvConsole => (1800, 450)
+        .WorkDesk => (1300, 650)
     }
 }
 

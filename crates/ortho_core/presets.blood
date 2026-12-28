@@ -641,6 +641,10 @@ pub fn preset_villa_tropis() -> PlanDoc {
     let _ = doc.add_fixture_raw(PtMm.new(7600, 2100), 1800, 3200, 0, "Carport", .CarportCar)
     let _ = doc.add_fixture_raw(PtMm.new(7600, 2200), 3400, 3400, 0, "Kanopi Kayu", .CanopyCarport)
     let _ = doc.add_fixture_raw(PtMm.new(2500, 3600), 2200, 180, 0, "Roster Tropis", .RosterWall)
+    let _ = doc.add_fixture_raw(PtMm.new(5000, 12800), 5400, 2000, 0, "Kolam Renang", .SwimmingPool)
+    let _ = doc.add_fixture_raw(PtMm.new(1350, 7400), 1600, 550, 90, "Lemari Suite", .Wardrobe)
+    let _ = doc.add_fixture_raw(PtMm.new(4300, 6400), 1700, 420, 90, "TV Backdrop", .TvConsole)
+    let _ = doc.add_fixture_raw(PtMm.new(8000, 7950), 1200, 600, 0, "Meja Kerja", .WorkDesk)
 
     doc.set_room_meta(PtMm.new(2500, 6500), "Master Suite", "floor_parket_oak")
     doc.set_room_meta(PtMm.new(2500, 10000), "Kamar Mandi Suite", "floor_keramik_km_30")

@@ -271,6 +271,55 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 
 ---
 
+## Roadmap Fase 12–15 (v2.1 → v3.0 — 3D Studio Pro, Swiss Antislop UI, Struktur SNI, XLSX & Open-BIM IFC)
+
+### #041 — Milestone 12.1: 3D Interior Pro, Lubang Void Tangga Nyata, Kolam Renang & Furnitur Lengkap
+- **Status:** Done
+- **Target:**
+  - [x] Objek baru di kernel, simbol 2D, RAB, & 3D: `SwimmingPool` (kolam renang + material `Water` #14), `SlidingGate`, `Wardrobe`, `TvConsole`, `WorkDesk`.
+  - [x] Lubang *void* tangga nyata di plat dak antar-lantai 3D (`push_slab_with_cutout`) agar tangga menghubungkan Lantai 1 ke Lantai 2 secara terbuka di mode `Walk`.
+  - [x] Detail interior 3D: lampu downlight LED (`Lamp` #15) dari titik MEP `LightPoint`, kabinet dapur atas, dan kolam renang tropis pada preset `villa`.
+
+### #042 — Milestone 12.2: 3D Studio Pro — Shader Air Reflektif, Live Section Box & Tema Lingkungan
+- **Status:** Done
+- **Target:**
+  - [x] Shader air WebGL reflektif & beriak animasi ringan (`mid == 14`) + *emissive* lampu plafon LED (`mid == 15`).
+  - [x] Live 3D Section Box (slider potong X & Tinggi Z) + pilihan warna kusen (`Charcoal`, `Putih`, `Kayu Jati`, `Bronze`) + preset latar 3D (`Taman Tropis`, `Studio Putih`).
+
+### #043 — Milestone 12.3: Overhaul UI Swiss International Design & Antislop (Grids, Type Scale 1.25, Whitespace & Reduction)
+- **Status:** Planned
+- **Target:**
+  - [ ] Sistem tipografi & spasi Swiss ketat (`4/8/16/24/32/48/64px`, skala tipe `1.25`, kontras WCAG AA terverifikasi `contrast-check.py` pada tema Terang & Gelap).
+  - [ ] Reduksi kekacauan topbar & toolbar: menu popover **`Ekspor ▾`** (menggabungkan PDF/PNG/SVG/DXF/CSV/XLSX/IFC) & popover **`Layer ▾`** menggantikan 11 tombol sempit, ruang bernapas lega di inspektor, nol em dash (`R-02`), aksesibilitas keyboard penuh (`R-32`, `R-39`).
+
+### #044 — Milestone 13.1: Linter Struktur SNI (`STR001`–`STR004`) & Elevasi Split-Level Nyata
+- **Status:** Planned
+- **Target:**
+  - [ ] Engine `crates/ortho_lint/structure_lint.blood` mendeteksi *floating column* lintas lantai, bentang dinding > 4.5 m tanpa kolom, sudut tanpa kolom, & rekomendasi dimensi balok SNI (`L/12`).
+  - [ ] Elevasi per ruang (`elevation_mm` di `RoomMeta` / `RoomFace`) terproyeksi nyata ke 3D & Potongan A–A/B–B.
+
+### #045 — Milestone 13.2: Polar Tracking (30°/45°/60°) & Preset Kualitas Material 1-Klik
+- **Status:** Planned
+- **Target:**
+  - [ ] Toggle `F10 POLAR` untuk sudut 30°/45°/60° di kanvas 2D + paket kualitas 1-klik (*Ekonomis / Standar / Premium Luxury*) sinkron 2D, 3D, & RAB.
+
+### #046 — Milestone 14.1: Ekspor Excel `.XLSX` Multi-Sheet Berumus Hidup (Pure-Blood) & Custom Studio Logo PDF
+- **Status:** Planned
+- **Target:**
+  - [ ] Generator `.xlsx` murni (ZIP + OpenXML di Blood) dengan 4 sheet (`RAB Rekap`, `Belanja SNI`, `Kurva-S`, `Jadwal Bukaan`) dan rumus `=SUM(...)` / perkalian hidup + stempel logo studio kustom pada Kop PDF.
+
+### #047 — Milestone 15.1: Ekspor Open-BIM `.IFC` (IFC4) & Impor DXF `LWPOLYLINE`/`ARC`
+- **Status:** Planned
+- **Target:**
+  - [ ] Generator `crates/ortho_export/ifc_writer.blood` (IFC4 STEP untuk Revit/ArchiCAD/FreeCAD/BlenderBIM) + upgrade parser DXF mendukung `LWPOLYLINE` & `ARC`.
+
+### #048 — Milestone 15.2: Audit Antislop Delivery Gate Penuh, Uji Lintas Tema & Rilis Ortho v3.0.0
+- **Status:** Planned
+- **Target:**
+  - [ ] Audit lengkap 4 blok *Antislop Delivery Gate* + `contrast-check.py`, uji klik semua kontrol pada tema Terang/Gelap & breakpoint sempit, serta paket rilis portable **Ortho v3.0.0**.
+
+---
+
 ## Backlog Polish Visual
 
 ### #001 — Visual Polish: Swiss International UI Refinement

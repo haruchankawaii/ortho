@@ -41,6 +41,11 @@ const FIXTURE_DEFAULTS: Record<string, [number, number]> = {
   CanopyCarport: [3000, 4800],
   BalconyRailing: [2400, 120],
   RosterWall: [1600, 200],
+  SwimmingPool: [5000, 2400],
+  SlidingGate: [3000, 160],
+  Wardrobe: [1600, 600],
+  TvConsole: [1800, 450],
+  WorkDesk: [1300, 650],
 }
 
 let engine: OrthoEngine
@@ -1008,7 +1013,8 @@ function renderToolOptions() {
     const isWalk = v3?.mode === "walk"
     const cutLvl = v3?.cutawayLevel ?? 0
     const cutTxt = cutLvl === 0 ? (v3?.showRoof === false ? "Tanpa Atap" : "Atap Penuh") : cutLvl === 1 ? "Potong Lt.1" : "Potong Lt.2"
-    hint.textContent = v3 ? `${v3.getStatusText()} · Klik dinding/atap ganti material` : "3D PBR — Drag orbit 360°"
+    const envTxt = v3?.envPreset === "studio" ? "Studio" : "Taman"
+    hint.textContent = v3 ? `${v3.getStatusText()} · Klik dinding/atap ganti material` : "3D PBR: drag orbit 360 derajat"
     extra.innerHTML = `
       <select id="v3d-cam-preset" title="Kamera preset arsitektur">
         <option value="exterior">Fasad Hero</option>
@@ -1018,18 +1024,97 @@ function renderToolOptions() {
         <option value="living">Interior Walk</option>
       </select>
       <button id="btn-3d-walk" type="button" class="${isWalk ? "btn-vermilion" : "btn-outline"} mono">${isWalk ? "Orbit" : "Walk"}</button>
-      <button id="btn-3d-cut" type="button" class="btn-outline mono" title="Ganti potongan: Atap Penuh -> Tanpa Atap -> Potong Lt.1">${cutTxt}</button>
+      <button id="btn-3d-cut" type="button" class="btn-outline mono" title="Ganti potongan: Atap Penuh, Tanpa Atap, Potong Lt.1">${cutTxt}</button>
+      <div class="popover-anchor">
+        <button id="btn-3d-studio" type="button" class="btn-outline mono" aria-expanded="false" title="Section Box 3D, warna kusen & tema lingkungan">Studio: ${envTxt}</button>
+        <div id="v3d-studio-pop" class="swiss-popover hidden" role="dialog" aria-label="Pengaturan Studio 3D">
+          <div class="pop-section-lbl mono">LINGKUNGAN 3D</div>
+          <div class="pop-btn-row">
+            <button type="button" class="pop-opt ${v3?.envPreset !== "studio" ? "active" : ""}" data-3d-env="garden">Taman Tropis</button>
+            <button type="button" class="pop-opt ${v3?.envPreset === "studio" ? "active" : ""}" data-3d-env="studio">Studio Putih</button>
+          </div>
+          <div class="pop-section-lbl mono" style="margin-top:10px">WARNA KUSEN &amp; LISTPLANK</div>
+          <div class="pop-btn-row">
+            <button type="button" class="pop-opt" data-3d-frame="charcoal">Charcoal</button>
+            <button type="button" class="pop-opt" data-3d-frame="white">Putih</button>
+            <button type="button" class="pop-opt" data-3d-frame="teak">Jati</button>
+            <button type="button" class="pop-opt" data-3d-frame="bronze">Bronze</button>
+          </div>
+          <div class="pop-section-lbl mono" style="margin-top:10px">LIVE SECTION BOX (POTONG 3D)</div>
+          <label class="pop-slider mono"><span>Tinggi Z: <strong id="v3d-clipy-lbl">${(v3?.sectionClipY ?? 99) > 12 ? "Penuh" : `${(v3?.sectionClipY ?? 9).toFixed(1)}m`}</strong></span>
+            <input id="v3d-clipy" type="range" min="1.0" max="10.0" step="0.2" value="${Math.min(10, v3?.sectionClipY ?? 10)}" />
+          </label>
+          <label class="pop-slider mono"><span>Potong X: <strong id="v3d-clipx-lbl">${(v3?.sectionClipX ?? 99) > 14 ? "Penuh" : `${(v3?.sectionClipX ?? 15).toFixed(1)}m`}</strong></span>
+            <input id="v3d-clipx" type="range" min="1.5" max="15.0" step="0.25" value="${Math.min(15, v3?.sectionClipX ?? 15)}" />
+          </label>
+          <button id="btn-3d-clip-reset" type="button" class="btn-outline full mono" style="margin-top:8px">Reset Section Box</button>
+        </div>
+      </div>
       <label style="display:flex;align-items:center;gap:4px" class="mono" title="Simulasi waktu 06:00-22:00 (Malam otomatis menyalakan Lampu MEP)">
         <span>${hh >= 18 || hh < 6 ? "MALAM" : "SUN"} ${timeStr}</span>
-        <input id="v3d-sun-slider" type="range" min="6" max="22" step="0.5" value="${isoSunHour}" style="width:64px" />
+        <input id="v3d-sun-slider" type="range" min="6" max="22" step="0.5" value="${isoSunHour}" style="width:60px" />
       </label>
       <button id="btn-3d-photo" type="button" class="btn-vermilion mono" title="Render Foto HD 1920x1080 PNG">Foto HD</button>
-      <button id="btn-3d-video" type="button" class="btn-outline mono" title="Rekam Video Tur 360 derajat (.webm) siap kirim WhatsApp">360°</button>
+      <button id="btn-3d-video" type="button" class="btn-outline mono" title="Rekam Video Tur 360 derajat (.webm)">360°</button>
       <button id="btn-export-glb-3d" type="button" class="btn-ink mono" title="Unduh Model 3D PBR (.glb)">GLB</button>
     `
     $<HTMLSelectElement>("v3d-cam-preset").onchange = e => {
       const val = (e.target as HTMLSelectElement).value as any
       viewer3d?.setCameraPreset(val)
+      renderToolOptions()
+    }
+    $("btn-3d-studio").onclick = ev => {
+      ev.stopPropagation()
+      const pop = $("v3d-studio-pop")
+      const opening = pop.classList.contains("hidden")
+      pop.classList.toggle("hidden", !opening)
+      $("btn-3d-studio").setAttribute("aria-expanded", String(opening))
+    }
+    document.querySelectorAll<HTMLButtonElement>("[data-3d-env]").forEach(btn => {
+      btn.onclick = () => {
+        if (!viewer3d) return
+        viewer3d.envPreset = btn.dataset["3dEnv"] === "studio" ? "studio" : "garden"
+        viewer3d.invalidateShadows()
+        viewer3d.render()
+        renderToolOptions()
+      }
+    })
+    const FRAME_PAL: Record<string, [number, number, number] | null> = {
+      charcoal: null,
+      white: [0.92, 0.92, 0.90],
+      teak: [0.46, 0.28, 0.16],
+      bronze: [0.28, 0.22, 0.18],
+    }
+    document.querySelectorAll<HTMLButtonElement>("[data-3d-frame]").forEach(btn => {
+      btn.onclick = () => {
+        if (!viewer3d) return
+        viewer3d.frameColor = FRAME_PAL[btn.dataset["3dFrame"] || "charcoal"] ?? null
+        viewer3d.render()
+      }
+    })
+    $<HTMLInputElement>("v3d-clipy").oninput = e => {
+      if (!viewer3d) return
+      const v = Number((e.target as HTMLInputElement).value) || 10
+      viewer3d.sectionClipY = v >= 9.9 ? 99.0 : v
+      $("v3d-clipy-lbl").textContent = viewer3d.sectionClipY > 12 ? "Penuh" : `${v.toFixed(1)}m`
+      viewer3d.invalidateShadows()
+      viewer3d.render()
+    }
+    $<HTMLInputElement>("v3d-clipx").oninput = e => {
+      if (!viewer3d) return
+      const v = Number((e.target as HTMLInputElement).value) || 15
+      viewer3d.sectionClipX = v >= 14.9 ? 99.0 : v
+      $("v3d-clipx-lbl").textContent = viewer3d.sectionClipX > 14 ? "Penuh" : `${v.toFixed(1)}m`
+      viewer3d.invalidateShadows()
+      viewer3d.render()
+    }
+    $("btn-3d-clip-reset").onclick = () => {
+      if (!viewer3d) return
+      viewer3d.sectionClipY = 99.0
+      viewer3d.sectionClipX = 99.0
+      viewer3d.sectionClipZ = 99.0
+      viewer3d.invalidateShadows()
+      viewer3d.render()
       renderToolOptions()
     }
     $("btn-3d-walk").onclick = () => {
@@ -1333,11 +1418,16 @@ function renderToolOptions() {
           <option value="StairsU" ${fixtureKind === "StairsU" ? "selected" : ""}>Tangga U + Bordes (2.0x2.6m)</option>
           <option value="BalconyRailing" ${fixtureKind === "BalconyRailing" ? "selected" : ""}>Railing Balkon Kaca (2.4m)</option>
           <option value="RosterWall" ${fixtureKind === "RosterWall" ? "selected" : ""}>Dinding Roster Tropis (1.6m)</option>
+          <option value="SwimmingPool" ${fixtureKind === "SwimmingPool" ? "selected" : ""}>Kolam Renang Tropis (5.0x2.4m)</option>
+          <option value="SlidingGate" ${fixtureKind === "SlidingGate" ? "selected" : ""}>Gerbang Geser Kayu-Besi (3.0m)</option>
         </optgroup>
-        <optgroup label="Furnitur & Sanitair">
+        <optgroup label="Furnitur &amp; Sanitair">
           <option value="BedQueen" ${fixtureKind === "BedQueen" ? "selected" : ""}>Kasur Queen (160x200)</option>
           <option value="BedSingle" ${fixtureKind === "BedSingle" ? "selected" : ""}>Kasur Single (100x200)</option>
           <option value="BedKing" ${fixtureKind === "BedKing" ? "selected" : ""}>Kasur King (180x200)</option>
+          <option value="Wardrobe" ${fixtureKind === "Wardrobe" ? "selected" : ""}>Lemari Pakaian 2.2m (160x60)</option>
+          <option value="TvConsole" ${fixtureKind === "TvConsole" ? "selected" : ""}>TV Backdrop &amp; Credenza (180x45)</option>
+          <option value="WorkDesk" ${fixtureKind === "WorkDesk" ? "selected" : ""}>Meja Kerja &amp; Monitor (130x65)</option>
           <option value="Sofa3Seat" ${fixtureKind === "Sofa3Seat" ? "selected" : ""}>Sofa 3-Seat</option>
           <option value="DiningTable4" ${fixtureKind === "DiningTable4" ? "selected" : ""}>Meja Makan 4 Kursi</option>
           <option value="KitchenStove" ${fixtureKind === "KitchenStove" ? "selected" : ""}>Kompor 2 Tungku</option>
