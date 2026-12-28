@@ -108,3 +108,70 @@ pub fn export_csv(
 
     out.to_str() ?? ""
 }
+
+/// Export Construction Schedule & Weekly S-Curve (Kurva-S) as RFC-4180 UTF-8 CSV.
+pub fn export_schedule_csv(
+    doc: ortho_core.PlanDoc,
+    sched: ortho_rab.ScheduleReport,
+) -> str {
+    let opts = csv.Options.rfc4180()
+    let out = std.bytes.Bytes.with_capacity(4096)
+    out.push_bytes([0xEFu8, 0xBBu8, 0xBFu8])
+
+    push_csv_cell(mut out, "ORTHO JADWAL PELAKSANAAN & KURVA-S", true, opts)
+    push_csv_cell(mut out, doc.title, false, opts)
+    push_csv_nl(mut out)
+
+    let m_w = sched.estimated_months_x10 / 10
+    let m_f = sched.estimated_months_x10 % 10
+    push_csv_cell(mut out, "Total Durasi", true, opts)
+    push_csv_cell(mut out, "${sched.total_weeks} Minggu (~${m_w}.${m_f} Bulan)", false, opts)
+    push_csv_cell(mut out, "Rekomendasi Tenaga", false, opts)
+    push_csv_cell(mut out, sched.recommended_crew, false, opts)
+    push_csv_nl(mut out)
+    push_csv_nl(mut out)
+
+    push_csv_cell(mut out, "Kode", true, opts)
+    push_csv_cell(mut out, "Tahapan Pekerjaan", false, opts)
+    push_csv_cell(mut out, "Minggu Mulai", false, opts)
+    push_csv_cell(mut out, "Minggu Selesai", false, opts)
+    push_csv_cell(mut out, "Durasi (Mg)", false, opts)
+    push_csv_cell(mut out, "Bobot (%)", false, opts)
+    push_csv_cell(mut out, "Nilai (IDR)", false, opts)
+    push_csv_cell(mut out, "Tim Tukang", false, opts)
+    push_csv_nl(mut out)
+
+    for t in sched.tasks {
+        let w_whole = t.weight_pct_x10 / 10
+        let w_frac = t.weight_pct_x10 % 10
+        push_csv_cell(mut out, t.code, true, opts)
+        push_csv_cell(mut out, t.name, false, opts)
+        push_csv_cell(mut out, "${t.start_week}", false, opts)
+        push_csv_cell(mut out, "${t.end_week}", false, opts)
+        push_csv_cell(mut out, "${t.duration_weeks}", false, opts)
+        push_csv_cell(mut out, "${w_whole}.${w_frac}", false, opts)
+        push_csv_cell(mut out, "${t.cost_idr}", false, opts)
+        push_csv_cell(mut out, t.crew_summary, false, opts)
+        push_csv_nl(mut out)
+    }
+
+    push_csv_nl(mut out)
+    push_csv_cell(mut out, "KURVA-S MINGGUAN", true, opts)
+    push_csv_cell(mut out, "Progres Mingguan (%)", false, opts)
+    push_csv_cell(mut out, "Kumulatif (%)", false, opts)
+    push_csv_cell(mut out, "Serapan Biaya Kumulatif (IDR)", false, opts)
+    push_csv_nl(mut out)
+    for pt in sched.scurve {
+        let inc_w = pt.weekly_pct_x10 / 10
+        let inc_f = pt.weekly_pct_x10 % 10
+        let cum_w = pt.cumulative_pct_x10 / 10
+        let cum_f = pt.cumulative_pct_x10 % 10
+        push_csv_cell(mut out, "Minggu ${pt.week}", true, opts)
+        push_csv_cell(mut out, "${inc_w}.${inc_f}", false, opts)
+        push_csv_cell(mut out, "${cum_w}.${cum_f}", false, opts)
+        push_csv_cell(mut out, "${pt.cumulative_idr}", false, opts)
+        push_csv_nl(mut out)
+    }
+
+    out.to_str() ?? ""
+}

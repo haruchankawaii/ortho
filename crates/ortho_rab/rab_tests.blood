@@ -92,3 +92,22 @@ test "multi-floor tipe70 combines all stories and includes Dak Beton Bertulang" 
     }
     assert has_dak && has_bk && has_fp
 }
+
+test "construction schedule and S-Curve converge strictly to 100.0% across 1 and 2 stories" {
+    let d1 = ortho_core.preset_tipe45()
+    let r1 = estimate(d1, ortho_geom.detect_rooms(d1).view_of())
+    let s1 = build_schedule(r1)
+    assert s1.total_weeks >= 10
+    assert s1.tasks.len() == 7
+    assert s1.scurve.len() == s1.total_weeks
+    let sum_w: i64 = 0
+    for t in s1.tasks { sum_w += t.weight_pct_x10 }
+    assert sum_w == 1000
+    assert s1.scurve[s1.scurve.len() - 1].cumulative_pct_x10 == 1000
+
+    let d2 = ortho_core.preset_tipe70_2lt()
+    let r2 = estimate(d2, ortho_geom.detect_rooms(d2).view_of())
+    let s2 = build_schedule(r2)
+    assert s2.total_weeks > s1.total_weeks
+    assert s2.scurve[s2.scurve.len() - 1].cumulative_pct_x10 == 1000
+}

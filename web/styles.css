@@ -450,12 +450,12 @@ button:active { transform: translateY(0.5px); }
 
 .tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   border-bottom: 1px solid var(--rule-strong);
 }
 .tab-btn {
-  padding: 11px 8px;
-  font-size: 11.5px;
+  padding: 11px 4px;
+  font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -750,6 +750,64 @@ button:active { transform: translateY(0.5px); }
   padding: 1px 5px;
   font-weight: 700;
 }
+
+/* Swiss S-Curve & Gantt Schedule Panel */
+.scurve-box {
+  margin-top: 10px;
+  padding: 10px 8px 6px;
+  background: var(--surface-alt);
+  border: 1px solid var(--rule-strong);
+}
+.scurve-box svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.termin-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+.termin-cell {
+  padding: 7px 8px;
+  background: var(--surface-alt);
+  border: 1px solid var(--rule);
+}
+.termin-k { font-size: 9px; color: var(--muted); font-weight: 700; letter-spacing: 0.06em; }
+.termin-v { font-size: 11.5px; font-weight: 700; color: var(--ink); margin-top: 2px; }
+.gantt-row {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--rule);
+}
+.gantt-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+.gantt-meta {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--muted);
+  margin: 2px 0 6px;
+}
+.gantt-track {
+  position: relative;
+  height: 8px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+}
+.gantt-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--ink);
+}
+.gantt-bar.accent { background: var(--accent); }
 
 /* Hairline Ledger Rows (Zero boxed cards!) */
 .ledger-list {

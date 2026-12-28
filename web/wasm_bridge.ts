@@ -228,6 +228,32 @@ export interface RoofPlan {
   listplank_m_x100: number
 }
 
+export interface ScheduleTask {
+  code: string
+  name: string
+  cost_idr: number
+  cost_formatted: string
+  weight_pct_x10: number
+  start_week: number
+  duration_weeks: number
+  end_week: number
+  crew_summary: string
+}
+export interface SCurvePoint {
+  week: number
+  weekly_pct_x10: number
+  cumulative_pct_x10: number
+  cumulative_idr: number
+  cumulative_formatted: string
+}
+export interface ScheduleReport {
+  total_weeks: number
+  estimated_months_x10: number
+  recommended_crew: string
+  tasks: ScheduleTask[]
+  scurve: SCurvePoint[]
+}
+
 export interface EvalSnapshot {
   rev: number
   bounds: { min_x: number; min_y: number; max_x: number; max_y: number }
@@ -300,6 +326,7 @@ export interface EvalSnapshot {
       count: number
     }[]
   }
+  schedule: ScheduleReport
 }
 
 export interface SnapResult {
@@ -346,6 +373,7 @@ interface OrthoExports {
   ortho_wasm_export_png: WasmFn
   ortho_wasm_export_dxf: WasmFn
   ortho_wasm_export_csv: WasmFn
+  ortho_wasm_export_schedule_csv: WasmFn
   ortho_wasm_export_obj: WasmFn
   ortho_wasm_export_glb: WasmFn
   ortho_wasm_import_dxf: WasmFn
@@ -437,6 +465,10 @@ export class OrthoEngine {
 
   exportCsv(doc: PlanDoc): string {
     return this.dec.decode(this.callRaw(this.api.ortho_wasm_export_csv, JSON.stringify(doc)))
+  }
+
+  exportScheduleCsv(doc: PlanDoc): string {
+    return this.dec.decode(this.callRaw(this.api.ortho_wasm_export_schedule_csv, JSON.stringify(doc)))
   }
 
   exportObj(doc: PlanDoc): string {

@@ -108,13 +108,13 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Orbit 360° mulus, Cutaway per lantai (`Atap Penuh` / `Tanpa Atap` / `Potong Lt.1` / `Potong Lt.2`), simulasi matahari real-time (`07:00`–`17:00`), dan mode **Walkthrough (`WASD` + `Q/E`)** orang pertama di dalam rumah.
 
 ### #015 — Milestone 3.4: Jadwal Pelaksanaan & Kurva-S Otomatis (RAB → Timeline Tukang)
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Engine pure-Blood **Schedule & S-Curve (`crates/ortho_rab/schedule.blood`)**: konversi otomatis RAB per kategori ke durasi minggu, bobot `%`, estimasi jumlah tukang/kenek, dan tabel Kurva-S mingguan.
-  - [ ] Tab inspektor **`Jadwal`** di Web Studio dengan grafik Kurva-S SVG Swiss, Gantt bar per tahapan, estimasi durasi & tenaga kerja, serta ekspor **Jadwal Proyek CSV**.
+  - [x] Engine pure-Blood **Schedule & S-Curve (`crates/ortho_rab/schedule.blood`)**: konversi otomatis RAB per kategori ke durasi minggu, bobot `%` (jumlah tepat `100.0%`), estimasi jumlah tukang/kenek, dan tabel Kurva-S mingguan.
+  - [x] Tab inspektor **`Jadwal`** di Web Studio dengan grafik Kurva-S SVG Swiss, kartu termin pembayaran (`DP 30%`, `T2 35%`, `T3 30%`, `Retensi 5%`), Gantt bar 7 tahapan, serta ekspor **Jadwal Proyek CSV** (`ortho_wasm_export_schedule_csv`).
 
 ### #016 — Milestone 3.5: Library Modul Ruang Siap Pakai, Share Link Klien & Rilis v0.3.0
-- **Status:** Planned
+- **Status:** In Progress
 - **Target:**
   - [ ] **Modul Ruang Instan (Stamps)**: paket *Kamar Mandi 1.5×2m*, *Kitchen Set L*, dan *Area Tangga* yang langsung memasang dinding/furnitur/MEP sekaligus.
   - [ ] **Shareable Read-Only Link** (`#share=...` terkompresi via `CompressionStream` gzip + base64url di browser, 100% tanpa backend) + banner mode pratinjau klien dengan tombol `Duplikat untuk Edit`.

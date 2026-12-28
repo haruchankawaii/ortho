@@ -49,6 +49,7 @@ pub struct EvalSnapshot {
     pub auto_dims: Vec<ortho_export.AutoDim>
     pub lint: ortho_lint.LintReport
     pub rab: ortho_rab.RabReport
+    pub schedule: ortho_rab.ScheduleReport
 }
 
 @derive(std.Json)
@@ -186,6 +187,8 @@ pub fn wasm_evaluate(mut out: [u8], doc_bytes: [u8]) -> u32 {
         }
     }
 
+    let rab = ortho_rab.estimate(doc, rooms.view_of())
+    let schedule = ortho_rab.build_schedule(rab.clone())
     let snap = EvalSnapshot {
         rev: doc.rev
         bounds: ortho_geom.doc_bounds(doc)
@@ -201,7 +204,8 @@ pub fn wasm_evaluate(mut out: [u8], doc_bytes: [u8]) -> u32 {
         roof_plan: ortho_export.build_roof_plan(doc)
         auto_dims: ortho_export.build_auto_dimensions(doc)
         lint: ortho_lint.check_plan(doc, rooms.view_of())
-        rab: ortho_rab.estimate(doc, rooms.view_of())
+        rab: move rab
+        schedule: move schedule
         rooms: move rooms
     }
     write_str(mut out, std.json.encode<EvalSnapshot>(snap))
@@ -292,6 +296,17 @@ pub fn wasm_export_csv(mut out: [u8], doc_bytes: [u8]) -> u32 {
     let rooms = ortho_geom.detect_rooms(doc)
     let rab = ortho_rab.estimate(doc, rooms.view_of())
     let csv_text = ortho_export.export_csv(doc, rooms.view_of(), rab)
+    write_str(mut out, csv_text)
+}
+
+@export("ortho_wasm_export_schedule_csv")
+pub fn wasm_export_schedule_csv(mut out: [u8], doc_bytes: [u8]) -> u32 {
+    let src = std.text.from_utf8_lossy(doc_bytes)
+    let doc = ortho_core.PlanDoc.from_json(src) catch { _ => return 0u32 }
+    let rooms = ortho_geom.detect_rooms(doc)
+    let rab = ortho_rab.estimate(doc, rooms.view_of())
+    let sched = ortho_rab.build_schedule(rab)
+    let csv_text = ortho_export.export_schedule_csv(doc, sched)
     write_str(mut out, csv_text)
 }
 

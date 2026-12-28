@@ -301,6 +301,7 @@
       <aside class="inspector" aria-label="Inspektor RAB, Linter, dan Properti">
         <div class="tabs" role="tablist">
           <button type="button" role="tab" aria-selected="true" class="tab-btn active" data-tab="rab">RAB</button>
+          <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="sched">Jadwal</button>
           <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="lint">Audit <span id="lint-badge" class="tab-count mono">0</span></button>
           <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="props">Properti</button>
         </div>
@@ -340,6 +341,31 @@
 
           <div class="section-hdr mono">02 / JADWAL PINTU &amp; JENDELA</div>
           <div id="rab-schedule" class="ledger-list"></div>
+        </div>
+
+        <!-- TAB 1b: Construction Schedule & S-Curve (Kurva-S) -->
+        <div id="tab-sched" class="tab-pane" role="tabpanel">
+          <section class="rab-hero">
+            <div class="micro-label mono">ESTIMASI DURASI &amp; KURVA-S PROYEK</div>
+            <div id="sched-duration" class="rab-macro mono">0 Minggu</div>
+            <div class="rab-sub mono">
+              <span id="sched-months">~0.0 Bulan</span>
+              <span>/</span>
+              <span id="sched-crew">-</span>
+            </div>
+            <div class="rab-compare-actions">
+              <button id="btn-export-sched-csv" type="button" class="btn-ink mono">Unduh Kurva-S CSV</button>
+            </div>
+          </section>
+
+          <div class="section-hdr mono">01 / GRAFIK KURVA-S (BOBOT KUMULATIF %)</div>
+          <div id="sched-scurve" class="scurve-box"></div>
+
+          <div class="section-hdr mono">02 / REKOMENDASI TERMIN PEMBAYARAN</div>
+          <div id="sched-termin" class="termin-grid mono"></div>
+
+          <div class="section-hdr mono">03 / TIMELINE &amp; GANTT PELAKSANAAN</div>
+          <div id="sched-tasks" class="ledger-list"></div>
         </div>
 
         <!-- TAB 2: Architectural Linter -->

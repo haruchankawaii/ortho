@@ -839,6 +839,88 @@ function updatePanels() {
     `).join("")
     : `<div class="rab-qty">Belum ada pintu atau jendela.</div>`
 
+  // Render Construction Schedule & SVG S-Curve (Kurva-S)
+  if (snap.schedule) {
+    const sc = snap.schedule
+    $("sched-duration").textContent = `${sc.total_weeks} Minggu`
+    $("sched-months").textContent = `~${(sc.estimated_months_x10 / 10).toFixed(1)} Bulan`
+    $("sched-crew").textContent = sc.recommended_crew
+
+    // Swiss SVG S-Curve chart
+    const W = 290, H = 126, padL = 28, padR = 8, padT = 10, padB = 20
+    const cw = W - padL - padR, ch = H - padT - padB
+    const nW = Math.max(1, sc.scurve.length)
+    const maxWeekly = Math.max(100, ...sc.scurve.map(p => p.weekly_pct_x10))
+    const bars = sc.scurve.map((p, idx) => {
+      const bw = Math.max(4, cw / nW - 2)
+      const bx = padL + (idx / nW) * cw + 1
+      const bh = (p.weekly_pct_x10 / maxWeekly) * (ch * 0.48)
+      const by = padT + ch - bh
+      return `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" fill="var(--rule)" />`
+    }).join("")
+    const pts: string[] = [`${padL},${padT + ch}`]
+    sc.scurve.forEach((p, idx) => {
+      const x = padL + ((idx + 1) / nW) * cw
+      const y = padT + ch - (p.cumulative_pct_x10 / 1000) * ch
+      pts.push(`${x.toFixed(1)},${y.toFixed(1)}`)
+    })
+    const dots = sc.scurve.map((p, idx) => {
+      const x = padL + ((idx + 1) / nW) * cw
+      const y = padT + ch - (p.cumulative_pct_x10 / 1000) * ch
+      return `<rect x="${(x - 2).toFixed(1)}" y="${(y - 2).toFixed(1)}" width="4" height="4" fill="var(--accent)"><title>Minggu ${p.week}: ${(p.cumulative_pct_x10 / 10).toFixed(1)}% (${p.cumulative_formatted})</title></rect>`
+    }).join("")
+    const gridLines = [0, 25, 50, 75, 100].map(pct => {
+      const y = padT + ch - (pct / 100) * ch
+      return `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--rule)" stroke-dasharray="2 2" stroke-width="0.7" />
+              <text x="${padL - 4}" y="${(y + 3).toFixed(1)}" text-anchor="end" font-size="8" fill="var(--muted)" font-family="monospace">${pct}%</text>`
+    }).join("")
+    const midWk = Math.ceil(nW / 2)
+    $("sched-scurve").innerHTML = `
+      <svg viewBox="0 0 ${W} ${H}" aria-label="Grafik Kurva-S Progres Mingguan">
+        ${gridLines}
+        ${bars}
+        <polyline fill="none" stroke="var(--accent)" stroke-width="2" points="${pts.join(" ")}" />
+        ${dots}
+        <text x="${padL}" y="${H - 4}" font-size="8" fill="var(--muted)" font-family="monospace">M1</text>
+        <text x="${(padL + cw * 0.5).toFixed(1)}" y="${H - 4}" text-anchor="middle" font-size="8" fill="var(--muted)" font-family="monospace">M${midWk}</text>
+        <text x="${W - padR}" y="${H - 4}" text-anchor="end" font-size="8" fill="var(--muted)" font-family="monospace">M${nW}</text>
+      </svg>
+    `
+
+    // Recommended 4-stage Termin payments synced to exact RAB total
+    const tot = snap.rab.total_idr
+    const fmtRp = (v: number) => `Rp ${Math.round(v).toLocaleString("id-ID")}`
+    const w30 = sc.scurve.find(p => p.cumulative_pct_x10 >= 300)?.week ?? 3
+    const w65 = sc.scurve.find(p => p.cumulative_pct_x10 >= 650)?.week ?? Math.ceil(nW * 0.65)
+    $("sched-termin").innerHTML = `
+      <div class="termin-cell"><div class="termin-k">DP 30% (M1)</div><div class="termin-v">${fmtRp(tot * 0.30)}</div></div>
+      <div class="termin-cell"><div class="termin-k">T2 35% (M${w30})</div><div class="termin-v">${fmtRp(tot * 0.35)}</div></div>
+      <div class="termin-cell"><div class="termin-k">T3 30% (M${w65})</div><div class="termin-v">${fmtRp(tot * 0.30)}</div></div>
+      <div class="termin-cell"><div class="termin-k">RETENSI 5% (M${nW})</div><div class="termin-v">${fmtRp(tot * 0.05)}</div></div>
+    `
+
+    // Gantt Phase Ledger
+    $("sched-tasks").innerHTML = sc.tasks.map((t, idx) => {
+      const leftPct = ((t.start_week - 1) / nW) * 100
+      const widthPct = Math.max(4, (t.duration_weeks / nW) * 100)
+      return `
+        <div class="gantt-row">
+          <div class="gantt-head">
+            <span><span class="mono" style="color:var(--accent)">${t.code}</span> ${t.name}</span>
+            <span class="mono">${(t.weight_pct_x10 / 10).toFixed(1)}%</span>
+          </div>
+          <div class="gantt-meta mono">
+            <span>Mg ${t.start_week}-${t.end_week} (${t.duration_weeks} mg) · ${t.crew_summary}</span>
+            <span>${t.cost_formatted}</span>
+          </div>
+          <div class="gantt-track">
+            <div class="gantt-bar ${idx === 1 || idx === 3 ? "accent" : ""}" style="left:${leftPct.toFixed(1)}%;width:${widthPct.toFixed(1)}%"></div>
+          </div>
+        </div>
+      `
+    }).join("")
+  }
+
   const badge = $("lint-badge")
   const totalIssues = snap.lint.error_count + snap.lint.warning_count
   badge.textContent = String(totalIssues)
@@ -3296,6 +3378,11 @@ function bindEvents() {
   $("btn-export-svg").onclick = triggerExportSvg
   $("btn-export-dxf").onclick = triggerExportDxf
   $("btn-export-csv").onclick = triggerExportCsv
+  $("btn-export-sched-csv").onclick = () => {
+    const csv = engine.exportScheduleCsv(doc)
+    downloadBlob(csv, "ortho-jadwal-kurva-s.csv", "text/csv;charset=utf-8")
+    setFeedback(`Kurva-S CSV selesai (${(csv.length / 1024).toFixed(1)} KB) — siap buka di Excel/Sheets.`)
+  }
   $("btn-reset-prices").onclick = () => runCmd("ClearPriceOverrides")
 
   // RAB A/B Comparison Baseline controls
