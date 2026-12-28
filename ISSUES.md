@@ -102,13 +102,13 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Breakdown RAB rangka atap detail: **Kanal C75 Baja Ringan** (batang), **Reng Baja Ringan** (batang), **Listplank GRC** (`m'`), dan **Penutup Atap** (`m2`) / **Dak Beton + Waterproofing** untuk atap datar.
 
 ### #014 — Milestone 3.3: Viewport 3D Real-Time (WebGL Orbit + Walkthrough Klien)
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Mode **`3D`** (`2D | TAMPAK | ISO 2.5D | 3D`, shortcut `5`) berbasis WebGL murni yang merender langsung geometri 3D dari kernel Blood Wasm tanpa CDN/server luar.
-  - [ ] Orbit 360° mulus, Cutaway per lantai, simulasi matahari real-time (`07:00`–`17:00`), dan mode **Walkthrough (`WASD`)** orang pertama di dalam rumah.
+  - [x] Mode **`3D`** (`2D | TAMPAK | ISO | 3D`, shortcut `5`) berbasis WebGL murni (`web/viewer3d.ts`) yang mem-parse dan merender langsung Binary glTF 2.0 `.GLB` dari Blood Wasm tanpa CDN/server luar.
+  - [x] Orbit 360° mulus, Cutaway per lantai (`Atap Penuh` / `Tanpa Atap` / `Potong Lt.1` / `Potong Lt.2`), simulasi matahari real-time (`07:00`–`17:00`), dan mode **Walkthrough (`WASD` + `Q/E`)** orang pertama di dalam rumah.
 
 ### #015 — Milestone 3.4: Jadwal Pelaksanaan & Kurva-S Otomatis (RAB → Timeline Tukang)
-- **Status:** Planned
+- **Status:** In Progress
 - **Target:**
   - [ ] Engine pure-Blood **Schedule & S-Curve (`crates/ortho_rab/schedule.blood`)**: konversi otomatis RAB per kategori ke durasi minggu, bobot `%`, estimasi jumlah tukang/kenek, dan tabel Kurva-S mingguan.
   - [ ] Tab inspektor **`Jadwal`** di Web Studio dengan grafik Kurva-S SVG Swiss, Gantt bar per tahapan, estimasi durasi & tenaga kerja, serta ekspor **Jadwal Proyek CSV**.

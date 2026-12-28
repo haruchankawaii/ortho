@@ -1,4 +1,5 @@
 import { OrthoEngine, PlanDoc, EvalSnapshot, PtMm, SnapResult, GeneratedVariantOut } from "./wasm_bridge"
+import { OrthoViewer3D } from "./viewer3d"
 
 type Tool =
   | "select"
@@ -50,7 +51,9 @@ let zoom = 0.055
 // Drafting state & layers
 let tool: Tool = "select"
 let themeMode: "light" | "dark" = "light"
-let viewMode: "2d" | "elev" | "iso" = "2d"
+let viewMode: "2d" | "elev" | "iso" | "3d" = "2d"
+let viewer3d: OrthoViewer3D | null = null
+let glbDirtyRev = -1
 let elevSubMode: "both" | "front" | "section" = "both"
 let isoYawDeg = -38
 let isoPitchDeg = 32
@@ -269,17 +272,50 @@ function cycleDoorSwing() {
   renderCanvas()
 }
 
-function setViewMode(next: "2d" | "elev" | "iso") {
+function setViewMode(next: "2d" | "elev" | "iso" | "3d") {
   viewMode = next
   $("view-2d").classList.toggle("active", viewMode === "2d")
   $("view-elev").classList.toggle("active", viewMode === "elev")
   $("view-iso").classList.toggle("active", viewMode === "iso")
+  $("view-3d").classList.toggle("active", viewMode === "3d")
+  $("layer-vis-strip").classList.toggle("hidden", viewMode !== "2d")
+  const c2d = $("cad-canvas")
+  const c3d = $("cad-canvas-3d")
+  if (viewMode === "3d") {
+    c2d.classList.add("hidden")
+    c3d.classList.remove("hidden")
+    ensureViewer3dSynced()
+  } else {
+    c3d.classList.add("hidden")
+    c2d.classList.remove("hidden")
+    viewer3d?.stopLoop()
+  }
   if (viewMode === "iso") {
     isoPanX = 0
     isoPanY = 0
   }
   renderToolOptions()
   renderCanvas()
+}
+
+function ensureViewer3dSynced(force = false) {
+  if (!viewer3d) {
+    viewer3d = new OrthoViewer3D($<HTMLCanvasElement>("cad-canvas-3d"))
+  }
+  if (!viewer3d.isAvailable()) {
+    setFeedback("WebGL tidak tersedia di browser ini; gunakan mode ISO 2.5D.", true)
+    return
+  }
+  viewer3d.darkMode = themeMode === "dark"
+  viewer3d.sunHour = isoSunHour
+  viewer3d.northDeg = isoNorthDeg
+  if (force || glbDirtyRev !== doc.rev) {
+    const glb = engine.exportGlb(doc)
+    viewer3d.loadGlb(glb, doc.lot_width_mm / 1000, doc.lot_depth_mm / 1000)
+    glbDirtyRev = doc.rev
+  } else {
+    viewer3d.render()
+  }
 }
 
 function renderToolOptions() {
@@ -309,6 +345,57 @@ function renderToolOptions() {
     $<HTMLSelectElement>("opt-roof-style").onchange = e => {
       runCmd({ SetRoofStyle: { style: (e.target as HTMLSelectElement).value } })
     }
+    return
+  }
+
+  if (viewMode === "3d") {
+    const v3 = viewer3d
+    const hh = Math.floor(isoSunHour)
+    const mm = Math.round((isoSunHour - hh) * 60)
+    const timeStr = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`
+    const isWalk = v3?.mode === "walk"
+    const cutLvl = v3?.cutawayLevel ?? 0
+    const cutTxt = cutLvl === 0 ? (v3?.showRoof === false ? "Tanpa Atap" : "Atap Penuh") : cutLvl === 1 ? "Potong Lt.1" : "Potong Lt.2"
+    hint.textContent = v3 ? v3.getStatusText() : "3D WebGL — Drag orbit 360° · Scroll zoom"
+    extra.innerHTML = `
+      <button id="btn-3d-walk" type="button" class="${isWalk ? "btn-vermilion" : "btn-outline"} mono">${isWalk ? "Mode Orbit" : "Walk (WASD)"}</button>
+      <button id="btn-3d-cut" type="button" class="btn-outline mono" title="Ganti potongan: Atap Penuh -> Tanpa Atap -> Potong Lt.1">${cutTxt}</button>
+      <label style="display:flex;align-items:center;gap:4px" class="mono" title="Simulasi matahari 3D real-time (07:00-17:00)">
+        <span>SUN ${timeStr}</span>
+        <input id="v3d-sun-slider" type="range" min="7" max="17" step="0.5" value="${isoSunHour}" style="width:70px" />
+      </label>
+      <button id="btn-export-glb-3d" type="button" class="btn-vermilion mono">3D GLB</button>
+      <button id="btn-export-obj-3d" type="button" class="btn-ink mono">OBJ</button>
+    `
+    $("btn-3d-walk").onclick = () => {
+      if (!viewer3d) return
+      viewer3d.setMode(viewer3d.mode === "walk" ? "orbit" : "walk")
+      renderToolOptions()
+    }
+    $("btn-3d-cut").onclick = () => {
+      if (!viewer3d) return
+      if (viewer3d.cutawayLevel === 0 && viewer3d.showRoof) {
+        viewer3d.showRoof = false
+      } else if (viewer3d.cutawayLevel === 0 && !viewer3d.showRoof) {
+        viewer3d.cutawayLevel = 1
+      } else if (viewer3d.cutawayLevel === 1 && (doc.floors?.length ?? 1) >= 2) {
+        viewer3d.cutawayLevel = 2
+      } else {
+        viewer3d.cutawayLevel = 0
+        viewer3d.showRoof = true
+      }
+      viewer3d.render()
+      renderToolOptions()
+    }
+    $<HTMLInputElement>("v3d-sun-slider").oninput = e => {
+      isoSunHour = Number((e.target as HTMLInputElement).value) || 9.5
+      const h2 = Math.floor(isoSunHour), m2 = Math.round((isoSunHour - h2) * 60)
+      const lbl = (e.target as HTMLInputElement).previousElementSibling
+      if (lbl) lbl.textContent = `SUN ${String(h2).padStart(2, "0")}:${String(m2).padStart(2, "0")}`
+      if (viewer3d) { viewer3d.sunHour = isoSunHour; viewer3d.render() }
+    }
+    $("btn-export-glb-3d").onclick = triggerExportGlb
+    $("btn-export-obj-3d").onclick = triggerExportObj
     return
   }
 
@@ -589,6 +676,7 @@ function recomputeAndRender() {
   if (selectedRoomId != null && !snap.rooms.some(r => r.id === selectedRoomId)) selectedRoomId = null
   updatePanels()
   syncEntityEditors()
+  if (viewMode === "3d") ensureViewer3dSynced(true)
   renderCanvas()
 }
 
@@ -1001,10 +1089,15 @@ function applyTheme(next: "light" | "dark") {
   try { localStorage.setItem("ortho_theme_v1", next) } catch {}
   const btn = $("btn-theme")
   if (btn) btn.textContent = next === "dark" ? "LIGHT" : "DARK"
+  if (viewer3d) { viewer3d.darkMode = next === "dark"; if (viewMode === "3d") viewer3d.render() }
   if (snap) renderCanvas()
 }
 
 function renderCanvas() {
+  if (viewMode === "3d") {
+    ensureViewer3dSynced()
+    return
+  }
   const pal = getCanvasPalette()
   const dpr = window.devicePixelRatio || 1
   const rect = canvas.getBoundingClientRect()
@@ -3028,6 +3121,10 @@ function bindEvents() {
       if (e.key === "Escape") (document.activeElement as HTMLElement).blur()
       return
     }
+    if (viewMode === "3d" && viewer3d?.handleKeyDown(e.key)) {
+      e.preventDefault()
+      return
+    }
 
     // AutoCAD-style Dynamic Input capture while drawing a Wall or Rectangle
     const inDynamicMode = (tool === "wall" && wallAnchor != null) || (tool === "rect" && rectStart != null)
@@ -3088,10 +3185,11 @@ function bindEvents() {
     else if (k === "m") setTool("measure")
     else if (k === "u") setTool("trace")
     else if (k === "t") setTool("delete")
-    else if (k === "z") { if (viewMode === "iso") { isoZoom = 0.046; isoPanX = 0; isoPanY = 0; renderCanvas() } else fitToView() }
+    else if (k === "z") { if (viewMode === "3d") { viewer3d?.resetCamera() } else if (viewMode === "iso") { isoZoom = 0.046; isoPanX = 0; isoPanY = 0; renderCanvas() } else fitToView() }
     else if (k === "2") setViewMode("2d")
     else if (k === "3") setViewMode("iso")
     else if (k === "4") setViewMode("elev")
+    else if (k === "5") setViewMode("3d")
     else if (k === "g") { showGrid = !showGrid; syncStatusChips(); renderCanvas() }
     else if (k === "r") {
       if (tool === "fixture") { fixtureRotDeg = (fixtureRotDeg + 90) % 360; renderToolOptions(); renderCanvas() }
@@ -3109,6 +3207,7 @@ function bindEvents() {
   })
 
   window.addEventListener("keyup", e => {
+    viewer3d?.handleKeyUp(e.key)
     if (e.code === "Space") { spaceHeld = false; canvas.style.cursor = "crosshair" }
   })
 
@@ -3123,6 +3222,7 @@ function bindEvents() {
   $("view-2d").onclick = () => setViewMode("2d")
   $("view-elev").onclick = () => setViewMode("elev")
   $("view-iso").onclick = () => setViewMode("iso")
+  $("view-3d").onclick = () => setViewMode("3d")
 
   $("layer-sgrid").onclick = () => { showStructGrid = !showStructGrid; syncStatusChips(); renderCanvas() }
   $("layer-fond").onclick = () => { showFoundation = !showFoundation; syncStatusChips(); renderCanvas() }

@@ -259,9 +259,10 @@
             <div class="layer-strip mono" aria-label="Mode Tampilan">
               <button id="view-2d" type="button" class="layer-btn active" title="Mode Drafting 2D (2)">2D</button>
               <button id="view-elev" type="button" class="layer-btn" title="Tampak Depan &amp; Potongan A-A Otomatis (4)">TAMPAK</button>
-              <button id="view-iso" type="button" class="layer-btn" title="Preview Isometrik 2.5D Cutaway (3)">ISO 2.5D</button>
+              <button id="view-iso" type="button" class="layer-btn" title="Preview Isometrik 2.5D Cutaway (3)">ISO</button>
+              <button id="view-3d" type="button" class="layer-btn" title="Viewport 3D Real-Time WebGL + Walkthrough WASD (5)">3D</button>
             </div>
-            <div class="layer-strip mono" aria-label="Visibilitas Layer">
+            <div id="layer-vis-strip" class="layer-strip mono" aria-label="Visibilitas Layer">
               <button id="layer-sgrid" type="button" class="layer-btn active" title="Tampilkan / Sembunyikan Grid As Bangunan (A-B-C / 1-2-3)">AS</button>
               <button id="layer-fond" type="button" class="layer-btn" title="Tampilkan / Sembunyikan Denah Fondasi (Batu Kali, Sloof &amp; Footplat)">FOND</button>
               <button id="layer-roof" type="button" class="layer-btn" title="Tampilkan / Sembunyikan Rencana Atap, Overstek &amp; Kuda-Kuda Baja Ringan">ATAP</button>
@@ -277,6 +278,7 @@
         </div>
 
         <canvas id="cad-canvas" aria-label="Kanvas interaktif denah rumah"></canvas>
+        <canvas id="cad-canvas-3d" class="hidden" aria-label="Viewport 3D WebGL interaktif"></canvas>
 
         <!-- Flat Swiss Spec Data Strip (No blur, no shadows, 90deg corners) -->
         <div class="viewport-hud">
