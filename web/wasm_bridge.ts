@@ -188,7 +188,11 @@ export interface ElevationDrawing {
 export interface ElevationPack {
   roof_style: string
   front: ElevationDrawing
+  back: ElevationDrawing
+  left: ElevationDrawing
+  right: ElevationDrawing
   section_aa: ElevationDrawing
+  section_bb: ElevationDrawing
 }
 
 export interface GridAxis {

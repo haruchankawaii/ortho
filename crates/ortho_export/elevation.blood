@@ -54,7 +54,11 @@ pub struct ElevationDrawing {
 pub struct ElevationPack {
     pub roof_style: str
     pub front: ElevationDrawing
+    pub back: ElevationDrawing
+    pub left: ElevationDrawing
+    pub right: ElevationDrawing
     pub section_aa: ElevationDrawing
+    pub section_bb: ElevationDrawing
 }
 
 priv struct StorySpec {
@@ -180,11 +184,61 @@ priv fn append_roof_geometry(
     top_z + ridge_h
 }
 
-priv fn project_opening_on_wall(
+priv fn append_roof_geometry_side(
+    mut rects: Vec<ElevRect>,
+    mut polys: Vec<ElevPoly>,
+    y0: i64,
+    y1: i64,
+    top_z: i64,
+    roof_style: str,
+    ridge_h_ref: i64,
+) -> i64 {
+    let span = y1 - y0
+    if span <= 200 { return top_z }
+    if roof_style == "datar" {
+        let ov: i64 = 450
+        let h_parapet: i64 = 550
+        rects.push(ElevRect { x: y0 - ov, z: top_z, w: span + 2 * ov, h: 180, kind: .Slab, label: "Lisplang Dak" })
+        rects.push(ElevRect { x: y0, z: top_z + 180, w: span, h: h_parapet - 180, kind: .Roof, label: "Parapet Atap" })
+        return top_z + h_parapet
+    }
+    let ov: i64 = 650
+    let ridge_h = if ridge_h_ref < 1200 { 1200 } else if ridge_h_ref > 2600 { 2600 } else { ridge_h_ref }
+    if roof_style == "limasan" {
+        let inset = span / 4
+        polys.push(ElevPoly {
+            pts: [
+                ortho_core.PtMm.new(y0 - ov, top_z),
+                ortho_core.PtMm.new(y0 + inset, top_z + ridge_h),
+                ortho_core.PtMm.new(y1 - inset, top_z + ridge_h),
+                ortho_core.PtMm.new(y1 + ov, top_z),
+            ]
+            kind: .Roof
+            label: "Atap Limasan"
+        })
+    } else {
+        // Pelana side view: sloped roof face rising cleanly from eave to ridge
+        polys.push(ElevPoly {
+            pts: [
+                ortho_core.PtMm.new(y0 - ov, top_z),
+                ortho_core.PtMm.new(y0 - ov + 120, top_z + ridge_h),
+                ortho_core.PtMm.new(y1 + ov - 120, top_z + ridge_h),
+                ortho_core.PtMm.new(y1 + ov, top_z),
+            ]
+            kind: .Roof
+            label: "Bidang Atap Pelana"
+        })
+    }
+    rects.push(ElevRect { x: y0 - ov, z: top_z - 160, w: span + 2 * ov, h: 160, kind: .Slab, label: "Lisplang" })
+    top_z + ridge_h
+}
+
+priv fn project_opening_on_wall_x(
     d: ortho_core.PlanDoc,
     w: ortho_core.Wall,
     o: ortho_core.Opening,
     z0: i64,
+    mirror_sum_x: Option<i64>,
     mut rects: Vec<ElevRect>,
 ) {
     let .Some((pa, pb)) = ortho_geom.wall_endpoints(d, w) else { return }
@@ -195,8 +249,12 @@ priv fn project_opening_on_wall(
     let ux = dx / len
     let ox0 = std.f64.round(pa.x.to_f64() + ux * o.offset_mm.to_f64()).to_i64()
     let ox1 = std.f64.round(pa.x.to_f64() + ux * (o.offset_mm + o.width_mm).to_f64()).to_i64()
-    let rx = std.num.min<i64>(ox0, ox1)
-    let rw = (ox1 - ox0).abs()
+    let (mx0, mx1) = match mirror_sum_x {
+        .Some(sum) => (sum - ox0, sum - ox1)
+        .None => (ox0, ox1)
+    }
+    let rx = std.num.min<i64>(mx0, mx1)
+    let rw = (mx1 - mx0).abs()
     if rw < 150 { return }
 
     let (kind, sill): (ElevShapeKind, i64) = match o.kind {
@@ -213,6 +271,56 @@ priv fn project_opening_on_wall(
         kind
         label: o.code.clone()
     })
+}
+
+priv fn project_opening_on_wall_y(
+    d: ortho_core.PlanDoc,
+    w: ortho_core.Wall,
+    o: ortho_core.Opening,
+    z0: i64,
+    mirror_sum_y: Option<i64>,
+    mut rects: Vec<ElevRect>,
+) {
+    let .Some((pa, pb)) = ortho_geom.wall_endpoints(d, w) else { return }
+    let dx = (pb.x - pa.x).to_f64()
+    let dy = (pb.y - pa.y).to_f64()
+    let len = std.f64.sqrt(dx * dx + dy * dy)
+    if len < 10.0 { return }
+    let uy = dy / len
+    let oy0 = std.f64.round(pa.y.to_f64() + uy * o.offset_mm.to_f64()).to_i64()
+    let oy1 = std.f64.round(pa.y.to_f64() + uy * (o.offset_mm + o.width_mm).to_f64()).to_i64()
+    let (my0, my1) = match mirror_sum_y {
+        .Some(sum) => (sum - oy0, sum - oy1)
+        .None => (oy0, oy1)
+    }
+    let rx = std.num.min<i64>(my0, my1)
+    let rw = (my1 - my0).abs()
+    if rw < 150 { return }
+
+    let (kind, sill): (ElevShapeKind, i64) = match o.kind {
+        .DoorSingle { .. } | .DoorDouble { .. } | .DoorSliding => (.Door, 0)
+        .Window { sill_mm } => (.Window, sill_mm)
+        .Vent { sill_mm } => (.Vent, sill_mm)
+        .Archway => (.Archway, 0)
+    }
+    rects.push(ElevRect {
+        x: rx
+        z: z0 + sill
+        w: rw
+        h: o.height_mm
+        kind
+        label: o.code.clone()
+    })
+}
+
+priv fn project_opening_on_wall(
+    d: ortho_core.PlanDoc,
+    w: ortho_core.Wall,
+    o: ortho_core.Opening,
+    z0: i64,
+    mut rects: Vec<ElevRect>,
+) {
+    project_opening_on_wall_x(d, w, o, z0, .None, mut rects)
 }
 
 /// Automatically project Front Elevation (Tampak Depan) and Cross-Section A-A (Potongan A-A)
@@ -404,5 +512,276 @@ pub fn build_elevations(doc: ortho_core.PlanDoc) -> ElevationPack {
         levels: move s_levels
     }
 
-    ElevationPack { roof_style, front, section_aa }
+    // -------------------------------------------------------------------------
+    // 3. BACK ELEVATION (TAMPAK BELAKANG — looking from +Y toward -Y, X mirrored)
+    // -------------------------------------------------------------------------
+    let sum_x = g_min_x + g_max_x
+    let b_rects: Vec<ElevRect> = []
+    let b_polys: Vec<ElevPoly> = []
+    let b_levels: Vec<ElevLevel> = []
+    b_levels.push(ElevLevel { z_mm: 0, label: "+/-0.00 Muka Lantai 1" })
+    b_rects.push(ElevRect { x: g_min_x - 350, z: -260, w: (g_max_x - g_min_x) + 700, h: 260, kind: .Slab, label: "Sloof / Plinth" })
+
+    let b_top_x0 = g_min_x
+    let b_top_x1 = g_max_x
+    let b_top_z: i64 = 3200
+    for fi in 0..stories.len() {
+        let st = stories[fi].clone()
+        let .Some((sx0, sx1, _, sy1, sh)) = story_wall_bounds(st.doc) else { continue }
+        let wh = if sh > 1000 { sh } else { st.height_mm }
+        let z0 = st.z0
+        let mx0 = sum_x - sx1
+        let mx1 = sum_x - sx0
+        if fi >= 1 {
+            b_levels.push(ElevLevel { z_mm: z0, label: "${format_elev_m(z0)} ${st.name}" })
+            b_rects.push(ElevRect { x: mx0 - 120, z: z0 - 140, w: (mx1 - mx0) + 240, h: 140, kind: .Slab, label: "Dak Lantai" })
+        }
+        b_rects.push(ElevRect { x: mx0, z: z0, w: mx1 - mx0, h: wh, kind: .WallFacade, label: st.name.clone() })
+        for col in st.doc.columns {
+            if (col.pos.y - sy1).abs() <= 250 {
+                let mcx = sum_x - col.pos.x
+                b_rects.push(ElevRect { x: mcx - col.width_mm / 2, z: z0, w: col.width_mm, h: wh, kind: .Column, label: col.kind.code() })
+            }
+        }
+        for w in st.doc.walls {
+            if !w.kind.is_structural() { continue }
+            if ortho_geom.wall_endpoints(st.doc, w) is .Some((pa, pb)) {
+                let dx = (pb.x - pa.x).abs()
+                let dy = (pb.y - pa.y).abs()
+                let mid_y = (pa.y + pb.y) / 2
+                if dx >= dy && (mid_y - sy1).abs() <= 1600 {
+                    for o in st.doc.openings {
+                        if o.wall_id == w.id {
+                            project_opening_on_wall_x(st.doc, w, o, z0, .Some(sum_x), mut b_rects)
+                        }
+                    }
+                }
+            }
+        }
+        b_top_x0 = mx0
+        b_top_x1 = mx1
+        b_top_z = z0 + wh
+    }
+    b_levels.push(ElevLevel { z_mm: b_top_z, label: "${format_elev_m(b_top_z)} Ring Balok" })
+    let b_peak = append_roof_geometry(mut b_rects, mut b_polys, b_top_x0, b_top_x1, b_top_z, roof_style)
+    if b_peak > b_top_z {
+        b_levels.push(ElevLevel { z_mm: b_peak, label: "${format_elev_m(b_peak)} Puncak Atap" })
+    }
+    let back = ElevationDrawing {
+        title: "TAMPAK BELAKANG (REAR ELEVATION)"
+        min_x: g_min_x - 800
+        max_x: g_max_x + 800
+        max_z: b_peak + 500
+        cut_y_mm: g_max_y
+        rects: move b_rects
+        polys: move b_polys
+        levels: move b_levels
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. LEFT ELEVATION (TAMPAK SAMPING KIRI / BARAT — looking from -X toward +X, Y mirrored)
+    // -------------------------------------------------------------------------
+    let sum_y = g_min_y + g_max_y
+    let front_ridge_h = f_peak - top_z
+    let l_rects: Vec<ElevRect> = []
+    let l_polys: Vec<ElevPoly> = []
+    let l_levels: Vec<ElevLevel> = []
+    l_levels.push(ElevLevel { z_mm: 0, label: "+/-0.00 Muka Lantai 1" })
+    l_rects.push(ElevRect { x: g_min_y - 350, z: -260, w: (g_max_y - g_min_y) + 700, h: 260, kind: .Slab, label: "Sloof / Plinth" })
+
+    let l_top_y0 = g_min_y
+    let l_top_y1 = g_max_y
+    let l_top_z: i64 = 3200
+    for fi in 0..stories.len() {
+        let st = stories[fi].clone()
+        let .Some((sx0, _, sy0, sy1, sh)) = story_wall_bounds(st.doc) else { continue }
+        let wh = if sh > 1000 { sh } else { st.height_mm }
+        let z0 = st.z0
+        let my0 = sum_y - sy1
+        let my1 = sum_y - sy0
+        if fi >= 1 {
+            l_levels.push(ElevLevel { z_mm: z0, label: "${format_elev_m(z0)} ${st.name}" })
+            l_rects.push(ElevRect { x: my0 - 120, z: z0 - 140, w: (my1 - my0) + 240, h: 140, kind: .Slab, label: "Dak Lantai" })
+        }
+        l_rects.push(ElevRect { x: my0, z: z0, w: my1 - my0, h: wh, kind: .WallFacade, label: st.name.clone() })
+        for col in st.doc.columns {
+            if (col.pos.x - sx0).abs() <= 250 {
+                let mcy = sum_y - col.pos.y
+                l_rects.push(ElevRect { x: mcy - col.depth_mm / 2, z: z0, w: col.depth_mm, h: wh, kind: .Column, label: col.kind.code() })
+            }
+        }
+        for w in st.doc.walls {
+            if !w.kind.is_structural() { continue }
+            if ortho_geom.wall_endpoints(st.doc, w) is .Some((pa, pb)) {
+                let dx = (pb.x - pa.x).abs()
+                let dy = (pb.y - pa.y).abs()
+                let mid_x = (pa.x + pb.x) / 2
+                if dy >= dx && (mid_x - sx0).abs() <= 1600 {
+                    for o in st.doc.openings {
+                        if o.wall_id == w.id {
+                            project_opening_on_wall_y(st.doc, w, o, z0, .Some(sum_y), mut l_rects)
+                        }
+                    }
+                }
+            }
+        }
+        l_top_y0 = my0
+        l_top_y1 = my1
+        l_top_z = z0 + wh
+    }
+    l_levels.push(ElevLevel { z_mm: l_top_z, label: "${format_elev_m(l_top_z)} Ring Balok" })
+    let l_peak = append_roof_geometry_side(mut l_rects, mut l_polys, l_top_y0, l_top_y1, l_top_z, roof_style, front_ridge_h)
+    if l_peak > l_top_z {
+        l_levels.push(ElevLevel { z_mm: l_peak, label: "${format_elev_m(l_peak)} Puncak Atap" })
+    }
+    let left = ElevationDrawing {
+        title: "TAMPAK SAMPING KIRI (WEST ELEVATION)"
+        min_x: g_min_y - 800
+        max_x: g_max_y + 800
+        max_z: l_peak + 500
+        cut_y_mm: g_min_x
+        rects: move l_rects
+        polys: move l_polys
+        levels: move l_levels
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. RIGHT ELEVATION (TAMPAK SAMPING KANAN / TIMUR — looking from +X toward -X)
+    // -------------------------------------------------------------------------
+    let r_rects: Vec<ElevRect> = []
+    let r_polys: Vec<ElevPoly> = []
+    let r_levels: Vec<ElevLevel> = []
+    r_levels.push(ElevLevel { z_mm: 0, label: "+/-0.00 Muka Lantai 1" })
+    r_rects.push(ElevRect { x: g_min_y - 350, z: -260, w: (g_max_y - g_min_y) + 700, h: 260, kind: .Slab, label: "Sloof / Plinth" })
+
+    let r_top_y0 = g_min_y
+    let r_top_y1 = g_max_y
+    let r_top_z: i64 = 3200
+    for fi in 0..stories.len() {
+        let st = stories[fi].clone()
+        let .Some((_, sx1, sy0, sy1, sh)) = story_wall_bounds(st.doc) else { continue }
+        let wh = if sh > 1000 { sh } else { st.height_mm }
+        let z0 = st.z0
+        if fi >= 1 {
+            r_levels.push(ElevLevel { z_mm: z0, label: "${format_elev_m(z0)} ${st.name}" })
+            r_rects.push(ElevRect { x: sy0 - 120, z: z0 - 140, w: (sy1 - sy0) + 240, h: 140, kind: .Slab, label: "Dak Lantai" })
+        }
+        r_rects.push(ElevRect { x: sy0, z: z0, w: sy1 - sy0, h: wh, kind: .WallFacade, label: st.name.clone() })
+        for col in st.doc.columns {
+            if (col.pos.x - sx1).abs() <= 250 {
+                r_rects.push(ElevRect { x: col.pos.y - col.depth_mm / 2, z: z0, w: col.depth_mm, h: wh, kind: .Column, label: col.kind.code() })
+            }
+        }
+        for w in st.doc.walls {
+            if !w.kind.is_structural() { continue }
+            if ortho_geom.wall_endpoints(st.doc, w) is .Some((pa, pb)) {
+                let dx = (pb.x - pa.x).abs()
+                let dy = (pb.y - pa.y).abs()
+                let mid_x = (pa.x + pb.x) / 2
+                if dy >= dx && (mid_x - sx1).abs() <= 1600 {
+                    for o in st.doc.openings {
+                        if o.wall_id == w.id {
+                            project_opening_on_wall_y(st.doc, w, o, z0, .None, mut r_rects)
+                        }
+                    }
+                }
+            }
+        }
+        r_top_y0 = sy0
+        r_top_y1 = sy1
+        r_top_z = z0 + wh
+    }
+    r_levels.push(ElevLevel { z_mm: r_top_z, label: "${format_elev_m(r_top_z)} Ring Balok" })
+    let r_peak = append_roof_geometry_side(mut r_rects, mut r_polys, r_top_y0, r_top_y1, r_top_z, roof_style, front_ridge_h)
+    if r_peak > r_top_z {
+        r_levels.push(ElevLevel { z_mm: r_peak, label: "${format_elev_m(r_peak)} Puncak Atap" })
+    }
+    let right = ElevationDrawing {
+        title: "TAMPAK SAMPING KANAN (EAST ELEVATION)"
+        min_x: g_min_y - 800
+        max_x: g_max_y + 800
+        max_z: r_peak + 500
+        cut_y_mm: g_max_x
+        rects: move r_rects
+        polys: move r_polys
+        levels: move r_levels
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. CROSS-SECTION B-B (POTONGAN B-B — slicing vertically at X = cut_x, looking East)
+    // -------------------------------------------------------------------------
+    let cut_x = (g_min_x + g_max_x) / 2 + 150
+    let sb_rects: Vec<ElevRect> = []
+    let sb_polys: Vec<ElevPoly> = []
+    let sb_levels: Vec<ElevLevel> = []
+    sb_levels.push(ElevLevel { z_mm: -600, label: "-0.60 Pondasi" })
+    sb_levels.push(ElevLevel { z_mm: 0, label: "+/-0.00 Lantai 1" })
+    sb_rects.push(ElevRect { x: g_min_y - 300, z: -140, w: (g_max_y - g_min_y) + 600, h: 140, kind: .Slab, label: "Lantai Kerja" })
+
+    let sb_top_y0 = g_min_y
+    let sb_top_y1 = g_max_y
+    let sb_top_z: i64 = 3200
+    for fi in 0..stories.len() {
+        let st = stories[fi].clone()
+        let .Some((_, _, sy0, sy1, sh)) = story_wall_bounds(st.doc) else { continue }
+        let wh = if sh > 1000 { sh } else { st.height_mm }
+        let z0 = st.z0
+        if fi >= 1 {
+            sb_levels.push(ElevLevel { z_mm: z0, label: "${format_elev_m(z0)} ${st.name}" })
+            sb_rects.push(ElevRect { x: sy0 - 100, z: z0 - 150, w: (sy1 - sy0) + 200, h: 150, kind: .Slab, label: "Dak Beton 12cm" })
+        }
+        sb_rects.push(ElevRect { x: sy0, z: z0, w: sy1 - sy0, h: wh, kind: .WallFacade, label: st.name.clone() })
+        for w in st.doc.walls {
+            if !w.kind.is_structural() { continue }
+            if ortho_geom.wall_endpoints(st.doc, w) is .Some((pa, pb)) {
+                let dx = (pb.x - pa.x).abs()
+                let dy = (pb.y - pa.y).abs()
+                let mid_x = (pa.x + pb.x) / 2
+                if dy >= dx && mid_x >= cut_x {
+                    for o in st.doc.openings {
+                        if o.wall_id == w.id {
+                            project_opening_on_wall_y(st.doc, w, o, z0, .None, mut sb_rects)
+                        }
+                    }
+                }
+            }
+        }
+        for w in st.doc.walls {
+            if !w.kind.is_structural() { continue }
+            if ortho_geom.wall_endpoints(st.doc, w) is .Some((pa, pb)) {
+                let x_lo = std.num.min<i64>(pa.x, pb.x)
+                let x_hi = std.num.max<i64>(pa.x, pb.x)
+                if x_lo <= cut_x && x_hi >= cut_x && (x_hi - x_lo) >= 150 {
+                    let frac = (cut_x - pa.x).to_f64() / (pb.x - pa.x).to_f64()
+                    let iy = std.f64.round(pa.y.to_f64() + (pb.y - pa.y).to_f64() * frac).to_i64()
+                    let wt = if w.thickness_mm >= 90 { w.thickness_mm } else { 150 }
+                    sb_rects.push(ElevRect { x: iy - wt / 2, z: z0, w: wt, h: wh, kind: .WallCut, label: "Dinding Potong" })
+                    if fi == 0 {
+                        sb_rects.push(ElevRect { x: iy - 260, z: -600, w: 520, h: 460, kind: .Slab, label: "Pondasi" })
+                    }
+                }
+            }
+        }
+        sb_rects.push(ElevRect { x: sy0 - 80, z: z0 + wh - 150, w: (sy1 - sy0) + 160, h: 150, kind: .WallCut, label: "Ring Balok" })
+        sb_top_y0 = sy0
+        sb_top_y1 = sy1
+        sb_top_z = z0 + wh
+    }
+    sb_levels.push(ElevLevel { z_mm: sb_top_z, label: "${format_elev_m(sb_top_z)} Plafon / Ring Balok" })
+    let sb_peak = append_roof_geometry_side(mut sb_rects, mut sb_polys, sb_top_y0, sb_top_y1, sb_top_z, roof_style, front_ridge_h)
+    if sb_peak > sb_top_z {
+        sb_levels.push(ElevLevel { z_mm: sb_peak, label: "${format_elev_m(sb_peak)} Bubungan Atap" })
+    }
+    let section_bb = ElevationDrawing {
+        title: "POTONGAN B-B (LONGITUDINAL SECTION @ X=${format_mm_as_m(cut_x)}m)"
+        min_x: g_min_y - 800
+        max_x: g_max_y + 800
+        max_z: sb_peak + 500
+        cut_y_mm: cut_x
+        rects: move sb_rects
+        polys: move sb_polys
+        levels: move sb_levels
+    }
+
+    ElevationPack { roof_style, front, back, left, right, section_aa, section_bb }
 }

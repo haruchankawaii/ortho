@@ -153,3 +153,28 @@ test "roof plan derives overhang, ridge/hips, trusses, and baja ringan C75/Reng 
     }
     assert has_hip
 }
+
+test "4-side elevations and cross-sections A-A and B-B project openings and cut walls cleanly" {
+    let doc = ortho_core.preset_tipe70_2lt()
+    let ep = build_elevations(doc)
+    assert ep.front.title.contains("TAMPAK DEPAN")
+    assert ep.back.title.contains("TAMPAK BELAKANG")
+    assert ep.left.title.contains("TAMPAK SAMPING KIRI")
+    assert ep.right.title.contains("TAMPAK SAMPING KANAN")
+    assert ep.section_aa.title.contains("POTONGAN A-A")
+    assert ep.section_bb.title.contains("POTONGAN B-B")
+    assert ep.front.rects.len() >= 4
+    assert ep.back.rects.len() >= 3
+    assert ep.left.rects.len() >= 3
+    assert ep.right.rects.len() >= 3
+    let has_cut_aa = false
+    for r in ep.section_aa.rects {
+        if r.kind is .WallCut { has_cut_aa = true }
+    }
+    let has_cut_bb = false
+    for r in ep.section_bb.rects {
+        if r.kind is .WallCut { has_cut_bb = true }
+    }
+    assert has_cut_aa
+    assert has_cut_bb
+}

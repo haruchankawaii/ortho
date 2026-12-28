@@ -54,7 +54,7 @@ let themeMode: "light" | "dark" = "light"
 let viewMode: "2d" | "elev" | "iso" | "3d" = "2d"
 let viewer3d: OrthoViewer3D | null = null
 let glbDirtyRev = -1
-let elevSubMode: "both" | "front" | "section" = "both"
+let elevSubMode: "both" | "4sides" | "sections" | "front" | "back" | "left" | "right" | "section" | "section_bb" = "both"
 let isoYawDeg = -38
 let isoPitchDeg = 32
 let isoCutaway = true
@@ -473,13 +473,19 @@ function renderToolOptions() {
   extra.innerHTML = ""
 
   if (viewMode === "elev") {
-    hint.textContent = "TAMPAK & POTONGAN OTOMATIS — Proyeksi langsung dari Wall-Graph lintas lantai (otomatis masuk PDF Lembar 4/4)."
+    hint.textContent = "TAMPAK 4 SISI & POTONGAN A-A / B-B — Proyeksi otomatis dari Wall-Graph lintas lantai."
     const rStyle = doc?.roof_style || "pelana"
     extra.innerHTML = `
       <select id="opt-elev-mode">
-        <option value="both" ${elevSubMode === "both" ? "selected" : ""}>Tampak + Potongan</option>
+        <option value="both" ${elevSubMode === "both" ? "selected" : ""}>Depan + Potongan A-A</option>
+        <option value="4sides" ${elevSubMode === "4sides" ? "selected" : ""}>4 Tampak Penuh (2x2)</option>
+        <option value="sections" ${elevSubMode === "sections" ? "selected" : ""}>Potongan A-A + B-B</option>
         <option value="front" ${elevSubMode === "front" ? "selected" : ""}>Tampak Depan</option>
+        <option value="back" ${elevSubMode === "back" ? "selected" : ""}>Tampak Belakang</option>
+        <option value="left" ${elevSubMode === "left" ? "selected" : ""}>Tampak Samping Kiri</option>
+        <option value="right" ${elevSubMode === "right" ? "selected" : ""}>Tampak Samping Kanan</option>
         <option value="section" ${elevSubMode === "section" ? "selected" : ""}>Potongan A-A</option>
+        <option value="section_bb" ${elevSubMode === "section_bb" ? "selected" : ""}>Potongan B-B</option>
       </select>
       <select id="opt-roof-style">
         <option value="pelana" ${rStyle === "pelana" ? "selected" : ""}>Atap Pelana</option>
@@ -1576,6 +1582,47 @@ function renderCanvas() {
     ctx.textAlign = "left"
     ctx.fillText(`GSB ${(gsbY / 1000).toFixed(1)}m`, gb.x + 4, gb.y + 3)
   }
+
+  // Architectural Section Cut Lines (A-A & B-B) when Notes overlay is ON
+  if (showNotes && snap.elevation) {
+    const cutY = snap.elevation.section_aa?.cut_y_mm
+    const cutX = snap.elevation.section_bb?.cut_y_mm
+    const b = snap.bounds
+    if (typeof cutY === "number") {
+      const a0 = worldToScreen({ x: b.min_x - 650, y: cutY })
+      const a1 = worldToScreen({ x: b.max_x + 650, y: cutY })
+      ctx.strokeStyle = "rgba(230, 51, 18, 0.55)"
+      ctx.setLineDash([10, 4, 2, 4])
+      ctx.lineWidth = 1.1
+      ctx.beginPath(); ctx.moveTo(a0.x, a0.y); ctx.lineTo(a1.x, a1.y); ctx.stroke()
+      ctx.setLineDash([])
+      for (const endPt of [a0, a1]) {
+        ctx.fillStyle = pal.accent
+        ctx.fillRect(endPt.x - 8, endPt.y - 8, 16, 16)
+        ctx.fillStyle = "#FFFFFF"
+        ctx.font = '700 9px "IBM Plex Mono", Consolas, monospace'
+        ctx.textAlign = "center"
+        ctx.fillText("A", endPt.x, endPt.y + 3)
+      }
+    }
+    if (typeof cutX === "number") {
+      const b0 = worldToScreen({ x: cutX, y: b.min_y - 650 })
+      const b1 = worldToScreen({ x: cutX, y: b.max_y + 650 })
+      ctx.strokeStyle = "rgba(15, 76, 129, 0.52)"
+      ctx.setLineDash([10, 4, 2, 4])
+      ctx.lineWidth = 1.1
+      ctx.beginPath(); ctx.moveTo(b0.x, b0.y); ctx.lineTo(b1.x, b1.y); ctx.stroke()
+      ctx.setLineDash([])
+      for (const endPt of [b0, b1]) {
+        ctx.fillStyle = pal.winBlue
+        ctx.fillRect(endPt.x - 8, endPt.y - 8, 16, 16)
+        ctx.fillStyle = "#FFFFFF"
+        ctx.font = '700 9px "IBM Plex Mono", Consolas, monospace'
+        ctx.textAlign = "center"
+        ctx.fillText("B", endPt.x, endPt.y + 3)
+      }
+    }
+  }
   ctx.restore()
 
   // 1b. Ghost Underlay from Floor Below (when editing Lantai 2+)
@@ -2239,7 +2286,7 @@ function renderElevationCanvas(w: number, h: number) {
   const elev = snap.elevation
   if (!elev) return
 
-  const drawPanel = (drw: typeof elev.front, bx: number, by: number, bw: number, bh: number) => {
+  const drawPanel = (drw: typeof elev.front, bx: number, by: number, bw: number, bh: number, compact = false) => {
     // Panel subtle frame
     ctx.strokeStyle = pal.dimExt
     ctx.lineWidth = 1
@@ -2247,18 +2294,19 @@ function renderElevationCanvas(w: number, h: number) {
 
     // Panel header
     ctx.fillStyle = pal.ink
-    ctx.font = '700 11px "IBM Plex Mono", Consolas, monospace'
+    ctx.font = compact ? '700 9.5px "IBM Plex Mono", Consolas, monospace' : '700 11px "IBM Plex Mono", Consolas, monospace'
     ctx.textAlign = "left"
-    ctx.fillText(drw.title, bx + 12, by + 20)
+    ctx.fillText(drw.title, bx + 10, by + 18)
 
     const spanX = Math.max(2000, drw.max_x - drw.min_x)
     const minZ = -750
     const spanZ = Math.max(3500, drw.max_z - minZ)
-    const drawW = bw - 190
-    const drawH = bh - 44
+    const labelCol = compact ? 118 : 190
+    const drawW = Math.max(120, bw - labelCol)
+    const drawH = Math.max(80, bh - 38)
     const sc = Math.min(drawW / spanX, drawH / spanZ)
-    const ox = bx + 20 + (drawW - spanX * sc) * 0.5
-    const oy = by + bh - 16 - (drawH - spanZ * sc) * 0.5
+    const ox = bx + 14 + (drawW - spanX * sc) * 0.5
+    const oy = by + bh - 12 - (drawH - spanZ * sc) * 0.5
 
     const toX = (mx: number) => ox + (mx - drw.min_x) * sc
     const toY = (mz: number) => oy - (mz - minZ) * sc
@@ -2349,7 +2397,7 @@ function renderElevationCanvas(w: number, h: number) {
     }
 
     // Elevation datum lines & labels on the right
-    const lblX = bx + drawW + 24
+    const lblX = bx + drawW + 18
     for (const lv of drw.levels) {
       const ly = toY(lv.z_mm)
       ctx.save()
@@ -2361,18 +2409,38 @@ function renderElevationCanvas(w: number, h: number) {
       ctx.fillStyle = pal.accent
       ctx.fillRect(lblX - 6, ly - 2, 4, 4)
       ctx.fillStyle = pal.ink
-      ctx.font = '600 9.5px "IBM Plex Mono", Consolas, monospace'
+      ctx.font = compact ? '600 8px "IBM Plex Mono", Consolas, monospace' : '600 9.5px "IBM Plex Mono", Consolas, monospace'
       ctx.textAlign = "left"
-      ctx.fillText(lv.label, lblX + 2, ly + 3)
+      const shortLbl = compact ? lv.label.split(" ").slice(0, 2).join(" ") : lv.label
+      ctx.fillText(shortLbl, lblX + 2, ly + 3)
     }
   }
 
-  const pad = 16
+  const pad = 14
   const availH = h - 76
-  if (elevSubMode === "front") {
+  if (elevSubMode === "4sides") {
+    const colW = (w - pad * 2 - 10) * 0.5
+    const rowH = (availH - 10) * 0.5
+    drawPanel(elev.front, pad, pad, colW, rowH, true)
+    drawPanel(elev.back, pad + colW + 10, pad, colW, rowH, true)
+    drawPanel(elev.left, pad, pad + rowH + 10, colW, rowH, true)
+    drawPanel(elev.right, pad + colW + 10, pad + rowH + 10, colW, rowH, true)
+  } else if (elevSubMode === "sections") {
+    const half = (availH - 12) * 0.5
+    drawPanel(elev.section_aa, pad, pad, w - pad * 2, half)
+    drawPanel(elev.section_bb, pad, pad + half + 12, w - pad * 2, half)
+  } else if (elevSubMode === "front") {
     drawPanel(elev.front, pad, pad, w - pad * 2, availH)
+  } else if (elevSubMode === "back") {
+    drawPanel(elev.back, pad, pad, w - pad * 2, availH)
+  } else if (elevSubMode === "left") {
+    drawPanel(elev.left, pad, pad, w - pad * 2, availH)
+  } else if (elevSubMode === "right") {
+    drawPanel(elev.right, pad, pad, w - pad * 2, availH)
   } else if (elevSubMode === "section") {
     drawPanel(elev.section_aa, pad, pad, w - pad * 2, availH)
+  } else if (elevSubMode === "section_bb") {
+    drawPanel(elev.section_bb, pad, pad, w - pad * 2, availH)
   } else {
     const half = (availH - 12) * 0.5
     drawPanel(elev.front, pad, pad, w - pad * 2, half)

@@ -165,12 +165,12 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Engine pure-Blood `crates/ortho_lint/pbg.blood` + aturan linter `PBG001`–`PBG004` + overlay garis zona **GSB** di kanvas 2D + kartu status kepatuhan PBG di tab `Audit`.
 
 ### #024 — Milestone 6.2: Tampak 4 Sisi Penuh (Depan/Belakang/Kiri/Kanan) + Potongan A–A & B–B
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Perluasan `elevation.blood` ke 6 proyeksi (4 Tampak + Potongan A–A horizontal & B–B vertikal) + garis penanda potongan `A–A`/`B–B` yang bisa digeser di Denah 2D.
+  - [x] Perluasan `elevation.blood` ke 6 proyeksi (Tampak Depan, Belakang, Samping Kiri, Samping Kanan + Potongan A–A horizontal & Potongan B–B vertikal) + tampilan grid `4 Tampak Penuh (2×2)` & `Potongan A–A + B–B` di mode `TAMPAK` + garis penanda potongan `A–A` & `B–B` di Denah 2D.
 
 ### #025 — Milestone 6.3: Paket Tukang PDF 6 Lembar & Proposal Penawaran Klien
-- **Status:** Planned
+- **Status:** In Progress
 - **Target:**
   - [ ] Upgrade PDF 1.7 ke **6 Lembar** (*Lembar 6/6: Proposal Proyek, Kurva-S, Rekomendasi Termin, Status PBG & Kolom Tanda Tangan*) + tombol ekspor **Proposal Klien**.
 
