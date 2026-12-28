@@ -105,8 +105,23 @@ let measureStart: PtMm | null = null
 let offsetSourceWallId: number | null = null
 let draggingVertexId: number | null = null
 let draggingFixtureId: number | null = null
+let draggingWallId: number | null = null
+let dragWallLastWorld: PtMm = { x: 0, y: 0 }
+let draggingOpeningId: number | null = null
+let draggingOpeningHandle: "slide" | "start" | "end" | null = null
 let dragInitialDoc: PlanDoc | null = null
 let dragMoved = false
+
+// AutoCAD-style Marquee Box Multi-Selection & Batch Transform
+let marqueeStartScreen: { x: number; y: number } | null = null
+let marqueeCurScreen: { x: number; y: number } | null = null
+const multiWalls = new Set<number>()
+const multiFixtures = new Set<number>()
+const multiColumns = new Set<number>()
+const multiNotes = new Set<number>()
+const multiMepNodes = new Set<number>()
+let multiDxCm = 100
+let multiDyCm = 0
 let panning = false
 let panLast = { x: 0, y: 0 }
 let spaceHeld = false
@@ -272,6 +287,41 @@ function normalizeDoc(raw: PlanDoc): PlanDoc {
   return raw
 }
 
+function multiCount(): number {
+  return multiWalls.size + multiFixtures.size + multiColumns.size + multiNotes.size + multiMepNodes.size
+}
+
+function clearMultiSelection() {
+  multiWalls.clear()
+  multiFixtures.clear()
+  multiColumns.clear()
+  multiNotes.clear()
+  multiMepNodes.clear()
+}
+
+function runMultiTransform(mode: "move" | "copy" | "rotate" | "array" | "delete", rotDeg = 0, count = 1) {
+  if (multiCount() === 0) return
+  const ok = runCmd({
+    TransformSelection: {
+      wall_ids: Array.from(multiWalls),
+      fixture_ids: Array.from(multiFixtures),
+      column_ids: Array.from(multiColumns),
+      note_ids: Array.from(multiNotes),
+      mep_node_ids: Array.from(multiMepNodes),
+      mode,
+      dx: Math.round(multiDxCm * 10),
+      dy: Math.round(multiDyCm * 10),
+      rot_deg: rotDeg,
+      count,
+    },
+  })
+  if (ok && mode === "delete") {
+    clearMultiSelection()
+  }
+  renderToolOptions()
+  renderCanvas()
+}
+
 function clearSelection() {
   selectedWallId = null
   selectedOpeningId = null
@@ -282,7 +332,9 @@ function clearSelection() {
   selectedMepNodeId = null
   selectedMepRunId = null
   selectedRoomId = null
+  clearMultiSelection()
   syncEntityEditors()
+  renderToolOptions()
 }
 
 function selectEntity(kind: "wall" | "opening" | "fixture" | "room" | "column" | "note" | "dim" | "mep_node" | "mep_run", id: number, openPropsTab = true) {
@@ -504,7 +556,37 @@ function renderToolOptions() {
   }
 
   if (tool === "select") {
-    hint.textContent = "Select: klik dinding, pintu/jendela, furnitur, atau ruang untuk edit. Drag sudut/furnitur langsung (R putar, Del hapus)."
+    const mc = multiCount()
+    $("layer-vis-strip").classList.toggle("hidden", viewMode !== "2d" || mc > 0)
+    if (mc > 0) {
+      hint.textContent = `Multi-Select (${mc} elemen)`
+      extra.innerHTML = `
+        <span class="mono" style="font-weight:700;color:var(--accent)">${mc} SEL</span>
+        <input id="opt-multi-dx" type="number" value="${multiDxCm}" step="50" style="width:52px" title="Delta X (cm)" />
+        <input id="opt-multi-dy" type="number" value="${multiDyCm}" step="50" style="width:52px" title="Delta Y (cm)" />
+        <button id="btn-multi-move" type="button" class="btn-ink mono">Geser</button>
+        <button id="btn-multi-copy" type="button" class="btn-outline mono">Salin</button>
+        <button id="btn-multi-rot" type="button" class="btn-outline mono">Putar 90°</button>
+        <button id="btn-multi-arr" type="button" class="btn-outline mono">Array x3</button>
+        <button id="btn-multi-del" type="button" class="btn-vermilion mono">Hapus</button>
+        <button id="btn-multi-clr" type="button" class="btn-flat mono" title="Batalkan seleksi (Esc)">x</button>
+      `
+      $<HTMLInputElement>("opt-multi-dx").oninput = e => { multiDxCm = Number((e.target as HTMLInputElement).value) || 0 }
+      $<HTMLInputElement>("opt-multi-dy").oninput = e => { multiDyCm = Number((e.target as HTMLInputElement).value) || 0 }
+      $("btn-multi-move").onclick = () => runMultiTransform("move")
+      $("btn-multi-copy").onclick = () => runMultiTransform("copy")
+      $("btn-multi-rot").onclick = () => runMultiTransform("rotate", 90)
+      $("btn-multi-arr").onclick = () => runMultiTransform("array", 0, 3)
+      $("btn-multi-del").onclick = () => runMultiTransform("delete")
+      $("btn-multi-clr").onclick = () => { clearSelection(); renderCanvas() }
+    } else {
+      hint.textContent = "Select: drag ruang kosong untuk kotak Multi-Select, drag dinding/pintu langsung, Shift+Klik tambah seleksi."
+    }
+  } else {
+    $("layer-vis-strip").classList.toggle("hidden", viewMode !== "2d")
+  }
+  if (tool === "select") {
+    return
   } else if (tool === "wall") {
     hint.textContent = "Wall: klik titik berantai; saat menarik langsung ketik panjang (cm) + Enter (Dynamic Input). Klik kanan / Esc selesai."
     extra.innerHTML = `
@@ -1489,7 +1571,7 @@ function renderCanvas() {
   // 3. Architectural Furniture Symbols (computed directly in Blood Wasm!)
   if (showFurn && snap.fixture_symbols) {
     for (const fs of snap.fixture_symbols) {
-      const isSel = fs.fixture_id === selectedFixtureId
+      const isSel = fs.fixture_id === selectedFixtureId || multiFixtures.has(fs.fixture_id)
       ctx.strokeStyle = isSel ? pal.accent : pal.furnStroke
       ctx.lineWidth = isSel ? 1.6 : 1.05
       ctx.beginPath()
@@ -1506,7 +1588,7 @@ function renderCanvas() {
   // 4. Walls + 45-degree Architectural Cut-Wall Hatching
   for (const wp of snap.wall_polys) {
     if (wp.corners.length < 4) continue
-    const isSel = wp.wall_id === selectedWallId || wp.wall_id === offsetSourceWallId || wp.wall_id === filletFirstWallId
+    const isSel = wp.wall_id === selectedWallId || wp.wall_id === offsetSourceWallId || wp.wall_id === filletFirstWallId || multiWalls.has(wp.wall_id)
     ctx.beginPath()
     wp.corners.forEach((pt, idx) => {
       const s = worldToScreen(pt)
@@ -1553,7 +1635,7 @@ function renderCanvas() {
   // 4b. Structural & Practical Concrete Columns
   if (showCols && doc.columns.length > 0) {
     for (const col of doc.columns) {
-      const isSel = col.id === selectedColumnId
+      const isSel = col.id === selectedColumnId || multiColumns.has(col.id)
       const c = worldToScreen(col.pos)
       const cw = Math.max(6, col.width_mm * zoom)
       const ch = Math.max(6, col.depth_mm * zoom)
@@ -1842,7 +1924,7 @@ function renderCanvas() {
     ctx.fillText(areaTxt, c.x, c.y + 11)
   }
 
-  // 8. Wall Vertex Grips (Select mode)
+  // 8. Wall Vertex Grips & Selected Opening Slide/Resize Grips (Select mode)
   if (tool === "select") {
     for (const v of doc.vertices) {
       const s = worldToScreen(v.pos)
@@ -1851,6 +1933,38 @@ function renderCanvas() {
       ctx.lineWidth = 1.2
       ctx.fillRect(s.x - 3, s.y - 3, 6, 6)
       ctx.strokeRect(s.x - 3, s.y - 3, 6, 6)
+    }
+    if (selectedOpeningId != null) {
+      const op = snap.opening_renders.find(x => x.opening_id === selectedOpeningId)
+      if (op) {
+        const p0 = worldToScreen(op.p_start)
+        const p1 = worldToScreen(op.p_end)
+        const pm = { x: (p0.x + p1.x) * 0.5, y: (p0.y + p1.y) * 0.5 }
+        for (const [gp, isMid] of [[p0, false], [p1, false], [pm, true]] as const) {
+          ctx.fillStyle = isMid ? "#E63312" : "#FFFFFF"
+          ctx.strokeStyle = "#E63312"
+          ctx.lineWidth = 1.6
+          const r = isMid ? 5 : 4
+          ctx.fillRect(gp.x - r, gp.y - r, r * 2, r * 2)
+          ctx.strokeRect(gp.x - r, gp.y - r, r * 2, r * 2)
+        }
+      }
+    }
+    // Marquee Box Selection overlay (L->R blue Window, R->L vermilion Crossing)
+    if (marqueeStartScreen && marqueeCurScreen) {
+      const x = Math.min(marqueeStartScreen.x, marqueeCurScreen.x)
+      const y = Math.min(marqueeStartScreen.y, marqueeCurScreen.y)
+      const w = Math.abs(marqueeCurScreen.x - marqueeStartScreen.x)
+      const h = Math.abs(marqueeCurScreen.y - marqueeStartScreen.y)
+      const isCrossing = marqueeCurScreen.x < marqueeStartScreen.x
+      ctx.save()
+      ctx.fillStyle = isCrossing ? "rgba(230, 51, 18, 0.10)" : "rgba(15, 76, 129, 0.10)"
+      ctx.strokeStyle = isCrossing ? "#E63312" : "#0F4C81"
+      ctx.lineWidth = 1.2
+      if (isCrossing) ctx.setLineDash([5, 3])
+      ctx.fillRect(x, y, w, h)
+      ctx.strokeRect(x, y, w, h)
+      ctx.restore()
     }
   }
 
@@ -2603,6 +2717,10 @@ function downloadBlob(data: Uint8Array | string, filename: string, mime: string)
 }
 
 function deleteSelectedEntity() {
+  if (multiCount() > 0) {
+    runMultiTransform("delete")
+    return
+  }
   if (selectedOpeningId != null) {
     const id = selectedOpeningId
     selectedOpeningId = null
@@ -2924,44 +3042,98 @@ function bindEvents() {
     const worldPt = currentSnap.pos
 
     if (tool === "select") {
-      // 1. Vertex grip drag (with clean Undo snapshot)
-      for (const v of doc.vertices) {
-        const vs = worldToScreen(v.pos)
-        if (Math.hypot(vs.x - sx, vs.y - sy) <= 10) {
-          draggingVertexId = v.id
-          dragInitialDoc = structuredClone(doc)
-          dragMoved = false
-          return
+      // 0. Selected Opening interactive Slide / Width-Resize Grips
+      if (selectedOpeningId != null && !e.shiftKey) {
+        const op = snap.opening_renders.find(x => x.opening_id === selectedOpeningId)
+        if (op) {
+          const p0 = worldToScreen(op.p_start)
+          const p1 = worldToScreen(op.p_end)
+          const pm = { x: (p0.x + p1.x) * 0.5, y: (p0.y + p1.y) * 0.5 }
+          if (Math.hypot(p0.x - sx, p0.y - sy) <= 9) {
+            draggingOpeningId = op.opening_id; draggingOpeningHandle = "start"
+            dragInitialDoc = structuredClone(doc); dragMoved = false; return
+          }
+          if (Math.hypot(p1.x - sx, p1.y - sy) <= 9) {
+            draggingOpeningId = op.opening_id; draggingOpeningHandle = "end"
+            dragInitialDoc = structuredClone(doc); dragMoved = false; return
+          }
+          if (Math.hypot(pm.x - sx, pm.y - sy) <= 10) {
+            draggingOpeningId = op.opening_id; draggingOpeningHandle = "slide"
+            dragInitialDoc = structuredClone(doc); dragMoved = false; return
+          }
         }
       }
-      // 2. Column, Note, Manual Dim, Opening selection
+      // 1. Vertex grip drag (with clean Undo snapshot)
+      if (!e.shiftKey) {
+        for (const v of doc.vertices) {
+          const vs = worldToScreen(v.pos)
+          if (Math.hypot(vs.x - sx, vs.y - sy) <= 10) {
+            draggingVertexId = v.id
+            dragInitialDoc = structuredClone(doc)
+            dragMoved = false
+            return
+          }
+        }
+      }
+      // 2. Column, Note, Manual Dim, Opening selection (+ Shift+Click multi-select!)
       if (showCols) {
         const hitCol = hitTestColumn(pointerWorld)
-        if (hitCol != null) { selectEntity("column", hitCol, false); setFeedback(`Kolom #${hitCol} dipilih (tekan Del untuk hapus).`); return }
+        if (hitCol != null) {
+          if (e.shiftKey) {
+            if (multiColumns.has(hitCol)) multiColumns.delete(hitCol); else multiColumns.add(hitCol)
+            renderToolOptions(); renderCanvas(); return
+          }
+          clearMultiSelection()
+          selectEntity("column", hitCol, false); setFeedback(`Kolom #${hitCol} dipilih (tekan Del untuk hapus).`); return
+        }
       }
       if (showNotes) {
         const hitNote = hitTestNote(pointerWorld)
-        if (hitNote != null) { selectEntity("note", hitNote, false); setFeedback(`Catatan #${hitNote} dipilih (tekan Del untuk hapus).`); return }
+        if (hitNote != null) {
+          if (e.shiftKey) {
+            if (multiNotes.has(hitNote)) multiNotes.delete(hitNote); else multiNotes.add(hitNote)
+            renderToolOptions(); renderCanvas(); return
+          }
+          clearMultiSelection()
+          selectEntity("note", hitNote, false); setFeedback(`Catatan #${hitNote} dipilih (tekan Del untuk hapus).`); return
+        }
       }
       if (showDims) {
         const hitDim = hitTestManualDim(pointerWorld)
-        if (hitDim != null) { selectEntity("dim", hitDim, false); setFeedback(`Dimensi #${hitDim} dipilih (tekan Del untuk hapus).`); return }
+        if (hitDim != null) { clearMultiSelection(); selectEntity("dim", hitDim, false); setFeedback(`Dimensi #${hitDim} dipilih (tekan Del untuk hapus).`); return }
       }
       if (showMep) {
         const hitMn = hitTestMepNode(pointerWorld)
-        if (hitMn != null) { selectEntity("mep_node", hitMn, false); setFeedback(`Titik MEP #${hitMn} dipilih (tekan Del untuk hapus).`); return }
+        if (hitMn != null) {
+          if (e.shiftKey) {
+            if (multiMepNodes.has(hitMn)) multiMepNodes.delete(hitMn); else multiMepNodes.add(hitMn)
+            renderToolOptions(); renderCanvas(); return
+          }
+          clearMultiSelection()
+          selectEntity("mep_node", hitMn, false); setFeedback(`Titik MEP #${hitMn} dipilih (tekan Del untuk hapus).`); return
+        }
         const hitMr = hitTestMepRun(pointerWorld)
-        if (hitMr != null) { selectEntity("mep_run", hitMr, false); setFeedback(`Jalur MEP #${hitMr} dipilih (tekan Del untuk hapus).`); return }
+        if (hitMr != null) { clearMultiSelection(); selectEntity("mep_run", hitMr, false); setFeedback(`Jalur MEP #${hitMr} dipilih (tekan Del untuk hapus).`); return }
       }
       const hitOp = hitTestOpening(pointerWorld)
       if (hitOp != null) {
+        clearMultiSelection()
         selectEntity("opening", hitOp)
+        draggingOpeningId = hitOp
+        draggingOpeningHandle = "slide"
+        dragInitialDoc = structuredClone(doc)
+        dragMoved = false
         return
       }
       // 3. Fixture selection + direct drag (with clean Undo snapshot)
       if (showFurn) {
         const hitFix = hitTestFixture(pointerWorld)
         if (hitFix != null) {
+          if (e.shiftKey) {
+            if (multiFixtures.has(hitFix)) multiFixtures.delete(hitFix); else multiFixtures.add(hitFix)
+            renderToolOptions(); renderCanvas(); return
+          }
+          clearMultiSelection()
           selectEntity("fixture", hitFix)
           draggingFixtureId = hitFix
           dragInitialDoc = structuredClone(doc)
@@ -2969,20 +3141,24 @@ function bindEvents() {
           return
         }
       }
-      // 4. Wall selection
+      // 4. Wall selection + direct parallel wall drag!
       const hitWall = hitTestWall(pointerWorld)
       if (hitWall != null) {
+        if (e.shiftKey) {
+          if (multiWalls.has(hitWall)) multiWalls.delete(hitWall); else multiWalls.add(hitWall)
+          renderToolOptions(); renderCanvas(); return
+        }
+        clearMultiSelection()
         selectEntity("wall", hitWall)
+        draggingWallId = hitWall
+        dragWallLastWorld = { ...currentSnap.pos }
+        dragInitialDoc = structuredClone(doc)
+        dragMoved = false
         return
       }
-      // 5. Room selection
-      const hitRoom = snap.rooms.find(rm => pointInPoly(pointerWorld, rm.polygon))
-      if (hitRoom) {
-        selectEntity("room", hitRoom.id)
-      } else {
-        clearSelection()
-        renderCanvas()
-      }
+      // 5. Start Marquee Box Selection on empty space / room interior (clicks without drag select the room on mouseup!)
+      marqueeStartScreen = { x: sx, y: sy }
+      marqueeCurScreen = { x: sx, y: sy }
       return
     }
 
@@ -3219,6 +3395,11 @@ function bindEvents() {
     if (sx < 0 || sy < 0 || sx > r.width || sy > r.height) return
 
     pointerWorld = screenToWorld(sx, sy)
+    if (marqueeStartScreen) {
+      marqueeCurScreen = { x: sx, y: sy }
+      renderCanvas()
+      return
+    }
     if (traceDragging && traceImg) {
       traceOriginWorld = {
         x: traceOriginWorld.x + (pointerWorld.x - traceDragLastWorld.x),
@@ -3247,6 +3428,63 @@ function bindEvents() {
         dragMoved = true
         updatePanels()
       }
+    } else if (draggingWallId != null && !readOnlyShareMode) {
+      const dx = Math.round((currentSnap.pos.x - dragWallLastWorld.x) / 50) * 50
+      const dy = Math.round((currentSnap.pos.y - dragWallLastWorld.y) / 50) * 50
+      if (dx !== 0 || dy !== 0) {
+        const res = engine.apply(doc, { MoveWall: { wall_id: draggingWallId, dx, dy } })
+        if (res.ok) {
+          doc = res.doc
+          snap = engine.evaluate(doc)
+          dragWallLastWorld = { x: dragWallLastWorld.x + dx, y: dragWallLastWorld.y + dy }
+          dragMoved = true
+          updatePanels()
+        }
+      }
+    } else if (draggingOpeningId != null && draggingOpeningHandle && !readOnlyShareMode) {
+      const o = doc.openings.find(x => x.id === draggingOpeningId)
+      const w = o && doc.walls.find(x => x.id === o.wall_id)
+      const va = w && doc.vertices.find(v => v.id === w.a)
+      const vb = w && doc.vertices.find(v => v.id === w.b)
+      if (o && w && va && vb) {
+        const wx = vb.pos.x - va.pos.x, wy = vb.pos.y - va.pos.y
+        const wlen = Math.hypot(wx, wy)
+        if (wlen > 400) {
+          const proj = ((pointerWorld.x - va.pos.x) * wx + (pointerWorld.y - va.pos.y) * wy) / wlen
+          const snappedProj = Math.round(proj / 50) * 50
+          let nextOff = o.offset_mm
+          let nextW = o.width_mm
+          if (draggingOpeningHandle === "slide") {
+            nextOff = Math.max(50, Math.min(Math.round(wlen) - o.width_mm - 50, snappedProj - Math.round(o.width_mm / 2)))
+          } else if (draggingOpeningHandle === "end") {
+            nextW = Math.max(400, Math.min(Math.round(wlen) - o.offset_mm - 50, snappedProj - o.offset_mm))
+          } else if (draggingOpeningHandle === "start") {
+            const endPos = o.offset_mm + o.width_mm
+            const newStart = Math.max(50, Math.min(endPos - 400, snappedProj))
+            nextOff = newStart
+            nextW = endPos - newStart
+          }
+          if (nextOff !== o.offset_mm || nextW !== o.width_mm) {
+            const res = engine.apply(doc, {
+              UpdateOpening: {
+                opening_id: o.id,
+                offset_mm: nextOff,
+                width_mm: nextW,
+                height_mm: o.height_mm,
+                code: o.code,
+                kind: o.kind,
+              },
+            })
+            if (res.ok) {
+              doc = res.doc
+              snap = engine.evaluate(doc)
+              dragMoved = true
+              updatePanels()
+              setFeedback(`${o.code}: lebar ${Math.round(nextW / 10)} cm @ offset ${Math.round(nextOff / 10)} cm`)
+            }
+          }
+        }
+      }
     } else if (draggingFixtureId != null) {
       const f = doc.fixtures.find(x => x.id === draggingFixtureId)
       if (f) {
@@ -3269,17 +3507,71 @@ function bindEvents() {
     if (isoOrbiting) isoOrbiting = false
     if (panning) panning = false
     if (traceDragging) traceDragging = false
-    if (draggingVertexId != null || draggingFixtureId != null) {
-      const wasVertex = draggingVertexId != null
+    if (marqueeStartScreen && marqueeCurScreen) {
+      const dx = Math.abs(marqueeCurScreen.x - marqueeStartScreen.x)
+      const dy = Math.abs(marqueeCurScreen.y - marqueeStartScreen.y)
+      if (dx < 6 && dy < 6) {
+        // Plain click on empty space / room interior
+        const wpt = screenToWorld(marqueeStartScreen.x, marqueeStartScreen.y)
+        const hitRoom = snap.rooms.find(rm => pointInPoly(wpt, rm.polygon))
+        clearMultiSelection()
+        if (hitRoom) selectEntity("room", hitRoom.id)
+        else clearSelection()
+      } else {
+        // Finalize Marquee Box Selection (Window L->R vs Crossing R->L)
+        const isCrossing = marqueeCurScreen.x < marqueeStartScreen.x
+        const pA = screenToWorld(Math.min(marqueeStartScreen.x, marqueeCurScreen.x), Math.max(marqueeStartScreen.y, marqueeCurScreen.y))
+        const pB = screenToWorld(Math.max(marqueeStartScreen.x, marqueeCurScreen.x), Math.min(marqueeStartScreen.y, marqueeCurScreen.y))
+        const inBox = (pt: PtMm) => pt.x >= pA.x && pt.x <= pB.x && pt.y >= pA.y && pt.y <= pB.y
+        clearSelection()
+        for (const w of doc.walls) {
+          const va = doc.vertices.find(v => v.id === w.a)
+          const vb = doc.vertices.find(v => v.id === w.b)
+          if (!va || !vb) continue
+          const hit = isCrossing
+            ? (inBox(va.pos) || inBox(vb.pos) || inBox({ x: (va.pos.x + vb.pos.x) / 2, y: (va.pos.y + vb.pos.y) / 2 }))
+            : (inBox(va.pos) && inBox(vb.pos))
+          if (hit) multiWalls.add(w.id)
+        }
+        if (showFurn) {
+          for (const f of doc.fixtures) if (inBox(f.pos)) multiFixtures.add(f.id)
+        }
+        if (showCols) {
+          for (const c of doc.columns) if (inBox(c.pos)) multiColumns.add(c.id)
+        }
+        if (showNotes) {
+          for (const n of doc.notes) if (inBox(n.pos)) multiNotes.add(n.id)
+        }
+        if (showMep) {
+          for (const m of doc.mep_nodes) if (inBox(m.pos)) multiMepNodes.add(m.id)
+        }
+        renderToolOptions()
+        setFeedback(`Multi-Select (${isCrossing ? "Crossing" : "Window"}): ${multiCount()} elemen dipilih.`)
+      }
+      marqueeStartScreen = null
+      marqueeCurScreen = null
+      renderCanvas()
+    }
+    if (draggingVertexId != null || draggingFixtureId != null || draggingWallId != null || draggingOpeningId != null) {
+      const msg = draggingVertexId != null
+        ? "Titik sudut dinding diperbarui (bisa di-Undo dengan Ctrl+Z)."
+        : draggingWallId != null
+        ? "Dinding digeser langsung (bisa di-Undo dengan Ctrl+Z)."
+        : draggingOpeningId != null
+        ? "Posisi/lebar bukaan diperbarui langsung (bisa di-Undo dengan Ctrl+Z)."
+        : "Posisi furnitur diperbarui (bisa di-Undo dengan Ctrl+Z)."
       draggingVertexId = null
       draggingFixtureId = null
+      draggingWallId = null
+      draggingOpeningId = null
+      draggingOpeningHandle = null
       if (dragMoved && dragInitialDoc) {
         pushUndoSnapshot(dragInitialDoc)
-        try { localStorage.setItem("ortho_autosave_v1", JSON.stringify(doc)) } catch {}
+        if (!readOnlyShareMode) {
+          try { localStorage.setItem("ortho_autosave_v1", JSON.stringify(doc)) } catch {}
+        }
         syncEntityEditors()
-        setFeedback(wasVertex
-          ? "Titik sudut dinding diperbarui (bisa di-Undo dengan Ctrl+Z)."
-          : "Posisi furnitur diperbarui (bisa di-Undo dengan Ctrl+Z).")
+        setFeedback(msg)
       }
       dragInitialDoc = null
       dragMoved = false

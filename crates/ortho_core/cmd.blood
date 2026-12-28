@@ -39,6 +39,19 @@ pub enum EditCmd {
     DeleteFloor { floor_index: u64 }
     SetRoofStyle { style: str }
     PlaceRoomModule { origin: PtMm, module: str }
+    MoveWall { wall_id: u64, dx: i64, dy: i64 }
+    TransformSelection {
+        wall_ids: Vec<u64>
+        fixture_ids: Vec<u64>
+        column_ids: Vec<u64>
+        note_ids: Vec<u64>
+        mep_node_ids: Vec<u64>
+        mode: str
+        dx: i64
+        dy: i64
+        rot_deg: i32
+        count: u64
+    }
 }
 
 /// Deterministic snapshot-based Undo/Redo history bounded by `max_depth`.

@@ -742,6 +742,295 @@ pub fn apply_command(
             doc.rev += 1
             "Modul ruang '${title_lbl}' dipasang (dinding + bukaan + furnitur + MEP)"
         }
+        .MoveWall { wall_id, dx, dy } => {
+            let .Some(wi) = doc.find_wall_idx(wall_id) else {
+                fail .NotFound { what: "wall", id: wall_id }
+            }
+            let w = doc.walls[wi]
+            let .Some(ia) = doc.find_vertex_idx(w.a) else { fail .NotFound { what: "vertex", id: w.a } }
+            let .Some(ib) = doc.find_vertex_idx(w.b) else { fail .NotFound { what: "vertex", id: w.b } }
+            let old_a = doc.vertices[ia].pos
+            let old_b = doc.vertices[ib].pos
+            doc.vertices[ia].pos = ortho_core.PtMm.new(old_a.x + dx, old_a.y + dy)
+            doc.vertices[ib].pos = ortho_core.PtMm.new(old_b.x + dx, old_b.y + dy)
+            // Keep columns seated at moved wall endpoints attached cleanly
+            for ci in 0..doc.columns.len() {
+                let cp = doc.columns[ci].pos
+                if dist_mm(cp, old_a) <= 60 || dist_mm(cp, old_b) <= 60 {
+                    doc.columns[ci].pos = ortho_core.PtMm.new(cp.x + dx, cp.y + dy)
+                }
+            }
+            doc.rev += 1
+            "Dinding #${wall_id} digeser (${dx / 10}, ${dy / 10} cm)"
+        }
+        .TransformSelection { wall_ids, fixture_ids, column_ids, note_ids, mep_node_ids, mode, dx, dy, rot_deg, count } => {
+            let total_sel = wall_ids.len() + fixture_ids.len() + column_ids.len() + note_ids.len() + mep_node_ids.len()
+            if total_sel == 0 {
+                fail .InvalidParam { message: "Tidak ada elemen yang dipilih" }
+            }
+            // Collect unique vertex IDs referenced by selected walls
+            let sel_vids: Vec<u64> = []
+            for wid in wall_ids {
+                if doc.find_wall_idx(wid) is .Some(wi) {
+                    let w = doc.walls[wi]
+                    let has_a = false
+                    let has_b = false
+                    for v in sel_vids {
+                        if v == w.a { has_a = true }
+                        if v == w.b { has_b = true }
+                    }
+                    if !has_a { sel_vids.push(w.a) }
+                    if !has_b { sel_vids.push(w.b) }
+                }
+            }
+
+            if mode == "delete" {
+                let kw: Vec<ortho_core.Wall> = []
+                for w in doc.walls {
+                    let drop = false
+                    for id in wall_ids { if w.id == id { drop = true } }
+                    if !drop { kw.push(w) }
+                }
+                doc.walls = move kw
+                let ko: Vec<ortho_core.Opening> = []
+                for o in doc.openings {
+                    let drop = false
+                    for id in wall_ids { if o.wall_id == id { drop = true } }
+                    if !drop { ko.push(o.clone()) }
+                }
+                doc.openings = move ko
+                let kf: Vec<ortho_core.Fixture> = []
+                for f in doc.fixtures {
+                    let drop = false
+                    for id in fixture_ids { if f.id == id { drop = true } }
+                    if !drop { kf.push(f.clone()) }
+                }
+                doc.fixtures = move kf
+                let kc: Vec<ortho_core.Column> = []
+                for c in doc.columns {
+                    let drop = false
+                    for id in column_ids { if c.id == id { drop = true } }
+                    if !drop { kc.push(c) }
+                }
+                doc.columns = move kc
+                let kn: Vec<ortho_core.Note> = []
+                for n in doc.notes {
+                    let drop = false
+                    for id in note_ids { if n.id == id { drop = true } }
+                    if !drop { kn.push(n.clone()) }
+                }
+                doc.notes = move kn
+                let km: Vec<ortho_core.MepNode> = []
+                for m in doc.mep_nodes {
+                    let drop = false
+                    for id in mep_node_ids { if m.id == id { drop = true } }
+                    if !drop { km.push(m.clone()) }
+                }
+                doc.mep_nodes = move km
+                doc.prune_orphan_vertices()
+                doc.rev += 1
+                "Menghapus ${total_sel} elemen terpilih"
+            } else if mode == "move" {
+                for vid in sel_vids {
+                    if doc.find_vertex_idx(vid) is .Some(vi) {
+                        let p = doc.vertices[vi].pos
+                        doc.vertices[vi].pos = ortho_core.PtMm.new(p.x + dx, p.y + dy)
+                    }
+                }
+                for fid in fixture_ids {
+                    if doc.find_fixture_idx(fid) is .Some(fi) {
+                        let p = doc.fixtures[fi].pos
+                        doc.fixtures[fi].pos = ortho_core.PtMm.new(p.x + dx, p.y + dy)
+                    }
+                }
+                for cid in column_ids {
+                    if doc.find_column_idx(cid) is .Some(ci) {
+                        let p = doc.columns[ci].pos
+                        doc.columns[ci].pos = ortho_core.PtMm.new(p.x + dx, p.y + dy)
+                    }
+                }
+                for nid in note_ids {
+                    if doc.find_note_idx(nid) is .Some(ni) {
+                        let p = doc.notes[ni].pos
+                        doc.notes[ni].pos = ortho_core.PtMm.new(p.x + dx, p.y + dy)
+                    }
+                }
+                for mid in mep_node_ids {
+                    if doc.find_mep_node_idx(mid) is .Some(mi) {
+                        let p = doc.mep_nodes[mi].pos
+                        doc.mep_nodes[mi].pos = ortho_core.PtMm.new(p.x + dx, p.y + dy)
+                    }
+                }
+                doc.rev += 1
+                "Menggeser ${total_sel} elemen (${dx / 10}, ${dy / 10} cm)"
+            } else if mode == "rotate" {
+                // Compute bounding center of all selected items
+                let min_x: i64 = 1_000_000_000; let max_x: i64 = -1_000_000_000
+                let min_y: i64 = 1_000_000_000; let max_y: i64 = -1_000_000_000
+                for vid in sel_vids {
+                    if doc.find_vertex_idx(vid) is .Some(vi) {
+                        let p = doc.vertices[vi].pos
+                        if p.x < min_x { min_x = p.x }; if p.x > max_x { max_x = p.x }
+                        if p.y < min_y { min_y = p.y }; if p.y > max_y { max_y = p.y }
+                    }
+                }
+                for fid in fixture_ids {
+                    if doc.find_fixture_idx(fid) is .Some(fi) {
+                        let p = doc.fixtures[fi].pos
+                        if p.x < min_x { min_x = p.x }; if p.x > max_x { max_x = p.x }
+                        if p.y < min_y { min_y = p.y }; if p.y > max_y { max_y = p.y }
+                    }
+                }
+                for cid in column_ids {
+                    if doc.find_column_idx(cid) is .Some(ci) {
+                        let p = doc.columns[ci].pos
+                        if p.x < min_x { min_x = p.x }; if p.x > max_x { max_x = p.x }
+                        if p.y < min_y { min_y = p.y }; if p.y > max_y { max_y = p.y }
+                    }
+                }
+                for mid in mep_node_ids {
+                    if doc.find_mep_node_idx(mid) is .Some(mi) {
+                        let p = doc.mep_nodes[mi].pos
+                        if p.x < min_x { min_x = p.x }; if p.x > max_x { max_x = p.x }
+                        if p.y < min_y { min_y = p.y }; if p.y > max_y { max_y = p.y }
+                    }
+                }
+                let cx = ((min_x + max_x) / 2).to_f64()
+                let cy = ((min_y + max_y) / 2).to_f64()
+                let rad = rot_deg.to_f64() * std.f64.PI / 180.0
+                let cs = std.f64.cos(rad)
+                let sn = std.f64.sin(rad)
+
+                for vid in sel_vids {
+                    if doc.find_vertex_idx(vid) is .Some(vi) {
+                        let p = doc.vertices[vi].pos
+                        let rx = p.x.to_f64() - cx; let ry = p.y.to_f64() - cy
+                        doc.vertices[vi].pos = ortho_core.PtMm.new(
+                            std.f64.round(cx + rx * cs - ry * sn).to_i64(),
+                            std.f64.round(cy + rx * sn + ry * cs).to_i64(),
+                        )
+                    }
+                }
+                for fid in fixture_ids {
+                    if doc.find_fixture_idx(fid) is .Some(fi) {
+                        let p = doc.fixtures[fi].pos
+                        let rx = p.x.to_f64() - cx; let ry = p.y.to_f64() - cy
+                        doc.fixtures[fi].pos = ortho_core.PtMm.new(
+                            std.f64.round(cx + rx * cs - ry * sn).to_i64(),
+                            std.f64.round(cy + rx * sn + ry * cs).to_i64(),
+                        )
+                        doc.fixtures[fi].rot_deg = (doc.fixtures[fi].rot_deg + rot_deg + 3600) % 360
+                    }
+                }
+                for cid in column_ids {
+                    if doc.find_column_idx(cid) is .Some(ci) {
+                        let p = doc.columns[ci].pos
+                        let rx = p.x.to_f64() - cx; let ry = p.y.to_f64() - cy
+                        doc.columns[ci].pos = ortho_core.PtMm.new(
+                            std.f64.round(cx + rx * cs - ry * sn).to_i64(),
+                            std.f64.round(cy + rx * sn + ry * cs).to_i64(),
+                        )
+                    }
+                }
+                for nid in note_ids {
+                    if doc.find_note_idx(nid) is .Some(ni) {
+                        let p = doc.notes[ni].pos
+                        let rx = p.x.to_f64() - cx; let ry = p.y.to_f64() - cy
+                        doc.notes[ni].pos = ortho_core.PtMm.new(
+                            std.f64.round(cx + rx * cs - ry * sn).to_i64(),
+                            std.f64.round(cy + rx * sn + ry * cs).to_i64(),
+                        )
+                    }
+                }
+                for mid in mep_node_ids {
+                    if doc.find_mep_node_idx(mid) is .Some(mi) {
+                        let p = doc.mep_nodes[mi].pos
+                        let rx = p.x.to_f64() - cx; let ry = p.y.to_f64() - cy
+                        doc.mep_nodes[mi].pos = ortho_core.PtMm.new(
+                            std.f64.round(cx + rx * cs - ry * sn).to_i64(),
+                            std.f64.round(cy + rx * sn + ry * cs).to_i64(),
+                        )
+                    }
+                }
+                doc.rev += 1
+                "Memutar ${total_sel} elemen sebesar ${rot_deg} deg"
+            } else {
+                // "copy" or "array"
+                let copies: u64 = if mode == "array" {
+                    if count < 1 { 1 } else if count > 12 { 12 } else { count }
+                } else {
+                    1
+                }
+                // Snapshot originals before mutating doc
+                let src_walls: Vec<(ortho_core.PtMm, ortho_core.PtMm, ortho_core.Wall)> = []
+                for wid in wall_ids {
+                    if doc.find_wall_idx(wid) is .Some(wi) {
+                        let w = doc.walls[wi]
+                        if wall_endpoints(doc, w) is .Some((pa, pb)) {
+                            src_walls.push((pa, pb, w))
+                        }
+                    }
+                }
+                let src_ops: Vec<ortho_core.Opening> = []
+                for o in doc.openings {
+                    for wid in wall_ids {
+                        if o.wall_id == wid { src_ops.push(o.clone()) }
+                    }
+                }
+                let src_fix: Vec<ortho_core.Fixture> = []
+                for fid in fixture_ids {
+                    if doc.find_fixture_idx(fid) is .Some(fi) { src_fix.push(doc.fixtures[fi].clone()) }
+                }
+                let src_col: Vec<ortho_core.Column> = []
+                for cid in column_ids {
+                    if doc.find_column_idx(cid) is .Some(ci) { src_col.push(doc.columns[ci]) }
+                }
+                let src_not: Vec<ortho_core.Note> = []
+                for nid in note_ids {
+                    if doc.find_note_idx(nid) is .Some(ni) { src_not.push(doc.notes[ni].clone()) }
+                }
+                let src_mep: Vec<ortho_core.MepNode> = []
+                for mid in mep_node_ids {
+                    if doc.find_mep_node_idx(mid) is .Some(mi) { src_mep.push(doc.mep_nodes[mi].clone()) }
+                }
+
+                for k in 1..=copies {
+                    let ox = dx * k.to_i64()
+                    let oy = dy * k.to_i64()
+                    for sw in src_walls {
+                        let pa = ortho_core.PtMm.new(sw.0.x + ox, sw.0.y + oy)
+                        let pb = ortho_core.PtMm.new(sw.1.x + ox, sw.1.y + oy)
+                        let nws = insert_wall_planar(mut doc, pa, pb, sw.2.thickness_mm, sw.2.height_mm, sw.2.kind)?
+                        if !nws.is_empty() {
+                            let new_wid = nws[0]
+                            for o in src_ops {
+                                if o.wall_id == sw.2.id {
+                                    let _ = doc.add_opening_raw(new_wid, o.offset_mm, o.width_mm, o.height_mm, o.code.clone(), o.kind)
+                                }
+                            }
+                        }
+                    }
+                    for f in src_fix {
+                        let _ = doc.add_fixture_raw(ortho_core.PtMm.new(f.pos.x + ox, f.pos.y + oy), f.width_mm, f.depth_mm, f.rot_deg, f.label.clone(), f.kind)
+                    }
+                    for c in src_col {
+                        let _ = doc.add_column_raw(ortho_core.PtMm.new(c.pos.x + ox, c.pos.y + oy), c.width_mm, c.depth_mm, c.height_mm, c.kind)
+                    }
+                    for n in src_not {
+                        let _ = doc.add_note_raw(ortho_core.PtMm.new(n.pos.x + ox, n.pos.y + oy), n.text.clone(), n.kind)
+                    }
+                    for m in src_mep {
+                        let _ = doc.add_mep_node_raw(ortho_core.PtMm.new(m.pos.x + ox, m.pos.y + oy), m.kind, m.circuit.clone())
+                    }
+                }
+                doc.rev += 1
+                if mode == "array" {
+                    "Array x${copies} pada ${total_sel} elemen selesai"
+                } else {
+                    "Menyalin ${total_sel} elemen (${dx / 10}, ${dy / 10} cm)"
+                }
+            }
+        }
     }
 }
 

@@ -122,6 +122,70 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 
 ---
 
+## Roadmap Fase 4–7 (v0.4 → v1.0 — Kebebasan Drafting Pro, 3D Photorealistic & Ekosistem Produksi)
+
+### #017 — Milestone 4.1: Direct Wall/Opening Drag, Multi-Select & Transformasi Massal
+- **Status:** Done
+- **Target:**
+  - [x] Kernel `EditCmd`: `MoveWall` (geser dinding sejajar bersama ujung vertex & kolom sudut), `TransformSelection` (Move / Copy / Rotate / Linear Array / Delete untuk kumpulan wall/fixture/column/note/mep).
+  - [x] Interaksi kanvas 2D: **Marquee Box Selection** (Window L→R & Crossing R→L) + `Shift+Click`, **drag dinding langsung**, **drag pintu/jendela langsung sepanjang dinding** + **grip tarik lebar bukaan**, serta toolbar `Geser` / `Salin` / `Putar 90°` / `Array x3` / `Hapus`.
+
+### #018 — Milestone 4.2: Geometri Lahan Poligon Bebas, Dinding Lengkung, Void/Balkon & Bukaan Lengkap
+- **Status:** In Progress
+- **Target:**
+  - [ ] Poligon batas lahan bebas (`lot_polygon` untuk lahan trapesium/hook/miring), `AddArcWall` (dinding lengkung bersegmen halus), `VoidZone` / Balkon / Teras / Kanopi.
+  - [ ] Bukaan lengkap di Web Studio & kernel: `DoorDouble`, `DoorSliding`, `Archway`, Roster/Ventilasi lebar, Pagar & Gerbang.
+
+### #019 — Milestone 4.3: Palet Material & Cat Per Dinding / Per Ruang (Sinkron 2D + 3D + RAB)
+- **Status:** Planned
+- **Target:**
+  - [ ] Field `finish_id` pada `Wall` & katalog material finishing luas (Plester Putih, Warm Cream, Beton Ekspos, Bata Ekspos Terracotta, Kisi Kayu Jati, Batu Alam Andesit, Parket Oak, Rumput Taman, Paving Carport, Genteng Gelap/Terracotta/Spandek).
+  - [ ] Pemilih swatch material di inspektor & sinkronisasi otomatis ke warna/tekstur 3D dan item RAB.
+
+### #020 — Milestone 5.1: Detail Mesh 3D Arsitektur, Furnitur 3D & Tangga Nyata (`mesh3d.blood`)
+- **Status:** Planned
+- **Target:**
+  - [ ] Upgrade `mesh3d.blood` pure-Blood: kusen & daun pintu 3D (terbuka 20° + handle), kusen & mullion jendela, 12 model furnitur 3D proporsional (kasur, sofa, meja makan, dapur, sanitair, mobil), anak tangga 3D nyata + railing, serta plint teras, rumput & pagar halaman.
+
+### #021 — Milestone 5.2: WebGL2 Procedural PBR, 2048px Soft Shadows & Physical Sky Dome
+- **Status:** Planned
+- **Target:**
+  - [ ] Shader Cook-Torrance GGX PBR dengan tekstur prosedural *zero-download* (nat granit 60×60, acian plester, serat kayu, profil genteng, bata ekspos, rumput).
+  - [ ] Directional Sun Shadow Map (`2048×2048` + 9-tap PCF soft shadows), Contact AO, Physical Sky Dome, dan ACES Filmic Tone Mapping.
+
+### #022 — Milestone 5.3: Pencahayaan Malam Otomatis dari Layer MEP, Kamera Preset & Photo Render HD
+- **Status:** Planned
+- **Target:**
+  - [ ] Slider waktu `06:00`–`22:00`; titik `LightPoint` dari layer MEP 2D otomatis menyala sebagai lampu *warm-white 3000K* interior saat senja/malam (`>= 18:00`).
+  - [ ] Preset kamera instan (`Eksterior`, `Bird-Eye`, `Ruang Keluarga`, `Kamar Utama`, `Walkthrough`) + tombol **Render Foto HD PNG** (`1920×1080` supersampled).
+
+### #023 — Milestone 6.1: Audit Kepatuhan PBG / Tata Ruang Otomatis (`KDB`, `KLB`, `KDH`, `GSB`)
+- **Status:** Planned
+- **Target:**
+  - [ ] Engine pure-Blood `crates/ortho_lint/pbg.blood` + aturan linter `PBG001`–`PBG004` + overlay garis zona **GSB** di kanvas 2D + kartu status kepatuhan PBG di tab `Audit`.
+
+### #024 — Milestone 6.2: Tampak 4 Sisi Penuh (Depan/Belakang/Kiri/Kanan) + Potongan A–A & B–B
+- **Status:** Planned
+- **Target:**
+  - [ ] Perluasan `elevation.blood` ke 6 proyeksi (4 Tampak + Potongan A–A horizontal & B–B vertikal) + garis penanda potongan `A–A`/`B–B` yang bisa digeser di Denah 2D.
+
+### #025 — Milestone 6.3: Paket Tukang PDF 6 Lembar & Proposal Penawaran Klien
+- **Status:** Planned
+- **Target:**
+  - [ ] Upgrade PDF 1.7 ke **6 Lembar** (*Lembar 6/6: Proposal Proyek, Kurva-S, Rekomendasi Termin, Status PBG & Kolom Tanda Tangan*) + tombol ekspor **Proposal Klien**.
+
+### #026 — Milestone 7.1: Multi-Proyek Workspace Manager, Riwayat Revisi & Modul Kustom
+- **Status:** Planned
+- **Target:**
+  - [ ] Manajer banyak proyek lokal (`IndexedDB` / `localStorage`) dengan daftar proyek, duplikat, snapshot revisi (`Rev 1 / Rev 2 / Final`), dan **Simpan Seleksi sebagai Modul Kustom**.
+
+### #027 — Milestone 7.2: Katalog Harga AHSP CSV Impor/Ekspor, MCP v1.0 & Rilis v1.0.0
+- **Status:** Planned
+- **Target:**
+  - [ ] Impor/ekspor katalog harga material kustom (`.csv`/`.json`), perluasan MCP (`plan_pbg`, `plan_schedule`, `plan_set_material`), dan rilis portable **Ortho v1.0.0**.
+
+---
+
 ## Backlog Polish Visual
 
 ### #001 — Visual Polish: Swiss International UI Refinement
