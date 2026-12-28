@@ -1,9 +1,10 @@
 {
   "schema_version": 1,
-  "rev": 75,
+  "rev": 79,
   "title": "Villa Tropis Modern 2 Suite (10x14m)",
   "client_name": "Villa Ubud Retreat",
   "architect_name": "Studio Ortho",
+  "studio_badge": "",
   "scale_denom": 100,
   "north_deg": 0,
   "roof_style": "miring",
@@ -14,7 +15,7 @@
   "lot_depth_mm": 14000,
   "lot_polygon": [],
   "zone": "bali",
-  "next_id": 86,
+  "next_id": 90,
   "active_floor": 0,
   "floor_name": "Lantai 1",
   "floor_elevation_mm": 0,
@@ -621,6 +622,54 @@
       "rot_deg": 0,
       "label": "Roster Tropis",
       "kind": "RosterWall"
+    },
+    {
+      "id": 74,
+      "pos": {
+        "x": 5000,
+        "y": 12800
+      },
+      "width_mm": 5400,
+      "depth_mm": 2000,
+      "rot_deg": 0,
+      "label": "Kolam Renang",
+      "kind": "SwimmingPool"
+    },
+    {
+      "id": 75,
+      "pos": {
+        "x": 1350,
+        "y": 7400
+      },
+      "width_mm": 1600,
+      "depth_mm": 550,
+      "rot_deg": 90,
+      "label": "Lemari Suite",
+      "kind": "Wardrobe"
+    },
+    {
+      "id": 76,
+      "pos": {
+        "x": 4300,
+        "y": 6400
+      },
+      "width_mm": 1700,
+      "depth_mm": 420,
+      "rot_deg": 90,
+      "label": "TV Backdrop",
+      "kind": "TvConsole"
+    },
+    {
+      "id": 77,
+      "pos": {
+        "x": 8000,
+        "y": 7950
+      },
+      "width_mm": 1200,
+      "depth_mm": 600,
+      "rot_deg": 0,
+      "label": "Meja Kerja",
+      "kind": "WorkDesk"
     }
   ],
   "room_metas": [
@@ -630,7 +679,8 @@
         "y": 6500
       },
       "name": "Master Suite",
-      "floor_sku": "floor_parket_oak"
+      "floor_sku": "floor_parket_oak",
+      "elevation_mm": 0
     },
     {
       "anchor": {
@@ -638,7 +688,8 @@
         "y": 10000
       },
       "name": "Kamar Mandi Suite",
-      "floor_sku": "floor_keramik_km_30"
+      "floor_sku": "floor_keramik_km_30",
+      "elevation_mm": 0
     },
     {
       "anchor": {
@@ -646,7 +697,8 @@
         "y": 8000
       },
       "name": "Open Living & Dining",
-      "floor_sku": "floor_parket_oak"
+      "floor_sku": "floor_parket_oak",
+      "elevation_mm": 0
     },
     {
       "anchor": {
@@ -654,7 +706,8 @@
         "y": 6500
       },
       "name": "Guest Bedroom",
-      "floor_sku": "floor_parket_oak"
+      "floor_sku": "floor_parket_oak",
+      "elevation_mm": 0
     },
     {
       "anchor": {
@@ -662,7 +715,8 @@
         "y": 10000
       },
       "name": "Tropical Kitchen",
-      "floor_sku": "floor_teras_batu"
+      "floor_sku": "floor_teras_batu",
+      "elevation_mm": 0
     }
   ],
   "columns": [
@@ -804,7 +858,7 @@
   "price_overrides": [],
   "mep_nodes": [
     {
-      "id": 74,
+      "id": 78,
       "pos": {
         "x": 4250,
         "y": 4800
@@ -813,7 +867,7 @@
       "circuit": "MCB"
     },
     {
-      "id": 75,
+      "id": 79,
       "pos": {
         "x": 2500,
         "y": 6500
@@ -822,7 +876,7 @@
       "circuit": "G1"
     },
     {
-      "id": 76,
+      "id": 80,
       "pos": {
         "x": 2500,
         "y": 10000
@@ -831,7 +885,7 @@
       "circuit": "G1"
     },
     {
-      "id": 77,
+      "id": 81,
       "pos": {
         "x": 5500,
         "y": 7500
@@ -840,7 +894,7 @@
       "circuit": "G1"
     },
     {
-      "id": 78,
+      "id": 82,
       "pos": {
         "x": 8000,
         "y": 6500
@@ -849,7 +903,7 @@
       "circuit": "G1"
     },
     {
-      "id": 79,
+      "id": 83,
       "pos": {
         "x": 8000,
         "y": 10000
@@ -858,7 +912,7 @@
       "circuit": "G1"
     },
     {
-      "id": 80,
+      "id": 84,
       "pos": {
         "x": 1300,
         "y": 6500
@@ -867,7 +921,7 @@
       "circuit": "P1"
     },
     {
-      "id": 81,
+      "id": 85,
       "pos": {
         "x": 5500,
         "y": 8500
@@ -876,7 +930,7 @@
       "circuit": "P1"
     },
     {
-      "id": 82,
+      "id": 86,
       "pos": {
         "x": 8700,
         "y": 6500
@@ -885,7 +939,7 @@
       "circuit": "P1"
     },
     {
-      "id": 83,
+      "id": 87,
       "pos": {
         "x": 8700,
         "y": 10000
@@ -894,7 +948,7 @@
       "circuit": "P1"
     },
     {
-      "id": 84,
+      "id": 88,
       "pos": {
         "x": 2500,
         "y": 10400
@@ -903,7 +957,7 @@
       "circuit": "AK"
     },
     {
-      "id": 85,
+      "id": 89,
       "pos": {
         "x": 1800,
         "y": 1800

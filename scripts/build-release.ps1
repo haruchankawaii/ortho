@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-  Build, test, and package a portable Ortho v2.0.0 Windows x64 release bundle.
+  Build, test, and package a portable Ortho v3.0.0 Windows x64 release bundle.
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
 #>
 param(
-    [string]$Version = "2.0.0",
+    [string]$Version = "3.0.0",
     [switch]$SkipSamples
 )
 
@@ -45,6 +45,8 @@ if (-not $SkipSamples) {
     .\dist\ortho.exe export samples\rumah-tipe45.ortho.json pdf samples\paket-tukang-A4.pdf A4
     .\dist\ortho.exe export samples\rumah-tipe70.ortho.json pdf samples\paket-tukang-tipe70-A4.pdf A4
     .\dist\ortho.exe export samples\rumah-tipe45.ortho.json csv samples\rab-boq.csv
+    .\dist\ortho.exe export samples\rumah-tipe70.ortho.json xlsx samples\rab-lengkap.xlsx
+    .\dist\ortho.exe export samples\rumah-tipe70.ortho.json ifc samples\rumah-tipe70.ifc
     .\dist\ortho.exe export samples\rumah-tipe70.ortho.json obj samples\rumah-tipe70-3d.obj
     .\dist\ortho.exe export samples\rumah-tipe70.ortho.json glb samples\rumah-tipe70-3d.glb
     .\dist\ortho.exe export samples\villa-tropis-bali.ortho.json glb samples\villa-tropis-bali-3d.glb

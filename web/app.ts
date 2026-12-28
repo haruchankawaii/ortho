@@ -5896,7 +5896,7 @@ async function boot() {
     }
     setFeedback(readOnlyShareMode
       ? "Mode Pratinjau Klien (Read-Only) dimuat dari link share."
-      : "Ortho v2.0 siap (Blood Wasm + 3D ArchViz Watertight + Iklim Tropis + Smart Copilot + PDF 8 Lembar PBG).")
+      : "Ortho v3.0 siap (Blood Wasm + 3D Studio Pro + Swiss UI + Struktur SNI + XLSX Berumus + Open-BIM IFC4).")
   } catch (err) {
     setFeedback(`Gagal memuat ortho.wasm: ${err}`, true)
     console.error(err)

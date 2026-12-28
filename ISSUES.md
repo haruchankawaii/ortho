@@ -314,9 +314,9 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Generator `crates/ortho_export/ifc_writer.blood` (ISO-10303-21 IFC4 STEP multi-lantai: `IFCPROJECT`, `IFCSITE`, `IFCBUILDING`, `IFCBUILDINGSTOREY`, `IFCWALLSTANDARDCASE`, `IFCDOOR`, `IFCWINDOW`, `IFCCOLUMN`, `IFCSLAB`, `IFCSPACE`, & `Pset_OrthoRoom` untuk Revit/ArchiCAD/FreeCAD/BlenderBIM) + upgrade parser DXF mendukung `LWPOLYLINE` & `ARC`.
 
 ### #048 — Milestone 15.2: Audit Antislop Delivery Gate Penuh, Uji Lintas Tema & Rilis Ortho v3.0.0
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Audit lengkap 4 blok *Antislop Delivery Gate* + `contrast-check.py`, uji klik semua kontrol pada tema Terang/Gelap & breakpoint sempit, serta paket rilis portable **Ortho v3.0.0**.
+  - [x] Audit lengkap 4 blok *Antislop Delivery Gate* + `contrast-check.py` (16/16 pasangan Terang & Gelap lulus WCAG AA/AAA minimal `5.50:1`, `0` em-dash), uji klik semua kontrol pada tema Terang/Gelap & breakpoint `1440x900` / `1280x800` / `1024x768` (`0` console/WebGL errors), **47/47 `blood test`**, serta paket rilis portable **Ortho v3.0.0** (`release/ortho-v3.0.0-windows-x64.zip`).
 
 ---
 

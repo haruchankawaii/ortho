@@ -1,4 +1,4 @@
-/* Ortho / Swiss International Typographic Design System (v2.1)
+/* Ortho / Swiss International Typographic Design System (v3.0)
  * Grounded in Josef Müller-Brockmann's modular grid, Emil Ruder's typographic scale (1.25 ratio),
  * strict whitespace scale (4 / 8 / 16 / 24 / 32 / 48 / 64px), and Antislop WCAG AA/AAA contrast:
  *   Light: #111111 on #FFFFFF (18.88:1), #4A4A46 on #FFFFFF (8.90:1), #FFFFFF on #C92A0E (5.50:1)
@@ -15,6 +15,7 @@
   --rule-strong: #111111;
   --accent: #C92A0E;
   --accent-hover: #A92109;
+  --accent-fg: #A8210A;
   --accent-tint: #FDF0ED;
   --ok: #145937;
   --ok-tint: #E7F4ED;
@@ -52,8 +53,9 @@
   --rule: #2A2C32;
   --rule-strong: #585C66;
   --accent: #C92A0E;
-  --accent-hover: #DF381A;
-  --accent-tint: rgba(201, 42, 14, 0.20);
+  --accent-hover: #B0230B;
+  --accent-fg: #FF8770;
+  --accent-tint: rgba(201, 42, 14, 0.22);
   --ok: #6EE0A0;
   --ok-tint: rgba(20, 89, 55, 0.28);
   --warn: #F4B942;
@@ -67,6 +69,7 @@
 :root[data-theme="dark"] .layer-item.active,
 :root[data-theme="dark"] .status-toggle.active,
 :root[data-theme="dark"] .room-row.selected,
+:root[data-theme="dark"] .spec-btn-grid button.active,
 :root[data-theme="dark"] .rab-subtoggle button.active { background: #F2F2EE; color: #111214; }
 :root[data-theme="dark"] .tool-btn.active kbd { color: rgba(17, 18, 20, 0.72); }
 :root[data-theme="dark"] .tool-btn.danger.active { background: var(--accent); color: #FFFFFF; }
@@ -648,7 +651,7 @@ button:active { transform: translateY(0.5px); }
   color: var(--ink);
 }
 .hud-cell.has-err { background: var(--accent-tint); }
-.hud-cell.has-err .hud-v { color: var(--accent); }
+.hud-cell.has-err .hud-v { color: var(--accent-fg); }
 .hud-cell.has-warn { background: var(--warn-tint); }
 .hud-cell.has-warn .hud-v { color: var(--warn); }
 
@@ -842,7 +845,7 @@ button:active { transform: translateY(0.5px); }
   border: 1px solid var(--rule-strong);
   background: var(--paper);
 }
-.rab-delta-banner.up { border-color: var(--accent); background: var(--accent-tint); color: var(--accent); }
+.rab-delta-banner.up { border-color: var(--accent-fg); background: var(--accent-tint); color: var(--accent-fg); }
 .rab-delta-banner.down { border-color: var(--ok); background: var(--ok-tint); color: var(--ok); }
 .rab-delta-banner.same { border-color: var(--rule); color: var(--muted); }
 .rab-line-delta {
@@ -852,7 +855,7 @@ button:active { transform: translateY(0.5px); }
   font-size: 9.5px;
   font-weight: 700;
 }
-.rab-line-delta.up { color: var(--accent); background: var(--accent-tint); }
+.rab-line-delta.up { color: var(--accent-fg); background: var(--accent-tint); }
 .rab-line-delta.down { color: var(--ok); background: var(--ok-tint); }
 
 /* Swiss Parametric Auto-Layout Modal */
@@ -1178,7 +1181,7 @@ button:active { transform: translateY(0.5px); }
 }
 .spec-btn-grid button.active {
   background: var(--ink);
-  color: var(--bg-app);
+  color: #FFFFFF;
   border-color: var(--ink);
 }
 
