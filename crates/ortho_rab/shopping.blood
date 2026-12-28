@@ -1,0 +1,555 @@
+namespace ortho_rab
+
+/// One purchasable hardware-store (toko bangunan) material item derived from SNI AHSP coefficients.
+@derive(Eq, Show, std.Json)
+pub struct ShoppingItem {
+    pub group: str
+    pub name: str
+    pub qty_display: str
+    pub unit: str
+    pub est_cost_idr: i64
+    pub est_cost_formatted: str
+    pub notes: str
+}
+
+/// Complete Indonesian SNI AHSP Hardware-Store Shopping List & Material vs Labor split.
+@derive(Eq, Show, std.Json)
+pub struct ShoppingListReport {
+    pub material_total_idr: i64
+    pub material_formatted: str
+    pub labor_total_idr: i64
+    pub labor_formatted: str
+    pub material_pct: i64
+    pub labor_pct: i64
+    pub rebar_total_kg: i64
+    pub cement_sacks: i64
+    pub items: Vec<ShoppingItem>
+}
+
+/// Parse a decimal quantity string like `"231.66"` or `"46"` into integer hundredths (`23166`, `4600`).
+priv fn parse_qty_x100(s: str) -> i64 {
+    let raw: [u8] = s
+    let whole: i64 = 0
+    let frac: i64 = 0
+    let frac_digits: i64 = 0
+    let seen_dot = false
+    for b in raw {
+        if b == 46u8 { // '.'
+            seen_dot = true
+        } else if b >= 48u8 && b <= 57u8 {
+            let d = (b - 48u8).to_i64()
+            if !seen_dot {
+                whole = whole * 10 + d
+            } else if frac_digits < 2 {
+                frac = frac * 10 + d
+                frac_digits += 1
+            }
+        }
+    }
+    if frac_digits == 1 { frac = frac * 10 }
+    whole * 100 + frac
+}
+
+priv fn ceil_div(num: i64, den: i64) -> i64 {
+    if num <= 0 || den <= 0 { return 0 }
+    (num + den - 1) / den
+}
+
+priv fn category_material_share_pct(cat: str) -> i64 {
+    match cat {
+        "Fondasi" => 58
+        "Struktur" => 66
+        "Dinding" => 60
+        "Lantai" => 68
+        "Plafon" => 64
+        "Atap" => 72
+        "Bukaan" => 78
+        "Finishing" => 55
+        "Listrik" => 62
+        "Plumbing" => 64
+        _ => 65
+    }
+}
+
+/// Convert an exact `RabReport` into an actionable Indonesian hardware-store shopping list
+/// (Semen 50kg, Pasir, Split, Batu Kali, Hebel, Besi Beton D10/D12/D8, Bendrat, Bekisting,
+/// Keramik/Granit, Gypsum, Baja Ringan C75/Reng, Cat Pail, Kabel & Pipa) plus Material vs Upah split.
+pub fn build_shopping_list(rab: RabReport) -> ShoppingListReport {
+    let zf = zone_factor_pct(rab.zone)
+
+    // Material vs Labor exact split summing strictly to rab.total_idr
+    let mat_sum: i64 = 0
+    for l in rab.lines {
+        let pct = category_material_share_pct(l.category)
+        mat_sum += (l.subtotal_idr * pct) / 100
+    }
+    if mat_sum > rab.total_idr { mat_sum = rab.total_idr }
+    let labor_sum = rab.total_idr - mat_sum
+    let mat_pct: i64 = if rab.total_idr > 0 { (mat_sum * 100 + rab.total_idr / 2) / rab.total_idr } else { 65 }
+    let lab_pct: i64 = if rab.total_idr > 0 { 100 - mat_pct } else { 35 }
+
+    // Physical SNI AHSP accumulators (scaled x100 for precision)
+    let cement_kg_x100: i64 = 0
+    let sand_m3_x10000: i64 = 0
+    let split_m3_x10000: i64 = 0
+    let stone_kali_m3_x10000: i64 = 0
+    let hebel_m3_x10000: i64 = 0
+    let brick_pcs: i64 = 0
+    let rebar_main_m_x100: i64 = 0     // D10 / D12 longitudinal bars (m')
+    let rebar_stirrup_m_x100: i64 = 0  // D8 stirrup / sengkang bars (m')
+    let formwork_m2_x100: i64 = 0
+    let granit_dus: i64 = 0
+    let keramik40_dus: i64 = 0
+    let keramik30_dus: i64 = 0
+    let gypsum_m2_x100: i64 = 0
+    let c75_bars: i64 = 0
+    let reng_bars: i64 = 0
+    let roof_sheet_m2_x100: i64 = 0
+    let listplank_m_x100: i64 = 0
+    let paint_liters: i64 = 0
+    let elec_pts: i64 = 0
+    let pipe_m_x100: i64 = 0
+    let doors_windows_cnt: i64 = 0
+    let doors_windows_idr: i64 = 0
+
+    for l in rab.lines {
+        let q100 = parse_qty_x100(l.qty_display) // e.g. 10.50 -> 1050
+        match l.sku {
+            "fnd_urugan_pasir" => {
+                sand_m3_x10000 += q100 * 55
+            }
+            "fnd_batu_kali" => {
+                stone_kali_m3_x10000 += q100 * 120
+                cement_kg_x100 += q100 * 163
+                sand_m3_x10000 += q100 * 52
+            }
+            "fnd_footplat" => {
+                // 0.192 m3 concrete per footplat pad
+                let vol_x10000 = q100 * 19
+                cement_kg_x100 += (vol_x10000 * 326) / 100
+                sand_m3_x10000 += (vol_x10000 * 54) / 100
+                split_m3_x10000 += (vol_x10000 * 78) / 100
+                rebar_main_m_x100 += q100 * 18
+                formwork_m2_x100 += (q100 * 96) / 100
+            }
+            "struct_sloof" => {
+                // 0.15 x 0.20 = 0.03 m3/m'
+                let vol_x10000 = q100 * 3
+                cement_kg_x100 += (vol_x10000 * 326) / 100
+                sand_m3_x10000 += (vol_x10000 * 54) / 100
+                split_m3_x10000 += (vol_x10000 * 78) / 100
+                rebar_main_m_x100 += (q100 * 44) / 10
+                rebar_stirrup_m_x100 += (q100 * 38) / 10
+                formwork_m2_x100 += (q100 * 40) / 100
+            }
+            "struct_ring_balok" => {
+                // 0.15 x 0.15 = 0.0225 m3/m'
+                let vol_x10000 = (q100 * 225) / 100
+                cement_kg_x100 += (vol_x10000 * 326) / 100
+                sand_m3_x10000 += (vol_x10000 * 54) / 100
+                split_m3_x10000 += (vol_x10000 * 78) / 100
+                rebar_main_m_x100 += (q100 * 42) / 10
+                rebar_stirrup_m_x100 += (q100 * 34) / 10
+                formwork_m2_x100 += (q100 * 35) / 100
+            }
+            "col_kp_15" => {
+                let vol_x10000 = q100 * 7
+                cement_kg_x100 += (vol_x10000 * 326) / 100
+                sand_m3_x10000 += (vol_x10000 * 54) / 100
+                split_m3_x10000 += (vol_x10000 * 78) / 100
+                rebar_main_m_x100 += q100 * 13
+                rebar_stirrup_m_x100 += q100 * 10
+                formwork_m2_x100 += (q100 * 140) / 100
+            }
+            "col_k1_20" | "col_k2_25" => {
+                let vol_x10000 = q100 * 14
+                cement_kg_x100 += (vol_x10000 * 326) / 100
+                sand_m3_x10000 += (vol_x10000 * 54) / 100
+                split_m3_x10000 += (vol_x10000 * 78) / 100
+                rebar_main_m_x100 += q100 * 16
+                rebar_stirrup_m_x100 += q100 * 12
+                formwork_m2_x100 += (q100 * 210) / 100
+            }
+            "struct_dak_beton" | "roof_dak_waterproof" => {
+                let vol_x10000 = q100 * 12
+                cement_kg_x100 += (vol_x10000 * 326) / 100
+                sand_m3_x10000 += (vol_x10000 * 54) / 100
+                split_m3_x10000 += (vol_x10000 * 78) / 100
+                rebar_main_m_x100 += q100 * 14
+                formwork_m2_x100 += q100
+            }
+            "wall_hebel_100" => {
+                hebel_m3_x10000 += (q100 * 105) / 10
+                cement_kg_x100 += q100 * 12
+                sand_m3_x10000 += (q100 * 32) / 10
+            }
+            "wall_brick_150" => {
+                brick_pcs += (q100 * 70) / 100
+                cement_kg_x100 += q100 * 22
+                sand_m3_x10000 += (q100 * 68) / 10
+            }
+            "wall_partition_90" => {
+                gypsum_m2_x100 += q100 * 2
+            }
+            "floor_granit_60" => {
+                let dus = q100 / 100
+                granit_dus += dus
+                cement_kg_x100 += dus * 1600
+                sand_m3_x10000 += dus * 650
+            }
+            "floor_keramik_40" => {
+                let dus = q100 / 100
+                keramik40_dus += dus
+                cement_kg_x100 += dus * 1100
+                sand_m3_x10000 += dus * 450
+            }
+            "floor_keramik_km_30" => {
+                let dus = q100 / 100
+                keramik30_dus += dus
+                cement_kg_x100 += dus * 1100
+                sand_m3_x10000 += dus * 450
+            }
+            "ceiling_gypsum" => {
+                gypsum_m2_x100 += q100
+            }
+            "roof_c75" => { c75_bars += q100 / 100 }
+            "roof_reng" => { reng_bars += q100 / 100 }
+            "roof_bajaringan" => { roof_sheet_m2_x100 += q100 }
+            "roof_listplank" => { listplank_m_x100 += q100 }
+            "paint_interior" => { paint_liters += q100 / 100 }
+            "mep_light_pt" | "mep_outlet_pt" | "mep_switch_pt" => { elec_pts += q100 / 100 }
+            "mep_pipe_run" => { pipe_m_x100 += q100 }
+            "door_single" | "door_double" | "door_sliding" | "window_std" | "vent_boven" => {
+                doors_windows_cnt += q100 / 100
+                doors_windows_idr += (l.subtotal_idr * 78) / 100
+            }
+            _ => ()
+        }
+    }
+
+    let items: Vec<ShoppingItem> = []
+
+    // 1. Semen Portland 50kg (sak)
+    let cement_sacks = ceil_div(cement_kg_x100, 5000)
+    if cement_sacks > 0 {
+        let p = (68_000 * zf) / 100
+        let c = cement_sacks * p
+        items.push(ShoppingItem {
+            group: "Semen & Agregat"
+            name: "Semen Portland SNI (Sak 50 kg)"
+            qty_display: "${cement_sacks}"
+            unit: "sak"
+            est_cost_idr: c
+            est_cost_formatted: format_idr(c)
+            notes: "Fondasi, beton struktur, plester aci & pasang lantai"
+        })
+    }
+
+    // 2. Pasir Pasang & Beton (m3)
+    let sand_m3_x100 = ceil_div(sand_m3_x10000, 100)
+    if sand_m3_x100 > 0 {
+        let sand_buy = ceil_div(sand_m3_x100, 100)
+        let p = (310_000 * zf) / 100
+        let c = sand_buy * p
+        items.push(ShoppingItem {
+            group: "Semen & Agregat"
+            name: "Pasir Pasang & Pasir Beton Cor"
+            qty_display: "${sand_buy}"
+            unit: "m3"
+            est_cost_idr: c
+            est_cost_formatted: format_idr(c)
+            notes: "Kebutuhan netto ${format_x100(sand_m3_x100)} m3 (dibulatkan per rit/m3)"
+        })
+    }
+
+    // 3. Batu Split 2/3 (m3)
+    let split_m3_x100 = ceil_div(split_m3_x10000, 100)
+    if split_m3_x100 > 0 {
+        let split_buy = ceil_div(split_m3_x100, 100)
+        let p = (340_000 * zf) / 100
+        let c = split_buy * p
+        items.push(ShoppingItem {
+            group: "Semen & Agregat"
+            name: "Batu Split / Kerikil Cor 2/3"
+            qty_display: "${split_buy}"
+            unit: "m3"
+            est_cost_idr: c
+            est_cost_formatted: format_idr(c)
+            notes: "Beton struktur sloof, kolom, ring balok, footplat & dak"
+        })
+    }
+
+    // 4. Batu Kali Belah (m3)
+    let bk_m3_x100 = ceil_div(stone_kali_m3_x10000, 100)
+    if bk_m3_x100 > 0 {
+        let bk_buy = ceil_div(bk_m3_x100, 100)
+        let p = (325_000 * zf) / 100
+        let c = bk_buy * p
+        items.push(ShoppingItem {
+            group: "Semen & Agregat"
+            name: "Batu Kali Belah Pondasi"
+            qty_display: "${bk_buy}"
+            unit: "m3"
+            est_cost_idr: c
+            est_cost_formatted: format_idr(c)
+            notes: "Termasuk susut/rongga 20% pondasi menerus"
+        })
+    }
+
+    // 5. Besi Beton Pokok D10/D12 & Begel D8 (batang 12m + total kg!)
+    let main_bars = ceil_div(rebar_main_m_x100, 1200)
+    let stirrup_bars = ceil_div(rebar_stirrup_m_x100, 1200)
+    // D10 = 7.4 kg/btg (12m), D8 = 4.74 kg/btg (12m)
+    let rebar_total_kg = (main_bars * 74 + stirrup_bars * 48) / 10
+    if main_bars > 0 {
+        let p = (84_000 * zf) / 100
+        let c = main_bars * p
+        items.push(ShoppingItem {
+            group: "Besi & Struktur"
+            name: "Besi Beton Polos/Ulir Ø10-Ø12 SNI (12m)"
+            qty_display: "${main_bars}"
+            unit: "batang"
+            est_cost_idr: c
+            est_cost_formatted: format_idr(c)
+            notes: "Tulangan pokok (~${(main_bars * 74) / 10} kg)"
+        })
+    }
+    if stirrup_bars > 0 {
+        let p = (54_000 * zf) / 100
+        let c = stirrup_bars * p
+        items.push(ShoppingItem {
+            group: "Besi & Struktur"
+            name: "Besi Beton Sengkang/Begel Ø8 SNI (12m)"
+            qty_display: "${stirrup_bars}"
+            unit: "batang"
+            est_cost_idr: c
+            est_cost_formatted: format_idr(c)
+            notes: "Cincin begel sloof, kolom & balok (~${(stirrup_bars * 48) / 10} kg)"
+        })
+    }
+    if rebar_total_kg > 0 {
+        let bendrat_kg = std.num.max<i64>(3, ceil_div(rebar_total_kg * 18, 1000))
+        let p = (24_000 * zf) / 100
+        let c = bendrat_kg * p
+        items.push(ShoppingItem {
+            group: "Besi & Struktur"
+            name: "Kawat Bendrat / Ikat Besi Beton"
+            qty_display: "${bendrat_kg}"
+            unit: "kg"
+            est_cost_idr: c
+            est_cost_formatted: format_idr(c)
+            notes: "1.8% dari total berat besi (${rebar_total_kg} kg)"
+        })
+    }
+    if formwork_m2_x100 > 0 {
+        // Multipleks 9mm = 2.88 m2/lembar, reusable ~2x
+        let ply_sheets = std.num.max<i64>(4, ceil_div(formwork_m2_x100, 520))
+        let p = (135_000 * zf) / 100
+        let c = ply_sheets * p
+        items.push(ShoppingItem {
+            group: "Besi & Struktur"
+            name: "Multipleks Bekisting 9mm + Kaso Penyangga"
+            qty_display: "${ply_sheets}"
+            unit: "lembar"
+            est_cost_idr: c
+            est_cost_formatted: format_idr(c)
+            notes: "Asumsi 2x pakai untuk cetakan sloof, kolom & dak"
+        })
+    }
+
+    // 6. Pasangan Dinding & Penutup Lantai
+    let hebel_m3_x100 = ceil_div(hebel_m3_x10000, 100)
+    if hebel_m3_x100 > 0 {
+        let hb_buy = ceil_div(hebel_m3_x100, 100)
+        let p = (685_000 * zf) / 100
+        let c = hb_buy * p
+        items.push(ShoppingItem {
+            group: "Pasangan & Lantai"
+            name: "Bata Ringan (Hebel/AAC) Tebal 10 cm"
+            qty_display: "${hb_buy}"
+            unit: "m3"
+            est_cost_idr: c
+            est_cost_formatted: format_idr(c)
+            notes: "~${hb_buy * 83} buah bata ringan (+5% waste)"
+        })
+    }
+    if brick_pcs > 0 {
+        let br_buy = ceil_div(brick_pcs, 100) * 100
+        let p = (950 * zf) / 100
+        let c = br_buy * p
+        items.push(ShoppingItem {
+            group: "Pasangan & Lantai"
+            name: "Bata Merah Bakar Standar"
+            qty_display: "${br_buy}"
+            unit: "buah"
+            est_cost_idr: c
+            est_cost_formatted: format_idr(c)
+            notes: "70 buah/m2 dinding bata merah 15cm"
+        })
+    }
+    if granit_dus > 0 {
+        let p = (185_000 * zf) / 100
+        let c = granit_dus * p
+        items.push(ShoppingItem {
+            group: "Pasangan & Lantai"
+            name: "Granit Tile 60x60 cm Polished (1.44 m2/dus)"
+            qty_display: "${granit_dus}"
+            unit: "dus"
+            est_cost_idr: c
+            est_cost_formatted: format_idr(c)
+            notes: "Sudah termasuk waste pemotongan 10%"
+        })
+    }
+    if keramik40_dus + keramik30_dus > 0 {
+        let tot_k = keramik40_dus + keramik30_dus
+        let p = (85_000 * zf) / 100
+        let c = tot_k * p
+        items.push(ShoppingItem {
+            group: "Pasangan & Lantai"
+            name: "Keramik Lantai 40x40 & Anti-Slip KM 30x30"
+            qty_display: "${tot_k}"
+            unit: "dus"
+            est_cost_idr: c
+            est_cost_formatted: format_idr(c)
+            notes: "${keramik40_dus} dus 40x40 + ${keramik30_dus} dus KM 30x30"
+        })
+    }
+
+    // 7. Plafon & Atap Baja Ringan
+    if gypsum_m2_x100 > 0 {
+        let sheets = ceil_div(gypsum_m2_x100, 288)
+        let p = (72_000 * zf) / 100
+        let c = sheets * p
+        items.push(ShoppingItem {
+            group: "Atap & Plafon"
+            name: "Papan Gypsum 9mm (1.2 x 2.4 m) + Hollow"
+            qty_display: "${sheets}"
+            unit: "lembar"
+            est_cost_idr: c
+            est_cost_formatted: format_idr(c)
+            notes: "Plus rangka hollow ~${ceil_div(gypsum_m2_x100, 120)} batang 4m"
+        })
+    }
+    if c75_bars > 0 {
+        let p = (108_000 * zf) / 100
+        let c = c75_bars * p
+        items.push(ShoppingItem {
+            group: "Atap & Plafon"
+            name: "Baja Ringan Kanal C75.75 (6m/batang)"
+            qty_display: "${c75_bars}"
+            unit: "batang"
+            est_cost_idr: c
+            est_cost_formatted: format_idr(c)
+            notes: "Rangka kuda-kuda atap utama"
+        })
+    }
+    if reng_bars > 0 {
+        let p = (48_000 * zf) / 100
+        let c = reng_bars * p
+        items.push(ShoppingItem {
+            group: "Atap & Plafon"
+            name: "Reng Baja Ringan Asimetris (6m/batang)"
+            qty_display: "${reng_bars}"
+            unit: "batang"
+            est_cost_idr: c
+            est_cost_formatted: format_idr(c)
+            notes: "Jarak reng standar genteng metal pasir"
+        })
+    }
+    if roof_sheet_m2_x100 > 0 {
+        let tiles = ceil_div(roof_sheet_m2_x100, 80)
+        let p = (62_000 * zf) / 100
+        let c = tiles * p
+        items.push(ShoppingItem {
+            group: "Atap & Plafon"
+            name: "Genteng Metal Pasir (Lembar 2x4)"
+            qty_display: "${tiles}"
+            unit: "lembar"
+            est_cost_idr: c
+            est_cost_formatted: format_idr(c)
+            notes: "Luas bidang miring ${format_x100(roof_sheet_m2_x100)} m2"
+        })
+    }
+    if listplank_m_x100 > 0 {
+        let lp_pcs = ceil_div(listplank_m_x100, 240)
+        let p = (68_000 * zf) / 100
+        let c = lp_pcs * p
+        items.push(ShoppingItem {
+            group: "Atap & Plafon"
+            name: "Listplank GRC 20cm (Panjang 2.4m)"
+            qty_display: "${lp_pcs}"
+            unit: "batang"
+            est_cost_idr: c
+            est_cost_formatted: format_idr(c)
+            notes: "Keliling overstek ${format_x100(listplank_m_x100)} m'"
+        })
+    }
+
+    // 8. Cat & Bukaan & MEP
+    if paint_liters > 0 {
+        let pails = ceil_div(paint_liters, 16)
+        let p = (640_000 * zf) / 100
+        let c = pails * p
+        items.push(ShoppingItem {
+            group: "Cat & Finishing"
+            name: "Cat Tembok Interior + Sealer (Pail 20 kg)"
+            qty_display: "${pails}"
+            unit: "pail"
+            est_cost_idr: c
+            est_cost_formatted: format_idr(c)
+            notes: "Total kebutuhan ~${paint_liters} liter (2 lapis + dasar)"
+        })
+    }
+    if doors_windows_cnt > 0 {
+        items.push(ShoppingItem {
+            group: "Bukaan & MEP"
+            name: "Paket Kusen, Daun Pintu, Jendela & Hardware"
+            qty_display: "${doors_windows_cnt}"
+            unit: "set"
+            est_cost_idr: doors_windows_idr
+            est_cost_formatted: format_idr(doors_windows_idr)
+            notes: "Sesuai Jadwal Bukaan (P1/P2/J1/BV1)"
+        })
+    }
+    if elec_pts > 0 {
+        // ~10m wire per electrical point -> 50m rolls
+        let rolls = std.num.max<i64>(1, ceil_div(elec_pts * 10, 50))
+        let p = (580_000 * zf) / 100
+        let c = rolls * p
+        items.push(ShoppingItem {
+            group: "Bukaan & MEP"
+            name: "Kabel Listrik NYM 3x1.5 SNI (Roll 50m)"
+            qty_display: "${rolls}"
+            unit: "roll"
+            est_cost_idr: c
+            est_cost_formatted: format_idr(c)
+            notes: "Estimasi untuk ${elec_pts} titik lampu, saklar & stop kontak"
+        })
+    }
+    if pipe_m_x100 > 0 {
+        let pipes = std.num.max<i64>(2, ceil_div(pipe_m_x100, 400))
+        let p = (72_000 * zf) / 100
+        let c = pipes * p
+        items.push(ShoppingItem {
+            group: "Bukaan & MEP"
+            name: "Pipa PVC AW 3/4\" & D 3\" (Batang 4m)"
+            qty_display: "${pipes}"
+            unit: "batang"
+            est_cost_idr: c
+            est_cost_formatted: format_idr(c)
+            notes: "Panjang jalur pipa ${format_x100(pipe_m_x100)} m' (+fitting)"
+        })
+    }
+
+    ShoppingListReport {
+        material_total_idr: mat_sum
+        material_formatted: format_idr(mat_sum)
+        labor_total_idr: labor_sum
+        labor_formatted: format_idr(labor_sum)
+        material_pct: mat_pct
+        labor_pct: lab_pct
+        rebar_total_kg
+        cement_sacks
+        items: move items
+    }
+}

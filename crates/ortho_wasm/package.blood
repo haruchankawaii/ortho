@@ -15,6 +15,7 @@ Package {
             "ortho_wasm_export_dxf",
             "ortho_wasm_export_csv",
             "ortho_wasm_export_schedule_csv",
+            "ortho_wasm_export_shopping_csv",
             "ortho_wasm_export_obj",
             "ortho_wasm_export_glb",
             "ortho_wasm_import_dxf",

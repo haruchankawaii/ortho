@@ -345,14 +345,30 @@
             <div id="rab-delta-banner" class="rab-delta-banner mono hidden"></div>
           </section>
 
-          <div class="section-hdr-row">
-            <span class="mono">01 / RINCIAN VOLUME &amp; MATERIAL</span>
-            <button id="btn-reset-prices" type="button" class="btn-link-reset mono hidden" title="Kembalikan semua harga kustom ke standar wilayah">Reset Harga</button>
+          <div class="rab-subtoggle mono" role="tablist" aria-label="Mode Tampilan RAB">
+            <button id="rab-view-boq" type="button" class="active">Rincian RAB</button>
+            <button id="rab-view-shop" type="button">Belanja Material</button>
           </div>
-          <div id="rab-lines" class="ledger-list"></div>
 
-          <div class="section-hdr mono">02 / JADWAL PINTU &amp; JENDELA</div>
-          <div id="rab-schedule" class="ledger-list"></div>
+          <div id="rab-pane-boq">
+            <div class="section-hdr-row">
+              <span class="mono">01 / RINCIAN VOLUME &amp; MATERIAL</span>
+              <button id="btn-reset-prices" type="button" class="btn-link-reset mono hidden" title="Kembalikan semua harga kustom ke standar wilayah">Reset Harga</button>
+            </div>
+            <div id="rab-lines" class="ledger-list"></div>
+
+            <div class="section-hdr mono">02 / JADWAL PINTU &amp; JENDELA</div>
+            <div id="rab-schedule" class="ledger-list"></div>
+          </div>
+
+          <div id="rab-pane-shop" class="hidden">
+            <div id="shop-split-box" class="shop-split-box"></div>
+            <div class="section-hdr-row">
+              <span class="mono">01 / DAFTAR BELANJA TOKO BANGUNAN (SNI)</span>
+              <button id="btn-export-shop-csv" type="button" class="btn-link-reset mono" title="Unduh Daftar Belanja Material CSV (Excel/WhatsApp)">Belanja CSV</button>
+            </div>
+            <div id="shop-lines" class="ledger-list"></div>
+          </div>
         </div>
 
         <!-- TAB 1b: Construction Schedule & S-Curve (Kurva-S) -->

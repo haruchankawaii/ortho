@@ -212,12 +212,12 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Field `section_cut_y_mm` & `section_cut_x_mm` + `EditCmd.SetSectionCuts` di kernel, drag langsung penanda merah `A` & biru `B` di Denah 2D dengan update instan ke mode `TAMPAK`, PDF, & Undo/Redo `Ctrl+Z`.
 
 ### #032 — Milestone 9.2: Konverter RAB → Daftar Belanja Toko Bangunan (AHSP SNI) & Pemisahan Material vs Upah
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Engine pure-Blood `crates/ortho_rab/shopping.blood`: konversi RAB ke satuan belanja nyata (**sak semen 50kg, m³ pasir/split/batu kali/hebel, batang besi D10/D8/D13 12m + kg, kawat bendrat, pail cat, dus keramik, batang baja ringan**) + rasio Material vs Upah Tukang, tab sub-view `Belanja Material`, ekspor `Belanja CSV`, & MCP `plan_shopping`.
+  - [x] Engine pure-Blood `crates/ortho_rab/shopping.blood`: konversi RAB ke satuan belanja nyata (**sak semen 50kg, m³ pasir/split/batu kali/hebel, batang besi Ø10-Ø12 & Ø8 12m + kg, kawat bendrat, multipleks bekisting, pail cat, dus keramik/granit, papan gypsum, batang baja ringan C75/reng, kabel NYM, pipa PVC**) + rasio Material vs Upah Tukang, tab sub-view `Belanja Material`, ekspor `Belanja CSV`, & MCP `plan_shopping` / `shopping_csv`.
 
 ### #033 — Milestone 9.3: Paket Gambar Kerja PBG/IMB 8 Lembar PDF 1.7 & Rilis Ortho v1.2.0
-- **Status:** Planned
+- **Status:** In Progress
 - **Target:**
   - [ ] Upgrade PDF 1.7 ke **8 Lembar** (*1. Denah Kerja, 2. Jadwal Bukaan & RAB, 3. MEP, 4. Tampak Depan & Potongan A–A, 5. Tampak Belakang/Kiri/Kanan & Potongan B–B, 6. Denah Fondasi & Grid As, 7. Rencana Atap & Detail Penulangan Struktur, 8. Proposal Klien, PBG, Kurva-S & Daftar Belanja Utama*) + rilis portable **Ortho v1.2.0**.
 

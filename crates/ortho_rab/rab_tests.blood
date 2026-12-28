@@ -129,3 +129,15 @@ test "per-wall accent finish (WoodSlats / AndesiteStone) adds exact cladding RAB
     }
     assert has_wood
 }
+
+test "SNI AHSP hardware shopping list splits material vs labor cleanly and derives cement & rebar" {
+    let doc = ortho_core.preset_tipe70_2lt()
+    let rooms = ortho_geom.detect_rooms(doc)
+    let rab = estimate(doc, rooms.view_of())
+    let shop = build_shopping_list(rab.clone())
+    assert shop.material_total_idr + shop.labor_total_idr == rab.total_idr
+    assert shop.material_pct + shop.labor_pct == 100
+    assert shop.cement_sacks >= 100
+    assert shop.rebar_total_kg >= 500
+    assert shop.items.len() >= 12
+}

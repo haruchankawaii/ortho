@@ -995,6 +995,62 @@ button:active { transform: translateY(0.5px); }
 }
 .custom-block-chip .cb-del:hover { background: var(--accent); color: #FFFFFF; }
 
+/* RAB Sub-Toggle & SNI Hardware Shopping List */
+.rab-subtoggle {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--rule-strong);
+  margin-top: 12px;
+}
+.rab-subtoggle button {
+  padding: 6px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  background: var(--surface-alt);
+  color: var(--muted);
+  border: none;
+}
+.rab-subtoggle button + button { border-left: 1px solid var(--rule-strong); }
+.rab-subtoggle button.active { background: var(--ink); color: #FFFFFF; }
+
+.shop-split-box {
+  margin-top: 10px;
+  padding: 9px 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--rule-strong);
+}
+.shop-split-bar {
+  display: flex;
+  height: 8px;
+  background: var(--paper);
+  border: 1px solid var(--rule-strong);
+  margin: 6px 0 8px;
+}
+.shop-bar-mat { background: var(--ink); }
+.shop-bar-lab { background: var(--accent); }
+.shop-split-nums {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  font-size: 10px;
+}
+.shop-kpi-row {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--rule);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.shop-qty-badge {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--accent);
+}
+
 /* Hairline Ledger Rows (Zero boxed cards!) */
 .ledger-list {
   display: flex;

@@ -55,6 +55,13 @@ test "MCP v1.0 tools: plan_pbg, plan_schedule, plan_set_material, and schedule_c
         let sch = handle_tool("plan_schedule", r#"{"path":"p10.ortho.json"}"#)
         assert !sch.is_error()
 
+        let shop = handle_tool("plan_shopping", r#"{"path":"p10.ortho.json"}"#)
+        assert !shop.is_error()
+
+        let sh_csv = handle_tool("plan_export", r#"{"path":"p10.ortho.json","format":"shopping_csv","out_path":"belanja.csv"}"#)
+        assert !sh_csv.is_error()
+        assert std.sys.Fs.exists("belanja.csv")?
+
         let first_wid = ortho_core.preset_tipe45().walls[0].id
         let mat_one = handle_tool("plan_set_material", "{\"path\":\"p10.ortho.json\",\"wall_id\":${first_wid},\"finish\":\"TerracottaBrick\",\"roof_finish\":\"charcoal\"}")
         assert !mat_one.is_error()

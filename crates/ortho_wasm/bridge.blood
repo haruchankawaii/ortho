@@ -50,6 +50,7 @@ pub struct EvalSnapshot {
     pub lint: ortho_lint.LintReport
     pub pbg: ortho_lint.PbgReport
     pub rab: ortho_rab.RabReport
+    pub shopping: ortho_rab.ShoppingListReport
     pub schedule: ortho_rab.ScheduleReport
 }
 
@@ -189,6 +190,7 @@ pub fn wasm_evaluate(mut out: [u8], doc_bytes: [u8]) -> u32 {
     }
 
     let rab = ortho_rab.estimate(doc, rooms.view_of())
+    let shopping = ortho_rab.build_shopping_list(rab.clone())
     let schedule = ortho_rab.build_schedule(rab.clone())
     let snap = EvalSnapshot {
         rev: doc.rev
@@ -207,6 +209,7 @@ pub fn wasm_evaluate(mut out: [u8], doc_bytes: [u8]) -> u32 {
         lint: ortho_lint.check_plan(doc, rooms.view_of())
         pbg: ortho_lint.check_pbg(doc, rooms.view_of())
         rab: move rab
+        shopping: move shopping
         schedule: move schedule
         rooms: move rooms
     }
@@ -309,6 +312,17 @@ pub fn wasm_export_schedule_csv(mut out: [u8], doc_bytes: [u8]) -> u32 {
     let rab = ortho_rab.estimate(doc, rooms.view_of())
     let sched = ortho_rab.build_schedule(rab)
     let csv_text = ortho_export.export_schedule_csv(doc, sched)
+    write_str(mut out, csv_text)
+}
+
+@export("ortho_wasm_export_shopping_csv")
+pub fn wasm_export_shopping_csv(mut out: [u8], doc_bytes: [u8]) -> u32 {
+    let src = std.text.from_utf8_lossy(doc_bytes)
+    let doc = ortho_core.PlanDoc.from_json(src) catch { _ => return 0u32 }
+    let rooms = ortho_geom.detect_rooms(doc)
+    let rab = ortho_rab.estimate(doc, rooms.view_of())
+    let shop = ortho_rab.build_shopping_list(rab)
+    let csv_text = ortho_export.export_shopping_csv(doc, shop)
     write_str(mut out, csv_text)
 }
 

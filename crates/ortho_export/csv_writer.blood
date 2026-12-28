@@ -175,3 +175,48 @@ pub fn export_schedule_csv(
 
     out.to_str() ?? ""
 }
+
+/// Export SNI AHSP Hardware-Store Shopping List (Daftar Belanja Material Toko Bangunan) as UTF-8 CSV.
+pub fn export_shopping_csv(
+    doc: ortho_core.PlanDoc,
+    shop: ortho_rab.ShoppingListReport,
+) -> str {
+    let opts = csv.Options.rfc4180()
+    let out = std.bytes.Bytes.with_capacity(4096)
+    out.push_bytes([0xEFu8, 0xBBu8, 0xBFu8])
+
+    push_csv_cell(mut out, "ORTHO DAFTAR BELANJA MATERIAL TOKO BANGUNAN (SNI AHSP)", true, opts)
+    push_csv_cell(mut out, doc.title, false, opts)
+    push_csv_nl(mut out)
+
+    push_csv_cell(mut out, "Total Material", true, opts)
+    push_csv_cell(mut out, "${shop.material_formatted} (${shop.material_pct}%)", false, opts)
+    push_csv_cell(mut out, "Total Upah Tukang", false, opts)
+    push_csv_cell(mut out, "${shop.labor_formatted} (${shop.labor_pct}%)", false, opts)
+    push_csv_cell(mut out, "Semen Total", false, opts)
+    push_csv_cell(mut out, "${shop.cement_sacks} sak (50kg)", false, opts)
+    push_csv_cell(mut out, "Besi Beton Total", false, opts)
+    push_csv_cell(mut out, "${shop.rebar_total_kg} kg", false, opts)
+    push_csv_nl(mut out)
+    push_csv_nl(mut out)
+
+    push_csv_cell(mut out, "Kelompok", true, opts)
+    push_csv_cell(mut out, "Nama Material Belanja", false, opts)
+    push_csv_cell(mut out, "Jumlah", false, opts)
+    push_csv_cell(mut out, "Satuan", false, opts)
+    push_csv_cell(mut out, "Estimasi Biaya (IDR)", false, opts)
+    push_csv_cell(mut out, "Keterangan", false, opts)
+    push_csv_nl(mut out)
+
+    for it in shop.items {
+        push_csv_cell(mut out, it.group, true, opts)
+        push_csv_cell(mut out, it.name, false, opts)
+        push_csv_cell(mut out, it.qty_display, false, opts)
+        push_csv_cell(mut out, it.unit, false, opts)
+        push_csv_cell(mut out, "${it.est_cost_idr}", false, opts)
+        push_csv_cell(mut out, it.notes, false, opts)
+        push_csv_nl(mut out)
+    }
+
+    out.to_str() ?? ""
+}

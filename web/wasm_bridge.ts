@@ -289,6 +289,27 @@ export interface PbgReport {
   issues: { code: string; severity: string; message: string }[]
 }
 
+export interface ShoppingItem {
+  group: string
+  name: string
+  qty_display: string
+  unit: string
+  est_cost_idr: number
+  est_cost_formatted: string
+  notes: string
+}
+export interface ShoppingListReport {
+  material_total_idr: number
+  material_formatted: string
+  labor_total_idr: number
+  labor_formatted: string
+  material_pct: number
+  labor_pct: number
+  rebar_total_kg: number
+  cement_sacks: number
+  items: ShoppingItem[]
+}
+
 export interface EvalSnapshot {
   rev: number
   bounds: { min_x: number; min_y: number; max_x: number; max_y: number }
@@ -362,6 +383,7 @@ export interface EvalSnapshot {
       count: number
     }[]
   }
+  shopping: ShoppingListReport
   schedule: ScheduleReport
 }
 
@@ -410,6 +432,7 @@ interface OrthoExports {
   ortho_wasm_export_dxf: WasmFn
   ortho_wasm_export_csv: WasmFn
   ortho_wasm_export_schedule_csv: WasmFn
+  ortho_wasm_export_shopping_csv: WasmFn
   ortho_wasm_export_obj: WasmFn
   ortho_wasm_export_glb: WasmFn
   ortho_wasm_import_dxf: WasmFn
@@ -505,6 +528,10 @@ export class OrthoEngine {
 
   exportScheduleCsv(doc: PlanDoc): string {
     return this.dec.decode(this.callRaw(this.api.ortho_wasm_export_schedule_csv, JSON.stringify(doc)))
+  }
+
+  exportShoppingCsv(doc: PlanDoc): string {
+    return this.dec.decode(this.callRaw(this.api.ortho_wasm_export_shopping_csv, JSON.stringify(doc)))
   }
 
   exportObj(doc: PlanDoc): string {

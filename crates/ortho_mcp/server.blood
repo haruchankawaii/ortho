@@ -85,6 +85,7 @@ pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
     let s_path_lint = s_path.clone()
     let s_path_pbg = s_path.clone()
     let s_path_sched = s_path.clone()
+    let s_path_shop = s_path.clone()
     let s_preset = mcp.Schema.parse(r#"{"type":"object","properties":{"preset":{"type":"string"},"out_path":{"type":"string"}},"required":["preset","out_path"]}"#)?
     let s_apply = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"cmd":{"type":"object"}},"required":["path","cmd"]}"#)?
     let s_rab = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"zone":{"type":"string"}},"required":["path"]}"#)?
@@ -100,6 +101,7 @@ pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
         mcp.Tool.new("plan_lint", "Run Ortho's real-time architectural & MEP linter (ARCH001-ARCH008: door collisions, room/stair reachability, ventilation, lighting/outlets, bathroom floor drain).", move s_path_lint),
         mcp.Tool.new("plan_pbg", "Run Indonesian PBG zoning compliance audit (KDB <= 60%, KLB <= 1.20, KDH >= 15%, GSB >= 3.0m) across all stories.", move s_path_pbg),
         mcp.Tool.new("plan_rab", "Calculate parametric BOQ & exact Rupiah RAB across all floors (foundation, structure, walls, cladding, tiling, ceiling, roof C75/reng, openings, MEP, and custom price overrides).", move s_rab),
+        mcp.Tool.new("plan_shopping", "Convert RAB into an actionable SNI AHSP hardware-store shopping list (cement sacks, sand/split/hebel m3, rebar bars & kg, paint pails, tiles, gypsum, baja ringan) plus Material vs Labor split.", move s_path_shop),
         mcp.Tool.new("plan_schedule", "Generate deterministic construction timeline (7 phases, duration weeks, crew recommendation, and weekly cumulative S-Curve / Kurva-S) from the plan's RAB.", move s_path_sched),
         mcp.Tool.new("plan_set_material", "Set architectural wall finish (PlasterWhite, WarmCream, ExposedConcrete, TerracottaBrick, WoodSlats, AndesiteStone) and/or roof finish (terracotta, charcoal, slate) synced to 2D, 3D PBR & RAB.", move s_mat),
         mcp.Tool.new("plan_export", "Export Paket Tukang & Proposal deliverables (pdf 6-sheet, svg, png, dxf, csv, schedule_csv, obj, glb) from an Ortho plan file.", move s_export),
@@ -217,6 +219,18 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
                 _ => mcp.Tool.Result.error("Failed to calculate RAB.")
             }
         }
+        "plan_shopping" => {
+            try {
+                let a = std.json.decode<PathArgs>(args_json)?
+                let doc = load_plan(a.path)?
+                let rooms = ortho_geom.detect_rooms(doc)
+                let rab = ortho_rab.estimate(doc, rooms.view_of())
+                let shop = ortho_rab.build_shopping_list(rab)
+                mcp.Tool.Result.text(std.json.encode<ortho_rab.ShoppingListReport>(shop))
+            } catch {
+                _ => mcp.Tool.Result.error("Failed to build hardware shopping list.")
+            }
+        }
         "plan_schedule" => {
             try {
                 let a = std.json.decode<PathArgs>(args_json)?
@@ -309,6 +323,12 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
                         let text = ortho_export.export_schedule_csv(doc, sched)
                         std.sys.write_text(a.out_path, text)?
                         mcp.Tool.Result.text("Exported Construction Schedule & S-Curve CSV to ${a.out_path}.")
+                    }
+                    "shopping_csv" => {
+                        let shop = ortho_rab.build_shopping_list(rab)
+                        let text = ortho_export.export_shopping_csv(doc, shop)
+                        std.sys.write_text(a.out_path, text)?
+                        mcp.Tool.Result.text("Exported SNI AHSP Shopping List CSV to ${a.out_path}.")
                     }
                     "obj" => {
                         let text = ortho_export.export_obj(doc)

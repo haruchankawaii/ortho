@@ -1489,6 +1489,39 @@ function updatePanels() {
     `).join("")
     : `<div class="rab-qty">Belum ada pintu atau jendela.</div>`
 
+  // Render SNI AHSP Hardware-Store Shopping List & Material vs Labor Split
+  if (snap.shopping) {
+    const sh = snap.shopping
+    $("shop-split-box").innerHTML = `
+      <div class="micro-label mono">PEMISAHAN MATERIAL VS UPAH TUKANG (SNI AHSP)</div>
+      <div class="shop-split-bar">
+        <div class="shop-bar-mat" style="width:${sh.material_pct}%"></div>
+        <div class="shop-bar-lab" style="width:${sh.labor_pct}%"></div>
+      </div>
+      <div class="shop-split-nums mono">
+        <div><strong style="color:var(--ink)">MATERIAL (${sh.material_pct}%)</strong><div>${sh.material_formatted}</div></div>
+        <div style="text-align:right"><strong style="color:var(--accent)">UPAH (${sh.labor_pct}%)</strong><div>${sh.labor_formatted}</div></div>
+      </div>
+      <div class="shop-kpi-row mono">
+        <span>SEMEN: ${sh.cement_sacks} sak (50kg)</span>
+        <span>BESI BETON: ${sh.rebar_total_kg} kg</span>
+      </div>
+    `
+    $("shop-lines").innerHTML = sh.items.map(it => `
+      <div class="rab-row">
+        <div class="rab-row-top">
+          <span class="rab-cat">${it.group}</span>
+          <span class="shop-qty-badge mono">${it.qty_display} ${it.unit}</span>
+        </div>
+        <div class="rab-lbl">${it.name}</div>
+        <div class="rab-row-top mono" style="font-size:10px;color:var(--muted);margin-top:2px">
+          <span>${it.notes}</span>
+          <span>~${it.est_cost_formatted}</span>
+        </div>
+      </div>
+    `).join("")
+  }
+
   // Render Construction Schedule & SVG S-Curve (Kurva-S)
   if (snap.schedule) {
     const sc = snap.schedule
@@ -4507,6 +4540,23 @@ function bindEvents() {
     const csv = engine.exportScheduleCsv(doc)
     downloadBlob(csv, "ortho-jadwal-kurva-s.csv", "text/csv;charset=utf-8")
     setFeedback(`Kurva-S CSV selesai (${(csv.length / 1024).toFixed(1)} KB) — siap buka di Excel/Sheets.`)
+  }
+  $("btn-export-shop-csv").onclick = () => {
+    const csv = engine.exportShoppingCsv(doc)
+    downloadBlob(csv, "ortho-belanja-material-sni.csv", "text/csv;charset=utf-8")
+    setFeedback(`Daftar Belanja Material SNI CSV selesai (${(csv.length / 1024).toFixed(1)} KB).`)
+  }
+  $("rab-view-boq").onclick = () => {
+    $("rab-view-boq").classList.add("active")
+    $("rab-view-shop").classList.remove("active")
+    $("rab-pane-boq").classList.remove("hidden")
+    $("rab-pane-shop").classList.add("hidden")
+  }
+  $("rab-view-shop").onclick = () => {
+    $("rab-view-shop").classList.add("active")
+    $("rab-view-boq").classList.remove("active")
+    $("rab-pane-shop").classList.remove("hidden")
+    $("rab-pane-boq").classList.add("hidden")
   }
   $("btn-export-proposal-pdf").onclick = () => triggerExportPdf("A4")
   $("btn-reset-prices").onclick = () => runCmd("ClearPriceOverrides")
