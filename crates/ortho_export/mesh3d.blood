@@ -346,7 +346,39 @@ priv fn push_fixture_3d(
     }
 }
 
-/// Build all semantic 3D mesh groups (architecture, kusen, door leaves, furniture, stairs, lawn & roof).
+/// Push a stylized low-poly tropical Ketapang Kencana tree (tapered trunk + 3 layered foliage crowns)
+/// with minimal triangle count so .GLB stays ultra-lightweight while casting rich soft shadows.
+priv fn push_tropical_tree(
+    mut m_wood: MeshPart,
+    mut m_foliage: MeshPart,
+    tx: f64,
+    ty: f64,
+    base_z: f64,
+    scale: f64,
+) {
+    let tw = 85.0 * scale
+    let th = 2400.0 * scale
+    // Tapered trunk (2 segments)
+    push_aabb_mm(mut m_wood, tx - tw, ty - tw, tx + tw, ty + tw, base_z, base_z + th * 0.55)
+    push_aabb_mm(mut m_wood, tx - tw * 0.72, ty - tw * 0.72, tx + tw * 0.72, ty + tw * 0.72, base_z + th * 0.55, base_z + th)
+    // Lower wide flat tropical canopy tier
+    let r1 = 880.0 * scale
+    let z1 = base_z + th * 0.76
+    push_aabb_mm(mut m_foliage, tx - r1, ty - r1 * 0.72, tx + r1, ty + r1 * 0.72, z1, z1 + 420.0 * scale)
+    push_aabb_mm(mut m_foliage, tx - r1 * 0.72, ty - r1, tx + r1 * 0.72, ty + r1, z1 + 40.0 * scale, z1 + 400.0 * scale)
+    // Middle canopy tier
+    let r2 = 660.0 * scale
+    let z2 = base_z + th * 0.96
+    push_aabb_mm(mut m_foliage, tx - r2, ty - r2 * 0.75, tx + r2, ty + r2 * 0.75, z2, z2 + 390.0 * scale)
+    push_aabb_mm(mut m_foliage, tx - r2 * 0.75, ty - r2, tx + r2 * 0.75, ty + r2, z2 + 30.0 * scale, z2 + 360.0 * scale)
+    // Crown apex cluster
+    let r3 = 380.0 * scale
+    let z3 = base_z + th * 1.13
+    push_aabb_mm(mut m_foliage, tx - r3, ty - r3, tx + r3, ty + r3, z3, z3 + 310.0 * scale)
+}
+
+/// Build all semantic 3D mesh groups (architecture, kusen, door leaves, furniture, stairs,
+/// tropical landscape, street curb, lawn & roof).
 priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
     let m_walls = MeshPart.new("Walls")
     let m_cols = MeshPart.new("Columns")
@@ -360,11 +392,24 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
     let m_brick = MeshPart.new("BrickWall")
     let m_stone = MeshPart.new("StoneWall")
     let m_lawn = MeshPart.new("Lawn")
+    let m_foliage = MeshPart.new("Foliage")
+    let m_asphalt = MeshPart.new("Asphalt")
 
     // Site Lawn / Ground Yard pad covering the full lot
     let lw = doc.lot_width_mm.to_f64()
     let ld = doc.lot_depth_mm.to_f64()
     push_aabb_mm(mut m_lawn, -600.0, -600.0, lw + 600.0, ld + 600.0, -260.0, -185.0)
+
+    // Neighborhood Concrete Sidewalk, Curb & Asphalt Street in front of lot (y < -600)
+    push_aabb_mm(mut m_slabs, -2400.0, -1650.0, lw + 2400.0, -600.0, -255.0, -170.0)
+    push_aabb_mm(mut m_stone, -2400.0, -1730.0, lw + 2400.0, -1650.0, -260.0, -155.0)
+    push_aabb_mm(mut m_asphalt, -2800.0, -5200.0, lw + 2800.0, -1730.0, -265.0, -220.0)
+    // Crisp white road center lane dashes
+    let dash_x = -2000.0
+    while dash_x < lw + 1800.0 {
+        push_aabb_mm(mut m_walls, dash_x, -3520.0, dash_x + 1100.0, -3400.0, -219.0, -212.0)
+        dash_x += 2300.0
+    }
 
     let stories = collect_stories(doc)
     let top_x0: f64 = 0.0
@@ -389,9 +434,34 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
                 sx1.to_f64() + pad, sy1.to_f64() + pad,
                 z0 - slab_t, z0,
             )
-            // Ground floor front entrance plinth step
+            // Ground floor front entrance plinth step + procedural tropical landscaping
             if fi == 0 && sy0 > 1200 {
                 push_aabb_mm(mut m_stone, sx0.to_f64(), 0.0, sx1.to_f64(), sy0.to_f64() - pad, -185.0, -135.0)
+                // Garden stepping stones from sidewalk to front terrace
+                let step_x = sx1.to_f64() - 1250.0
+                if step_x > sx0.to_f64() + 1800.0 {
+                    let sy_cur = -420.0
+                    while sy_cur < sy0.to_f64() - 500.0 {
+                        push_aabb_mm(mut m_slabs, step_x - 360.0, sy_cur, step_x + 360.0, sy_cur + 380.0, -185.0, -125.0)
+                        sy_cur += 620.0
+                    }
+                }
+                // Trimmed front tropical garden hedge shrubs
+                if sy0 >= 1800 && lw >= 4500.0 {
+                    push_aabb_mm(mut m_foliage, lw - 2100.0, 220.0, lw - 350.0, 620.0, -185.0, 340.0)
+                    push_aabb_mm(mut m_foliage, lw - 1950.0, 260.0, lw - 500.0, 580.0, 340.0, 480.0)
+                }
+            }
+            if fi == 0 {
+                // Procedural Ketapang Kencana tropical trees framing the residence (outside building walls!)
+                if sy0 >= 2200 && lw >= 5000.0 {
+                    push_tropical_tree(mut m_wood, mut m_foliage, lw - 880.0, 1180.0, -185.0, 0.92)
+                } else {
+                    push_tropical_tree(mut m_wood, mut m_foliage, lw + 1250.0, 900.0, -185.0, 1.05)
+                }
+                push_tropical_tree(mut m_wood, mut m_foliage, -1250.0, -1100.0, -170.0, 1.12)
+                push_tropical_tree(mut m_wood, mut m_foliage, -1150.0, ld * 0.72, -185.0, 1.00)
+                push_tropical_tree(mut m_wood, mut m_foliage, lw + 1350.0, ld * 0.65, -185.0, 0.96)
             }
             top_x0 = sx0.to_f64()
             top_x1 = sx1.to_f64()
@@ -641,6 +711,8 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
     if !m_brick.indices.is_empty() { parts.push(move m_brick) }
     if !m_stone.indices.is_empty() { parts.push(move m_stone) }
     if !m_lawn.indices.is_empty() { parts.push(move m_lawn) }
+    if !m_foliage.indices.is_empty() { parts.push(move m_foliage) }
+    if !m_asphalt.indices.is_empty() { parts.push(move m_asphalt) }
     parts
 }
 
@@ -698,6 +770,9 @@ priv fn mat_index_for_name(name: str) -> u64 {
         "Ceramic" => 8
         "BrickWall" => 9
         "StoneWall" => 10
+        "Lawn" => 11
+        "Foliage" => 12
+        "Asphalt" => 13
         _ => 11
     }
 }
@@ -801,7 +876,9 @@ pub fn export_glb(doc: ortho_core.PlanDoc) -> Vec<u8> {
     json.push_str("{\"name\":\"Ceramic\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.96,0.97,0.98,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.16}},")
     json.push_str("{\"name\":\"BrickWall\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.68,0.36,0.26,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.88}},")
     json.push_str("{\"name\":\"StoneWall\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.38,0.40,0.43,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.82}},")
-    json.push_str("{\"name\":\"Lawn\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.38,0.52,0.32,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.94}}")
+    json.push_str("{\"name\":\"Lawn\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.38,0.52,0.32,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.94}},")
+    json.push_str("{\"name\":\"Foliage\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.21,0.44,0.20,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.86}},")
+    json.push_str("{\"name\":\"Asphalt\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.24,0.25,0.28,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.88}}")
     json.push_str("],\"meshes\":[{\"name\":\"Building\",\"primitives\":[")
     json.push_bytes(prim_json.view_of())
     json.push_str("]}],\"accessors\":[")

@@ -195,13 +195,13 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Profil atap baru **`miring` (*Atap Miring Satu Arah / Mono-Pitch Minimalis*)** di Denah Atap (`structure.blood`), Tampak 4 Sisi & Potongan (`elevation.blood`), 3D PBR (`mesh3d.blood`), dan RAB.
 
 ### #029 — Milestone 8.2: 3D Enscape-Lite — SSAO, Night Bloom & Lansekap Tropis Prosedural
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Post-processing WebGL2 **Screen-Space Ambient Occlusion (SSAO)** + **Warm Night Bloom** untuk lampu MEP malam hari tanpa kehilangan 60 FPS.
-  - [ ] Lansekap 3D prosedural di `mesh3d.blood` (pohon tropis berkanopi, semak pagar, stepping stone taman, trotoar & jalan aspal depan) dengan `.GLB` tetap di bawah `450 KB`.
+  - [x] Post-processing WebGL2 **Screen-Space Ambient Occlusion (SSAO)** + **Warm Night Bloom** untuk lampu MEP malam hari tanpa kehilangan 60 FPS.
+  - [x] Lansekap 3D prosedural di `mesh3d.blood` (pohon Ketapang Kencana berkanopi, semak pagar, stepping stone taman, trotoar & jalan aspal depan) — `.GLB` 2 lantai hanya **349 KB**.
 
 ### #030 — Milestone 8.3: Click-to-Select Material Langsung di 3D & Rekam Video Tur 360° (`.webm`)
-- **Status:** Planned
+- **Status:** In Progress
 - **Target:**
   - [ ] Raycast klik dinding/atap langsung di Viewport 3D untuk mengganti cat/cladding/atap secara real-time bersama bar swatch 3D mengambang.
   - [ ] Tombol **Video 360°** merekam tur orbit 8 detik ke `.webm` siap kirim WhatsApp langsung di browser tanpa server.

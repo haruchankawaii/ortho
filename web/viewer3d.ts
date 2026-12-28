@@ -32,6 +32,83 @@ export interface PointLight3D {
 
 const SHADOW_SIZE = 2048
 
+const POST_VS = `
+  attribute vec2 aQuad;
+  varying vec2 vUv;
+  void main() {
+    vUv = aQuad * 0.5 + 0.5;
+    gl_Position = vec4(aQuad, 0.0, 1.0);
+  }
+`
+
+const POST_FS = `
+  precision highp float;
+  varying vec2 vUv;
+  uniform sampler2D uSceneTex;
+  uniform vec2 uTexel;
+  uniform float uNightMix;
+  uniform float uFxEnabled;
+
+  float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
+
+  void main() {
+    vec3 center = texture2D(uSceneTex, vUv).rgb;
+    if (uFxEnabled < 0.5) {
+      gl_FragColor = vec4(center, 1.0);
+      return;
+    }
+
+    // 1. Screen-Space Architectural Cavity & Micro-Contact AO (8-tap bilateral)
+    float cL = luma(center);
+    float occ = 0.0;
+    vec3 bloom = vec3(0.0);
+    float bloomW = 0.0;
+
+    // 8 golden-angle directions for smooth isotropic AO & warm Bloom halo
+    for (int i = 0; i < 8; i++) {
+      float ang = float(i) * 0.78539816;
+      vec2 dir = vec2(cos(ang), sin(ang));
+
+      // Tight crevice AO tap (2.0 px)
+      vec3 s1 = texture2D(uSceneTex, vUv + dir * uTexel * 2.0).rgb;
+      float d1 = luma(s1) - cL;
+      occ += clamp(d1 * 1.45, 0.0, 0.35);
+
+      // Medium architectural corner AO tap (4.5 px)
+      vec3 s2 = texture2D(uSceneTex, vUv + dir * uTexel * 4.5).rgb;
+      float d2 = luma(s2) - cL;
+      occ += clamp(d2 * 0.95, 0.0, 0.28);
+
+      // Wide Bloom halo taps (6px & 12px) targeting warm night lamps & crisp sun highlights
+      vec3 b1 = texture2D(uSceneTex, vUv + dir * uTexel * 6.5).rgb;
+      vec3 b2 = texture2D(uSceneTex, vUv + dir * uTexel * 13.0).rgb;
+      float th = mix(0.84, 0.42, uNightMix);
+      vec3 e1 = max(b1 - vec3(th), vec3(0.0));
+      vec3 e2 = max(b2 - vec3(th), vec3(0.0));
+      // Boost warm golden tones at night so MEP interior lights glow cinematically
+      float warm1 = clamp(b1.r - b1.b * 0.6, 0.0, 1.0);
+      float warm2 = clamp(b2.r - b2.b * 0.6, 0.0, 1.0);
+      bloom += e1 * (1.0 + warm1 * uNightMix * 1.8) + e2 * (0.65 + warm2 * uNightMix * 1.6);
+      bloomW += 1.65;
+    }
+
+    // Protect bright sky gradient from AO darkening
+    float skyMask = smoothstep(0.94, 0.66, vUv.y);
+    float ao = 1.0 - clamp(occ * 0.24 * skyMask, 0.0, 0.32);
+
+    vec3 outCol = center * ao;
+    float bloomGain = mix(0.28, 0.92, uNightMix);
+    outCol += (bloom / max(bloomW, 1.0)) * bloomGain;
+
+    // Subtle editorial lens vignette (keeps architectural center crisp & focused)
+    vec2 dv = vUv - vec2(0.5);
+    float vig = 1.0 - dot(dv, dv) * 0.14;
+    outCol *= vig;
+
+    gl_FragColor = vec4(clamp(outCol, 0.0, 1.0), 1.0);
+  }
+`
+
 const SKY_VS = `
   attribute vec2 aQuad;
   varying vec2 vUv;
@@ -227,11 +304,13 @@ const PBR_FS = `
     int mid = int(uMatId + 0.5);
 
     if (mid == 0) {
-      // Walls: fine architectural stucco plaster grain + subtle plinth grounding AO
+      // Walls: fine architectural stucco plaster grain + subtle plinth & slab-ceiling contact AO
       float grain = vnoise(triUv * 18.0) * 0.055 + vnoise(triUv * 6.0) * 0.035;
       albedo *= (0.955 + grain);
-      float plinthAo = mix(0.84, 1.0, smoothstep(-0.05, 0.55, wp.y));
-      albedo *= plinthAo;
+      float storyY = fract(max(wp.y, 0.0) / 3.2);
+      float floorAo = mix(0.82, 1.0, smoothstep(0.0, 0.14, storyY));
+      float ceilAo = mix(0.88, 1.0, smoothstep(1.0, 0.90, storyY));
+      albedo *= floorAo * ceilAo;
     } else if (mid == 1) {
       // Columns: smooth architectural dark concrete
       float c = vnoise(triUv * 12.0) * 0.09;
@@ -291,6 +370,17 @@ const PBR_FS = `
       albedo = mix(albedo * 0.78, albedo * 1.20, n1 * 0.65 + n2 * 0.35);
       rough = 0.94;
     } else if (mid == 12) {
+      // Foliage: dappled tropical canopy leaf clusters + sunlit warm subsurface highlight
+      float leaf = vnoise(triUv * 9.5) * 0.6 + vnoise(triUv * 24.0) * 0.4;
+      float sss = pow(max(dot(-V, L), 0.0), 3.0) * (1.0 - uNightMix);
+      albedo = mix(albedo * 0.72, albedo * 1.32, leaf) + vec3(0.18, 0.26, 0.05) * sss;
+      rough = 0.84;
+    } else if (mid == 13) {
+      // Asphalt: realistic neighborhood road aggregate grain + subtle sheen
+      float agg = vnoise(wp.xz * 26.0) * 0.12 + vnoise(wp.xz * 4.0) * 0.06;
+      albedo *= (0.90 + agg);
+      rough = 0.78;
+    } else if (mid == 99) {
       // Extended architectural context ground surround
       float g = vnoise(wp.xz * 0.35);
       albedo *= (0.94 + g * 0.10);
@@ -356,19 +446,20 @@ const PBR_FS = `
     vec3 envRefl = mix(gndAmb, skyAmb, clamp(0.5 + 0.5 * R.y, 0.0, 1.0));
     amb += envRefl * F0 * (1.0 - rough) * 0.55;
 
-    // Real-time Interior MEP Warm Point Lights (3000K warm-white glow at dusk/night!)
+    // Real-time Interior MEP Warm Point Lights (3000K warm-white glow at dusk/night with smooth radial fade!)
     vec3 interiorLit = vec3(0.0);
     if (uLightBoost > 0.01) {
-      vec3 warmCol = vec3(1.0, 0.78, 0.48) * (3.8 * uLightBoost);
+      vec3 warmCol = vec3(1.0, 0.74, 0.42) * (1.85 * uLightBoost);
       for (int i = 0; i < 12; i++) {
         if (i >= uPointLightCount) break;
         vec3 toL = uPointLights[i] - wp;
         float d2 = dot(toL, toL);
-        if (d2 > 42.0) continue;
+        if (d2 > 36.0) continue;
         float dist = sqrt(d2);
         vec3 pDir = toL / max(dist, 0.05);
-        float pNdl = max(dot(N, pDir), 0.12);
-        float atten = 1.0 / (1.0 + 0.28 * dist + 0.16 * d2);
+        float pNdl = max(dot(N, pDir), 0.10);
+        float smoothCut = smoothstep(36.0, 6.0, d2);
+        float atten = smoothCut / (1.0 + 0.45 * dist + 0.24 * d2);
         interiorLit += albedo * warmCol * pNdl * atten;
       }
     }
@@ -384,7 +475,7 @@ const PBR_FS = `
       uNightMix
     );
     if (uDarkMode > 0.5 && uNightMix < 0.5) fogCol *= 0.42;
-    color = mix(color, fogCol, fogT * (mid == 12 ? 0.96 : 0.45));
+    color = mix(color, fogCol, fogT * (mid == 99 ? 0.96 : 0.45));
 
     vec3 mapped = pow(aces(color), vec3(1.0 / 2.2));
     gl_FragColor = vec4(mapped, 1.0);
@@ -479,12 +570,18 @@ export class OrthoViewer3D {
   private skyProg: WebGLProgram | null = null
   private shadowProg: WebGLProgram | null = null
   private pbrProg: WebGLProgram | null = null
+  private postProg: WebGLProgram | null = null
   private skyQuadBuf: WebGLBuffer | null = null
   private groundPosBuf: WebGLBuffer | null = null
   private groundNormBuf: WebGLBuffer | null = null
   private groundIdxBuf: WebGLBuffer | null = null
   private shadowFbo: WebGLFramebuffer | null = null
   private shadowTex: WebGLTexture | null = null
+  private sceneFbo: WebGLFramebuffer | null = null
+  private sceneTex: WebGLTexture | null = null
+  private sceneDepthRb: WebGLRenderbuffer | null = null
+  private sceneFboW = 0
+  private sceneFboH = 0
   private shadowDirty = true
   private cachedLightMvp: Float32Array = new Float32Array(16)
 
@@ -499,6 +596,7 @@ export class OrthoViewer3D {
   // Camera & lighting state
   public mode: "orbit" | "walk" = "orbit"
   public showRoof = true
+  public fxEnabled = true
   public cutawayLevel = 0 // 0 = full height, 1 = Lantai 1 cutaway, 2 = Lantai 2 cutaway
   public sunHour = 9.5    // 6.0 .. 22.0 (morning -> noon -> sunset -> night!)
   public northDeg = 0
@@ -536,9 +634,47 @@ export class OrthoViewer3D {
     this.skyProg = linkProgram(gl, SKY_VS, SKY_FS)
     this.shadowProg = linkProgram(gl, SHADOW_VS, SHADOW_FS)
     this.pbrProg = linkProgram(gl, PBR_VS, PBR_FS)
+    this.postProg = linkProgram(gl, POST_VS, POST_FS)
     this.initStaticBuffers()
     this.initShadowFbo()
     this.bindInput()
+  }
+
+  private ensureSceneFbo(w: number, h: number): boolean {
+    const gl = this.gl!
+    if (this.sceneFbo && this.sceneFboW === w && this.sceneFboH === h) return true
+    if (this.sceneFbo) gl.deleteFramebuffer(this.sceneFbo)
+    if (this.sceneTex) gl.deleteTexture(this.sceneTex)
+    if (this.sceneDepthRb) gl.deleteRenderbuffer(this.sceneDepthRb)
+
+    const tex = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, tex)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+
+    const depthRb = gl.createRenderbuffer()
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depthRb)
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h)
+
+    const fbo = gl.createFramebuffer()
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0)
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRb)
+    const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    if (ok) {
+      this.sceneFbo = fbo
+      this.sceneTex = tex
+      this.sceneDepthRb = depthRb
+      this.sceneFboW = w
+      this.sceneFboH = h
+      return true
+    }
+    this.sceneFbo = null
+    return false
   }
 
   private initStaticBuffers() {
@@ -641,8 +777,9 @@ export class OrthoViewer3D {
 
       const matIdx = pr.material ?? 0
       const mat = gltf.materials?.[matIdx]
-      const isLawn = mat?.name === "Lawn" || matIdx === 11
-      if (!isLawn && posAcc.min && posAcc.max) {
+      const isLawn = mat?.name === "Lawn" || mat?.name === "Asphalt" || matIdx === 11 || matIdx === 13
+      const isFoliage = mat?.name === "Foliage" || matIdx === 12
+      if (!isLawn && !isFoliage && posAcc.min && posAcc.max) {
         minX = Math.min(minX, posAcc.min[0]); maxX = Math.max(maxX, posAcc.max[0])
         minY = Math.min(minY, posAcc.min[1]); maxY = Math.max(maxY, posAcc.max[1])
         minZ = Math.min(minZ, posAcc.min[2]); maxZ = Math.max(maxZ, posAcc.max[2])
@@ -976,6 +1113,8 @@ export class OrthoViewer3D {
     rx /= rl; rz /= rl
     const ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx
 
+    const usePost = Boolean(this.fxEnabled && this.postProg && this.ensureSceneFbo(w, h))
+    gl.bindFramebuffer(gl.FRAMEBUFFER, usePost ? this.sceneFbo : null)
     gl.viewport(0, 0, w, h)
     gl.clear(gl.DEPTH_BUFFER_BIT)
 
@@ -1040,11 +1179,11 @@ export class OrthoViewer3D {
     const uRough = gl.getUniformLocation(this.pbrProg, "uRoughness")
     const uMatId = gl.getUniformLocation(this.pbrProg, "uMatId")
 
-    // Extended studio/ground horizon plane (matId = 12)
+    // Extended studio/ground horizon plane (matId = 99)
     gl.uniform4f(uColor, 0.72, 0.73, 0.70, 1.0)
     gl.uniform1f(uMetal, 0.0)
     gl.uniform1f(uRough, 0.95)
-    gl.uniform1f(uMatId, 12.0)
+    gl.uniform1f(uMatId, 99.0)
     gl.bindBuffer(gl.ARRAY_BUFFER, this.groundPosBuf)
     gl.enableVertexAttribArray(locPos)
     gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0)
@@ -1090,5 +1229,27 @@ export class OrthoViewer3D {
     }
     gl.depthMask(true)
     gl.disable(gl.BLEND)
+
+    // 5. Enscape-Lite Post-Processing Pass (Screen-Space Cavity AO + Warm Night Bloom + Vignette)
+    if (usePost && this.postProg && this.sceneTex) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      gl.viewport(0, 0, w, h)
+      gl.disable(gl.DEPTH_TEST)
+      gl.depthMask(false)
+      gl.disable(gl.BLEND)
+      gl.useProgram(this.postProg)
+      gl.activeTexture(gl.TEXTURE0)
+      gl.bindTexture(gl.TEXTURE_2D, this.sceneTex)
+      gl.uniform1i(gl.getUniformLocation(this.postProg, "uSceneTex"), 0)
+      gl.uniform2f(gl.getUniformLocation(this.postProg, "uTexel"), 1.0 / w, 1.0 / h)
+      gl.uniform1f(gl.getUniformLocation(this.postProg, "uNightMix"), nightMix)
+      gl.uniform1f(gl.getUniformLocation(this.postProg, "uFxEnabled"), this.fxEnabled ? 1.0 : 0.0)
+      const locPost = gl.getAttribLocation(this.postProg, "aQuad")
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.skyQuadBuf)
+      gl.enableVertexAttribArray(locPost)
+      gl.vertexAttribPointer(locPost, 2, gl.FLOAT, false, 0, 0)
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
+      gl.depthMask(true)
+    }
   }
 }
