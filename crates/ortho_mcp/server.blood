@@ -95,7 +95,7 @@ pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
     let s_gen = mcp.Schema.parse(r#"{"type":"object","properties":{"lot_width_mm":{"type":"integer"},"lot_depth_mm":{"type":"integer"},"bedrooms":{"type":"integer"},"floors":{"type":"integer"},"has_carport":{"type":"boolean"},"zone":{"type":"string"},"out_path":{"type":"string"}},"required":["out_path"]}"#)?
 
     mcp.Catalog.new(tools: [
-        mcp.Tool.new("plan_preset", "Create a new Ortho floor plan file from a residential preset (tipe45, tipe70, tipe36, studio, empty).", move s_preset),
+        mcp.Tool.new("plan_preset", "Create a new Ortho floor plan file from a residential preset (tipe45, tipe70, ruko2lt, hook8x14, villa, tipe36, studio, empty).", move s_preset),
         mcp.Tool.new("plan_generate", "Generate a valid 0-error parametric residential floor plan from lot size, bedrooms, and story count.", move s_gen),
         mcp.Tool.new("plan_inspect", "Inspect an Ortho floor plan: returns active floor info, detected rooms with m2 areas, architectural/MEP lint report, and exact Rupiah RAB.", move s_path),
         mcp.Tool.new("plan_apply", "Apply any EditCmd (AddWall, AddWallRect, AddArcWall, MoveWall, TransformSelection, FilletWalls, MirrorPlan, PlaceOpening, UpdateOpening, PlaceFixture, PlaceRoomModule, AutoPlaceColumns, PlaceMepNode, AddMepRun, SetWallFinish, SetRoofFinish, SetLotPolygon, SetPriceOverride, AddFloor, SwitchFloor, SetRoomMeta, etc.) to an Ortho plan file.", move s_apply),

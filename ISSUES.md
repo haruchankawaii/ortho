@@ -250,9 +250,9 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Mode review klien pada URL terkompresi (`#share=gz:...` v2): tempel pin catatan bernomor di kanvas 2D, tandai selesai/terbuka, & salin link balasan tanpa backend/login.
 
 ### #037 — Milestone 10.3: Preset Arsitektur Indonesia Lengkap (`ruko2lt`, `hook8x14`, `villa`) & Sinkron PDF
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] 3 preset siap pakai baru (`ruko2lt`, `hook8x14`, `villa`) + ringkasan skor iklim tropis di Proposal PDF Lembar 8/8.
+  - [x] 3 preset siap pakai baru (`ruko2lt`, `hook8x14`, `villa`, 0-ERR lint + PBG pass pada `hook8x14` & `villa`) + ringkasan skor iklim tropis (WFR & Ventilasi Silang) di Proposal PDF Lembar 8/8.
 
 ### #038 — Milestone 11.1: Native Disk Save (`Ctrl+S` File System Access) & Windows Desktop Launcher
 - **Status:** Planned

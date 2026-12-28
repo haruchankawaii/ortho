@@ -32,6 +32,7 @@ test "exported PDF 1.7 passes pkg/pdf structural check and text extraction" {
     assert extracted.contains("ORTHO PROPOSAL")
     assert extracted.contains("TERMIN PEMBAYARAN")
     assert extracted.contains("KURVA-S")
+    assert extracted.contains("IKLIM TROPIS")
     assert extracted.contains("Rp ")
 }
 

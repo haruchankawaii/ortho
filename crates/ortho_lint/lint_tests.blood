@@ -150,3 +150,28 @@ test "tropical climate analyzer evaluates WFR daylighting, cross-ventilation air
     assert cl.airflows.len() >= 4
     assert cl.avg_wfr_pct_x10 >= 100
 }
+
+test "Indonesian presets ruko2lt, hook8x14, and villa pass architectural lint with 0 errors" {
+    for name in ["ruko2lt", "hook8x14", "villa"] {
+        let doc = ortho_core.preset_by_name(name)
+        let rooms = ortho_geom.detect_rooms(doc)
+        assert rooms.len() >= 3
+        let rep = check_plan(doc, rooms.view_of())
+        assert rep.error_count == 0
+        let cl = analyze_climate(doc, rooms.view_of())
+        assert cl.overall_score >= 65
+        if doc.floors.len() > 1 {
+            assert doc.switch_floor(1)
+            let r2 = ortho_geom.detect_rooms(doc)
+            assert r2.len() >= 4
+            let rep2 = check_plan(doc, r2.view_of())
+            assert rep2.error_count == 0
+        }
+    }
+    let hook = ortho_core.preset_by_name("hook8x14")
+    let ph = check_pbg(hook, ortho_geom.detect_rooms(hook).view_of())
+    assert ph.passed
+    let villa = ortho_core.preset_by_name("villa")
+    let pv = check_pbg(villa, ortho_geom.detect_rooms(villa).view_of())
+    assert pv.passed
+}

@@ -114,7 +114,7 @@ pub fn OpeningKind.is_passable(k: OpeningKind) -> bool {
 
 pub fn OpeningKind.is_ventilation(k: OpeningKind) -> bool {
     match k {
-        .Window { .. } | .Vent { .. } => true
+        .Window { .. } | .Vent { .. } | .DoorSliding => true
         _ => false
     }
 }
