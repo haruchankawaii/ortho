@@ -54,6 +54,9 @@ let elevSubMode: "both" | "front" | "section" = "both"
 let isoYawDeg = -38
 let isoPitchDeg = 32
 let isoCutaway = true
+let isoSunHour = 9.5
+let isoNorthDeg = 0
+let isoShowShadows = true
 let isoZoom = 0.046
 let isoPanX = 0
 let isoPanY = 0
@@ -286,15 +289,35 @@ function renderToolOptions() {
 
   if (viewMode === "iso") {
     const fc = Math.max(1, snap?.floors_iso?.length ?? 1)
-    hint.textContent = `ISO 2.5D (${fc} Lantai) — Drag kiri-kanan untuk putar sudut pandang, Scroll untuk zoom, tekan 2 untuk kembali 2D.`
+    const hh = Math.floor(isoSunHour)
+    const mm = Math.round((isoSunHour - hh) * 60)
+    const timeStr = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`
+    hint.textContent = `ISO 2.5D (${fc} Lt) — Drag putar · Scroll zoom`
     extra.innerHTML = `
       <button id="iso-rot-l" type="button" class="btn-outline">-45°</button>
       <button id="iso-rot-r" type="button" class="btn-outline">+45°</button>
-      <button id="iso-cut-btn" type="button" class="btn-ink">${isoCutaway ? "Potongan: Cutaway" : "Potongan: Penuh"}</button>
+      <button id="iso-cut-btn" type="button" class="btn-outline">${isoCutaway ? "Cutaway" : "Penuh"}</button>
+      <label style="display:flex;align-items:center;gap:4px" class="mono" title="Simulasi jam matahari (07:00-17:00)">
+        <span>SUN ${timeStr}</span>
+        <input id="iso-sun-slider" type="range" min="7" max="17" step="0.5" value="${isoSunHour}" style="width:74px" />
+      </label>
+      <button id="iso-north-btn" type="button" class="btn-outline mono" title="Putar orientasi Utara">U:${isoNorthDeg}°</button>
+      <button id="btn-export-glb" type="button" class="btn-vermilion mono" title="Unduh Model 3D glTF 2.0 (.glb)">3D GLB</button>
+      <button id="btn-export-obj" type="button" class="btn-ink mono" title="Unduh Model 3D Wavefront (.obj)">OBJ</button>
     `
     $("iso-rot-l").onclick = () => { isoYawDeg = (isoYawDeg - 45 + 360) % 360; renderCanvas() }
     $("iso-rot-r").onclick = () => { isoYawDeg = (isoYawDeg + 45) % 360; renderCanvas() }
     $("iso-cut-btn").onclick = () => { isoCutaway = !isoCutaway; renderToolOptions(); renderCanvas() }
+    $<HTMLInputElement>("iso-sun-slider").oninput = e => {
+      isoSunHour = Number((e.target as HTMLInputElement).value) || 9.5
+      const h2 = Math.floor(isoSunHour), m2 = Math.round((isoSunHour - h2) * 60)
+      const lbl = (e.target as HTMLInputElement).previousElementSibling
+      if (lbl) lbl.textContent = `SUN ${String(h2).padStart(2, "0")}:${String(m2).padStart(2, "0")}`
+      renderCanvas()
+    }
+    $("iso-north-btn").onclick = () => { isoNorthDeg = (isoNorthDeg + 90) % 360; renderToolOptions(); renderCanvas() }
+    $("btn-export-glb").onclick = triggerExportGlb
+    $("btn-export-obj").onclick = triggerExportObj
     return
   }
 
@@ -1581,6 +1604,51 @@ function renderIsoCanvas(w: number, h: number) {
     ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke()
   }
 
+  // 1b. Tropical Equatorial Sun Vector & Ground Shadow Projection
+  const solarFrac = (isoSunHour - 6.0) / 12.0 // 0 = 06:00 East, 0.5 = 12:00 Noon, 1 = 18:00 West
+  const altRad = Math.max(0.32, Math.sin(solarFrac * Math.PI) * 1.28)
+  const rawAzim = (1.0 - solarFrac) * Math.PI // +X East -> +Y North -> -X West
+  const azim = rawAzim + (isoNorthDeg * Math.PI) / 180
+  const sunX = Math.cos(altRad) * Math.cos(azim)
+  const sunY = Math.cos(altRad) * Math.sin(azim) * 0.45 - Math.cos(altRad) * 0.25
+  const sunZ = Math.sin(altRad)
+  const shScale = 1.0 / Math.max(0.35, sunZ)
+
+  if (isoShowShadows) {
+    ctx.fillStyle = themeMode === "dark" ? "rgba(0, 0, 0, 0.42)" : "rgba(17, 17, 17, 0.14)"
+    for (let fi = 0; fi < floors.length; fi++) {
+      const fl = floors[fi]
+      const z0 = fl.elevation_mm
+      const wallH = isoCutaway ? (fl.is_active || fi === floors.length - 1 ? 1850 : 2850) : fl.floor_height_mm
+      const zTop = z0 + wallH
+      for (const wp of fl.wall_polys) {
+        if (wp.corners.length < 4 || wp.kind === "SiteBoundary") continue
+        // Project wall top polygon onto Z=0 ground plane along sun ray
+        const sPts = wp.corners.map(c => proj(c.x - sunX * zTop * shScale, c.y - sunY * zTop * shScale, 2))
+        const bPts = wp.corners.map(c => proj(c.x - sunX * z0 * shScale, c.y - sunY * z0 * shScale, 2))
+        // Connect each edge quad between base shadow and top shadow
+        for (let i = 0; i < 4; i++) {
+          const j = (i + 1) % 4
+          ctx.beginPath()
+          ctx.moveTo(bPts[i].x, bPts[i].y); ctx.lineTo(bPts[j].x, bPts[j].y)
+          ctx.lineTo(sPts[j].x, sPts[j].y); ctx.lineTo(sPts[i].x, sPts[i].y)
+          ctx.closePath(); ctx.fill()
+        }
+      }
+    }
+  }
+
+  // Sun Ray Compass Vector indicator
+  const sunOrigin = proj(cxW + sunX * 5200, cyW + sunY * 5200, 1200)
+  const sunTarget = proj(cxW + sunX * 3600, cyW + sunY * 3600, 300)
+  ctx.save()
+  ctx.strokeStyle = pal.accent
+  ctx.lineWidth = 1.8
+  ctx.beginPath(); ctx.moveTo(sunOrigin.x, sunOrigin.y); ctx.lineTo(sunTarget.x, sunTarget.y); ctx.stroke()
+  ctx.fillStyle = pal.accent
+  ctx.beginPath(); ctx.arc(sunOrigin.x, sunOrigin.y, 5, 0, Math.PI * 2); ctx.fill()
+  ctx.restore()
+
   // 2. Render each story from bottom to top using painter's depth sorting per story
   for (let fi = 0; fi < floors.length; fi++) {
     const fl = floors[fi]
@@ -1619,7 +1687,9 @@ function renderIsoCanvas(w: number, h: number) {
         const p2 = proj(bPt.x, bPt.y, zt)
         const p3 = proj(a.x, a.y, zt)
         const dx = bPt.x - a.x, dy = bPt.y - a.y
-        const lit = dx * 0.6 + dy * 0.8 >= 0
+        const elen = Math.hypot(dx, dy) || 1
+        const fnx = dy / elen, fny = -dx / elen
+        const lit = fnx * sunX + fny * sunY >= 0
         faces.push({
           depth: (p0.depth + p1.depth + p2.depth + p3.depth) * 0.25,
           pts: [p0, p1, p2, p3],
@@ -1730,11 +1800,16 @@ function renderIsoCanvas(w: number, h: number) {
     ctx.fillText(tagTxt, tagPt.x + 6, tagPt.y + 3.5)
   }
 
-  // Compass readout top-left in ISO mode
+  // Compass & Sun readout top-left in ISO mode
+  const sHh = Math.floor(isoSunHour), sMm = Math.round((isoSunHour - sHh) * 60)
   ctx.fillStyle = pal.ink
   ctx.font = '600 10px "IBM Plex Mono", Consolas, monospace'
   ctx.textAlign = "left"
-  ctx.fillText(`AXONOMETRIC 2.5D  /  YAW ${Math.round(isoYawDeg)}°  /  PITCH ${isoPitchDeg}°`, 16, 22)
+  ctx.fillText(
+    `AXONOMETRIC 2.5D  /  YAW ${Math.round(isoYawDeg)}°  /  SUN ${String(sHh).padStart(2, "0")}:${String(sMm).padStart(2, "0")}  /  UTARA ${isoNorthDeg}°`,
+    16,
+    22,
+  )
 }
 
 function renderGhostPreviews() {
@@ -2139,6 +2214,8 @@ function handleCommandLine(raw: string) {
     else if (fmt === "svg") triggerExportSvg()
     else if (fmt === "dxf") triggerExportDxf()
     else if (fmt === "csv") triggerExportCsv()
+    else if (fmt === "obj") triggerExportObj()
+    else if (fmt === "glb") triggerExportGlb()
   } else if (parsed.Error) {
     setFeedback(parsed.Error.message, true)
   }
@@ -2192,6 +2269,18 @@ function triggerExportCsv() {
   const csv = engine.exportCsv(doc)
   downloadBlob(csv, "ortho-rab-boq.csv", "text/csv;charset=utf-8")
   setFeedback(`RAB CSV selesai (${(csv.length / 1024).toFixed(1)} KB) — siap buka di Excel/Sheets.`)
+}
+
+function triggerExportObj() {
+  const obj = engine.exportObj(doc)
+  downloadBlob(obj, "ortho-model-3d.obj", "text/plain;charset=utf-8")
+  setFeedback(`3D Wavefront OBJ selesai (${(obj.length / 1024).toFixed(1)} KB) — siap buka di Blender/SketchUp.`)
+}
+
+function triggerExportGlb() {
+  const glb = engine.exportGlb(doc)
+  downloadBlob(glb, "ortho-model-3d.glb", "model/gltf-binary")
+  setFeedback(`3D glTF 2.0 GLB selesai (${(glb.length / 1024).toFixed(1)} KB) — siap buka di Blender/3D Viewer.`)
 }
 
 function syncStatusChips() {

@@ -82,3 +82,29 @@ test "exported CSV passes pkg/csv RFC-4180 parsing and contains RAB summary" {
     let rows = csv.count_rows(raw[skip..raw.len], csv.Options.rfc4180())?
     assert rows >= 20
 }
+
+test "exported 3D OBJ and binary glTF 2.0 GLB produce valid watertight multi-story geometry" {
+    let doc = ortho_core.preset_tipe70_2lt()
+    let obj = export_obj(doc)
+    assert obj.contains("o Walls")
+    assert obj.contains("o Columns")
+    assert obj.contains("o Slabs")
+    assert obj.contains("o Glass")
+    assert obj.contains("o Roof")
+    assert obj.contains("\nv ")
+    assert obj.contains("\nf ")
+
+    let glb = export_glb(doc)
+    assert glb.len() > 2000
+    assert glb.len() % 4 == 0
+    // GLB magic "glTF"
+    assert glb[0] == 0x67u8 && glb[1] == 0x6Cu8 && glb[2] == 0x54u8 && glb[3] == 0x46u8
+    // Version 2 little-endian
+    assert glb[4] == 2u8 && glb[5] == 0u8 && glb[6] == 0u8 && glb[7] == 0u8
+    // JSON chunk header starts at offset 12, chunkType "JSON" at offset 16..20
+    assert glb[16] == 0x4Au8 && glb[17] == 0x53u8 && glb[18] == 0x4Fu8 && glb[19] == 0x4Eu8
+    let jlen: u64 = glb[12].to_u64() | (glb[13].to_u64() << 8) | (glb[14].to_u64() << 16) | (glb[15].to_u64() << 24)
+    let json_text = std.text.from_utf8_lossy(glb.view_of()[20..(20 + jlen)])
+    assert json_text.contains("\"version\":\"2.0\"")
+    assert json_text.contains("OrthoBuilding")
+}

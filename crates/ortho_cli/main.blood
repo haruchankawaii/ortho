@@ -9,7 +9,7 @@ priv fn print_usage() needs { std.sys.Stdio } {
     let _ = try std.sys.Stdio.write_out("  ortho inspect <file.ortho.json>\n")
     let _ = try std.sys.Stdio.write_out("  ortho lint <file.ortho.json>\n")
     let _ = try std.sys.Stdio.write_out("  ortho rab <file.ortho.json> [region]\n")
-    let _ = try std.sys.Stdio.write_out("  ortho export <file.ortho.json> <pdf|svg|png|dxf|csv> <out_file> [A4|A3]\n")
+    let _ = try std.sys.Stdio.write_out("  ortho export <file.ortho.json> <pdf|svg|png|dxf|csv|obj|glb> <out_file> [A4|A3]\n")
     let _ = try std.sys.Stdio.write_out("  ortho mcp\n")
 }
 
@@ -145,8 +145,20 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
                         std.sys.Stdio.write_out("Exported RAB CSV -> ${out_path} (${csv_s.len()} bytes)\n")?
                         0u8
                     }
+                    "obj" => {
+                        let obj_s = ortho_export.export_obj(doc)
+                        std.sys.write_text(out_path, obj_s)?
+                        std.sys.Stdio.write_out("Exported 3D OBJ -> ${out_path} (${obj_s.len()} bytes)\n")?
+                        0u8
+                    }
+                    "glb" => {
+                        let glb_b = ortho_export.export_glb(doc)
+                        std.sys.Fs.write(out_path, glb_b)?
+                        std.sys.Stdio.write_out("Exported 3D glTF 2.0 GLB -> ${out_path} (${glb_b.len()} bytes)\n")?
+                        0u8
+                    }
                     _ => {
-                        std.sys.Stdio.eprintln("Unknown format '${fmt}'. Expected pdf, svg, png, dxf, or csv.")
+                        std.sys.Stdio.eprintln("Unknown format '${fmt}'. Expected pdf, svg, png, dxf, csv, obj, or glb.")
                         2u8
                     }
                 }

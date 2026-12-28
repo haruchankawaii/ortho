@@ -278,3 +278,19 @@ pub fn wasm_export_csv(mut out: [u8], doc_bytes: [u8]) -> u32 {
     let csv_text = ortho_export.export_csv(doc, rooms.view_of(), rab)
     write_str(mut out, csv_text)
 }
+
+@export("ortho_wasm_export_obj")
+pub fn wasm_export_obj(mut out: [u8], doc_bytes: [u8]) -> u32 {
+    let src = std.text.from_utf8_lossy(doc_bytes)
+    let doc = ortho_core.PlanDoc.from_json(src) catch { _ => return 0u32 }
+    let obj_text = ortho_export.export_obj(doc)
+    write_str(mut out, obj_text)
+}
+
+@export("ortho_wasm_export_glb")
+pub fn wasm_export_glb(mut out: [u8], doc_bytes: [u8]) -> u32 {
+    let src = std.text.from_utf8_lossy(doc_bytes)
+    let doc = ortho_core.PlanDoc.from_json(src) catch { _ => return 0u32 }
+    let glb_bytes = ortho_export.export_glb(doc)
+    write_bytes(mut out, glb_bytes.view_of())
+}

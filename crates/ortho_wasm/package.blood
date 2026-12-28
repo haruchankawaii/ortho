@@ -14,6 +14,8 @@ Package {
             "ortho_wasm_export_png",
             "ortho_wasm_export_dxf",
             "ortho_wasm_export_csv",
+            "ortho_wasm_export_obj",
+            "ortho_wasm_export_glb",
         ]
     }
     deps: [

@@ -60,14 +60,14 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Upgrade Paket Tukang PDF 1.7 menjadi **4 Lembar** (`Lembar 4/4: Tampak Depan & Potongan A-A`) + validasi `pkg/pdf`.
 
 ### #008 — Milestone 2.2: Ekspor 3D Nyata (`.OBJ` / `.GLB`) + Simulasi Matahari ISO 2.5D
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Generator mesh 3D pure-Blood (`crates/ortho_export/mesh3d.blood`) dengan bukaan pintu/jendela berlubang nyata (sill, lintel, kaca, kolom, plat lantai, atap).
-  - [ ] Ekspor **Wavefront `.OBJ`** dan **Binary glTF 2.0 `.GLB`** di CLI, Wasm, MCP, dan tombol Web Studio.
-  - [ ] Simulasi **Matahari & Bayangan** (`07:00`–`17:00` + arah Utara `north_deg`) di mode **ISO 2.5D**.
+  - [x] Generator mesh 3D pure-Blood (`crates/ortho_export/mesh3d.blood`) dengan bukaan pintu/jendela berlubang nyata (sill, lintel, kaca, kolom, plat lantai, atap).
+  - [x] Ekspor **Wavefront `.OBJ`** dan **Binary glTF 2.0 `.GLB`** di CLI, Wasm, MCP, dan tombol Web Studio (`3D GLB` / `OBJ`).
+  - [x] Simulasi **Matahari & Bayangan** (`07:00`–`17:00` + arah Utara `U:0°/90°/180°/270°`) di mode **ISO 2.5D**.
 
 ### #009 — Milestone 2.3: Impor & Tracing Denah (`Image Trace` + `Import DXF R12`)
-- **Status:** Planned
+- **Status:** In Progress
 - **Target:**
   - [ ] Parser **DXF R12 Importer** (`crates/ortho_geom/dxf_import.blood`) membaca segmen dinding `LINE` langsung ke wall-graph planar Ortho + uji round-trip DXF.
   - [ ] **Image Underlay & Kalibrasi Skala 2-Titik (`TRACE`)** di Web Studio (unggah PNG/JPG denah, klik 2 titik + panjang cm, slider opasitas).

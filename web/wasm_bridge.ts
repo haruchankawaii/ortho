@@ -275,6 +275,8 @@ interface OrthoExports {
   ortho_wasm_export_png: WasmFn
   ortho_wasm_export_dxf: WasmFn
   ortho_wasm_export_csv: WasmFn
+  ortho_wasm_export_obj: WasmFn
+  ortho_wasm_export_glb: WasmFn
 }
 
 const OUT_CAP = 6 * 1024 * 1024  // 6 MiB output buffer (fits high-DPI PNG & multi-page PDF)
@@ -362,5 +364,13 @@ export class OrthoEngine {
 
   exportCsv(doc: PlanDoc): string {
     return this.dec.decode(this.callRaw(this.api.ortho_wasm_export_csv, JSON.stringify(doc)))
+  }
+
+  exportObj(doc: PlanDoc): string {
+    return this.dec.decode(this.callRaw(this.api.ortho_wasm_export_obj, JSON.stringify(doc)))
+  }
+
+  exportGlb(doc: PlanDoc): Uint8Array {
+    return this.callRaw(this.api.ortho_wasm_export_glb, JSON.stringify(doc))
   }
 }

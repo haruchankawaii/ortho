@@ -191,7 +191,17 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
                         std.sys.write_text(a.out_path, text)?
                         mcp.Tool.Result.text("Exported RAB & BOQ CSV to ${a.out_path}.")
                     }
-                    _ => mcp.Tool.Result.error("Unsupported format '${a.format}'. Use pdf, svg, png, dxf, or csv.")
+                    "obj" => {
+                        let text = ortho_export.export_obj(doc)
+                        std.sys.write_text(a.out_path, text)?
+                        mcp.Tool.Result.text("Exported 3D Wavefront OBJ to ${a.out_path}.")
+                    }
+                    "glb" => {
+                        let bytes = ortho_export.export_glb(doc)
+                        std.sys.Fs.write(a.out_path, bytes)?
+                        mcp.Tool.Result.text("Exported 3D glTF 2.0 GLB to ${a.out_path}.")
+                    }
+                    _ => mcp.Tool.Result.error("Unsupported format '${a.format}'. Use pdf, svg, png, dxf, csv, obj, or glb.")
                 }
             } catch {
                 _ => mcp.Tool.Result.error("Failed to export plan.")
