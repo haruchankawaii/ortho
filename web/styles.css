@@ -1357,6 +1357,68 @@ button:active { transform: translateY(0.5px); }
   border: 1px solid var(--rule-strong);
 }
 
+.btn-copilot {
+  padding: 3px 8px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  background: var(--accent);
+  color: #FFFFFF;
+  border: 1px solid var(--accent);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.btn-copilot:hover { background: var(--accent-hover); }
+.copilot-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.copilot-chip {
+  padding: 4px 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--paper);
+  border: 1px solid var(--rule-strong);
+  color: var(--ink);
+}
+.copilot-chip:hover { background: var(--ink); color: #FFFFFF; }
+.copilot-preview { margin-top: 12px; }
+.copilot-diff-card {
+  border: 1px solid var(--rule-strong);
+  background: var(--paper);
+  padding: 12px;
+}
+.copilot-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.copilot-kpi {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  padding: 8px 10px;
+}
+.copilot-kpi .k { font-size: 9.5px; color: var(--muted); font-weight: 700; letter-spacing: 0.06em; }
+.copilot-kpi .v { font-size: 13.5px; font-weight: 800; margin-top: 2px; }
+.copilot-kpi .v.up { color: var(--accent); }
+.copilot-kpi .v.down { color: var(--ok); }
+.copilot-steps {
+  list-style: none;
+  margin: 8px 0 12px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.copilot-steps li {
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  padding: 5px 9px;
+  font-size: 12px;
+}
+
 #layer-climate.active { background: var(--ok); color: #FFFFFF; border-color: var(--ok); }
 .climate-row {
   display: flex;

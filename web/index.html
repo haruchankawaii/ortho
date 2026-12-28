@@ -613,6 +613,7 @@
     <!-- Bottom Swiss Telemetry & Command Line -->
     <footer class="cmdbar">
       <div class="cmd-input-wrap">
+        <button id="btn-copilot" type="button" class="btn-copilot mono" title="Smart Copilot Drawer — Perintah Bahasa Alami dengan Preview Diff &amp; Delta RAB (Ctrl+K)">AI COPILOT</button>
         <label for="cmd-input" class="cmd-prompt mono">CMD &gt;</label>
         <input
           id="cmd-input"
@@ -705,6 +706,33 @@
           <button id="btn-rev-save" type="button" class="btn-ink mono">+ Simpan Snapshot Revisi</button>
         </div>
         <div id="rev-list" class="proj-list"></div>
+      </div>
+    </div>
+
+    <!-- Smart Copilot Command Drawer with Diff & RAB Preview Modal (#039) -->
+    <div id="copilot-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="copilot-modal-title">
+      <div class="modal-box">
+        <div class="modal-head">
+          <div>
+            <div class="micro-label mono">00 / DETERMINISTIC ARCHITECTURAL COPILOT</div>
+            <h2 id="copilot-modal-title" class="modal-title">Smart Copilot — Bahasa Alami &rarr; Diff &amp; Delta RAB</h2>
+          </div>
+          <button id="btn-copilot-close" type="button" class="btn-outline mono" aria-label="Tutup Copilot">ESC / X</button>
+        </div>
+
+        <div class="copilot-chips mono" aria-label="Contoh perintah cepat">
+          <button type="button" class="copilot-chip" data-prompt="Ganti atap miring charcoal + pasang kanopi carport">Atap Miring + Kanopi</button>
+          <button type="button" class="copilot-chip" data-prompt="Ubah dinding depan jadi batu andesit + lantai kamar parket oak">Andesit + Parket Oak</button>
+          <button type="button" class="copilot-chip" data-prompt="Pasang roster + ubah dinding depan kisi kayu + wilayah bali">Roster + Kisi Kayu + Bali</button>
+          <button type="button" class="copilot-chip" data-prompt="Buat rumah 7x13 3 kamar 2 lantai atap limasan">Buat Rumah 7x13 3KT 2Lt</button>
+        </div>
+
+        <div class="proj-bar" style="margin-top:10px">
+          <input id="copilot-input" type="text" placeholder="Ketik instruksi: mis. 'ganti atap miring charcoal + pasang kanopi carport + lantai kamar parket'..." />
+          <button id="btn-copilot-sim" type="button" class="btn-ink mono">Simulasikan Diff</button>
+        </div>
+
+        <div id="copilot-preview" class="copilot-preview"></div>
       </div>
     </div>
   </div>

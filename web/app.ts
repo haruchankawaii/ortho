@@ -1,5 +1,6 @@
 import { OrthoEngine, PlanDoc, EvalSnapshot, PtMm, SnapResult, GeneratedVariantOut } from "./wasm_bridge"
 import { OrthoViewer3D } from "./viewer3d"
+import { CopilotPlanResult, formatCopilotDelta, simulateCopilotPrompt } from "./copilot"
 
 type Tool =
   | "select"
@@ -4682,6 +4683,17 @@ function bindEvents() {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); doUndo(); return }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); doRedo(); return }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); void saveProjectToDisk(e.shiftKey); return }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault()
+      $("copilot-modal").classList.remove("hidden")
+      setTimeout(() => $<HTMLInputElement>("copilot-input").focus(), 10)
+      return
+    }
+
+    if (e.key === "Escape" && !$("copilot-modal").classList.contains("hidden")) {
+      $("copilot-modal").classList.add("hidden")
+      return
+    }
 
     if (e.key === "Escape" && !$("gen-modal").classList.contains("hidden")) {
       $("gen-modal").classList.add("hidden")
@@ -5107,6 +5119,79 @@ function bindEvents() {
   $("btn-generator").onclick = openGenModal
   $("btn-gen-close").onclick = closeGenModal
   $("btn-gen-run").onclick = runGeneratorPreview
+
+  // Smart Copilot Command Drawer with Diff & RAB Preview (#039)
+  let lastCopilotPlan: CopilotPlanResult | null = null
+  const openCopilotModal = () => {
+    $("copilot-modal").classList.remove("hidden")
+    setTimeout(() => $<HTMLInputElement>("copilot-input").focus(), 10)
+  }
+  const closeCopilotModal = () => $("copilot-modal").classList.add("hidden")
+  const runCopilotSim = () => {
+    const prompt = $<HTMLInputElement>("copilot-input").value.trim()
+    const outEl = $("copilot-preview")
+    const res = simulateCopilotPrompt(prompt, doc, snap, engine, normalizeDoc)
+    lastCopilotPlan = res.ok ? res : null
+    if (!res.ok || !res.afterSnap) {
+      outEl.innerHTML = `<div class="lint-card Warning">${res.summary}</div>`
+      return
+    }
+    const deltaCls = res.deltaRabIdr > 0 ? "up" : res.deltaRabIdr < 0 ? "down" : ""
+    const climBefore = res.beforeSnap.climate?.overall_score ?? 0
+    const climAfter = res.afterSnap.climate?.overall_score ?? 0
+    outEl.innerHTML = `
+      <div class="copilot-diff-card">
+        <div class="copilot-kpi-row mono">
+          <div class="copilot-kpi">
+            <div class="k">SELISIH RAB (DELTA)</div>
+            <div class="v ${deltaCls}">${formatCopilotDelta(res.deltaRabIdr)}</div>
+            <div class="climate-sub">${res.beforeSnap.rab.total_formatted} &rarr; ${res.afterSnap.rab.total_formatted}</div>
+          </div>
+          <div class="copilot-kpi">
+            <div class="k">AUDIT &amp; PBG</div>
+            <div class="v">${res.afterSnap.lint.error_count} ERR · ${res.afterSnap.pbg.passed ? "PBG LULUS" : "CEK PBG"}</div>
+            <div class="climate-sub">Luas ${(res.afterSnap.rab.total_floor_m2_x100 / 100).toFixed(1)} m2</div>
+          </div>
+          <div class="copilot-kpi">
+            <div class="k">SKOR IKLIM TROPIS</div>
+            <div class="v">${climBefore} &rarr; ${climAfter}/100</div>
+            <div class="climate-sub">Ventilasi silang ${res.afterSnap.climate?.cross_vent_rooms ?? 0}/${res.afterSnap.climate?.total_rooms ?? 0}</div>
+          </div>
+        </div>
+        <div class="micro-label mono">RENCANA AKSI (${res.steps.length} PERUBAHAN ATOMIK)</div>
+        <ul class="copilot-steps">${res.steps.map(st => `<li>${st}</li>`).join("")}</ul>
+        <div class="prop-row-2">
+          <button id="btn-copilot-apply" type="button" class="btn-vermilion mono">Terapkan Perubahan (1 Undo)</button>
+          <button id="btn-copilot-discard" type="button" class="btn-outline mono">Batal</button>
+        </div>
+      </div>
+    `
+    const bApp = document.getElementById("btn-copilot-apply")
+    if (bApp) {
+      bApp.onclick = () => {
+        if (!lastCopilotPlan?.previewDoc) return
+        clearSelection()
+        commitDoc(lastCopilotPlan.previewDoc, `Copilot diterapkan: ${lastCopilotPlan.summary}`)
+        fitToView()
+        closeCopilotModal()
+      }
+    }
+    const bDisc = document.getElementById("btn-copilot-discard")
+    if (bDisc) bDisc.onclick = closeCopilotModal
+  }
+  $("btn-copilot").onclick = openCopilotModal
+  $("btn-copilot-close").onclick = closeCopilotModal
+  $("btn-copilot-sim").onclick = runCopilotSim
+  $<HTMLInputElement>("copilot-input").addEventListener("keydown", e => {
+    if (e.key === "Enter") { e.preventDefault(); runCopilotSim() }
+    else if (e.key === "Escape") { e.preventDefault(); closeCopilotModal() }
+  })
+  document.querySelectorAll<HTMLButtonElement>(".copilot-chip").forEach(btn => {
+    btn.onclick = () => {
+      $<HTMLInputElement>("copilot-input").value = btn.dataset.prompt || ""
+      runCopilotSim()
+    }
+  })
   $("gen-modal").addEventListener("click", e => {
     if (e.target === $("gen-modal")) closeGenModal()
   })

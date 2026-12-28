@@ -260,9 +260,9 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Buka/simpan langsung ke file lokal `.ortho.json` via File System Access API (`Ctrl+S` menimpa file proyek langsung, `Ctrl+Shift+S` Save As, dengan fallback otomatis) + launcher desktop native Windows (`Ortho.bat` + `scripts/Ortho-Desktop.ps1` mode jendela `--app` mandiri).
 
 ### #039 — Milestone 11.2: Smart Copilot Command Drawer (Bahasa Alami → Diff & Delta RAB)
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Panel perintah bahasa alami di Web Studio yang merangkai perintah `EditCmd` deterministik lengkap dengan preview perubahan & selisih RAB sebelum diterapkan.
+  - [x] Panel perintah bahasa alami (`web/copilot.ts`, tombol `AI COPILOT` / `Ctrl+K`) di Web Studio yang merangkai perintah `EditCmd` deterministik pada sandbox `PlanDoc` lengkap dengan preview rencana aksi, skor Iklim/PBG, & selisih RAB (`+Rp`/`-Rp`) sebelum diterapkan dalam 1 langkah Undo.
 
 ### #040 — Milestone 11.3: Verifikasi Menyeluruh & Rilis Ortho v2.0.0
 - **Status:** Planned
