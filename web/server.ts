@@ -10,6 +10,7 @@ const MIME: Record<string, string> = {
   ".ts": "application/javascript; charset=utf-8",
   ".wasm": "application/wasm",
   ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
 }
@@ -46,12 +47,12 @@ const server = Bun.serve({
       const f = Bun.file(filePath)
       if (await f.exists()) {
         const ext = filePath.slice(filePath.lastIndexOf("."))
-        return new Response(f, {
-          headers: {
-            "Content-Type": MIME[ext] ?? "application/octet-stream",
-            "Cache-Control": "no-store",
-          },
-        })
+        const headers: Record<string, string> = {
+          "Content-Type": MIME[ext] ?? "application/octet-stream",
+          "Cache-Control": pathname === "/sw.js" ? "no-cache" : "no-store",
+        }
+        if (pathname === "/sw.js") headers["Service-Worker-Allowed"] = "/"
+        return new Response(f, { headers })
       }
     }
     return new Response("Not Found", { status: 404 })

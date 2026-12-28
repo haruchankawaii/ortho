@@ -79,10 +79,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] **Komparasi Varian RAB (Baseline A vs Saat Ini B)** di tab RAB Web Studio dengan selisih biaya Rupiah per item & grand total (persisted di `localStorage`).
 
 ### #011 — Milestone 2.5: Offline-First PWA & Release Packaging
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Web App Manifest (`manifest.webmanifest`), SVG icon, dan Service Worker (`sw.js`) untuk instalasi offline PWA.
-  - [ ] Skrip build rilis otomatis (`scripts/build-release.ps1`) + pembaruan `README.md`.
+  - [x] Web App Manifest (`web/manifest.webmanifest`), ikon vektor Swiss (`web/icon.svg`), dan Service Worker offline-first (`web/sw.js`) untuk instalasi PWA & eksekusi Wasm lokal tanpa internet.
+  - [x] Skrip build rilis otomatis (`scripts/build-release.ps1`) memaketkan `release/ortho-v0.2.0-windows-x64.zip` + SHA-256, serta pembaruan `README.md` & `MCP.md`.
 
 ---
 

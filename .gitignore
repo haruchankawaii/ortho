@@ -2,6 +2,7 @@
 .blood/
 target/
 dist/
+release/
 
 # Compiled Web Studio bundles (regenerated via blood build & bun web/server.ts)
 web/public/

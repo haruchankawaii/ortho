@@ -1,7 +1,7 @@
 # Ortho AI Copilot — Panduan Integrasi MCP (`ortho mcp`)
 
 **Ortho** menyertakan server **Model Context Protocol (MCP)** bawaan berbasis stdio (`pkg/mcp` + `pkg/mcp/stdio` di Blood).
-Dengan `ortho mcp`, agen AI (Claude Desktop, Cursor, Antigravity, dll.) dapat membuat denah rumah dari nol, mengedit dinding/kolom/bukaan/MEP/lantai, memverifikasi kelayakan arsitektur hingga `0 error`, menghitung RAB presisi Rupiah, dan mengekspor **Paket Tukang 3 Lembar PDF + CSV Excel** secara langsung.
+Dengan `ortho mcp`, agen AI (Claude Desktop, Cursor, Antigravity, dll.) dapat membuat denah rumah dari nol atau menghasilkan 3 variasi parametrik otomatis, mengedit dinding/kolom/bukaan/MEP/lantai/atap, memverifikasi kelayakan arsitektur hingga `0 error`, menghitung RAB presisi Rupiah, dan mengekspor **Paket Tukang 4 Lembar PDF + CSV Excel + 3D `.GLB`/`.OBJ`** secara langsung.
 
 ---
 
@@ -43,11 +43,12 @@ Ganti `C:\\Path\\To\\ortho\\dist\\ortho.exe` dengan path absolut binary `ortho.e
 | Tool | Fungsi | Argumen Utama |
 |---|---|---|
 | `plan_preset` | Buat dokumen `.ortho.json` dari preset (`tipe45`, `tipe70`, `tipe36`, `studio`, `empty`) | `preset`, `out_path` |
+| `plan_generate` | Hasilkan 3 variasi denah parametrik valid (`0 ERR`) dari ukuran lahan, kamar, lantai, & carport, lalu simpan variasi terpilih | `lot_width_mm`, `lot_depth_mm`, `bedrooms`, `floors`, `has_carport?`, `zone?`, `variant_index?`, `out_path` |
 | `plan_inspect` | Inspeksi lengkap: info lantai, daftar ruang (`m2`), hasil linter `ARCH001`–`ARCH008`, & rincian RAB | `path` |
-| `plan_apply` | Terapkan satu perintah `EditCmd` secara deterministik (dinding, persegi, fillet, mirror, kolom, bukaan, furnitur, MEP, harga kustom, multi-lantai) | `path`, `cmd` |
+| `plan_apply` | Terapkan satu perintah `EditCmd` secara deterministik (dinding, persegi, fillet, mirror, kolom, bukaan, furnitur, MEP, atap, harga kustom, multi-lantai) | `path`, `cmd` |
 | `plan_lint` | Jalankan audit arsitektur & MEP (`ARCH001`–`ARCH008`) | `path` |
 | `plan_rab` | Hitung estimasi RAB lintas lantai (opsional override `zone`: `jabodetabek`, `jateng`, `jatim`, `bali`, `sumatera`) | `path`, `zone?` |
-| `plan_export` | Ekspor **Paket Tukang**: `pdf` (3 lembar A4/A3), `png` (HD 2400px), `svg`, `dxf` (R12), `csv` (Excel/Sheets) | `path`, `format`, `out_path`, `paper?` |
+| `plan_export` | Ekspor **Paket Tukang & 3D**: `pdf` (4 lembar A4/A3 termasuk Tampak/Potongan), `png` (HD 2400px), `svg`, `dxf` (R12), `csv` (Excel/Sheets), `obj` (3D Wavefront), `glb` (3D glTF 2.0 PBR) | `path`, `format`, `out_path`, `paper?` |
 
 ---
 

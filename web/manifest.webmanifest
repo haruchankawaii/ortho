@@ -1,0 +1,20 @@
+{
+  "name": "Ortho — Architectural CAD, Live RAB & Linter",
+  "short_name": "Ortho",
+  "description": "Offline-first 2D/2.5D architectural drafting studio with Semantic Wall-Graph, Live Parametric RAB, Auto-Elevation/Section, 3D GLB/OBJ export, and Blood WebAssembly kernel.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#F4F4F0",
+  "theme_color": "#111111",
+  "categories": ["productivity", "design", "utilities"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

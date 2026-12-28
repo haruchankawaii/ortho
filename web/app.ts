@@ -3328,7 +3328,10 @@ async function boot() {
     renderToolOptions()
     recomputeAndRender()
     fitToView()
-    setFeedback("Ortho siap (Blood Wasm aktif).")
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {})
+    }
+    setFeedback("Ortho v0.2 siap (Blood Wasm + Offline PWA aktif).")
   } catch (err) {
     setFeedback(`Gagal memuat ortho.wasm: ${err}`, true)
     console.error(err)
