@@ -377,6 +377,66 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         })
     }
 
+    // 5b. Ground-floor Foundation works (Galian Tanah, Urugan Pasir/Aanstamping, Batu Kali & Footplat)
+    let ground_footplats: i64 = 0
+    if floor_count > 0 {
+        let is_multi = floor_count >= 2
+        for c in floor_docs[0].columns {
+            if is_multi || (c.kind is .Struktur200 | .Struktur250) {
+                ground_footplats += 1
+            }
+        }
+    }
+    if sloof_len_mm > 0 {
+        let fnd_len_m = decimal.Decimal.from_i64(sloof_len_mm).div_rounded(thousand, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
+
+        // Galian tanah: 0.80m wide x 0.80m deep = 0.64 m3 per m'
+        let c_gal = decimal.Decimal.from_i64_scale(64, 2u8) catch { _ => decimal.Decimal.ONE }
+        let vol_gal = fnd_len_m.mul_rounded(c_gal, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
+        let (ig, ig_def, ig_ov) = resolve_item(doc, "fnd_galian", zone)
+        let sub_g = calc_idr(vol_gal, ig.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(sub_g))
+        lines.push(RabLine {
+            category: ig.category, sku: ig.sku, label: ig.label, qty_display: vol_gal.to_str(),
+            unit: ig.unit, unit_price_idr: ig.unit_price_idr, default_unit_price_idr: ig_def,
+            is_overridden: ig_ov, subtotal_idr: sub_g, subtotal_formatted: format_idr(sub_g),
+        })
+
+        // Urugan pasir + aanstamping: 0.80m x 0.20m = 0.16 m3 per m'
+        let c_pas = decimal.Decimal.from_i64_scale(16, 2u8) catch { _ => decimal.Decimal.ONE }
+        let vol_pas = fnd_len_m.mul_rounded(c_pas, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
+        let (ip, ip_def, ip_ov) = resolve_item(doc, "fnd_urugan_pasir", zone)
+        let sub_p = calc_idr(vol_pas, ip.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(sub_p))
+        lines.push(RabLine {
+            category: ip.category, sku: ip.sku, label: ip.label, qty_display: vol_pas.to_str(),
+            unit: ip.unit, unit_price_idr: ip.unit_price_idr, default_unit_price_idr: ip_def,
+            is_overridden: ip_ov, subtotal_idr: sub_p, subtotal_formatted: format_idr(sub_p),
+        })
+
+        // Pasangan Batu Kali (trapezoid 0.30 top / 0.70 base x 0.70m height = 0.35 m3 per m')
+        let c_bk = decimal.Decimal.from_i64_scale(35, 2u8) catch { _ => decimal.Decimal.ONE }
+        let vol_bk = fnd_len_m.mul_rounded(c_bk, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
+        let (ib, ib_def, ib_ov) = resolve_item(doc, "fnd_batu_kali", zone)
+        let sub_b = calc_idr(vol_bk, ib.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(sub_b))
+        lines.push(RabLine {
+            category: ib.category, sku: ib.sku, label: ib.label, qty_display: vol_bk.to_str(),
+            unit: ib.unit, unit_price_idr: ib.unit_price_idr, default_unit_price_idr: ib_def,
+            is_overridden: ib_ov, subtotal_idr: sub_b, subtotal_formatted: format_idr(sub_b),
+        })
+    }
+    if ground_footplats > 0 {
+        let (ifp, ifp_def, ifp_ov) = resolve_item(doc, "fnd_footplat", zone)
+        let sub_fp = calc_idr(decimal.Decimal.from_i64(ground_footplats), ifp.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(sub_fp))
+        lines.push(RabLine {
+            category: ifp.category, sku: ifp.sku, label: ifp.label, qty_display: "${ground_footplats}",
+            unit: ifp.unit, unit_price_idr: ifp.unit_price_idr, default_unit_price_idr: ifp_def,
+            is_overridden: ifp_ov, subtotal_idr: sub_fp, subtotal_formatted: format_idr(sub_fp),
+        })
+    }
+
     // 6. Structural beams (Sloof ground floor + Ring Balok all floors + Dak Beton upper floors)
     if sloof_len_mm > 0 {
         let sloof_m = decimal.Decimal.from_i64(sloof_len_mm).div_rounded(thousand, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }

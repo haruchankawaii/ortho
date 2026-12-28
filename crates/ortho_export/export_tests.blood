@@ -10,10 +10,10 @@ test "exported PDF 1.7 passes pkg/pdf structural check and text extraction" {
 
     let parsed = pdf.parse_doc(pdf_bytes.view_of())?
     let summary = pdf.check_doc(pdf_bytes.view_of(), mut parsed)?
-    assert summary.pages == 4
+    assert summary.pages == 5
 
     let pages = pdf.collect_pages(pdf_bytes.view_of(), mut parsed)?
-    assert pages.len() == 4
+    assert pages.len() == 5
 
     let text_buf = std.bytes.Bytes.new()
     pdf.extract_all_text(pdf_bytes.view_of(), mut parsed, pages.view_of(), mut text_buf)?
@@ -24,6 +24,7 @@ test "exported PDF 1.7 passes pkg/pdf structural check and text extraction" {
     assert extracted.contains("ORTHO MEP PLAN")
     assert extracted.contains("TAMPAK DEPAN")
     assert extracted.contains("POTONGAN A-A")
+    assert extracted.contains("ORTHO FOUNDATION")
     assert extracted.contains("Rp ")
 }
 
@@ -59,6 +60,8 @@ test "exported DXF R12 contains standard CAD sections and entities" {
     assert dxf.contains("A-WALL")
     assert dxf.contains("A-DOOR")
     assert dxf.contains("S-COLS")
+    assert dxf.contains("S-GRID")
+    assert dxf.contains("S-FNDN")
     assert dxf.contains("A-NOTE")
     assert dxf.contains("E-LITE")
     assert dxf.contains("P-WATR")
@@ -107,4 +110,20 @@ test "exported 3D OBJ and binary glTF 2.0 GLB produce valid watertight multi-sto
     let json_text = std.text.from_utf8_lossy(glb.view_of()[20..(20 + jlen)])
     assert json_text.contains("\"version\":\"2.0\"")
     assert json_text.contains("OrthoBuilding")
+}
+
+test "structural grid axes and foundation plan derive A-B-C / 1-2-3 and footplats cleanly" {
+    let d45 = ortho_core.preset_tipe45()
+    let f45 = build_foundation_plan(d45)
+    assert f45.x_axes.len() >= 3
+    assert f45.x_axes[0].label == "A"
+    assert f45.y_axes.len() >= 4
+    assert f45.y_axes[0].label == "1"
+    assert f45.strips.len() >= 8
+    assert f45.total_strip_len_mm > 20_000
+
+    let d70 = ortho_core.preset_tipe70_2lt()
+    let f70 = build_foundation_plan(d70)
+    assert f70.footplat_count >= 8
+    assert f70.footplats[0].label == "FP1"
 }

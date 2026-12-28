@@ -180,6 +180,34 @@ export interface ElevationPack {
   section_aa: ElevationDrawing
 }
 
+export interface GridAxis {
+  label: string
+  coord_mm: number
+  start_mm: number
+  end_mm: number
+  is_vertical: boolean
+}
+export interface StripFooting {
+  a: PtMm
+  b: PtMm
+  width_mm: number
+  sloof_w_mm: number
+}
+export interface Footplat {
+  pos: PtMm
+  width_mm: number
+  depth_mm: number
+  label: string
+}
+export interface FoundationPlan {
+  x_axes: GridAxis[]
+  y_axes: GridAxis[]
+  strips: StripFooting[]
+  footplats: Footplat[]
+  total_strip_len_mm: number
+  footplat_count: number
+}
+
 export interface EvalSnapshot {
   rev: number
   bounds: { min_x: number; min_y: number; max_x: number; max_y: number }
@@ -204,6 +232,7 @@ export interface EvalSnapshot {
   underlay_columns: Column[]
   floors_iso: FloorIsoData[]
   elevation: ElevationPack
+  foundation: FoundationPlan
   rooms: RoomFace[]
   auto_dims: {
     a: PtMm

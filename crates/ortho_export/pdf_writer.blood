@@ -120,7 +120,7 @@ priv fn build_sheet1_stream(
     let oy = vp_y0 + (vp_h - w_span_y * pt_per_mm) * 0.5
     let xf = PdfXform { ox, oy, w_min_x, w_min_y, pt_per_mm }
 
-    // 1. Subtle 1m lot grid
+    // 1. Subtle 1m lot grid + Structural Grid As (A-B-C top / 1-2-3 right)
     s.push_str("0.88 0.90 0.92 RG 0.35 w\n")
     let gx: i64 = 0
     while gx <= doc.lot_width_mm {
@@ -131,6 +131,29 @@ priv fn build_sheet1_stream(
     while gy <= doc.lot_depth_mm {
         pdf_line(mut s, xf.x(0.0), xf.y(gy.to_f64()), xf.x(doc.lot_width_mm.to_f64()), xf.y(gy.to_f64()))
         gy += 1000
+    }
+    let s1_fnd = build_foundation_plan(doc)
+    for ax in s1_fnd.x_axes {
+        let px = xf.x(ax.coord_mm.to_f64())
+        let py0 = xf.y(ax.start_mm.to_f64())
+        let py1 = xf.y(ax.end_mm.to_f64())
+        s.push_str("0.72 0.75 0.80 RG 0.4 w [6 3 1.5 3] 0 d\n")
+        pdf_line(mut s, px, py0, px, py1)
+        s.push_str("[] 0 d 1 1 1 rg 0.08 0.10 0.14 RG 0.7 w\n")
+        pdf_rect(mut s, px - 6.0, py1, 12.0, 12.0, "B")
+        s.push_str("0.08 0.10 0.14 rg\n")
+        pdf_text(mut s, "F2", 6.8, px - 2.6, py1 + 3.2, ax.label)
+    }
+    for ay in s1_fnd.y_axes {
+        let py = xf.y(ay.coord_mm.to_f64())
+        let px0 = xf.x(ay.start_mm.to_f64())
+        let px1 = xf.x(ay.end_mm.to_f64())
+        s.push_str("0.72 0.75 0.80 RG 0.4 w [6 3 1.5 3] 0 d\n")
+        pdf_line(mut s, px0, py, px1, py)
+        s.push_str("[] 0 d 1 1 1 rg 0.08 0.10 0.14 RG 0.7 w\n")
+        pdf_rect(mut s, px1, py - 6.0, 12.0, 12.0, "B")
+        s.push_str("0.08 0.10 0.14 rg\n")
+        pdf_text(mut s, "F2", 6.8, px1 + 3.8, py - 2.4, ay.label)
     }
 
     // 2. Room subtle fills
@@ -361,7 +384,7 @@ priv fn build_sheet1_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 11.5, sb_x + 10.0, top_y - 17.0, "ORTHO BLUEPRINT")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 7.0, sb_x + 10.0, top_y - 30.0, "LEMBAR 1/4 - DENAH KERJA")
+    pdf_text(mut s, "F1", 7.0, sb_x + 10.0, top_y - 30.0, "LEMBAR 1/5 - DENAH KERJA")
 
     // Project fields
     let cur_y = top_y - 54.0
@@ -430,7 +453,7 @@ priv fn build_sheet2_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 13.0, margin + 16.0, top_y - 20.0, "ORTHO - JADWAL PINTU/JENDELA & ESTIMASI RAB")
     s.push_str("0.72 0.78 0.86 rg\n")
-    pdf_text(mut s, "F1", 8.5, margin + 16.0, top_y - 34.0, "Proyek: ${doc.title}  |  Wilayah Harga: ${rab.zone_label}  |  Lembar 2/4")
+    pdf_text(mut s, "F1", 8.5, margin + 16.0, top_y - 34.0, "Proyek: ${doc.title}  |  Wilayah Harga: ${rab.zone_label}  |  Lembar 2/5")
 
     // Section 1: Jadwal Pintu & Jendela
     let y = top_y - 68.0
@@ -479,8 +502,8 @@ priv fn build_sheet2_stream(
     pdf_text(mut s, "F2", 7.8, margin + 540.0, y + 1.0, "SUBTOTAL")
     y -= 15.0
 
-    let row_step: f64 = if rab.lines.len() > 16 { 10.6 } else if rab.lines.len() > 11 { 12.2 } else { 15.0 }
-    let row_font: f64 = if rab.lines.len() > 16 { 6.8 } else if rab.lines.len() > 11 { 7.4 } else { 8.0 }
+    let row_step: f64 = if rab.lines.len() > 21 { 9.2 } else if rab.lines.len() > 16 { 10.4 } else if rab.lines.len() > 11 { 12.2 } else { 15.0 }
+    let row_font: f64 = if rab.lines.len() > 21 { 6.2 } else if rab.lines.len() > 16 { 6.7 } else if rab.lines.len() > 11 { 7.4 } else { 8.0 }
     for line in rab.lines {
         if y < margin + 42.0 { break }
         s.push_str("0.15 0.18 0.24 rg\n")
@@ -667,7 +690,7 @@ priv fn build_sheet3_mep_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 11.0, sb_x + 10.0, top_y - 17.0, "ORTHO MEP PLAN")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 6.8, sb_x + 10.0, top_y - 30.0, "LEMBAR 3/4 - DENAH KELISTRIKAN & PLUMBING")
+    pdf_text(mut s, "F1", 6.8, sb_x + 10.0, top_y - 30.0, "LEMBAR 3/5 - DENAH KELISTRIKAN & PLUMBING")
 
     let cy = top_y - 56.0
     s.push_str("0.06 0.08 0.12 rg\n")
@@ -838,7 +861,7 @@ priv fn build_sheet4_elevation_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 10.5, sb_x + 10.0, top_y - 17.0, "ORTHO ELEVATION")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 6.8, sb_x + 10.0, top_y - 30.0, "LEMBAR 4/4 - TAMPAK & POTONGAN")
+    pdf_text(mut s, "F1", 6.8, sb_x + 10.0, top_y - 30.0, "LEMBAR 4/5 - TAMPAK & POTONGAN")
 
     let cy = top_y - 58.0
     s.push_str("0.06 0.08 0.12 rg\n")
@@ -855,7 +878,192 @@ priv fn build_sheet4_elevation_stream(
     std.bytes.Bytes.into_vec(move s)
 }
 
-/// Emit a complete 4-page PDF 1.7 vector blueprint package ("Paket Tukang")
+/// Build Sheet 5 content stream: Foundation Plan (Batu Kali, Sloof 15x20, Footplat Cakar Ayam & Structural Grid As).
+priv fn build_sheet5_foundation_stream(
+    doc: ortho_core.PlanDoc,
+    pw_pt: f64,
+    ph_pt: f64,
+) -> Vec<u8> {
+    let s = std.bytes.Bytes.with_capacity(16_384)
+    let margin = 10.0 * MM_TO_PT
+    let sidebar_w = 68.0 * MM_TO_PT
+
+    s.push_str("0.07 0.09 0.15 RG 1.4 w\n")
+    pdf_rect(mut s, margin, margin, pw_pt - 2.0 * margin, ph_pt - 2.0 * margin, "S")
+    s.push_str("0.5 w\n")
+    pdf_rect(mut s, margin + 2.5, margin + 2.5, pw_pt - 2.0 * margin - 5.0, ph_pt - 2.0 * margin - 5.0, "S")
+
+    let vp_x0 = margin + 16.0
+    let vp_y0 = margin + 16.0
+    let vp_w = pw_pt - 2.0 * margin - sidebar_w - 28.0
+    let vp_h = ph_pt - 2.0 * margin - 32.0
+
+    let ground = if doc.floors.len() > 0 && doc.active_floor != 0 {
+        doc.doc_for_layer(doc.floors[0])
+    } else {
+        doc.clone()
+    }
+    let bounds = ortho_geom.doc_bounds(ground)
+    let pad_mm: f64 = 1800.0
+    let w_min_x = bounds.min_x.to_f64() - pad_mm
+    let w_min_y = bounds.min_y.to_f64() - pad_mm
+    let w_span_x = std.num.max<f64>(1000.0, (bounds.max_x - bounds.min_x).to_f64() + 2.0 * pad_mm)
+    let w_span_y = std.num.max<f64>(1000.0, (bounds.max_y - bounds.min_y).to_f64() + 2.0 * pad_mm)
+    let target_pt_per_mm = MM_TO_PT / doc.scale_denom.to_f64()
+    let fit_pt_per_mm = std.num.min<f64>(vp_w / w_span_x, vp_h / w_span_y)
+    let pt_per_mm = std.num.min<f64>(target_pt_per_mm, fit_pt_per_mm)
+    let ox = vp_x0 + (vp_w - w_span_x * pt_per_mm) * 0.5
+    let oy = vp_y0 + (vp_h - w_span_y * pt_per_mm) * 0.5
+    let xf = PdfXform { ox, oy, w_min_x, w_min_y, pt_per_mm }
+
+    let fnd = build_foundation_plan(doc)
+
+    // 1. Structural Grid Axes (A, B, C... & 1, 2, 3...) + inter-axis spacing dims
+    for ax in fnd.x_axes {
+        let px = xf.x(ax.coord_mm.to_f64())
+        let py0 = xf.y(ax.start_mm.to_f64())
+        let py1 = xf.y(ax.end_mm.to_f64())
+        s.push_str("0.65 0.68 0.72 RG 0.45 w [6 3 1.5 3] 0 d\n")
+        pdf_line(mut s, px, py0, px, py1)
+        s.push_str("[] 0 d 1 1 1 rg 0.08 0.10 0.14 RG 0.8 w\n")
+        pdf_rect(mut s, px - 6.5, py1, 13.0, 13.0, "B")
+        pdf_rect(mut s, px - 6.5, py0 - 13.0, 13.0, 13.0, "B")
+        s.push_str("0.08 0.10 0.14 rg\n")
+        pdf_text(mut s, "F2", 7.0, px - 2.6, py1 + 3.5, ax.label)
+        pdf_text(mut s, "F2", 7.0, px - 2.6, py0 - 9.5, ax.label)
+    }
+    if fnd.x_axes.len() >= 2 {
+        let dim_y = xf.y(fnd.x_axes[0].start_mm.to_f64()) - 21.0
+        s.push_str("0.20 0.24 0.30 RG 0.5 w\n")
+        for i in 0..(fnd.x_axes.len() - 1) {
+            let x0 = xf.x(fnd.x_axes[i].coord_mm.to_f64())
+            let x1 = xf.x(fnd.x_axes[i + 1].coord_mm.to_f64())
+            pdf_line(mut s, x0, dim_y, x1, dim_y)
+            let dmm = fnd.x_axes[i + 1].coord_mm - fnd.x_axes[i].coord_mm
+            s.push_str("0.08 0.10 0.14 rg\n")
+            pdf_text(mut s, "F1", 6.4, (x0 + x1) * 0.5 - 8.0, dim_y - 7.5, format_mm_as_m(dmm))
+        }
+    }
+    for ay in fnd.y_axes {
+        let py = xf.y(ay.coord_mm.to_f64())
+        let px0 = xf.x(ay.start_mm.to_f64())
+        let px1 = xf.x(ay.end_mm.to_f64())
+        s.push_str("0.65 0.68 0.72 RG 0.45 w [6 3 1.5 3] 0 d\n")
+        pdf_line(mut s, px0, py, px1, py)
+        s.push_str("[] 0 d 1 1 1 rg 0.08 0.10 0.14 RG 0.8 w\n")
+        pdf_rect(mut s, px0 - 13.0, py - 6.5, 13.0, 13.0, "B")
+        pdf_rect(mut s, px1, py - 6.5, 13.0, 13.0, "B")
+        s.push_str("0.08 0.10 0.14 rg\n")
+        pdf_text(mut s, "F2", 7.0, px0 - 9.2, py - 2.5, ay.label)
+        pdf_text(mut s, "F2", 7.0, px1 + 3.8, py - 2.5, ay.label)
+    }
+
+    // 2. Batu Kali Strip Footings (wide stone base) + Sloof 15x20 beam core
+    for st in fnd.strips {
+        let dx = (st.b.x - st.a.x).to_f64()
+        let dy = (st.b.y - st.a.y).to_f64()
+        let len = std.f64.sqrt(dx * dx + dy * dy)
+        if len < 1.0 { continue }
+        let nx = -dy / len
+        let ny = dx / len
+        let hw = st.width_mm.to_f64() * 0.5
+        let sw = st.sloof_w_mm.to_f64() * 0.5
+
+        // Outer Batu Kali strip (70cm wide)
+        s.push_str("0.92 0.91 0.88 rg 0.35 0.36 0.38 RG 0.65 w\n")
+        let c0x = xf.x(st.a.x.to_f64() + nx * hw)
+        let c0y = xf.y(st.a.y.to_f64() + ny * hw)
+        let c1x = xf.x(st.b.x.to_f64() + nx * hw)
+        let c1y = xf.y(st.b.y.to_f64() + ny * hw)
+        let c2x = xf.x(st.b.x.to_f64() - nx * hw)
+        let c2y = xf.y(st.b.y.to_f64() - ny * hw)
+        let c3x = xf.x(st.a.x.to_f64() - nx * hw)
+        let c3y = xf.y(st.a.y.to_f64() - ny * hw)
+        pdf_pt(mut s, c0x); s.push_byte(' '); pdf_pt(mut s, c0y); s.push_str(" m ")
+        pdf_pt(mut s, c1x); s.push_byte(' '); pdf_pt(mut s, c1y); s.push_str(" l ")
+        pdf_pt(mut s, c2x); s.push_byte(' '); pdf_pt(mut s, c2y); s.push_str(" l ")
+        pdf_pt(mut s, c3x); s.push_byte(' '); pdf_pt(mut s, c3y); s.push_str(" l h B\n")
+
+        // Inner Sloof 15x20 beam core
+        s.push_str("0.22 0.25 0.30 rg 0.08 0.10 0.14 RG 0.85 w\n")
+        let s0x = xf.x(st.a.x.to_f64() + nx * sw)
+        let s0y = xf.y(st.a.y.to_f64() + ny * sw)
+        let s1x = xf.x(st.b.x.to_f64() + nx * sw)
+        let s1y = xf.y(st.b.y.to_f64() + ny * sw)
+        let s2x = xf.x(st.b.x.to_f64() - nx * sw)
+        let s2y = xf.y(st.b.y.to_f64() - ny * sw)
+        let s3x = xf.x(st.a.x.to_f64() - nx * sw)
+        let s3y = xf.y(st.a.y.to_f64() - ny * sw)
+        pdf_pt(mut s, s0x); s.push_byte(' '); pdf_pt(mut s, s0y); s.push_str(" m ")
+        pdf_pt(mut s, s1x); s.push_byte(' '); pdf_pt(mut s, s1y); s.push_str(" l ")
+        pdf_pt(mut s, s2x); s.push_byte(' '); pdf_pt(mut s, s2y); s.push_str(" l ")
+        pdf_pt(mut s, s3x); s.push_byte(' '); pdf_pt(mut s, s3y); s.push_str(" l h B\n")
+    }
+
+    // 3. Footplat (Cakar Ayam) reinforced pads
+    for fp in fnd.footplats {
+        let fx = xf.x(fp.pos.x.to_f64())
+        let fy = xf.y(fp.pos.y.to_f64())
+        let fw = fp.width_mm.to_f64() * pt_per_mm
+        let fh = fp.depth_mm.to_f64() * pt_per_mm
+        s.push_str("0.98 0.90 0.88 rg 0.82 0.18 0.08 RG 1.0 w\n")
+        pdf_rect(mut s, fx - fw * 0.5, fy - fh * 0.5, fw, fh, "B")
+        s.push_str("0.82 0.18 0.08 RG 0.45 w\n")
+        pdf_line(mut s, fx - fw * 0.5, fy - fh * 0.5, fx + fw * 0.5, fy + fh * 0.5)
+        pdf_line(mut s, fx - fw * 0.5, fy + fh * 0.5, fx + fw * 0.5, fy - fh * 0.5)
+        s.push_str("0.82 0.18 0.08 rg\n")
+        pdf_text(mut s, "F2", 5.8, fx + fw * 0.5 + 2.0, fy + 2.0, fp.label)
+    }
+
+    // 4. Ground-floor column cores on top
+    s.push_str("0.04 0.05 0.08 rg\n")
+    for col in ground.columns {
+        let cx = xf.x(col.pos.x.to_f64())
+        let cy = xf.y(col.pos.y.to_f64())
+        let cw = std.num.max<f64>(3.2, col.width_mm.to_f64() * pt_per_mm)
+        let ch = std.num.max<f64>(3.2, col.depth_mm.to_f64() * pt_per_mm)
+        pdf_rect(mut s, cx - cw * 0.5, cy - ch * 0.5, cw, ch, "f")
+    }
+
+    // 5. Right-hand Foundation Title Block
+    let sb_x = pw_pt - margin - sidebar_w
+    let sb_y = margin + 2.5
+    let sb_h = ph_pt - 2.0 * margin - 5.0
+    s.push_str("0.97 0.98 0.99 rg 0.10 0.12 0.18 RG 0.9 w\n")
+    pdf_rect(mut s, sb_x, sb_y, sidebar_w - 2.5, sb_h, "B")
+
+    let top_y = sb_y + sb_h
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_rect(mut s, sb_x, top_y - 38.0, sidebar_w - 2.5, 38.0, "f")
+    s.push_str("1 1 1 rg\n")
+    pdf_text(mut s, "F2", 10.5, sb_x + 10.0, top_y - 17.0, "ORTHO FOUNDATION")
+    s.push_str("0.65 0.72 0.80 rg\n")
+    pdf_text(mut s, "F1", 6.5, sb_x + 10.0, top_y - 30.0, "LEMBAR 5/5 - DENAH FONDASI, SLOOF & GRID AS")
+
+    let cy = top_y - 58.0
+    s.push_str("0.06 0.08 0.12 rg\n")
+    pdf_text(mut s, "F2", 8.2, sb_x + 10.0, cy, doc.title)
+    s.push_str("0.22 0.27 0.34 rg\n")
+    pdf_text(mut s, "F1", 7.6, sb_x + 10.0, cy - 18.0, "Sumbu As X: ${fnd.x_axes.len()} garis (A..)")
+    pdf_text(mut s, "F1", 7.6, sb_x + 10.0, cy - 32.0, "Sumbu As Y: ${fnd.y_axes.len()} garis (1..)")
+    pdf_text(mut s, "F1", 7.6, sb_x + 10.0, cy - 46.0, "Panjang Batu Kali/Sloof: ${format_mm_as_m(fnd.total_strip_len_mm)} m'")
+    pdf_text(mut s, "F1", 7.6, sb_x + 10.0, cy - 60.0, "Footplat Cakar Ayam: ${fnd.footplat_count} titik")
+
+    let ly = cy - 88.0
+    s.push_str("0.80 0.84 0.88 RG 0.5 w\n")
+    pdf_line(mut s, sb_x + 8.0, ly + 12.0, pw_pt - margin - 10.0, ly + 12.0)
+    s.push_str("0.06 0.08 0.12 rg\n")
+    pdf_text(mut s, "F2", 7.8, sb_x + 10.0, ly, "SPESIFIKASI FONDASI")
+    s.push_str("0.22 0.27 0.34 rg\n")
+    pdf_text(mut s, "F1", 7.2, sb_x + 10.0, ly - 15.0, "- Batu Kali 1:4 (bawah 70cm, atas 30cm, h=70cm)")
+    pdf_text(mut s, "F1", 7.2, sb_x + 10.0, ly - 28.0, "- Urugan Pasir t=10cm + Aanstamping t=10cm")
+    pdf_text(mut s, "F1", 7.2, sb_x + 10.0, ly - 41.0, "- Sloof Beton Bertulang 15x20cm (4D10 / bg D8-15)")
+    pdf_text(mut s, "F1", 7.2, sb_x + 10.0, ly - 54.0, "- Footplat FP1 80x80cm / FP2 100x100cm K-225")
+
+    std.bytes.Bytes.into_vec(move s)
+}
+
+/// Emit a complete 5-page PDF 1.7 vector blueprint package ("Paket Tukang")
 /// compressed with `FlateDecode` (`std.compress.deflate`).
 pub fn export_pdf(
     doc: ortho_core.PlanDoc,
@@ -871,12 +1079,14 @@ pub fn export_pdf(
     let raw_s2 = build_sheet2_stream(doc, rab, pw, ph)
     let raw_s3 = build_sheet3_mep_stream(doc, rooms, pw, ph)
     let raw_s4 = build_sheet4_elevation_stream(doc, pw, ph)
+    let raw_s5 = build_sheet5_foundation_stream(doc, pw, ph)
     let z1 = std.compress.deflate.deflate_zlib_level(raw_s1.view_of(), 6u8)
     let z2 = std.compress.deflate.deflate_zlib_level(raw_s2.view_of(), 6u8)
     let z3 = std.compress.deflate.deflate_zlib_level(raw_s3.view_of(), 6u8)
     let z4 = std.compress.deflate.deflate_zlib_level(raw_s4.view_of(), 6u8)
+    let z5 = std.compress.deflate.deflate_zlib_level(raw_s5.view_of(), 6u8)
 
-    let out = std.bytes.Bytes.with_capacity(z1.len() + z2.len() + z3.len() + z4.len() + 4096)
+    let out = std.bytes.Bytes.with_capacity(z1.len() + z2.len() + z3.len() + z4.len() + z5.len() + 4096)
     let offsets: Vec<u64> = []
     offsets.push(0) // obj 0 free
 
@@ -888,9 +1098,9 @@ pub fn export_pdf(
     offsets.push(out.len())
     out.push_str("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
 
-    // Obj 2: Pages (4 sheets)
+    // Obj 2: Pages (5 sheets)
     offsets.push(out.len())
-    out.push_str("2 0 obj\n<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R 11 0 R] /Count 4 >>\nendobj\n")
+    out.push_str("2 0 obj\n<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R 11 0 R 13 0 R] /Count 5 >>\nendobj\n")
 
     // Obj 3: Font F1 (Helvetica)
     offsets.push(out.len())
@@ -946,6 +1156,18 @@ pub fn export_pdf(
     offsets.push(out.len())
     out.push_str("12 0 obj\n<< /Length ${z4.len()} /Filter /FlateDecode >>\nstream\n")
     out.push_bytes(z4.view_of())
+    out.push_str("\nendstream\nendobj\n")
+
+    // Obj 13: Page 5 (Foundation, Sloof & Structural Grid Plan)
+    offsets.push(out.len())
+    out.push_str("13 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ")
+    pdf_pt(mut out, pw); out.push_byte(' '); pdf_pt(mut out, ph)
+    out.push_str("] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 14 0 R >>\nendobj\n")
+
+    // Obj 14: Content Stream 5 (FlateDecode)
+    offsets.push(out.len())
+    out.push_str("14 0 obj\n<< /Length ${z5.len()} /Filter /FlateDecode >>\nstream\n")
+    out.push_bytes(z5.view_of())
     out.push_str("\nendstream\nendobj\n")
 
     // Classic xref table

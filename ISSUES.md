@@ -86,6 +86,42 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 
 ---
 
+## Roadmap Fase 3 (v0.3 — Struktur, 3D Interaktif & Manajemen Proyek)
+
+### #012 — Milestone 3.1: Grid As Bangunan (`A-B-C` / `1-2-3`) & Denah Fondasi/Sloof + PDF Lembar 5/5
+- **Status:** Done
+- **Target:**
+  - [x] Engine pure-Blood deteksi **Structural Grid As (`A`, `B`, `C` & `1`, `2`, `3`)** + **Denah Fondasi** (Batu Kali menerus di bawah dinding struktur + Footplat/Cakar Ayam di bawah kolom `K1`/`K2` / bangunan bertingkat + Sloof) di `crates/ortho_export/structure.blood`.
+  - [x] Item RAB Pondasi otomatis (**Galian Tanah Pondasi**, **Urugan Pasir Bawah Pondasi**, **Pasangan Batu Kali**, dan **Pondasi Footplat Beton Bertulang** untuk kolom struktur).
+  - [x] Toggle layer **`AS`** & **`FOND`** di Web Studio + layer DXF (`S-GRID`, `S-FNDN`) + upgrade **Paket Tukang PDF 1.7 menjadi 5 Lembar** (*Lembar 5/5: Denah Fondasi, Sloof & Grid As*).
+
+### #013 — Milestone 3.2: Rencana Atap, Overstek & Rangka Baja Ringan Detail
+- **Status:** In Progress
+- **Target:**
+  - [ ] Engine pure-Blood **Rencana Atap** (overstek `80cm`, garis nok/jurai sesuai `Pelana`/`Limasan`/`Datar`, arah aliran air) + layer **`ATAP`** di Canvas & DXF (`S-ROOF`).
+  - [ ] Breakdown RAB rangka atap detail: **Kanal C75 Baja Ringan** (batang), **Reng Baja Ringan** (batang), **Listplank GRC** (`m'`), dan **Penutup Atap** (`m2`).
+
+### #014 — Milestone 3.3: Viewport 3D Real-Time (WebGL Orbit + Walkthrough Klien)
+- **Status:** Planned
+- **Target:**
+  - [ ] Mode **`3D`** (`2D | TAMPAK | ISO 2.5D | 3D`, shortcut `5`) berbasis WebGL murni yang merender langsung geometri 3D dari kernel Blood Wasm tanpa CDN/server luar.
+  - [ ] Orbit 360° mulus, Cutaway per lantai, simulasi matahari real-time (`07:00`–`17:00`), dan mode **Walkthrough (`WASD`)** orang pertama di dalam rumah.
+
+### #015 — Milestone 3.4: Jadwal Pelaksanaan & Kurva-S Otomatis (RAB → Timeline Tukang)
+- **Status:** Planned
+- **Target:**
+  - [ ] Engine pure-Blood **Schedule & S-Curve (`crates/ortho_rab/schedule.blood`)**: konversi otomatis RAB per kategori ke durasi minggu, bobot `%`, estimasi jumlah tukang/kenek, dan tabel Kurva-S mingguan.
+  - [ ] Tab inspektor **`Jadwal`** di Web Studio dengan grafik Kurva-S SVG Swiss, Gantt bar per tahapan, estimasi durasi & tenaga kerja, serta ekspor **Jadwal Proyek CSV**.
+
+### #016 — Milestone 3.5: Library Modul Ruang Siap Pakai, Share Link Klien & Rilis v0.3.0
+- **Status:** Planned
+- **Target:**
+  - [ ] **Modul Ruang Instan (Stamps)**: paket *Kamar Mandi 1.5×2m*, *Kitchen Set L*, dan *Area Tangga* yang langsung memasang dinding/furnitur/MEP sekaligus.
+  - [ ] **Shareable Read-Only Link** (`#share=...` terkompresi via `CompressionStream` gzip + base64url di browser, 100% tanpa backend) + banner mode pratinjau klien dengan tombol `Duplikat untuk Edit`.
+  - [ ] Update `scripts/build-release.ps1` ke **v0.3.0**, `sw.js` cache `ortho-v0.3.0`, `README.md`, `MCP.md`, dan verifikasi paket rilis lengkap.
+
+---
+
 ## Backlog Polish Visual
 
 ### #001 — Visual Polish: Swiss International UI Refinement

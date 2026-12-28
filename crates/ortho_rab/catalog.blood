@@ -106,6 +106,22 @@ pub fn lookup_item(sku: str, zone: str) -> PriceItem {
             sku: "col_k2_25", category: "Struktur", label: "Kolom Struktur K2 25x25cm Beton K-250",
             unit: "titik", unit_price_idr: 1_150_000, waste_pct: 0, pack_cov_cm2: 1,
         }
+        "fnd_galian" => PriceItem {
+            sku: "fnd_galian", category: "Fondasi", label: "Galian Tanah Pondasi Menerus (l=80cm, d=80cm)",
+            unit: "m3", unit_price_idr: 95_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "fnd_urugan_pasir" => PriceItem {
+            sku: "fnd_urugan_pasir", category: "Fondasi", label: "Urugan Pasir t=10cm + Aanstamping Batu Kosong",
+            unit: "m3", unit_price_idr: 345_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "fnd_batu_kali" => PriceItem {
+            sku: "fnd_batu_kali", category: "Fondasi", label: "Pasangan Pondasi Batu Kali 1:4 (h=70cm)",
+            unit: "m3", unit_price_idr: 985_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "fnd_footplat" => PriceItem {
+            sku: "fnd_footplat", category: "Fondasi", label: "Pondasi Footplat / Cakar Ayam Beton K-225 (80x80)",
+            unit: "titik", unit_price_idr: 1_350_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
         "struct_sloof" => PriceItem {
             sku: "struct_sloof", category: "Struktur", label: "Sloof Beton Bertulang 15x20cm",
             unit: "m'", unit_price_idr: 315_000, waste_pct: 0, pack_cov_cm2: 1,

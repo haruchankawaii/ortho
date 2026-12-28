@@ -79,8 +79,12 @@ test "multi-floor tipe70 combines all stories and includes Dak Beton Bertulang" 
     // Lantai 1 (45m2) + Lantai 2 (36m2) = 81.00 m2
     assert rep.total_floor_m2_x100 == 8100
     let has_dak = false
+    let has_bk = false
+    let has_fp = false
     for l in rep.lines {
         if l.sku == "struct_dak_beton" { has_dak = true }
+        if l.sku == "fnd_batu_kali" { has_bk = true }
+        if l.sku == "fnd_footplat" { has_fp = true }
     }
-    assert has_dak
+    assert has_dak && has_bk && has_fp
 }

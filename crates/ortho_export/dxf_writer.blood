@@ -176,6 +176,39 @@ pub fn export_dxf(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> str 
         dxf_text(mut out, layer, cx + 110.0, cy, 110.0, mn.kind.code())
     }
 
+    // Structural Grid Axes (S-GRID) & Foundation Footings (S-FNDN)
+    let fnd = build_foundation_plan(doc)
+    for ax in fnd.x_axes {
+        dxf_line(mut out, "S-GRID", ax.coord_mm.to_f64(), ax.start_mm.to_f64(), ax.coord_mm.to_f64(), ax.end_mm.to_f64())
+        dxf_text(mut out, "S-GRID", ax.coord_mm.to_f64() - 70.0, ax.end_mm.to_f64() + 120.0, 180.0, ax.label)
+    }
+    for ay in fnd.y_axes {
+        dxf_line(mut out, "S-GRID", ay.start_mm.to_f64(), ay.coord_mm.to_f64(), ay.end_mm.to_f64(), ay.coord_mm.to_f64())
+        dxf_text(mut out, "S-GRID", ay.end_mm.to_f64() + 120.0, ay.coord_mm.to_f64() - 60.0, 180.0, ay.label)
+    }
+    for st in fnd.strips {
+        let dx = (st.b.x - st.a.x).to_f64()
+        let dy = (st.b.y - st.a.y).to_f64()
+        let len = std.f64.sqrt(dx * dx + dy * dy)
+        if len < 1.0 { continue }
+        let nx = -dy / len
+        let ny = dx / len
+        let hw = st.width_mm.to_f64() * 0.5
+        dxf_line(mut out, "S-FNDN", st.a.x.to_f64() + nx * hw, st.a.y.to_f64() + ny * hw, st.b.x.to_f64() + nx * hw, st.b.y.to_f64() + ny * hw)
+        dxf_line(mut out, "S-FNDN", st.a.x.to_f64() - nx * hw, st.a.y.to_f64() - ny * hw, st.b.x.to_f64() - nx * hw, st.b.y.to_f64() - ny * hw)
+    }
+    for fp in fnd.footplats {
+        let hw = fp.width_mm.to_f64() * 0.5
+        let hd = fp.depth_mm.to_f64() * 0.5
+        let fx = fp.pos.x.to_f64()
+        let fy = fp.pos.y.to_f64()
+        dxf_line(mut out, "S-FNDN", fx - hw, fy - hd, fx + hw, fy - hd)
+        dxf_line(mut out, "S-FNDN", fx + hw, fy - hd, fx + hw, fy + hd)
+        dxf_line(mut out, "S-FNDN", fx + hw, fy + hd, fx - hw, fy + hd)
+        dxf_line(mut out, "S-FNDN", fx - hw, fy + hd, fx - hw, fy - hd)
+        dxf_text(mut out, "S-FNDN", fx + hw + 60.0, fy, 110.0, fp.label)
+    }
+
     out.push_str("0\nENDSEC\n0\nEOF\n")
     out.to_str() ?? ""
 }

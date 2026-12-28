@@ -65,6 +65,8 @@ let isoOrbiting = false
 let orthoLock = true
 let osnapEnabled = true
 let showGrid = true
+let showStructGrid = true
+let showFoundation = false
 let showCols = true
 let showMep = true
 let showFurn = true
@@ -1045,6 +1047,48 @@ function renderCanvas() {
     }
   }
 
+  // 1b. Structural Grid As (A-B-C / 1-2-3)
+  if (showStructGrid && snap.foundation) {
+    ctx.save()
+    for (const ax of snap.foundation.x_axes) {
+      const p0 = worldToScreen({ x: ax.coord_mm, y: ax.start_mm })
+      const p1 = worldToScreen({ x: ax.coord_mm, y: ax.end_mm })
+      ctx.strokeStyle = themeMode === "dark" ? "rgba(239,239,234,0.22)" : "rgba(17,17,17,0.20)"
+      ctx.setLineDash([8, 4, 2, 4])
+      ctx.lineWidth = 0.85
+      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke()
+      ctx.setLineDash([])
+      ctx.fillStyle = pal.paper
+      ctx.strokeStyle = pal.ink
+      ctx.lineWidth = 1.2
+      ctx.fillRect(p1.x - 9, p1.y - 20, 18, 18)
+      ctx.strokeRect(p1.x - 9, p1.y - 20, 18, 18)
+      ctx.fillStyle = pal.ink
+      ctx.font = '700 10px "IBM Plex Mono", Consolas, monospace'
+      ctx.textAlign = "center"
+      ctx.fillText(ax.label, p1.x, p1.y - 7.5)
+    }
+    for (const ay of snap.foundation.y_axes) {
+      const p0 = worldToScreen({ x: ay.start_mm, y: ay.coord_mm })
+      const p1 = worldToScreen({ x: ay.end_mm, y: ay.coord_mm })
+      ctx.strokeStyle = themeMode === "dark" ? "rgba(239,239,234,0.22)" : "rgba(17,17,17,0.20)"
+      ctx.setLineDash([8, 4, 2, 4])
+      ctx.lineWidth = 0.85
+      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke()
+      ctx.setLineDash([])
+      ctx.fillStyle = pal.paper
+      ctx.strokeStyle = pal.ink
+      ctx.lineWidth = 1.2
+      ctx.fillRect(p1.x + 2, p1.y - 9, 18, 18)
+      ctx.strokeRect(p1.x + 2, p1.y - 9, 18, 18)
+      ctx.fillStyle = pal.ink
+      ctx.font = '700 10px "IBM Plex Mono", Consolas, monospace'
+      ctx.textAlign = "center"
+      ctx.fillText(ay.label, p1.x + 11, p1.y + 3.5)
+    }
+    ctx.restore()
+  }
+
   // Lot boundary
   const l0 = worldToScreen({ x: 0, y: 0 })
   const l1 = worldToScreen({ x: doc.lot_width_mm, y: doc.lot_depth_mm })
@@ -1130,6 +1174,55 @@ function renderCanvas() {
         ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke()
         if (traceCalibB) ctx.fillRect(pb.x - 4, pb.y - 4, 8, 8)
       }
+    }
+    ctx.restore()
+  }
+
+  // 2c. Foundation Overlay (drawn above room fills, beneath walls so Batu Kali & Footplat are razor-sharp everywhere)
+  if (showFoundation && snap.foundation) {
+    ctx.save()
+    for (const st of snap.foundation.strips) {
+      const dx = st.b.x - st.a.x, dy = st.b.y - st.a.y
+      const len = Math.hypot(dx, dy)
+      if (len < 1) continue
+      const nx = -dy / len, ny = dx / len
+      const hw = st.width_mm * 0.5
+      const pts = [
+        worldToScreen({ x: st.a.x + nx * hw, y: st.a.y + ny * hw }),
+        worldToScreen({ x: st.b.x + nx * hw, y: st.b.y + ny * hw }),
+        worldToScreen({ x: st.b.x - nx * hw, y: st.b.y - ny * hw }),
+        worldToScreen({ x: st.a.x - nx * hw, y: st.a.y - ny * hw }),
+      ]
+      ctx.beginPath()
+      ctx.moveTo(pts[0].x, pts[0].y)
+      ctx.lineTo(pts[1].x, pts[1].y)
+      ctx.lineTo(pts[2].x, pts[2].y)
+      ctx.lineTo(pts[3].x, pts[3].y)
+      ctx.closePath()
+      ctx.fillStyle = themeMode === "dark" ? "rgba(180, 155, 118, 0.22)" : "rgba(138, 112, 74, 0.16)"
+      ctx.strokeStyle = themeMode === "dark" ? "rgba(215, 190, 148, 0.72)" : "rgba(110, 88, 56, 0.78)"
+      ctx.setLineDash([4, 3])
+      ctx.lineWidth = 1.15
+      ctx.fill()
+      ctx.stroke()
+    }
+    ctx.setLineDash([])
+    for (const fp of snap.foundation.footplats) {
+      const c = worldToScreen(fp.pos)
+      const fw = fp.width_mm * zoom, fh = fp.depth_mm * zoom
+      ctx.fillStyle = "rgba(230, 51, 18, 0.16)"
+      ctx.strokeStyle = pal.accent
+      ctx.lineWidth = 1.5
+      ctx.fillRect(c.x - fw * 0.5, c.y - fh * 0.5, fw, fh)
+      ctx.strokeRect(c.x - fw * 0.5, c.y - fh * 0.5, fw, fh)
+      ctx.beginPath()
+      ctx.moveTo(c.x - fw * 0.5, c.y - fh * 0.5); ctx.lineTo(c.x + fw * 0.5, c.y + fh * 0.5)
+      ctx.moveTo(c.x - fw * 0.5, c.y + fh * 0.5); ctx.lineTo(c.x + fw * 0.5, c.y - fh * 0.5)
+      ctx.stroke()
+      ctx.fillStyle = pal.accent
+      ctx.font = '700 9px "IBM Plex Mono", Consolas, monospace'
+      ctx.textAlign = "left"
+      ctx.fillText(fp.label, c.x + fw * 0.5 + 3, c.y - fh * 0.5 + 8)
     }
     ctx.restore()
   }
@@ -2440,6 +2533,8 @@ function syncStatusChips() {
   g.classList.toggle("active", showGrid)
   g.textContent = `GRID: ${showGrid ? "ON" : "OFF"}`
 
+  $("layer-sgrid").classList.toggle("active", showStructGrid)
+  $("layer-fond").classList.toggle("active", showFoundation)
   $("layer-cols").classList.toggle("active", showCols)
   $("layer-mep").classList.toggle("active", showMep)
   $("layer-furn").classList.toggle("active", showFurn)
@@ -2988,6 +3083,8 @@ function bindEvents() {
   $("view-elev").onclick = () => setViewMode("elev")
   $("view-iso").onclick = () => setViewMode("iso")
 
+  $("layer-sgrid").onclick = () => { showStructGrid = !showStructGrid; syncStatusChips(); renderCanvas() }
+  $("layer-fond").onclick = () => { showFoundation = !showFoundation; syncStatusChips(); renderCanvas() }
   $("layer-cols").onclick = () => { showCols = !showCols; syncStatusChips(); renderCanvas() }
   $("layer-mep").onclick = () => { showMep = !showMep; syncStatusChips(); renderCanvas() }
   $("layer-furn").onclick = () => { showFurn = !showFurn; syncStatusChips(); renderCanvas() }

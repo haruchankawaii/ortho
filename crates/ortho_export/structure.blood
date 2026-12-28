@@ -1,0 +1,207 @@
+namespace ortho_export
+
+/// One structural grid axis line (`A`, `B`, `C` vertical X-axes; `1`, `2`, `3` horizontal Y-axes).
+@derive(Eq, Show, std.Json)
+pub struct GridAxis {
+    pub label: str
+    pub coord_mm: i64
+    pub start_mm: i64
+    pub end_mm: i64
+    pub is_vertical: bool
+}
+
+/// Continuous Batu Kali strip footing + Sloof 15x20 beam beneath a ground-floor structural wall.
+@derive(Eq, Show, std.Json)
+pub struct StripFooting {
+    pub a: ortho_core.PtMm
+    pub b: ortho_core.PtMm
+    pub width_mm: i64
+    pub sloof_w_mm: i64
+}
+
+/// Isolated reinforced-concrete Footplat (Cakar Ayam) pad beneath a structural column.
+@derive(Eq, Show, std.Json)
+pub struct Footplat {
+    pub pos: ortho_core.PtMm
+    pub width_mm: i64
+    pub depth_mm: i64
+    pub label: str
+}
+
+/// Complete structural grid & foundation plan derived purely from the ground-floor wall-graph.
+@derive(Eq, Show, std.Json)
+pub struct FoundationPlan {
+    pub x_axes: Vec<GridAxis>
+    pub y_axes: Vec<GridAxis>
+    pub strips: Vec<StripFooting>
+    pub footplats: Vec<Footplat>
+    pub total_strip_len_mm: i64
+    pub footplat_count: u64
+}
+
+priv fn axis_letter(idx: u64) -> str {
+    let letters: [str; 26] = [
+        "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M",
+        "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z",
+    ]
+    if idx < 26 { letters[idx].clone() } else { "A${idx - 25}" }
+}
+
+priv fn cluster_coords(mut raw: Vec<i64>, tol_mm: i64) -> Vec<i64> {
+    if raw.is_empty() { return [] }
+    raw.sort()
+    let out: Vec<i64> = []
+    let sum: i64 = raw[0]
+    let cnt: i64 = 1
+    let anchor: i64 = raw[0]
+    for i in 1..raw.len() {
+        let v = raw[i]
+        if v - anchor <= tol_mm {
+            sum += v
+            cnt += 1
+        } else {
+            out.push(sum / cnt)
+            sum = v
+            cnt = 1
+            anchor = v
+        }
+    }
+    out.push(sum / cnt)
+    out
+}
+
+priv fn abs_mm(v: i64) -> i64 {
+    if v < 0 { -v } else { v }
+}
+
+priv fn find_vpos(doc: ortho_core.PlanDoc, id: u64) -> Option<ortho_core.PtMm> {
+    for v in doc.vertices {
+        if v.id == id { return .Some(v.pos) }
+    }
+    .None
+}
+
+/// Derive structural grid axes (`A-B-C` / `1-2-3`), Batu Kali strip footings, Sloof runs,
+/// and Footplat (Cakar Ayam) pads directly from the ground-floor plan.
+pub fn build_foundation_plan(doc: ortho_core.PlanDoc) -> FoundationPlan {
+    let ground = if doc.floors.len() > 0 && doc.active_floor != 0 {
+        doc.doc_for_layer(doc.floors[0])
+    } else {
+        doc.clone()
+    }
+
+    let raw_xs: Vec<i64> = []
+    let raw_ys: Vec<i64> = []
+    let strips: Vec<StripFooting> = []
+    let footplats: Vec<Footplat> = []
+
+    let min_x: i64 = 1_000_000_000
+    let max_x: i64 = -1_000_000_000
+    let min_y: i64 = 1_000_000_000
+    let max_y: i64 = -1_000_000_000
+    let total_strip_len_mm: i64 = 0
+
+    // Extract structural walls (excluding SiteBoundary & lightweight Partition90)
+    for w in ground.walls {
+        if !w.kind.is_structural() || (w.kind is .Partition90) { continue }
+        let pa = match find_vpos(ground, w.a) { .Some(p) => p, .None => continue }
+        let pb = match find_vpos(ground, w.b) { .Some(p) => p, .None => continue }
+        let dx = abs_mm(pb.x - pa.x)
+        let dy = abs_mm(pb.y - pa.y)
+        if dx < 10 && dy < 10 { continue }
+
+        if pa.x < min_x { min_x = pa.x }
+        if pb.x < min_x { min_x = pb.x }
+        if pa.x > max_x { max_x = pa.x }
+        if pb.x > max_x { max_x = pb.x }
+        if pa.y < min_y { min_y = pa.y }
+        if pb.y < min_y { min_y = pb.y }
+        if pa.y > max_y { max_y = pa.y }
+        if pb.y > max_y { max_y = pb.y }
+
+        if dx <= 150 {
+            raw_xs.push((pa.x + pb.x) / 2)
+        }
+        if dy <= 150 {
+            raw_ys.push((pa.y + pb.y) / 2)
+        }
+
+        let len = ortho_geom.dist_mm(pa, pb)
+        total_strip_len_mm += len
+        strips.push(StripFooting {
+            a: pa
+            b: pb
+            width_mm: 700
+            sloof_w_mm: 150
+        })
+    }
+
+    // Extract ground-floor columns for grid refinement & Footplat pads
+    // On multi-story buildings (>=2 floors), every ground-floor column gets a Footplat pad automatically.
+    let is_multi_story = doc.floors.len() >= 2
+    for c in ground.columns {
+        raw_xs.push(c.pos.x)
+        raw_ys.push(c.pos.y)
+        if c.pos.x < min_x { min_x = c.pos.x }
+        if c.pos.x > max_x { max_x = c.pos.x }
+        if c.pos.y < min_y { min_y = c.pos.y }
+        if c.pos.y > max_y { max_y = c.pos.y }
+
+        match c.kind {
+            .Struktur200 => {
+                footplats.push(Footplat { pos: c.pos, width_mm: 800, depth_mm: 800, label: "FP1" })
+            }
+            .Struktur250 => {
+                footplats.push(Footplat { pos: c.pos, width_mm: 1000, depth_mm: 1000, label: "FP2" })
+            }
+            .Praktis150 => {
+                if is_multi_story {
+                    footplats.push(Footplat { pos: c.pos, width_mm: 800, depth_mm: 800, label: "FP1" })
+                }
+            }
+        }
+    }
+
+    if min_x > max_x {
+        min_x = 0
+        max_x = ground.lot_width_mm
+        min_y = 0
+        max_y = ground.lot_depth_mm
+    }
+
+    let xs = cluster_coords(mut raw_xs, 150)
+    let ys = cluster_coords(mut raw_ys, 150)
+
+    let ext: i64 = 850
+    let x_axes: Vec<GridAxis> = []
+    for i in 0..xs.len() {
+        x_axes.push(GridAxis {
+            label: axis_letter(i)
+            coord_mm: xs[i]
+            start_mm: min_y - ext
+            end_mm: max_y + ext
+            is_vertical: true
+        })
+    }
+
+    let y_axes: Vec<GridAxis> = []
+    for i in 0..ys.len() {
+        y_axes.push(GridAxis {
+            label: "${i + 1}"
+            coord_mm: ys[i]
+            start_mm: min_x - ext
+            end_mm: max_x + ext
+            is_vertical: false
+        })
+    }
+
+    let fp_count = footplats.len()
+    FoundationPlan {
+        x_axes: move x_axes
+        y_axes: move y_axes
+        strips: move strips
+        footplats: move footplats
+        total_strip_len_mm
+        footplat_count: fp_count
+    }
+}
