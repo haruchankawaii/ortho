@@ -1188,20 +1188,18 @@ button:active { transform: translateY(0.5px); }
 
 /* Curated 1:1 Modular 3D Asset Catalog & Drag-Drop */
 .viewport-wrap.drop-active::after {
-  content: "LEPAS ASET 1:1 DI SINI (AUTO-SNAP DINDING / LANTAI)";
+  content: "AREA HIJAU = KOSONG  |  AREA MERAH = TERISI (LEPAS DI AREA HIJAU)";
   position: absolute;
-  inset: 44px 12px 12px 12px;
-  border: 2px dashed var(--accent);
-  background: var(--accent-tint);
-  color: var(--accent-fg);
+  left: 16px;
+  top: 52px;
+  padding: 5px 10px;
+  border: 1.5px solid var(--ok);
+  background: var(--surface);
+  color: var(--ok);
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding-top: 12px;
+  letter-spacing: 0.06em;
   pointer-events: none;
   z-index: 40;
 }

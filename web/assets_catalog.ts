@@ -16,6 +16,27 @@ export interface AssetCatalogItem {
   model_url: string
   accent: string
   isCustom?: boolean
+  nonBlocking?: boolean
+}
+
+export interface FootprintBox {
+  x_mm: number
+  y_mm: number
+  width_mm: number
+  depth_mm: number
+  height_mm: number
+  mount_z_mm: number
+  rot_deg: number
+  mount: "floor" | "wall" | "ceiling"
+  label: string
+  fixtureId?: number
+}
+
+export interface CollisionCheckResult {
+  ok: boolean
+  reason: string
+  collidedLabel: string | null
+  occupied: FootprintBox[]
 }
 
 export const DEFAULT_ASSET_CATALOG: AssetCatalogItem[] = [
@@ -297,4 +318,183 @@ export function buildAssetInstances3D(
   }
 
   return out
+}
+
+const NON_BLOCKING_FIXTURE_KINDS = new Set([
+  "CanopyCarport",
+  "BalconyRailing",
+  "RosterWall",
+  "SlidingGate",
+  "SwimmingPool",
+])
+
+/** Resolve catalog item metadata for a placed fixture. */
+export function resolveCatalogForFixture(f: Fixture, catalog: AssetCatalogItem[]): AssetCatalogItem | undefined {
+  return (f.asset_id ? catalog.find(c => c.id === f.asset_id) : undefined) || catalog.find(c => c.fixtureKind === f.kind)
+}
+
+/** Compute 4 world-space millimeter corners of an oriented 2D bounding box (with optional edge inset). */
+export function obbCornersMm(
+  cx: number,
+  cy: number,
+  wMm: number,
+  dMm: number,
+  rotDeg: number,
+  insetMm = 0,
+): [number, number][] {
+  const hw = Math.max(20, wMm * 0.5 - insetMm)
+  const hd = Math.max(20, dMm * 0.5 - insetMm)
+  const rad = (rotDeg * Math.PI) / 180
+  const c = Math.cos(rad)
+  const s = Math.sin(rad)
+  return [
+    [cx + (-hw * c - -hd * s), cy + (-hw * s + -hd * c)],
+    [cx + (hw * c - -hd * s), cy + (hw * s + -hd * c)],
+    [cx + (hw * c - hd * s), cy + (hw * s + hd * c)],
+    [cx + (-hw * c - hd * s), cy + (-hw * s + hd * c)],
+  ]
+}
+
+function projectPoly(pts: [number, number][], ax: number, ay: number): [number, number] {
+  let lo = Infinity, hi = -Infinity
+  for (const [px, py] of pts) {
+    const p = px * ax + py * ay
+    if (p < lo) lo = p
+    if (p > hi) hi = p
+  }
+  return [lo, hi]
+}
+
+/** Exact 2D Separating Axis Theorem (SAT) overlap test between two convex polygons. */
+function polysOverlapSAT(a: [number, number][], b: [number, number][]): boolean {
+  for (const poly of [a, b]) {
+    for (let i = 0; i < poly.length; i++) {
+      const p0 = poly[i]
+      const p1 = poly[(i + 1) % poly.length]
+      const ex = p1[0] - p0[0]
+      const ey = p1[1] - p0[1]
+      const len = Math.hypot(ex, ey)
+      if (len < 1e-6) continue
+      const ax = -ey / len
+      const ay = ex / len
+      const [a0, a1] = projectPoly(a, ax, ay)
+      const [b0, b1] = projectPoly(b, ax, ay)
+      if (a1 <= b0 || b1 <= a0) return false
+    }
+  }
+  return true
+}
+
+/**
+ * Interior 1:1 Footprint Collision & Clearance Check:
+ * Prevents 3D meshes and furniture from overlapping/merging while allowing floors to be changed
+ * freely at any time without depending on red/green zones.
+ */
+export function checkInteriorPlacement(
+  doc: PlanDoc,
+  catalog: AssetCatalogItem[],
+  candidate: FootprintBox,
+  ignoreFixtureId?: number,
+): CollisionCheckResult {
+  const occupied: FootprintBox[] = []
+  const candVerts = obbCornersMm(candidate.x_mm, candidate.y_mm, candidate.width_mm, candidate.depth_mm, candidate.rot_deg, 28)
+
+  let collidedLabel: string | null = null
+
+  // 1. Collect all same-mount existing fixtures on the active floor & check SAT OBB overlap
+  for (const f of doc.fixtures) {
+    if (ignoreFixtureId !== undefined && f.id === ignoreFixtureId) continue
+    if (NON_BLOCKING_FIXTURE_KINDS.has(f.kind)) continue
+    const cat = resolveCatalogForFixture(f, catalog)
+    if (cat?.nonBlocking) continue
+    const fMount = cat?.mount ?? "floor"
+    if (fMount !== candidate.mount) continue
+    const fBox: FootprintBox = {
+      x_mm: f.pos.x,
+      y_mm: f.pos.y,
+      width_mm: f.width_mm || cat?.width_mm || 800,
+      depth_mm: f.depth_mm || cat?.depth_mm || 600,
+      height_mm: cat?.height_mm || 1000,
+      mount_z_mm: cat?.mount_z_mm || 0,
+      rot_deg: f.rot_deg,
+      mount: fMount,
+      label: f.label || cat?.name || f.kind,
+      fixtureId: f.id,
+    }
+    occupied.push(fBox)
+
+    if (!collidedLabel) {
+      // For wall-mounted items, only collide if vertical heights overlap too
+      if (fMount === "wall") {
+        const zOverlap =
+          candidate.mount_z_mm < fBox.mount_z_mm + fBox.height_mm &&
+          fBox.mount_z_mm < candidate.mount_z_mm + candidate.height_mm
+        if (!zOverlap) continue
+      }
+      const fVerts = obbCornersMm(fBox.x_mm, fBox.y_mm, fBox.width_mm, fBox.depth_mm, fBox.rot_deg, 28)
+      if (polysOverlapSAT(candVerts, fVerts)) {
+        collidedLabel = fBox.label
+      }
+    }
+  }
+
+  // 2. For floor-mounted interior furniture, also guard against overlapping structural columns & cutting through walls
+  if (candidate.mount === "floor") {
+    for (const col of doc.columns) {
+      const cBox: FootprintBox = {
+        x_mm: col.pos.x,
+        y_mm: col.pos.y,
+        width_mm: col.width_mm,
+        depth_mm: col.depth_mm,
+        height_mm: col.height_mm,
+        mount_z_mm: 0,
+        rot_deg: 0,
+        mount: "floor",
+        label: `Kolom ${col.kind === "Praktis150" ? "KP" : "K1"}`,
+      }
+      if (!collidedLabel) {
+        const cVerts = obbCornersMm(cBox.x_mm, cBox.y_mm, cBox.width_mm, cBox.depth_mm, 0, 15)
+        if (polysOverlapSAT(candVerts, cVerts)) {
+          collidedLabel = cBox.label
+        }
+      }
+    }
+
+    if (!collidedLabel) {
+      const vMap = new Map(doc.vertices.map(v => [v.id, v.pos]))
+      // Slightly larger 38mm inset against walls so wall-snapped beds/sofas sit flush cleanly without false alarms
+      const candWallVerts = obbCornersMm(candidate.x_mm, candidate.y_mm, candidate.width_mm, candidate.depth_mm, candidate.rot_deg, 38)
+      for (const w of doc.walls) {
+        if (w.kind === "SiteBoundary") continue
+        const pa = vMap.get(w.a), pb = vMap.get(w.b)
+        if (!pa || !pb) continue
+        const dx = pb.x - pa.x, dy = pb.y - pa.y
+        const len = Math.hypot(dx, dy)
+        if (len < 100) continue
+        const cx = (pa.x + pb.x) * 0.5
+        const cy = (pa.y + pb.y) * 0.5
+        const rotDeg = (Math.atan2(dy, dx) * 180) / Math.PI
+        const wVerts = obbCornersMm(cx, cy, len, Math.max(80, w.thickness_mm - 20), rotDeg, 0)
+        if (polysOverlapSAT(candWallVerts, wVerts)) {
+          collidedLabel = `Dinding #${w.id}`
+          break
+        }
+      }
+    }
+  }
+
+  if (collidedLabel) {
+    return {
+      ok: false,
+      reason: `Area Merah: bertabrakan dengan ${collidedLabel}`,
+      collidedLabel,
+      occupied,
+    }
+  }
+  return {
+    ok: true,
+    reason: "Area Hijau: kosong, siap ditempatkan",
+    collidedLabel: null,
+    occupied,
+  }
 }

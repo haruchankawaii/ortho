@@ -39,6 +39,17 @@ export interface AssetInstance3D {
   sz: number
 }
 
+export interface FootprintOverlay3D {
+  x_m: number
+  y_m: number
+  z_m: number
+  w_m: number
+  d_m: number
+  h_m: number
+  rot_rad: number
+  state: "occupied" | "valid" | "blocked" | "selected"
+}
+
 export interface PointLight3D {
   x: number
   y: number
@@ -53,6 +64,22 @@ const POST_VS = `
   void main() {
     vUv = aQuad * 0.5 + 0.5;
     gl_Position = vec4(aQuad, 0.0, 1.0);
+  }
+`
+
+const OVERLAY_VS = `
+  attribute vec3 aPos;
+  uniform mat4 uMvp;
+  void main() {
+    gl_Position = uMvp * vec4(aPos, 1.0);
+  }
+`
+
+const OVERLAY_FS = `
+  precision highp float;
+  uniform vec4 uColor;
+  void main() {
+    gl_FragColor = uColor;
   }
 `
 
@@ -711,6 +738,8 @@ export class OrthoViewer3D {
   private shadowProg: WebGLProgram | null = null
   private pbrProg: WebGLProgram | null = null
   private postProg: WebGLProgram | null = null
+  private overlayProg: WebGLProgram | null = null
+  private overlayBuf: WebGLBuffer | null = null
   private skyQuadBuf: WebGLBuffer | null = null
   private groundPosBuf: WebGLBuffer | null = null
   private groundNormBuf: WebGLBuffer | null = null
@@ -729,6 +758,9 @@ export class OrthoViewer3D {
   private assetCache = new Map<string, GlbPrim[]>()
   private assetLoading = new Set<string>()
   private assetInstances: AssetInstance3D[] = []
+  private ghostAsset: AssetInstance3D | null = null
+  private footprintOverlays: FootprintOverlay3D[] = []
+  private dragOverrides = new Map<number, { x_m: number; y_m: number; z_m: number; rot_rad: number }>()
   private supportsUint32 = false
 
   // Bounding box of current GLB in meters (Y-up)
@@ -768,11 +800,15 @@ export class OrthoViewer3D {
   private lastTick = 0
 
   private dragging = false
+  private draggingObject = false
   private panning = false
   private downMouse = { x: 0, y: 0 }
   private lastMouse = { x: 0, y: 0 }
   private recording = false
   public onPickRay: ((origin: [number, number, number], dir: [number, number, number]) => void) | null = null
+  public onTryStart3DDrag: ((origin: [number, number, number], dir: [number, number, number]) => boolean) | null = null
+  public onDrag3DMove: ((clientX: number, clientY: number) => void) | null = null
+  public onDrag3DEnd: ((clientX: number, clientY: number) => void) | null = null
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
@@ -789,6 +825,8 @@ export class OrthoViewer3D {
     this.shadowProg = linkProgram(gl, SHADOW_VS, SHADOW_FS)
     this.pbrProg = linkProgram(gl, PBR_VS, PBR_FS)
     this.postProg = linkProgram(gl, POST_VS, POST_FS)
+    this.overlayProg = linkProgram(gl, OVERLAY_VS, OVERLAY_FS)
+    this.overlayBuf = gl.createBuffer()
     this.initStaticBuffers()
     this.initShadowFbo()
     this.bindInput()
@@ -1033,6 +1071,7 @@ export class OrthoViewer3D {
 
   public setAssetInstances(instances: AssetInstance3D[]) {
     this.assetInstances = instances
+    this.dragOverrides.clear()
     for (const inst of instances) {
       if (inst.url && !this.assetCache.has(inst.assetId)) {
         void this.ensureAssetLoaded(inst.assetId, inst.url)
@@ -1040,6 +1079,41 @@ export class OrthoViewer3D {
     }
     this.shadowDirty = true
     this.render()
+  }
+
+  public setFootprintOverlays(boxes: FootprintOverlay3D[]) {
+    this.footprintOverlays = boxes
+    this.render()
+  }
+
+  public setGhostAsset(inst: AssetInstance3D | null) {
+    this.ghostAsset = inst
+    if (inst?.url && !this.assetCache.has(inst.assetId)) {
+      void this.ensureAssetLoaded(inst.assetId, inst.url)
+    }
+    this.render()
+  }
+
+  public setDragAssetOverride(fixtureId: number | null, pos?: { x_m: number; y_m: number; z_m: number; rot_rad: number }) {
+    this.dragOverrides.clear()
+    if (fixtureId !== null && pos) {
+      this.dragOverrides.set(fixtureId, pos)
+    }
+    this.render()
+  }
+
+  private rayFromClient(clientX: number, clientY: number): { origin: [number, number, number]; dir: [number, number, number] } | null {
+    const rect = this.canvas.getBoundingClientRect()
+    if (rect.width < 10 || rect.height < 10) return null
+    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1
+    const ndcY = 1 - ((clientY - rect.top) / rect.height) * 2
+    const aspect = rect.width / Math.max(1, rect.height)
+    const cam = this.getCameraBasis(aspect)
+    const dx = cam.fwd[0] + ndcX * aspect * cam.tanHalfFov * cam.right[0] + ndcY * cam.tanHalfFov * cam.up[0]
+    const dy = cam.fwd[1] + ndcX * aspect * cam.tanHalfFov * cam.right[1] + ndcY * cam.tanHalfFov * cam.up[1]
+    const dz = cam.fwd[2] + ndcX * aspect * cam.tanHalfFov * cam.right[2] + ndcY * cam.tanHalfFov * cam.up[2]
+    const dl = Math.hypot(dx, dy, dz) || 1
+    return { origin: cam.eye, dir: [dx / dl, dy / dl, dz / dl] }
   }
 
   /** Project a browser client coordinate (e.g. Drag & Drop over 3D canvas) onto the horizontal floor plane Y = floorY_m. */
@@ -1383,12 +1457,24 @@ export class OrthoViewer3D {
   private bindInput() {
     this.canvas.addEventListener("contextmenu", e => e.preventDefault())
     this.canvas.addEventListener("mousedown", e => {
-      if (e.button === 0) this.dragging = true
-      else if (e.button === 1 || e.button === 2) this.panning = true
       this.downMouse = { x: e.clientX, y: e.clientY }
       this.lastMouse = { x: e.clientX, y: e.clientY }
+      if (e.button === 0 && this.onTryStart3DDrag) {
+        const ray = this.rayFromClient(e.clientX, e.clientY)
+        if (ray && this.onTryStart3DDrag(ray.origin, ray.dir)) {
+          this.draggingObject = true
+          this.canvas.style.cursor = "grabbing"
+          return
+        }
+      }
+      if (e.button === 0) this.dragging = true
+      else if (e.button === 1 || e.button === 2) this.panning = true
     })
     window.addEventListener("mousemove", e => {
+      if (this.draggingObject) {
+        this.onDrag3DMove?.(e.clientX, e.clientY)
+        return
+      }
       if (!this.dragging && !this.panning) return
       const dx = e.clientX - this.lastMouse.x
       const dy = e.clientY - this.lastMouse.y
@@ -1409,21 +1495,20 @@ export class OrthoViewer3D {
       this.render()
     })
     window.addEventListener("mouseup", e => {
+      if (this.draggingObject) {
+        this.draggingObject = false
+        this.canvas.style.cursor = ""
+        this.onDrag3DEnd?.(e.clientX, e.clientY)
+        return
+      }
       const wasDrag = this.dragging
       this.dragging = false
       this.panning = false
       if (wasDrag && e.button === 0 && this.onPickRay && Math.hypot(e.clientX - this.downMouse.x, e.clientY - this.downMouse.y) < 5) {
         const rect = this.canvas.getBoundingClientRect()
         if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
-          const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1
-          const ndcY = 1 - ((e.clientY - rect.top) / rect.height) * 2
-          const aspect = rect.width / Math.max(1, rect.height)
-          const cam = this.getCameraBasis(aspect)
-          const dx = cam.fwd[0] + ndcX * aspect * cam.tanHalfFov * cam.right[0] + ndcY * cam.tanHalfFov * cam.up[0]
-          const dy = cam.fwd[1] + ndcX * aspect * cam.tanHalfFov * cam.right[1] + ndcY * cam.tanHalfFov * cam.up[1]
-          const dz = cam.fwd[2] + ndcX * aspect * cam.tanHalfFov * cam.right[2] + ndcY * cam.tanHalfFov * cam.up[2]
-          const dl = Math.hypot(dx, dy, dz) || 1
-          this.onPickRay(cam.eye, [dx / dl, dy / dl, dz / dl])
+          const ray = this.rayFromClient(e.clientX, e.clientY)
+          if (ray) this.onPickRay(ray.origin, ray.dir)
         }
       }
     })
@@ -1720,15 +1805,21 @@ export class OrthoViewer3D {
     }
 
     const drawAssets = (transparentPass: boolean) => {
-      for (const inst of this.assetInstances) {
+      const allInsts = this.ghostAsset ? [...this.assetInstances, this.ghostAsset] : this.assetInstances
+      for (const inst of allInsts) {
         const aPrims = this.assetCache.get(inst.assetId)
         if (!aPrims || aPrims.length === 0) continue
-        const c = Math.cos(inst.rot_rad), s = Math.sin(inst.rot_rad)
+        const ov = this.dragOverrides.get(inst.fixtureId)
+        const ix = ov ? ov.x_m : inst.x_m
+        const iy = ov ? ov.y_m : inst.y_m
+        const iz = ov ? ov.z_m : inst.z_m
+        const ir = ov ? ov.rot_rad : inst.rot_rad
+        const c = Math.cos(ir), s = Math.sin(ir)
         const m4 = new Float32Array([
           c * inst.sx, 0, -s * inst.sx, 0,
           0, inst.sy, 0, 0,
           s * inst.sz, 0, c * inst.sz, 0,
-          inst.x_m, inst.y_m, inst.z_m, 1,
+          ix, iy, iz, 1,
         ])
         // Inverse-transpose upper 3x3 for non-uniform scale normals
         const isx = 1.0 / (inst.sx || 1), isy = 1.0 / (inst.sy || 1), isz = 1.0 / (inst.sz || 1)
@@ -1764,6 +1855,65 @@ export class OrthoViewer3D {
       if (p.isTransparent) drawPrim(p)
     }
     drawAssets(true)
+
+    // Pass C: Live Red/Green Interior Collision & Selection Footprint Boxes (#059)
+    if (this.footprintOverlays.length > 0 && this.overlayProg && this.overlayBuf) {
+      gl.useProgram(this.overlayProg)
+      gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uMvp"), false, mvp)
+      const uOvCol = gl.getUniformLocation(this.overlayProg, "uColor")
+      const locOvPos = gl.getAttribLocation(this.overlayProg, "aPos")
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.overlayBuf)
+      gl.enableVertexAttribArray(locOvPos)
+      gl.vertexAttribPointer(locOvPos, 3, gl.FLOAT, false, 0, 0)
+
+      for (const bx of this.footprintOverlays) {
+        const hw = bx.w_m * 0.5
+        const hd = bx.d_m * 0.5
+        const c = Math.cos(bx.rot_rad), s = Math.sin(bx.rot_rad)
+        const pt = (lx: number, ly: number, lz: number): [number, number, number] => [
+          bx.x_m + lx * c + lz * s,
+          bx.y_m + ly,
+          bx.z_m - lx * s + lz * c,
+        ]
+        const y0 = 0.022
+        const y1 = Math.max(0.24, bx.h_m)
+        const b0 = pt(-hw, y0, -hd), b1 = pt(hw, y0, -hd), b2 = pt(hw, y0, hd), b3 = pt(-hw, y0, hd)
+        const t0 = pt(-hw, y1, -hd), t1 = pt(hw, y1, -hd), t2 = pt(hw, y1, hd), t3 = pt(-hw, y1, hd)
+
+        const fillCol: [number, number, number, number] =
+          bx.state === "valid" ? [0.09, 0.64, 0.29, 0.34]
+          : bx.state === "blocked" ? [0.86, 0.15, 0.15, 0.44]
+          : bx.state === "selected" ? [0.79, 0.16, 0.05, 0.14]
+          : [0.82, 0.18, 0.12, 0.26]
+        const lineCol: [number, number, number, number] =
+          bx.state === "valid" ? [0.13, 0.77, 0.37, 0.98]
+          : bx.state === "blocked" ? [0.95, 0.22, 0.22, 1.0]
+          : bx.state === "selected" ? [0.85, 0.22, 0.08, 0.95]
+          : [0.86, 0.20, 0.12, 0.88]
+
+        // Translucent floor footprint quad
+        gl.uniform4f(uOvCol, fillCol[0], fillCol[1], fillCol[2], fillCol[3])
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+          ...b0, ...b1, ...b2,
+          ...b0, ...b2, ...b3,
+        ]), gl.DYNAMIC_DRAW)
+        gl.drawArrays(gl.TRIANGLES, 0, 6)
+
+        // Crisp 3D bounding wireframe (floor loop + vertical posts + top loop, plus X if blocked!)
+        const segs: number[] = [
+          ...b0, ...b1, ...b1, ...b2, ...b2, ...b3, ...b3, ...b0,
+          ...t0, ...t1, ...t1, ...t2, ...t2, ...t3, ...t3, ...t0,
+          ...b0, ...t0, ...b1, ...t1, ...b2, ...t2, ...b3, ...t3,
+        ]
+        if (bx.state === "blocked" || bx.state === "occupied") {
+          segs.push(...b0, ...b2, ...b1, ...b3)
+        }
+        gl.uniform4f(uOvCol, lineCol[0], lineCol[1], lineCol[2], lineCol[3])
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(segs), gl.DYNAMIC_DRAW)
+        gl.drawArrays(gl.LINES, 0, segs.length / 3)
+      }
+    }
+
     gl.depthMask(true)
     gl.disable(gl.BLEND)
 

@@ -384,6 +384,32 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 
 ---
 
+## Roadmap Fase 20 (v4.1 — Interior Studio Pro, Collision Box Area Merah/Hijau & 30 Aset 1:1)
+
+### #059 — Milestone 20.1: Area Box Kolisi Interior (Merah/Hijau Anti-Menyatu) & Direct 3D Mouse Drag
+- **Status:** Done
+- **Target:**
+  - [x] Engine SAT OBB (`checkInteriorPlacement` di `web/assets_catalog.ts`) untuk area box 1:1 setiap benda interior agar mesh/perabotan tidak saling menyatu (layer-aware: lantai/dinding/plafon; penggantian material lantai tetap bebas 100% tanpa bergantung area merah/hijau).
+  - [x] Visualisasi real-time **Area Merah (Terisi)** pada seluruh objek eksisting dan **Area Hijau (Kosong) / Merah (Tabrakan)** pada objek yang ditarik di kanvas 2D maupun Viewport 3D (`Pass C` overlay shader + ghost GLB mesh di `web/viewer3d.ts`).
+  - [x] **Direct 3D Mouse Drag & Rotate Gizmo** (`+15°`, `+45°`, `+90°`): seret langsung furnitur 1:1 di lantai 3D dengan mouse bersama proteksi anti-menyatu dan auto-snap dinding.
+
+### #060 — Milestone 20.2: Ekspansi Perpustakaan Aset 1:1 Batch 2 (+12 Model Blender GLB -> 30 Aset Total)
+- **Status:** Planned
+- **Target:**
+  - [ ] Produksi dan validasi visual 12 aset 1:1 baru via Blender 4.5.17 LTS (`kitchen_island`, `coffee_table_rug`, `bookshelf_credenza`, `laundry_washer`, `vanity_mirror`, `bathtub_freestanding`, `water_heater`, `outdoor_lounge`, `pergola_wood`, `scooter_motorbike`, `palm_pot`, `floor_lamp`) tanpa Draco + pembaruan `web/assets/catalog.json` (total 30 aset 1:1).
+
+### #061 — Milestone 20.3: Reflected Ceiling Plan (RCP / Drop Ceiling + LED Cove) & Upgrade Shader PBR
+- **Status:** Planned
+- **Target:**
+  - [ ] Mode desain plafon (`flat`, `drop_cove`, `exposed_wood`) dengan layer 2D **Plafon (RCP)**, geometri 3D *Drop Ceiling* + *LED Cove Strip* 3000K di `crates/ortho_export/mesh3d.blood`, serta peningkatan shader 3D PBR (refleksi lantai granit/parket & contact AO sudut interior).
+
+### #062 — Milestone 20.4: Verifikasi Browser Penuh & Rilis Ortho v4.1.0
+- **Status:** Planned
+- **Target:**
+  - [ ] Uji browser menyeluruh (Area Merah/Hijau 2D & 3D, ganti lantai bebas, 3D drag, 30 aset GLB, RCP & PBR, Light/Dark, 0 console/WebGL errors, 0 em-dash), `blood test`, dan paket rilis **Ortho v4.1.0**.
+
+---
+
 ## Backlog Polish Visual
 
 ### #001 — Visual Polish: Swiss International UI Refinement
