@@ -611,6 +611,7 @@ function setViewMode(next: "2d" | "elev" | "iso" | "3d") {
   } else {
     c3d.classList.add("hidden")
     c2d.classList.remove("hidden")
+    $("v3d-mat-bar").classList.add("hidden")
     viewer3d?.stopLoop()
   }
   if (viewMode === "iso") {
@@ -621,9 +622,184 @@ function setViewMode(next: "2d" | "elev" | "iso" | "3d") {
   renderCanvas()
 }
 
+let picked3DTarget: { kind: "wall"; wallId: number; floorIdx: number; floorName: string; finish: string } | { kind: "roof" } | null = null
+
+function intersectRayBox(
+  ox: number, oy: number, oz: number,
+  dx: number, dy: number, dz: number,
+  minX: number, maxX: number,
+  minY: number, maxY: number,
+  minZ: number, maxZ: number,
+): number | null {
+  let tmin = 0.05
+  let tmax = 200.0
+  const axes: [number, number, number, number][] = [
+    [ox, dx, minX, maxX],
+    [oy, dy, minY, maxY],
+    [oz, dz, minZ, maxZ],
+  ]
+  for (const [o, d, lo, hi] of axes) {
+    if (Math.abs(d) < 1e-7) {
+      if (o < lo || o > hi) return null
+    } else {
+      let t1 = (lo - o) / d
+      let t2 = (hi - o) / d
+      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp }
+      tmin = Math.max(tmin, t1)
+      tmax = Math.min(tmax, t2)
+      if (tmin > tmax) return null
+    }
+  }
+  return tmin
+}
+
+function handlePick3DRay(origin: [number, number, number], dir: [number, number, number]) {
+  const [ox, oy, oz] = origin
+  const [dx, dy, dz] = dir
+  let bestT = Infinity
+  let bestHit: typeof picked3DTarget = null
+
+  const floors = doc.floors && doc.floors.length > 1
+    ? doc.floors.map((fl, idx) => idx === doc.active_floor
+      ? { name: doc.floor_name, elev: doc.floor_elevation_mm, walls: doc.walls, vertices: doc.vertices, idx }
+      : { name: fl.name, elev: fl.elevation_mm, walls: fl.walls, vertices: fl.vertices, idx })
+    : [{ name: doc.floor_name || "Lantai 1", elev: doc.floor_elevation_mm || 0, walls: doc.walls, vertices: doc.vertices, idx: 0 }]
+
+  let roofMinX = Infinity, roofMaxX = -Infinity, roofMinZ = Infinity, roofMaxZ = -Infinity, roofTopY = 3.2
+
+  for (const fl of floors) {
+    const z0 = fl.elev * 0.001
+    for (const w of fl.walls) {
+      if (w.kind === "SiteBoundary") continue
+      const va = fl.vertices.find(v => v.id === w.a)
+      const vb = fl.vertices.find(v => v.id === w.b)
+      if (!va || !vb) continue
+      const ax = va.pos.x * 0.001, az = -va.pos.y * 0.001
+      const bx = vb.pos.x * 0.001, bz = -vb.pos.y * 0.001
+      roofMinX = Math.min(roofMinX, ax, bx); roofMaxX = Math.max(roofMaxX, ax, bx)
+      roofMinZ = Math.min(roofMinZ, az, bz); roofMaxZ = Math.max(roofMaxZ, az, bz)
+      const wh = (w.height_mm >= 1000 ? w.height_mm : 3200) * 0.001
+      roofTopY = Math.max(roofTopY, z0 + wh)
+
+      const vx = bx - ax, vz = bz - az
+      const len = Math.hypot(vx, vz)
+      if (len < 0.05) continue
+      const tx = vx / len, tz = vz / len
+      const nx = -tz, nz = tx
+      const ht = Math.max(0.08, (w.thickness_mm || 150) * 0.0005 + 0.04)
+
+      const rx = ox - ax, rz = oz - az
+      const ou = rx * tx + rz * tz
+      const ov = rx * nx + rz * nz
+      const du = dx * tx + dz * tz
+      const dv = dx * nx + dz * nz
+      const hitT = intersectRayBox(ou, oy, ov, du, dy, dv, 0, len, z0, z0 + wh, -ht, ht)
+      if (hitT !== null && hitT < bestT) {
+        bestT = hitT
+        bestHit = { kind: "wall", wallId: w.id, floorIdx: fl.idx, floorName: fl.name, finish: w.finish || "PlasterWhite" }
+      }
+    }
+  }
+
+  // Test roof prism if roof is visible
+  if (viewer3d?.showRoof && (viewer3d?.cutawayLevel ?? 0) === 0 && Number.isFinite(roofMinX)) {
+    const rT = intersectRayBox(
+      ox, oy, oz, dx, dy, dz,
+      roofMinX - 0.8, roofMaxX + 0.8,
+      roofTopY - 0.1, roofTopY + 2.4,
+      roofMinZ - 0.8, roofMaxZ + 0.8,
+    )
+    if (rT !== null && rT < bestT) {
+      bestT = rT
+      bestHit = { kind: "roof" }
+    }
+  }
+
+  picked3DTarget = bestHit
+  render3DMatBar()
+}
+
+function render3DMatBar() {
+  const bar = $("v3d-mat-bar")
+  if (viewMode !== "3d" || !picked3DTarget) {
+    bar.classList.add("hidden")
+    return
+  }
+  bar.classList.remove("hidden")
+  if (picked3DTarget.kind === "wall") {
+    const target = picked3DTarget
+    const finishes: [string, string][] = [
+      ["PlasterWhite", "Putih"],
+      ["WarmCream", "Cream"],
+      ["ExposedConcrete", "Beton"],
+      ["TerracottaBrick", "Bata"],
+      ["WoodSlats", "Kayu"],
+      ["AndesiteStone", "Andesit"],
+    ]
+    bar.innerHTML = `
+      <div class="v3d-mat-head mono">
+        <span>3D MATERIAL · DINDING #${target.wallId} (${target.floorName})</span>
+        <button id="v3d-mat-close" type="button" class="btn-flat mono" style="padding:1px 5px">x</button>
+      </div>
+      <div class="v3d-mat-row mono">
+        ${finishes.map(([k, lbl]) => `<button type="button" class="v3d-fin-btn ${target.finish === k ? "active" : ""}" data-fin="${k}">${lbl}</button>`).join("")}
+      </div>
+    `
+    bar.querySelectorAll<HTMLButtonElement>(".v3d-fin-btn").forEach(btn => {
+      btn.onclick = () => {
+        const fin = btn.dataset.fin!
+        const prevFloor = doc.active_floor
+        let cur = structuredClone(doc)
+        if (target.floorIdx !== prevFloor && cur.floors.length > target.floorIdx) {
+          const sw1 = engine.apply(cur, { SwitchFloor: { floor_index: target.floorIdx } })
+          if (sw1.ok) cur = normalizeDoc(sw1.doc)
+        }
+        const res = engine.apply(cur, { SetWallFinish: { wall_id: target.wallId, finish: fin } })
+        if (res.ok) {
+          cur = normalizeDoc(res.doc)
+          if (target.floorIdx !== prevFloor && cur.floors.length > prevFloor) {
+            const sw2 = engine.apply(cur, { SwitchFloor: { floor_index: prevFloor } })
+            if (sw2.ok) cur = normalizeDoc(sw2.doc)
+          }
+          picked3DTarget = { ...target, finish: fin }
+          commitDoc(cur, `Material Dinding #${target.wallId} diubah ke ${btn.textContent} (3D + RAB sinkron).`)
+          render3DMatBar()
+        }
+      }
+    })
+  } else {
+    const rFin = doc.roof_finish || "terracotta"
+    const rSty = doc.roof_style || "pelana"
+    bar.innerHTML = `
+      <div class="v3d-mat-head mono">
+        <span>3D MATERIAL · ATAP (${rSty.toUpperCase()})</span>
+        <button id="v3d-mat-close" type="button" class="btn-flat mono" style="padding:1px 5px">x</button>
+      </div>
+      <div class="v3d-mat-row mono">
+        ${[["terracotta", "Terracotta"], ["charcoal", "Charcoal"], ["slate", "Slate"]].map(([k, lbl]) =>
+          `<button type="button" class="v3d-rfin-btn ${rFin === k ? "active" : ""}" data-rfin="${k}">${lbl}</button>`
+        ).join("")}
+      </div>
+      <div class="v3d-mat-row mono">
+        ${[["pelana", "Pelana"], ["limasan", "Limasan"], ["miring", "Mono-Pitch"], ["datar", "Datar"]].map(([k, lbl]) =>
+          `<button type="button" class="v3d-rsty-btn ${rSty === k ? "active" : ""}" data-rsty="${k}">${lbl}</button>`
+        ).join("")}
+      </div>
+    `
+    bar.querySelectorAll<HTMLButtonElement>(".v3d-rfin-btn").forEach(btn => {
+      btn.onclick = () => { runCmd({ SetRoofFinish: { finish: btn.dataset.rfin! } }); render3DMatBar() }
+    })
+    bar.querySelectorAll<HTMLButtonElement>(".v3d-rsty-btn").forEach(btn => {
+      btn.onclick = () => { runCmd({ SetRoofStyle: { style: btn.dataset.rsty! } }); render3DMatBar() }
+    })
+  }
+  $("v3d-mat-close").onclick = () => { picked3DTarget = null; render3DMatBar() }
+}
+
 function ensureViewer3dSynced(force = false) {
   if (!viewer3d) {
     viewer3d = new OrthoViewer3D($<HTMLCanvasElement>("cad-canvas-3d"))
+    viewer3d.onPickRay = handlePick3DRay
   }
   if (!viewer3d.isAvailable()) {
     setFeedback("WebGL tidak tersedia di browser ini; gunakan mode ISO 2.5D.", true)
@@ -707,21 +883,22 @@ function renderToolOptions() {
     const isWalk = v3?.mode === "walk"
     const cutLvl = v3?.cutawayLevel ?? 0
     const cutTxt = cutLvl === 0 ? (v3?.showRoof === false ? "Tanpa Atap" : "Atap Penuh") : cutLvl === 1 ? "Potong Lt.1" : "Potong Lt.2"
-    hint.textContent = v3 ? v3.getStatusText() : "3D PBR — Drag orbit 360° · Scroll zoom"
+    hint.textContent = v3 ? `${v3.getStatusText()} · Klik dinding/atap ganti material` : "3D PBR — Drag orbit 360°"
     extra.innerHTML = `
       <select id="v3d-cam-preset" title="Kamera preset arsitektur">
-        <option value="exterior">Kamera: Eksterior</option>
-        <option value="birdeye">Kamera: Bird-Eye</option>
-        <option value="rear">Kamera: Belakang</option>
-        <option value="living">Kamera: Interior Walk</option>
+        <option value="exterior">Eksterior</option>
+        <option value="birdeye">Bird-Eye</option>
+        <option value="rear">Belakang</option>
+        <option value="living">Interior Walk</option>
       </select>
       <button id="btn-3d-walk" type="button" class="${isWalk ? "btn-vermilion" : "btn-outline"} mono">${isWalk ? "Orbit" : "Walk"}</button>
       <button id="btn-3d-cut" type="button" class="btn-outline mono" title="Ganti potongan: Atap Penuh -> Tanpa Atap -> Potong Lt.1">${cutTxt}</button>
       <label style="display:flex;align-items:center;gap:4px" class="mono" title="Simulasi waktu 06:00-22:00 (Malam otomatis menyalakan Lampu MEP)">
         <span>${hh >= 18 || hh < 6 ? "MALAM" : "SUN"} ${timeStr}</span>
-        <input id="v3d-sun-slider" type="range" min="6" max="22" step="0.5" value="${isoSunHour}" style="width:70px" />
+        <input id="v3d-sun-slider" type="range" min="6" max="22" step="0.5" value="${isoSunHour}" style="width:64px" />
       </label>
       <button id="btn-3d-photo" type="button" class="btn-vermilion mono" title="Render Foto HD 1920x1080 PNG">Foto HD</button>
+      <button id="btn-3d-video" type="button" class="btn-outline mono" title="Rekam Video Tur 360 derajat (.webm) siap kirim WhatsApp">360°</button>
       <button id="btn-export-glb-3d" type="button" class="btn-ink mono" title="Unduh Model 3D PBR (.glb)">GLB</button>
     `
     $<HTMLSelectElement>("v3d-cam-preset").onchange = e => {
@@ -770,6 +947,23 @@ function renderToolOptions() {
       a.download = "ortho-render-3d-hd.png"
       a.click()
       setFeedback("Foto Render 3D HD (1920x1080 PNG) selesai diunduh!")
+    }
+    $("btn-3d-video").onclick = async () => {
+      if (!viewer3d) return
+      const btn = $<HTMLButtonElement>("btn-3d-video")
+      btn.disabled = true
+      setFeedback("Merekam video tur 360 derajat 3D PBR (6.5 detik)...")
+      const blob = await viewer3d.recordTurntable360(6500, pct => {
+        btn.textContent = `${pct}%`
+      })
+      btn.disabled = false
+      btn.textContent = "360°"
+      if (blob) {
+        downloadBlob(blob, "ortho-turntable-360.webm", blob.type || "video/webm")
+        setFeedback(`Video Tur 360° selesai (${(blob.size / 1024).toFixed(0)} KB .webm) — siap kirim WhatsApp!`)
+      } else {
+        setFeedback("Browser tidak mendukung MediaRecorder WebM.", true)
+      }
     }
     $("btn-export-glb-3d").onclick = triggerExportGlb
     return

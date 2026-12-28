@@ -618,7 +618,10 @@ export class OrthoViewer3D {
 
   private dragging = false
   private panning = false
+  private downMouse = { x: 0, y: 0 }
   private lastMouse = { x: 0, y: 0 }
+  private recording = false
+  public onPickRay: ((origin: [number, number, number], dir: [number, number, number]) => void) | null = null
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
@@ -877,6 +880,84 @@ export class OrthoViewer3D {
     return dataUrl
   }
 
+  public recordTurntable360(durationMs = 6500, onProgress?: (pct: number) => void): Promise<Blob | null> {
+    if (this.recording || typeof MediaRecorder === "undefined" || typeof this.canvas.captureStream !== "function") {
+      return Promise.resolve(null)
+    }
+    this.recording = true
+    const prevMode = this.mode
+    if (this.mode === "walk") this.setMode("orbit")
+    const startYaw = this.yaw
+    const stream = this.canvas.captureStream(30)
+    const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+      ? "video/webm;codecs=vp9"
+      : MediaRecorder.isTypeSupported("video/webm;codecs=vp8")
+      ? "video/webm;codecs=vp8"
+      : "video/webm"
+    const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4_500_000 })
+    const chunks: Blob[] = []
+    recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data) }
+
+    return new Promise<Blob | null>(resolve => {
+      recorder.onstop = () => {
+        this.yaw = startYaw
+        this.recording = false
+        if (prevMode === "walk") this.setMode("walk")
+        this.render()
+        resolve(new Blob(chunks, { type: mime }))
+      }
+      recorder.start()
+      const t0 = performance.now()
+      const tick = (now: number) => {
+        const frac = Math.min(1, (now - t0) / durationMs)
+        this.yaw = startYaw + frac * Math.PI * 2
+        this.render()
+        onProgress?.(Math.round(frac * 100))
+        if (frac < 1 && this.recording) {
+          requestAnimationFrame(tick)
+        } else {
+          if (recorder.state !== "inactive") recorder.stop()
+        }
+      }
+      requestAnimationFrame(tick)
+    })
+  }
+
+  private getCameraBasis(aspect: number): {
+    eye: [number, number, number]
+    fwd: [number, number, number]
+    right: [number, number, number]
+    up: [number, number, number]
+    tanHalfFov: number
+  } {
+    const fovRad = (45 * Math.PI) / 180
+    let eye: [number, number, number]
+    let lookAtPt: [number, number, number]
+    if (this.mode === "walk") {
+      eye = [...this.walkPos]
+      lookAtPt = [
+        eye[0] + Math.sin(this.walkYaw) * Math.cos(this.walkPitch),
+        eye[1] + Math.sin(this.walkPitch),
+        eye[2] - Math.cos(this.walkYaw) * Math.cos(this.walkPitch),
+      ]
+    } else {
+      eye = [
+        this.target[0] + this.dist * Math.cos(this.pitch) * Math.sin(this.yaw),
+        this.target[1] + this.dist * Math.sin(this.pitch),
+        this.target[2] + this.dist * Math.cos(this.pitch) * Math.cos(this.yaw),
+      ]
+      lookAtPt = [...this.target]
+    }
+    let fx = lookAtPt[0] - eye[0], fy = lookAtPt[1] - eye[1], fz = lookAtPt[2] - eye[2]
+    const fl = Math.hypot(fx, fy, fz) || 1
+    fx /= fl; fy /= fl; fz /= fl
+    let rx = -fz, ry = 0, rz = fx
+    const rl = Math.hypot(rx, ry, rz) || 1
+    rx /= rl; rz /= rl
+    const ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx
+    return { eye, fwd: [fx, fy, fz], right: [rx, ry, rz], up: [ux, uy, uz], tanHalfFov: Math.tan(fovRad * 0.5) }
+  }
+
   public setMode(next: "orbit" | "walk") {
     this.mode = next
     this.keysHeld.clear()
@@ -948,6 +1029,7 @@ export class OrthoViewer3D {
     this.canvas.addEventListener("mousedown", e => {
       if (e.button === 0) this.dragging = true
       else if (e.button === 1 || e.button === 2) this.panning = true
+      this.downMouse = { x: e.clientX, y: e.clientY }
       this.lastMouse = { x: e.clientX, y: e.clientY }
     })
     window.addEventListener("mousemove", e => {
@@ -970,9 +1052,24 @@ export class OrthoViewer3D {
       }
       this.render()
     })
-    window.addEventListener("mouseup", () => {
+    window.addEventListener("mouseup", e => {
+      const wasDrag = this.dragging
       this.dragging = false
       this.panning = false
+      if (wasDrag && e.button === 0 && this.onPickRay && Math.hypot(e.clientX - this.downMouse.x, e.clientY - this.downMouse.y) < 5) {
+        const rect = this.canvas.getBoundingClientRect()
+        if (e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom) {
+          const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1
+          const ndcY = 1 - ((e.clientY - rect.top) / rect.height) * 2
+          const aspect = rect.width / Math.max(1, rect.height)
+          const cam = this.getCameraBasis(aspect)
+          const dx = cam.fwd[0] + ndcX * aspect * cam.tanHalfFov * cam.right[0] + ndcY * cam.tanHalfFov * cam.up[0]
+          const dy = cam.fwd[1] + ndcX * aspect * cam.tanHalfFov * cam.right[1] + ndcY * cam.tanHalfFov * cam.up[1]
+          const dz = cam.fwd[2] + ndcX * aspect * cam.tanHalfFov * cam.right[2] + ndcY * cam.tanHalfFov * cam.up[2]
+          const dl = Math.hypot(dx, dy, dz) || 1
+          this.onPickRay(cam.eye, [dx / dl, dy / dl, dz / dl])
+        }
+      }
     })
     this.canvas.addEventListener("wheel", e => {
       e.preventDefault()

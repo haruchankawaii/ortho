@@ -201,13 +201,13 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Lansekap 3D prosedural di `mesh3d.blood` (pohon Ketapang Kencana berkanopi, semak pagar, stepping stone taman, trotoar & jalan aspal depan) — `.GLB` 2 lantai hanya **349 KB**.
 
 ### #030 — Milestone 8.3: Click-to-Select Material Langsung di 3D & Rekam Video Tur 360° (`.webm`)
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Raycast klik dinding/atap langsung di Viewport 3D untuk mengganti cat/cladding/atap secara real-time bersama bar swatch 3D mengambang.
-  - [ ] Tombol **Video 360°** merekam tur orbit 8 detik ke `.webm` siap kirim WhatsApp langsung di browser tanpa server.
+  - [x] Raycast klik dinding/atap langsung di Viewport 3D untuk mengganti cat/cladding/atap secara real-time bersama bar swatch 3D mengambang (`#v3d-mat-bar`) & sinkron RAB instan.
+  - [x] Tombol **`360°`** merekam tur orbit 6.5 detik ke `.webm` (`MediaRecorder` + `captureStream`) siap kirim WhatsApp langsung di browser tanpa server.
 
 ### #031 — Milestone 9.1: Garis Potongan Interaktif (`A–A` & `B–B`) yang Bisa Digeser di Denah 2D
-- **Status:** Planned
+- **Status:** In Progress
 - **Target:**
   - [ ] Field `section_cut_y_mm` & `section_cut_x_mm` + `EditCmd.SetSectionCuts` di kernel, drag langsung penanda merah `A` & biru `B` di Denah 2D dengan update instan ke mode `TAMPAK` dan PDF.
 
