@@ -699,6 +699,9 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
     let m_asphalt = MeshPart.new("Asphalt")
     let m_water = MeshPart.new("Water")
     let m_lamp = MeshPart.new("Lamp")
+    let m_gable = MeshPart.new("Gable")
+    let m_cream = MeshPart.new("WallCream")
+    let m_concrete = MeshPart.new("WallConcrete")
 
     let lw = doc.lot_width_mm.to_f64()
     let ld = doc.lot_depth_mm.to_f64()
@@ -964,6 +967,8 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                     .WoodSlats | .FlutedPanel => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
                     .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
                     .AndesiteStone => push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
+                    .WarmCream => push_wall_slice(mut m_cream, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
+                    .ExposedConcrete => push_wall_slice(mut m_concrete, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
                     _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
                 }
 
@@ -980,6 +985,8 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                         .WoodSlats | .FlutedPanel => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
                         .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
                         .AndesiteStone => push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
+                        .WarmCream => push_wall_slice(mut m_cream, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
+                        .ExposedConcrete => push_wall_slice(mut m_concrete, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
                         _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
                     }
                 }
@@ -988,6 +995,8 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                         .WoodSlats | .FlutedPanel => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
                         .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
                         .AndesiteStone => push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
+                        .WarmCream => push_wall_slice(mut m_cream, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
+                        .ExposedConcrete => push_wall_slice(mut m_concrete, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
                         _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
                     }
                 }
@@ -1064,6 +1073,8 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                 .WoodSlats | .FlutedPanel => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
                 .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
                 .AndesiteStone => push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
+                .WarmCream => push_wall_slice(mut m_cream, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
+                .ExposedConcrete => push_wall_slice(mut m_concrete, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
                 _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
             }
         }
@@ -1199,11 +1210,11 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
         if rstyle == "datar" {
             let ov: f64 = 520.0
             push_aabb_mm(mut m_wood, top_x0 - ov, top_y0 - ov, top_x1 + ov, top_y1 + ov, top_z - 25.0, top_z + 10.0)
-            push_aabb_mm(mut m_walls, top_x0 - ov, top_y0 - ov, top_x1 + ov, top_y1 + ov, top_z + 10.0, top_z + 185.0)
-            push_aabb_mm(mut m_walls, top_x0 - 80.0, top_y0 - 80.0, top_x1 + 80.0, top_y0 + 90.0, top_z + 185.0, top_z + 640.0)
-            push_aabb_mm(mut m_walls, top_x0 - 80.0, top_y1 - 90.0, top_x1 + 80.0, top_y1 + 80.0, top_z + 185.0, top_z + 640.0)
-            push_aabb_mm(mut m_walls, top_x0 - 80.0, top_y0 - 80.0, top_x0 + 90.0, top_y1 + 80.0, top_z + 185.0, top_z + 640.0)
-            push_aabb_mm(mut m_walls, top_x1 - 90.0, top_y0 - 80.0, top_x1 + 80.0, top_y1 + 80.0, top_z + 185.0, top_z + 640.0)
+            push_aabb_mm(mut m_gable, top_x0 - ov, top_y0 - ov, top_x1 + ov, top_y1 + ov, top_z + 10.0, top_z + 185.0)
+            push_aabb_mm(mut m_gable, top_x0 - 80.0, top_y0 - 80.0, top_x1 + 80.0, top_y0 + 90.0, top_z + 185.0, top_z + 640.0)
+            push_aabb_mm(mut m_gable, top_x0 - 80.0, top_y1 - 90.0, top_x1 + 80.0, top_y1 + 80.0, top_z + 185.0, top_z + 640.0)
+            push_aabb_mm(mut m_gable, top_x0 - 80.0, top_y0 - 80.0, top_x0 + 90.0, top_y1 + 80.0, top_z + 185.0, top_z + 640.0)
+            push_aabb_mm(mut m_gable, top_x1 - 90.0, top_y0 - 80.0, top_x1 + 80.0, top_y1 + 80.0, top_z + 185.0, top_z + 640.0)
             // Dark architectural metal coping rim on parapet
             push_aabb_mm(mut m_frames, top_x0 - 105.0, top_y0 - 105.0, top_x1 + 105.0, top_y0 + 110.0, top_z + 640.0, top_z + 685.0)
             push_aabb_mm(mut m_frames, top_x0 - 105.0, top_y1 - 110.0, top_x1 + 105.0, top_y1 + 105.0, top_z + 640.0, top_z + 685.0)
@@ -1241,9 +1252,9 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                 let wtf1 = mm_to_gltf(top_x1 + 80.0, top_y0 - 80.0, z_front - 165.0)
                 let wtb1 = mm_to_gltf(top_x1 + 80.0, top_y1 + 80.0, z_back - 155.0)
                 let wtb0 = mm_to_gltf(top_x0 - 80.0, top_y1 + 80.0, z_back - 155.0)
-                push_quad(mut m_walls, wf0, wf1, wtf1, wtf0)
-                push_quad(mut m_walls, wb0, wf0, wtf0, wtb0)
-                push_quad(mut m_walls, wf1, wb1, wtb1, wtf1)
+                push_quad(mut m_gable, wf0, wf1, wtf1, wtf0)
+                push_quad(mut m_gable, wb0, wf0, wtf0, wtb0)
+                push_quad(mut m_gable, wf1, wb1, wtb1, wtf1)
             } else {
                 if rstyle == "limasan" {
                     // Warm horizontal wooden tritisan eave soffit + crisp perimeter fascia under hipped roof!
@@ -1314,17 +1325,17 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                     // Compute exact roof height at top_x0/top_x1 so gable corners seal completely under the slope!
                     let slope_t = (gx0 - rx0) / (mid_x - rx0)
                     let g_side_z = z_eb + slope_t * (z_pb - z_eb) + 40.0
-                    // Front gable wall (trapezoid base + triangular peak, double-sided with 160mm thickness)
-                    push_aabb_mm(mut m_walls, gx0, gy_f, gx1, gy_fi, gw_z, g_side_z)
-                    push_tri(mut m_walls, mm_to_gltf(gx0, gy_f, g_side_z), mm_to_gltf(gx1, gy_f, g_side_z), mm_to_gltf(mid_x, gy_f, g_peak))
-                    push_tri(mut m_walls, mm_to_gltf(gx1, gy_fi, g_side_z), mm_to_gltf(gx0, gy_fi, g_side_z), mm_to_gltf(mid_x, gy_fi, g_peak))
+                    // Front gable wall ("Sopie-Sopie / Gunungan", trapezoid base + triangular peak, customizable independently of roof!)
+                    push_aabb_mm(mut m_gable, gx0, gy_f, gx1, gy_fi, gw_z, g_side_z)
+                    push_tri(mut m_gable, mm_to_gltf(gx0, gy_f, g_side_z), mm_to_gltf(gx1, gy_f, g_side_z), mm_to_gltf(mid_x, gy_f, g_peak))
+                    push_tri(mut m_gable, mm_to_gltf(gx1, gy_fi, g_side_z), mm_to_gltf(gx0, gy_fi, g_side_z), mm_to_gltf(mid_x, gy_fi, g_peak))
                     // Rear gable wall
-                    push_aabb_mm(mut m_walls, gx0, gy_bi, gx1, gy_b, gw_z, g_side_z)
-                    push_tri(mut m_walls, mm_to_gltf(gx1, gy_b, g_side_z), mm_to_gltf(gx0, gy_b, g_side_z), mm_to_gltf(mid_x, gy_b, g_peak))
-                    push_tri(mut m_walls, mm_to_gltf(gx0, gy_bi, g_side_z), mm_to_gltf(gx1, gy_bi, g_side_z), mm_to_gltf(mid_x, gy_bi, g_peak))
+                    push_aabb_mm(mut m_gable, gx0, gy_bi, gx1, gy_b, gw_z, g_side_z)
+                    push_tri(mut m_gable, mm_to_gltf(gx1, gy_b, g_side_z), mm_to_gltf(gx0, gy_b, g_side_z), mm_to_gltf(mid_x, gy_b, g_peak))
+                    push_tri(mut m_gable, mm_to_gltf(gx0, gy_bi, g_side_z), mm_to_gltf(gx1, gy_bi, g_side_z), mm_to_gltf(mid_x, gy_bi, g_peak))
                     // Side gable-wall eave closure strips (sealing top of left & right side walls up to sloped roof underside!)
-                    push_aabb_mm(mut m_walls, gx0, gy_f, gx0 + 160.0, gy_b, gw_z, g_side_z)
-                    push_aabb_mm(mut m_walls, gx1 - 160.0, gy_f, gx1, gy_b, gw_z, g_side_z)
+                    push_aabb_mm(mut m_gable, gx0, gy_f, gx0 + 160.0, gy_b, gw_z, g_side_z)
+                    push_aabb_mm(mut m_gable, gx1 - 160.0, gy_f, gx1, gy_b, gw_z, g_side_z)
                 }
             }
         }
@@ -1347,6 +1358,9 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
     if !m_asphalt.indices.is_empty() { parts.push(move m_asphalt) }
     if !m_water.indices.is_empty() { parts.push(move m_water) }
     if !m_lamp.indices.is_empty() { parts.push(move m_lamp) }
+    if !m_gable.indices.is_empty() { parts.push(move m_gable) }
+    if !m_cream.indices.is_empty() { parts.push(move m_cream) }
+    if !m_concrete.indices.is_empty() { parts.push(move m_concrete) }
     parts
 }
 
@@ -1409,6 +1423,9 @@ priv fn mat_index_for_name(name: str) -> u64 {
         "Asphalt" => 13
         "Water" => 14
         "Lamp" => 15
+        "Gable" => 16
+        "WallCream" => 17
+        "WallConcrete" => 18
         _ => 11
     }
 }
@@ -1528,7 +1545,10 @@ priv fn encode_glb_parts(doc: ortho_core.PlanDoc, parts: Vec<MeshPart>) -> Vec<u
     json.push_str("{\"name\":\"Foliage\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.19,0.40,0.17,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.84}},")
     json.push_str("{\"name\":\"Asphalt\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.21,0.22,0.25,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.86}},")
     json.push_str("{\"name\":\"Water\",\"alphaMode\":\"BLEND\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.08,0.58,0.70,0.82],\"metallicFactor\":0.05,\"roughnessFactor\":0.07}},")
-    json.push_str("{\"name\":\"Lamp\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[1.0,0.93,0.76,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.25}}")
+    json.push_str("{\"name\":\"Lamp\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[1.0,0.93,0.76,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.25}},")
+    json.push_str("{\"name\":\"Gable\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.94,0.92,0.89,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.86}},")
+    json.push_str("{\"name\":\"WallCream\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.91,0.85,0.76,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.86}},")
+    json.push_str("{\"name\":\"WallConcrete\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.56,0.58,0.60,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.84}}")
     json.push_str("],\"meshes\":[{\"name\":\"Building\",\"primitives\":[")
     json.push_bytes(prim_json.view_of())
     json.push_str("]}],\"accessors\":[")

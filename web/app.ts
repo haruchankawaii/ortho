@@ -89,6 +89,38 @@ let viewer3d: OrthoViewer3D | null = null
 let glbDirtyRev = -1
 let glbShellFingerprint = ""
 let active3DCamPreset = "exterior"
+let gablePresetKey = "white"
+let gableCustomHex = "#EFECE6"
+const GABLE_PRESETS: Record<string, { label: string; style: "paint" | "concrete" | "brick" | "wood" | "stone"; color: [number, number, number]; hex: string }> = {
+  white:    { label: "Putih",    style: "paint",    color: [0.94, 0.92, 0.89], hex: "#EFECE6" },
+  cream:    { label: "Cream",    style: "paint",    color: [0.91, 0.85, 0.76], hex: "#E8D9C2" },
+  concrete: { label: "Beton",    style: "concrete", color: [0.56, 0.58, 0.60], hex: "#8F9499" },
+  charcoal: { label: "Abu Tua",  style: "paint",    color: [0.24, 0.25, 0.27], hex: "#3D4045" },
+  brick:    { label: "Bata",     style: "brick",    color: [0.60, 0.31, 0.22], hex: "#994F38" },
+  wood:     { label: "Kayu",     style: "wood",     color: [0.50, 0.31, 0.18], hex: "#804F2E" },
+  stone:    { label: "Andesit",  style: "stone",    color: [0.34, 0.36, 0.39], hex: "#575C63" },
+}
+function hexToRgb01(hex: string): [number, number, number] {
+  const h = hex.replace("#", "")
+  if (h.length !== 6) return [0.94, 0.92, 0.89]
+  return [
+    parseInt(h.slice(0, 2), 16) / 255,
+    parseInt(h.slice(2, 4), 16) / 255,
+    parseInt(h.slice(4, 6), 16) / 255,
+  ]
+}
+function applyGableStyleToViewer() {
+  if (!viewer3d) return
+  if (gablePresetKey === "custom") {
+    viewer3d.gableStyle = "paint"
+    viewer3d.gableColor = hexToRgb01(gableCustomHex)
+  } else {
+    const p = GABLE_PRESETS[gablePresetKey] || GABLE_PRESETS.white
+    viewer3d.gableStyle = p.style
+    viewer3d.gableColor = p.color
+  }
+  viewer3d.render()
+}
 let splitCompare3DSnapA: string | null = null
 let splitCompare3DActive = false
 let draggingCatalogAssetId: string | null = null
@@ -1418,9 +1450,20 @@ function render3DMatBar() {
     const rSty = doc.roof_style || "pelana"
     bar.innerHTML = `
       <div class="v3d-mat-head mono">
-        <span>3D MATERIAL · ATAP (${rSty.toUpperCase()})</span>
+        <span>3D SOPIE-SOPIE (SEGITIGA ATAP) &amp; ATAP</span>
         <button id="v3d-mat-close" type="button" class="btn-flat mono" style="padding:1px 5px">x</button>
       </div>
+      <div class="mono" style="font-size:9.5px;color:var(--muted)">SOPIE-SOPIE / DINDING SEGITIGA ATAP (TERPISAH DARI GENTENG)</div>
+      <div class="v3d-mat-row mono">
+        ${Object.entries(GABLE_PRESETS).map(([k, p]) =>
+          `<button type="button" class="v3d-gbl-btn v3d-fin-btn ${gablePresetKey === k ? "active" : ""}" data-gbl="${k}">${p.label}</button>`
+        ).join("")}
+        <label class="v3d-fin-btn ${gablePresetKey === "custom" ? "active" : ""}" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer" title="Pilih warna cat custom apa saja untuk segitiga atap">
+          <span>Warna</span>
+          <input id="v3d-gbl-color" type="color" value="${gableCustomHex}" style="width:18px;height:14px;border:0;padding:0;background:none;cursor:pointer" aria-label="Pilih warna cat sopie-sopie" />
+        </label>
+      </div>
+      <div class="mono" style="font-size:9.5px;color:var(--muted);margin-top:4px">WARNA GENTENG &amp; BENTUK ATAP (${rSty.toUpperCase()})</div>
       <div class="v3d-mat-row mono">
         ${[["terracotta", "Terracotta"], ["charcoal", "Charcoal"], ["slate", "Slate"]].map(([k, lbl]) =>
           `<button type="button" class="v3d-rfin-btn ${rFin === k ? "active" : ""}" data-rfin="${k}">${lbl}</button>`
@@ -1432,6 +1475,27 @@ function render3DMatBar() {
         ).join("")}
       </div>
     `
+    bar.querySelectorAll<HTMLButtonElement>(".v3d-gbl-btn").forEach(btn => {
+      btn.onclick = () => {
+        gablePresetKey = btn.dataset.gbl!
+        gableCustomHex = GABLE_PRESETS[gablePresetKey]?.hex || gableCustomHex
+        applyGableStyleToViewer()
+        setFeedback(`Sopie-sopie (segitiga atap) diubah ke ${btn.textContent} tanpa mengubah genteng.`)
+        render3DMatBar()
+      }
+    })
+    const gblColorInp = document.getElementById("v3d-gbl-color") as HTMLInputElement | null
+    if (gblColorInp) {
+      gblColorInp.oninput = () => {
+        gablePresetKey = "custom"
+        gableCustomHex = gblColorInp.value
+        applyGableStyleToViewer()
+      }
+      gblColorInp.onchange = () => {
+        setFeedback(`Warna sopie-sopie (segitiga atap) diubah ke ${gableCustomHex} tanpa mengubah genteng.`)
+        render3DMatBar()
+      }
+    }
     bar.querySelectorAll<HTMLButtonElement>(".v3d-rfin-btn").forEach(btn => {
       btn.onclick = () => { runCmd({ SetRoofFinish: { finish: btn.dataset.rfin! } }); render3DMatBar() }
     })
@@ -1509,6 +1573,7 @@ function ensureViewer3dSynced(force = false) {
   viewer3d.darkMode = themeMode === "dark"
   viewer3d.sunHour = isoSunHour
   viewer3d.northDeg = isoNorthDeg
+  applyGableStyleToViewer()
   // Collect all MEP LightPoints across all floors as real 3D warm interior lamps!
   const lamps: { x: number; y: number; z: number }[] = []
   if (doc.floors && doc.floors.length > 1) {

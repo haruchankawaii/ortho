@@ -311,6 +311,7 @@ const PBR_FS = `
   uniform float uStudioMode;
   uniform float uClayMode;
   uniform float uCeilingMode;
+  uniform float uGableStyle;
   uniform float uTime;
   uniform sampler2D uShadowMap;
   uniform float uShadowEnabled;
@@ -382,6 +383,17 @@ const PBR_FS = `
     // Triplanar UV coordinates for zero-download procedural architectural PBR textures
     vec2 triUv = abs(N.y) > 0.65 ? wp.xz : (abs(N.x) > 0.55 ? wp.zy : wp.xy);
     int mid = int(uMatId + 0.5);
+    if (mid == 16) {
+      // Gable / Sopie-Sopie / Parapet Atap: independently switchable paint color OR material texture!
+      int gs = int(uGableStyle + 0.5);
+      if (gs == 1) mid = 18;
+      else if (gs == 2) mid = 9;
+      else if (gs == 3) mid = 5;
+      else if (gs == 4) mid = 10;
+      else mid = 0;
+    } else if (mid == 17) {
+      mid = 0; // WarmCream wall plaster uses stucco plaster shading with cream baseColor
+    }
 
     if (mid == 0) {
       // Walls & Architectural Ceilings (Gypsum Drop Ceiling or Warm Teak Wood Plank Ceiling!)
@@ -405,10 +417,12 @@ const PBR_FS = `
         float ceilAo = mix(0.88, 1.0, smoothstep(1.0, 0.90, storyY));
         albedo *= floorAo * ceilAo;
       }
-    } else if (mid == 1) {
-      // Architectural Concrete Piers: board-formed concrete micro-grain
-      float c = vnoise(triUv * 14.0) * 0.07 + vnoise(triUv * 3.5) * 0.04;
-      albedo *= (0.93 + c);
+    } else if (mid == 1 || mid == 18) {
+      // Architectural Exposed Concrete Piers & Walls: board-formed concrete micro-grain + subtle panel joints
+      float c = vnoise(triUv * 14.0) * 0.08 + vnoise(triUv * 3.5) * 0.05;
+      float seamY = smoothstep(0.0, 0.025, fract(wp.y / 0.90)) * smoothstep(0.0, 0.025, 1.0 - fract(wp.y / 0.90));
+      albedo *= (0.92 + c) * mix(0.84, 1.0, seamY);
+      rough = 0.84;
     } else if (mid == 2) {
       // Slabs: 60x60cm polished Granit Tile grid with tactile grout recess & glossy mirror-sheen
       vec2 tileUv = fract(wp.xz / 0.60);
@@ -799,6 +813,8 @@ export class OrthoViewer3D {
   public envPreset: "garden" | "studio" = "garden"
   public clayMode = false
   public ceilingStyle: "drop_cove" | "wood" | "flat" = "drop_cove"
+  public gableStyle: "paint" | "concrete" | "brick" | "wood" | "stone" = "paint"
+  public gableColor: [number, number, number] = [0.94, 0.92, 0.89]
   public frameColor: [number, number, number] | null = null
   public sectionClipY = 99.0  // Live 3D Section Box height clip (m)
   public sectionClipX = 99.0  // Live 3D Section Box X clip (m)
@@ -1049,7 +1065,7 @@ export class OrthoViewer3D {
           metallic: pbr.metallicFactor ?? 0.0,
           roughness: pbr.roughnessFactor ?? (isAsset ? 0.55 : 0.78),
           isTransparent: mat?.alphaMode === "BLEND" || cf[3] < 0.99 || (!isAsset && rawMatIdx === 14),
-          isRoof: !isAsset && (mat?.name === "Roof" || rawMatIdx === 4),
+          isRoof: !isAsset && (mat?.name === "Roof" || mat?.name === "Gable" || rawMatIdx === 4 || rawMatIdx === 16),
           isLawn,
           isEnvContext,
         })
@@ -1774,6 +1790,13 @@ export class OrthoViewer3D {
       gl.getUniformLocation(this.pbrProg, "uCeilingMode"),
       this.ceilingStyle === "wood" ? 1.0 : this.ceilingStyle === "flat" ? 2.0 : 0.0,
     )
+    const gableModeNum =
+      this.gableStyle === "concrete" ? 1.0
+      : this.gableStyle === "brick" ? 2.0
+      : this.gableStyle === "wood" ? 3.0
+      : this.gableStyle === "stone" ? 4.0
+      : 0.0
+    gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uGableStyle"), gableModeNum)
     gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uTime"), (performance.now() * 0.001) % 628.0)
 
     if (this.shadowTex) {
@@ -1831,6 +1854,8 @@ export class OrthoViewer3D {
       if (p.isRoof && (!this.showRoof || this.cutawayLevel > 0 || effClipY < this.maxY - 0.1)) return
       const col = (p.matIndex === 6 && this.frameColor)
         ? [this.frameColor[0], this.frameColor[1], this.frameColor[2], p.color[3]]
+        : p.matIndex === 16
+        ? [this.gableColor[0], this.gableColor[1], this.gableColor[2], 1.0]
         : p.color
       gl.uniform4f(uColor, col[0], col[1], col[2], col[3])
       gl.uniform1f(uMetal, p.metallic)
