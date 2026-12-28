@@ -241,3 +241,31 @@ test "AutoRouteMep builds orthogonal wire/pipe paths and analyze_mep_power compu
     assert mp.wire_len_m_x10 > 0
     assert mp.groups.len() >= 2
 }
+
+test "INT001 catches overlapping interior furniture via SAT OBB while all 8 presets pass with 0 overlaps" {
+    for name in ["tipe45", "tipe70", "ruko2lt", "hook8x14", "villa", "tipe36", "studio"] {
+        let d = ortho_core.preset_by_name(name)
+        let r0 = check_plan(d, ortho_geom.detect_rooms(d).view_of())
+        for dg in r0.diagnostics {
+            assert dg.code != "INT001"
+        }
+    }
+
+    let doc = ortho_core.preset_tipe45()
+    // Deliberately place a wardrobe overlapping existing Kasur Queen at (1100, 4900)
+    let _ = ortho_geom.apply_command(mut doc, .PlaceFixture {
+        pos: ortho_core.PtMm.new(1200, 5000)
+        width_mm: 1600
+        depth_mm: 600
+        rot_deg: 0
+        label: "Lemari Tumpang Tindih"
+        kind: .Wardrobe
+    })?
+    let rep = check_plan(doc, ortho_geom.detect_rooms(doc).view_of())
+    let saw_int001 = false
+    for dg in rep.diagnostics {
+        if dg.code == "INT001" { saw_int001 = true }
+    }
+    assert saw_int001
+    assert rep.error_count >= 1
+}

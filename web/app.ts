@@ -87,6 +87,7 @@ let themeMode: "light" | "dark" = "light"
 let viewMode: "2d" | "elev" | "iso" | "3d" = "2d"
 let viewer3d: OrthoViewer3D | null = null
 let glbDirtyRev = -1
+let glbShellFingerprint = ""
 let active3DCamPreset = "exterior"
 let splitCompare3DSnapA: string | null = null
 let splitCompare3DActive = false
@@ -1441,6 +1442,58 @@ function render3DMatBar() {
   $("v3d-mat-close").onclick = () => { picked3DTarget = null; render3DMatBar() }
 }
 
+/** Fast structural shell fingerprint: changes ONLY when building geometry/materials/floors/non-GLB fixtures change.
+ * Moving, rotating, or dropping any of the 30 curated 1:1 GLB furniture assets skips GLB shell re-export completely (0ms lag)! (#066) */
+function computeShellFingerprint(d: PlanDoc): string {
+  const isParametricShellFixture = (f: { kind: string; asset_id?: string }) => {
+    if (f.asset_id) return false
+    return (
+      f.kind === "StairsStraight" ||
+      f.kind === "StairsL" ||
+      f.kind === "StairsU" ||
+      f.kind === "CanopyCarport" ||
+      f.kind === "BalconyRailing" ||
+      f.kind === "RosterWall" ||
+      f.kind === "SlidingGate" ||
+      f.kind === "SwimmingPool"
+    )
+  }
+  const floorHash = (fl: {
+    elevation_mm?: number
+    floor_height_mm?: number
+    vertices: any[]
+    walls: any[]
+    openings: any[]
+    columns: any[]
+    room_meta: any[]
+    mep_nodes: any[]
+    fixtures: any[]
+  }) => ({
+    e: fl.elevation_mm || 0,
+    h: fl.floor_height_mm || 3200,
+    v: fl.vertices,
+    w: fl.walls,
+    o: fl.openings,
+    c: fl.columns,
+    r: fl.room_meta,
+    l: fl.mep_nodes.filter(m => m.kind === "LightPoint").map(m => [m.pos.x, m.pos.y]),
+    pf: fl.fixtures.filter(isParametricShellFixture),
+  })
+  const payload = {
+    lw: d.lot_width_mm,
+    ld: d.lot_depth_mm,
+    lp: d.lot_polygon || [],
+    rs: d.roof_style || "pelana",
+    rf: d.roof_finish || "terracotta",
+    road: d.road_side || "front",
+    slope: d.slope_front_back_mm || 0,
+    fl: d.floors && d.floors.length > 1
+      ? d.floors.map((fl, idx) => idx === d.active_floor ? floorHash(d) : floorHash(fl))
+      : [floorHash(d)],
+  }
+  return JSON.stringify(payload)
+}
+
 function ensureViewer3dSynced(force = false) {
   if (!viewer3d) {
     viewer3d = new OrthoViewer3D($<HTMLCanvasElement>("cad-canvas-3d"))
@@ -1487,13 +1540,15 @@ function ensureViewer3dSynced(force = false) {
   for (const [aid, buf] of customGlbBuffers.entries()) {
     viewer3d.registerAssetGlb(aid, buf)
   }
-  if (force || glbDirtyRev !== doc.rev) {
-    // Load watertight dynamic parametric shell (walls, slabs, plafon, roof, stairs, pool, 9-slice openings)
+  const nextShellFp = computeShellFingerprint(doc)
+  if (force || glbShellFingerprint !== nextShellFp) {
+    // Load watertight dynamic parametric shell ONLY when structural/floor/wall/roof geometry actually changed!
     const glbShell = engine.exportGlbShell(doc)
     viewer3d.loadGlb(glbShell, doc.lot_width_mm / 1000, doc.lot_depth_mm / 1000)
+    glbShellFingerprint = nextShellFp
     glbDirtyRev = doc.rev
   }
-  // Sync curated 1:1 Blender Multi-GLB asset instances across all floors!
+  // Sync curated 1:1 Blender Multi-GLB asset instances across all floors instantly (0ms shell rebuild)!
   viewer3d.setAssetInstances(buildAssetInstances3D(doc, snap.rooms, assetCatalog))
 }
 
@@ -7694,7 +7749,7 @@ async function boot() {
     }
     setFeedback(readOnlyShareMode
       ? "Mode Pratinjau Klien (Read-Only) dimuat dari link share."
-      : "Ortho v4.1 siap (Blood Wasm + 30 Aset 1:1 GLB + Area Kolisi Merah/Hijau + Direct 3D Drag + RCP Drop Ceiling & LED Cove + 10-Sheet PBG PDF + BBS 5-Sheet XLSX + Open-BIM IFC4).")
+      : "Ortho v4.2 siap (Blood Wasm + 30 Aset 1:1 GLB Zero-Lag + Klik Lantai 3D Bebas Kolisi + BOQ Interior RAB + 12-Sheet PBG/RCP PDF + Linter INT001 + Open-BIM IFC4).")
   } catch (err) {
     setFeedback(`Gagal memuat ortho.wasm: ${err}`, true)
     console.error(err)

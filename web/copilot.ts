@@ -402,6 +402,30 @@ export function simulateCopilotAutoFix(
     }
   }
 
+  // 3b. INT001: Overlapping interior furniture -> nudge colliding fixture away into open space (#066)
+  const int001 = snapNow.lint.diagnostics.filter(d => d.code === "INT001")
+  for (const dg of int001) {
+    const f = cur.fixtures.find(x => x.id === dg.related_id)
+    if (!f) continue
+    const offsets: [number, number][] = [
+      [750, 0], [-750, 0], [0, 750], [0, -750], [1100, 0], [-1100, 0], [0, 1100], [0, -1100],
+    ]
+    for (const [dx, dy] of offsets) {
+      const candPos = { x: f.pos.x + dx, y: f.pos.y + dy }
+      const testRes = engine.apply(cur, { MoveFixture: { fixture_id: f.id, to: candPos, rot_deg: f.rot_deg } })
+      if (!testRes.ok) continue
+      const testDoc = normalizeDoc(testRes.doc)
+      const testSnap = engine.evaluate(testDoc)
+      const stillCollides = testSnap.lint.diagnostics.some(x => x.code === "INT001" && x.related_id === f.id)
+      if (!stillCollides) {
+        cur = testDoc
+        snapNow = testSnap
+        steps.push(`INT001: Pisahkan '${f.label}' ke area kosong agar tidak menyatu`)
+        break
+      }
+    }
+  }
+
   // 4. ARCH007 / ARCH008: Missing lights, outlets, or bathroom floor drain
   let addedMep = false
   for (const dg of snapNow.lint.diagnostics) {

@@ -23,6 +23,61 @@ pub struct LintReport {
     pub diagnostics: Vec<LintDiag>
 }
 
+priv fn is_non_blocking_fixture(k: ortho_core.FixtureKind) -> bool {
+    match k {
+        .CanopyCarport | .BalconyRailing | .RosterWall | .SlidingGate | .SwimmingPool | .AcSplit | .PendantLamp => true
+        _ => false
+    }
+}
+
+priv fn obb_corners_f64(f: ortho_core.Fixture) -> [(f64, f64); 4] {
+    let hw = std.num.max<f64>(40.0, f.width_mm.to_f64() * 0.5 - 12.0)
+    let hd = std.num.max<f64>(40.0, f.depth_mm.to_f64() * 0.5 - 12.0)
+    let rad = (f.rot_deg.to_f64() * std.f64.PI) / 180.0
+    let c = std.f64.cos(rad)
+    let s = std.f64.sin(rad)
+    let cx = f.pos.x.to_f64()
+    let cy = f.pos.y.to_f64()
+    [
+        (cx + (-hw * c + hd * s), cy + (-hw * s - hd * c)),
+        (cx + ( hw * c + hd * s), cy + ( hw * s - hd * c)),
+        (cx + ( hw * c - hd * s), cy + ( hw * s + hd * c)),
+        (cx + (-hw * c - hd * s), cy + (-hw * s + hd * c)),
+    ]
+}
+
+priv fn sat_separated_on_poly(a: [(f64, f64); 4], b: [(f64, f64); 4]) -> bool {
+    for i in 0..4u64 {
+        let j = if i + 1 < 4 { i + 1 } else { 0 }
+        let ex = a[j].0 - a[i].0
+        let ey = a[j].1 - a[i].1
+        let len = std.f64.sqrt(ex * ex + ey * ey)
+        if len < 1e-6 { continue }
+        let ax = -ey / len
+        let ay = ex / len
+        let a_lo = a[0].0 * ax + a[0].1 * ay; let a_hi = a_lo
+        for k in 1..4u64 {
+            let p = a[k].0 * ax + a[k].1 * ay
+            if p < a_lo { a_lo = p }; if p > a_hi { a_hi = p }
+        }
+        let b_lo = b[0].0 * ax + b[0].1 * ay; let b_hi = b_lo
+        for k in 1..4u64 {
+            let p = b[k].0 * ax + b[k].1 * ay
+            if p < b_lo { b_lo = p }; if p > b_hi { b_hi = p }
+        }
+        if a_hi <= b_lo || b_hi <= a_lo { return true }
+    }
+    false
+}
+
+priv fn fixtures_overlap_sat(a: ortho_core.Fixture, b: ortho_core.Fixture) -> bool {
+    let pa = obb_corners_f64(a)
+    let pb = obb_corners_f64(b)
+    if sat_separated_on_poly(pa, pb) { return false }
+    if sat_separated_on_poly(pb, pa) { return false }
+    true
+}
+
 priv fn ascii_lower(s: str) -> str {
     let out = std.bytes.Bytes.with_capacity(s.len())
     let raw: [u8] = s
@@ -356,6 +411,26 @@ pub fn check_plan(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> Lint
                 at: f.pos
                 related_id: f.id
             })
+        }
+    }
+
+    // 10. INT001: Pure-Blood 2D SAT OBB Interior Furniture Anti-Overlap Guard (#066)
+    let flen = doc.fixtures.len()
+    for i in 0..flen {
+        let fa = doc.fixtures[i]
+        if is_non_blocking_fixture(fa.kind) { continue }
+        for j in (i + 1)..flen {
+            let fb = doc.fixtures[j]
+            if is_non_blocking_fixture(fb.kind) { continue }
+            if fixtures_overlap_sat(fa, fb) {
+                diags.push(LintDiag {
+                    code: "INT001"
+                    severity: .Error
+                    message: "Furnitur '${fa.label}' bertabrakan/menyatu dengan '${fb.label}' (geser ke area hijau)."
+                    at: ortho_core.PtMm.new((fa.pos.x + fb.pos.x) / 2, (fa.pos.y + fb.pos.y) / 2)
+                    related_id: fb.id
+                })
+            }
         }
     }
 

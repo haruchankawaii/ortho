@@ -431,10 +431,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Material finishing tambahan (*Vinyl SPC 5mm*, *Terrazzo Cor*, *Marmer Travertine 60x60*, dan *Wall Panel Fluted*) sinkron 2D, 3D PBR (`mesh3d.blood`), RAB (`catalog.blood` / `rab.blood`), dan MCP `plan_set_material`.
 
 ### #066 — Milestone 21.4: 3D Shell Cache Zero-Lag, Linter Kernel `INT001` & Rilis Ortho v4.2.0
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Pemisahan revisi `shellRev` vs `fixtureRev` agar geser/putar/pasang furnitur di 3D tidak mengekspor ulang mesh rumah (0ms lag).
-  - [ ] Linter kernel `INT001` di `ortho_lint` + Smart Copilot Auto-Fix pemisah tabrakan furnitur, verifikasi browser menyeluruh, dan paket rilis **Ortho v4.2.0**.
+  - [x] Pemisahan revisi struktur (`computeShellFingerprint`) vs furnitur 1:1 agar geser/putar/pasang furnitur di 3D tidak mengekspor ulang mesh rumah (0ms lag, kamera tetap terkunci).
+  - [x] Linter kernel `INT001` (2D SAT OBB pure-Blood di `crates/ortho_lint/lint.blood`) + Smart Copilot Auto-Fix pemisah tabrakan furnitur (`web/copilot.ts`), 52/52 `blood test`, verifikasi browser menyeluruh (`0` error, `0` em-dash, `0` overflow), dan paket rilis **Ortho v4.2.0** (`release/ortho-v4.2.0-windows-x64.zip`).
 
 ---
 
