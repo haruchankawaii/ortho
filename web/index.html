@@ -583,6 +583,7 @@
                 <input id="fix-edit-d" type="number" step="5" />
               </label>
             </div>
+            <div id="stair-sni-readout" class="pbg-badge mono hidden"></div>
             <div class="prop-row-2">
               <button id="btn-rot-fix" type="button" class="btn-ink">Putar 90° (R)</button>
               <button id="btn-del-fix" type="button" class="btn-outline">Hapus (Del)</button>
@@ -662,6 +663,21 @@
                 <option value="hook">Lahan Hook / Sudut Terpotong 1.5m</option>
               </select>
             </label>
+            <div class="prop-row-2">
+              <label>
+                <span class="mono">AKSES JALAN SITE</span>
+                <select id="prop-road-side">
+                  <option value="front">Depan Standar</option>
+                  <option value="hook_right">Hook (Depan + Kanan)</option>
+                  <option value="hook_left">Hook (Depan + Kiri)</option>
+                  <option value="tusuk_sate">Tusuk Sate (Depan)</option>
+                </select>
+              </label>
+              <label>
+                <span class="mono">KONTUR MIRING (CM)</span>
+                <input id="prop-lot-slope" type="number" step="10" value="0" title="Positif = naik ke belakang (Cut), Negatif = turun (Fill)" />
+              </label>
+            </div>
             <label>
               <span class="mono">WARNA &amp; MATERIAL ATAP (3D)</span>
               <select id="prop-roof-finish">

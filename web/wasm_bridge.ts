@@ -118,6 +118,8 @@ export interface PlanDoc {
   lot_width_mm: number
   lot_depth_mm: number
   lot_polygon?: PtMm[]
+  road_side?: string
+  slope_front_back_mm?: number
   zone: string
   next_id: number
   active_floor: number

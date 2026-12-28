@@ -898,6 +898,18 @@ pub fn apply_command(
             doc.rev += 1
             "Dinding #${wall_id} digeser (${dx / 10}, ${dy / 10} cm)"
         }
+        .SetSiteContour { road_side, slope_front_back_mm } => {
+            let rs = match road_side {
+                "hook_right" => "hook_right"
+                "hook_left" => "hook_left"
+                "tusuk_sate" => "tusuk_sate"
+                _ => "front"
+            }
+            doc.road_side = rs.clone()
+            doc.slope_front_back_mm = slope_front_back_mm
+            doc.rev += 1
+            "Updated site plan road '${rs}' and contour slope ${slope_front_back_mm / 10} cm"
+        }
         .SetLotPolygon { points } => {
             if points.len() < 3 {
                 doc.lot_polygon = []

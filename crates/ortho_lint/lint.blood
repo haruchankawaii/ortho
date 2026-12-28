@@ -334,6 +334,31 @@ pub fn check_plan(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> Lint
         }
     }
 
+    // 9. ARCH009: SNI Stair Steepness & Ergonomic Optrade/Antrade Check (#051)
+    let story_rise_mm: i64 = 3200
+    for f in doc.fixtures {
+        let is_stair = f.kind is .StairsStraight | .StairsL | .StairsU
+        if !is_stair { continue }
+        let run_mm: i64 = match f.kind {
+            .StairsStraight => std.num.max<i64>(f.width_mm, f.depth_mm)
+            .StairsL => std.num.max<i64>(1000, f.width_mm + f.depth_mm - 900)
+            .StairsU => std.num.max<i64>(1000, 2 * f.depth_mm - 900)
+            _ => 2800
+        }
+        let steps: i64 = std.num.max<i64>(10, (story_rise_mm + 90) / 185)
+        let optrade_mm = story_rise_mm / steps
+        let antrade_mm = run_mm / std.num.max<i64>(1, steps - 1)
+        if run_mm < 2200 || antrade_mm < 150 {
+            diags.push(LintDiag {
+                code: "ARCH009"
+                severity: .Warning
+                message: "Tangga '${f.label}' terlalu curam (${steps} anak tangga, optrade ${optrade_mm}mm / antrade ${antrade_mm}mm): perpanjang run >= 2.6m atau pakai Tangga L/U."
+                at: f.pos
+                related_id: f.id
+            })
+        }
+    }
+
     let errors: u64 = 0
     let warnings: u64 = 0
     for d in diags {

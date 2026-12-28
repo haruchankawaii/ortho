@@ -204,3 +204,25 @@ test "structural linter catches floating columns (STR001), long spans (STR002) &
     }
     assert saw_elev
 }
+
+test "ARCH009 flags dangerously steep stairs and SetSiteContour updates road & contour slope" {
+    let doc = ortho_core.preset_tipe45()
+    let _ = ortho_geom.apply_command(mut doc, .PlaceFixture {
+        pos: ortho_core.PtMm.new(3000, 6000)
+        width_mm: 900
+        depth_mm: 1600
+        rot_deg: 0
+        label: "Tangga Sempit"
+        kind: .StairsStraight
+    })?
+    let rep = check_plan(doc, ortho_geom.detect_rooms(doc).view_of())
+    let saw_arch009 = false
+    for d in rep.diagnostics {
+        if d.code == "ARCH009" { saw_arch009 = true }
+    }
+    assert saw_arch009
+
+    let _ = ortho_geom.apply_command(mut doc, .SetSiteContour { road_side: "hook_right", slope_front_back_mm: 600 })?
+    assert doc.road_side == "hook_right"
+    assert doc.slope_front_back_mm == 600
+}

@@ -33,6 +33,7 @@ pub enum EditCmd {
     SetStudioBadge { badge: str }
     SetLotSize { width_mm: i64, depth_mm: i64 }
     SetLotPolygon { points: Vec<PtMm> }
+    SetSiteContour { road_side: str, slope_front_back_mm: i64 }
     AddArcWall { center: PtMm, radius_mm: i64, start_deg: i32, end_deg: i32, segments: u64, thickness_mm: i64, height_mm: i64, kind: WallKind }
     SetPriceOverride { sku: str, unit_price_idr: i64 }
     ClearPriceOverrides

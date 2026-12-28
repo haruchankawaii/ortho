@@ -1821,6 +1821,26 @@ function syncEntityEditors() {
       $<HTMLInputElement>("fix-edit-label").value = f.label
       $<HTMLInputElement>("fix-edit-w").value = String(Math.round(f.width_mm / 10))
       $<HTMLInputElement>("fix-edit-d").value = String(Math.round(f.depth_mm / 10))
+      const stairBox = document.getElementById("stair-sni-readout")
+      if (stairBox) {
+        if (f.kind === "StairsStraight" || f.kind === "StairsL" || f.kind === "StairsU") {
+          const rise = 3200
+          const run = f.kind === "StairsStraight"
+            ? Math.max(f.width_mm, f.depth_mm)
+            : f.kind === "StairsL"
+            ? Math.max(1000, f.width_mm + f.depth_mm - 900)
+            : Math.max(1000, 2 * f.depth_mm - 900)
+          const steps = Math.max(10, Math.round(rise / 185))
+          const opt = Math.round(rise / steps)
+          const ant = Math.round(run / Math.max(1, steps - 1))
+          const deg = Math.round((Math.atan2(opt, ant) * 180) / Math.PI)
+          const ok = run >= 2200 && ant >= 150
+          stairBox.className = `pbg-badge mono ${ok ? "ok" : "warn"}`
+          stairBox.textContent = `TANGGA SNI: ${steps} ANAK · OPTRADE ${opt}mm · ANTRADE ${ant}mm · ${deg}° ${ok ? "(OK)" : "(CURAM)"}`
+        } else {
+          stairBox.classList.add("hidden")
+        }
+      }
     }
   } else if (selectedRoomId != null) {
     const r = snap.rooms.find(x => x.id === selectedRoomId)
@@ -2253,6 +2273,10 @@ function updatePanels() {
   if (sbEl) sbEl.value = doc.studio_badge || ""
   $<HTMLInputElement>("prop-lot-w").value = String(doc.lot_width_mm / 10)
   $<HTMLInputElement>("prop-lot-d").value = String(doc.lot_depth_mm / 10)
+  const rsEl = document.getElementById("prop-road-side") as HTMLSelectElement | null
+  if (rsEl) rsEl.value = doc.road_side || "front"
+  const slEl = document.getElementById("prop-lot-slope") as HTMLInputElement | null
+  if (slEl) slEl.value = String(Math.round((doc.slope_front_back_mm || 0) / 10))
   $<HTMLSelectElement>("prop-roof-finish").value = doc.roof_finish || "terracotta"
   $<HTMLSelectElement>("zone-select").value = doc.zone
   $<HTMLSelectElement>("scale-select").value = String(doc.scale_denom)
@@ -2597,6 +2621,54 @@ function renderCanvas() {
     ctx.font = '700 8.5px "IBM Plex Mono", Consolas, monospace'
     ctx.textAlign = "left"
     ctx.fillText(`GSB ${(gsbY / 1000).toFixed(1)}m`, gb.x + 4, gb.y + 3)
+  }
+
+  // Site Plan Road Access, Hook Side Street, Perimeter Drainage & Contour Slope (#051)
+  if (doc.road_side && doc.road_side !== "front") {
+    ctx.save()
+    ctx.fillStyle = themeMode === "dark" ? "rgba(255,255,255,0.06)" : "rgba(17,17,17,0.05)"
+    ctx.strokeStyle = pal.muted
+    ctx.setLineDash([8, 6])
+    ctx.lineWidth = 1.2
+    if (doc.road_side === "hook_right" || doc.road_side === "hook_left") {
+      const rx0 = doc.road_side === "hook_right" ? doc.lot_width_mm + 400 : -3400
+      const p0 = worldToScreen({ x: rx0, y: doc.lot_depth_mm })
+      const p1 = worldToScreen({ x: rx0 + 3000, y: -3200 })
+      ctx.fillRect(p0.x, p0.y, p1.x - p0.x, p1.y - p0.y)
+      const midX = (p0.x + p1.x) * 0.5
+      ctx.beginPath(); ctx.moveTo(midX, p0.y); ctx.lineTo(midX, p1.y); ctx.stroke()
+      ctx.setLineDash([])
+      ctx.fillStyle = pal.muted
+      ctx.font = '700 9px "IBM Plex Mono", Consolas, monospace'
+      ctx.textAlign = "center"
+      ctx.fillText("JALAN SAMPING (HOOK)", midX, (p0.y + p1.y) * 0.5)
+    } else if (doc.road_side === "tusuk_sate") {
+      const p0 = worldToScreen({ x: doc.lot_width_mm * 0.25, y: -400 })
+      const p1 = worldToScreen({ x: doc.lot_width_mm * 0.75, y: -4200 })
+      ctx.fillRect(p0.x, p0.y, p1.x - p0.x, p1.y - p0.y)
+      ctx.setLineDash([])
+      ctx.fillStyle = pal.muted
+      ctx.font = '700 8.5px "IBM Plex Mono", Consolas, monospace'
+      ctx.textAlign = "center"
+      ctx.fillText("JALAN TUSUK SATE", (p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5)
+    }
+    ctx.restore()
+  }
+  if ((doc.slope_front_back_mm || 0) !== 0) {
+    const sl = doc.slope_front_back_mm || 0
+    ctx.save()
+    ctx.strokeStyle = "#0F5E9C"
+    ctx.setLineDash([4, 4])
+    ctx.lineWidth = 1.2
+    const d0 = worldToScreen({ x: 180, y: 180 })
+    const d1 = worldToScreen({ x: doc.lot_width_mm - 180, y: doc.lot_depth_mm - 180 })
+    ctx.strokeRect(d0.x, d1.y, d1.x - d0.x, d0.y - d1.y)
+    ctx.setLineDash([])
+    ctx.fillStyle = "#0F5E9C"
+    ctx.font = '700 8.5px "IBM Plex Mono", Consolas, monospace'
+    ctx.textAlign = "left"
+    ctx.fillText(`KONTUR ${sl > 0 ? "+" : ""}${(sl / 1000).toFixed(2)}m (${sl > 0 ? "CUT" : "FILL"}) + DRAINASE`, d0.x + 4, d1.y - 5)
+    ctx.restore()
   }
 
   // Architectural Section Cut Lines (A-A & B-B) when Notes overlay is ON
@@ -6092,6 +6164,11 @@ function bindEvents() {
     const badgeVal = ($<HTMLInputElement>("prop-studio-badge")?.value || "").trim()
     if (badgeVal !== (doc.studio_badge || "")) {
       runCmd({ SetStudioBadge: { badge: badgeVal } })
+    }
+    const roadSide = ($<HTMLSelectElement>("prop-road-side")?.value || "front")
+    const slopeMm = Math.round((Number($<HTMLInputElement>("prop-lot-slope")?.value) || 0) * 10)
+    if (roadSide !== (doc.road_side || "front") || slopeMm !== (doc.slope_front_back_mm || 0)) {
+      runCmd({ SetSiteContour: { road_side: roadSide, slope_front_back_mm: slopeMm } })
     }
     const lw = Math.max(2000, Math.round((Number($<HTMLInputElement>("prop-lot-w").value) || 600) * 10))
     const ld = Math.max(2000, Math.round((Number($<HTMLInputElement>("prop-lot-d").value) || 1200) * 10))

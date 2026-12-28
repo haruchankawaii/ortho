@@ -238,6 +238,18 @@ pub fn lookup_item(sku: str, zone: str) -> PriceItem {
             sku: "fixture_gate", category: "Finishing", label: "Gerbang Geser Besi Hollow + Woodplank Conwood",
             unit: "m2", unit_price_idr: 1_450_000, waste_pct: 0, pack_cov_cm2: 10_000,
         }
+        "site_cut_earth" => PriceItem {
+            sku: "site_cut_earth", category: "Site Plan", label: "Galian Perataan Kontur Lahan (Cut Tanah)",
+            unit: "m3", unit_price_idr: 115_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "site_fill_earth" => PriceItem {
+            sku: "site_fill_earth", category: "Site Plan", label: "Urugan Tanah Merah & Pemadatan Kontur (Fill)",
+            unit: "m3", unit_price_idr: 245_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "site_drainage" => PriceItem {
+            sku: "site_drainage", category: "Site Plan", label: "Saluran Drainase Keliling & Bak Kontrol Site Plan",
+            unit: "m'", unit_price_idr: 185_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
         _ => PriceItem {
             sku: sku.clone(), category: "Lainnya", label: "Material Standar",
             unit: "m2", unit_price_idr: 150_000, waste_pct: 10, pack_cov_cm2: 10_000,

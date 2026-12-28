@@ -423,6 +423,8 @@ pub struct PlanDoc {
     pub lot_width_mm: i64 = 6000
     pub lot_depth_mm: i64 = 12000
     pub lot_polygon: Vec<PtMm> = []
+    pub road_side: str = "front"
+    pub slope_front_back_mm: i64 = 0
     pub zone: str = "jabodetabek"
     pub next_id: u64 = 1
     pub active_floor: u64 = 0

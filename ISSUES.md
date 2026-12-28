@@ -337,10 +337,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Raycast klik-edit aset 1:1 langsung di Viewport 3D (Putar 90°, Geser 25cm arah mata angin, Duplikat, atau Hapus langsung di 3D).
 
 ### #051 — Milestone 16.2: Kalkulator Tangga SNI (`ARCH009`) & Site Plan Kontur (Cut & Fill)
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Kalkulator tangga SNI otomatis (jumlah anak tangga, *optrade*, *antrade*, & sudut kemiringan) + peringatan linter `ARCH009` bila tangga terlalu curam.
-  - [ ] Site Plan & Kontur Lahan (`road_side`: Depan / Hook 2 Jalan / Tusuk Sate, saluran drainase keliling, dan kemiringan kontur `slope_front_back_mm` dengan volume Cut & Fill otomatis masuk RAB).
+  - [x] Kalkulator tangga SNI otomatis (jumlah anak tangga, *optrade*, *antrade*, & sudut kemiringan pada `#fixture-editor`) + peringatan linter `ARCH009` bila tangga terlalu curam.
+  - [x] Site Plan & Kontur Lahan (`road_side`: Depan / Hook 2 Jalan / Tusuk Sate, saluran drainase keliling, dan kemiringan kontur `slope_front_back_mm` dengan volume Cut & Fill otomatis masuk RAB).
 
 ### #052 — Milestone 17.1: Kamera Interior Otomatis per Ruang & Mode Architectural Clay Model
 - **Status:** Planned

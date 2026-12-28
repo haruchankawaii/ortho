@@ -811,6 +811,36 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         })
     }
 
+    // Site Contour Cut & Fill Earthwork + Perimeter Drainage (#051)
+    if doc.slope_front_back_mm != 0 {
+        let lot_m2_x100 = doc.lot_area_mm2() / 10_000
+        let slope_abs = doc.slope_front_back_mm.abs()
+        // Triangular prism volume: 0.5 * lot_area_m2 * (slope_mm / 1000) -> x100 m3
+        let vol_m3_x100 = std.num.max<i64>(50, (lot_m2_x100 * slope_abs) / 2000)
+        let qty = decimal.Decimal.from_i64(vol_m3_x100).div_rounded(decimal.Decimal.from_i64(100), 2u8, .HalfEven) catch { _ => decimal.Decimal.ONE }
+        let earth_sku = if doc.slope_front_back_mm > 0 { "site_cut_earth" } else { "site_fill_earth" }
+        let (it, df, ov) = resolve_item(doc, earth_sku, zone)
+        let sub = calc_idr(qty, it.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(sub))
+        lines.push(RabLine {
+            category: it.category, sku: it.sku, label: it.label, qty_display: qty.to_str(),
+            unit: it.unit, unit_price_idr: it.unit_price_idr, default_unit_price_idr: df,
+            is_overridden: ov, subtotal_idr: sub, subtotal_formatted: format_idr(sub),
+        })
+
+        // Perimeter drainage channel along front + sides
+        let drain_mm = doc.lot_width_mm + doc.lot_depth_mm
+        let d_qty = decimal.Decimal.from_i64(drain_mm).div_rounded(thousand, 2u8, .HalfEven) catch { _ => decimal.Decimal.ONE }
+        let (dit, ddf, dov) = resolve_item(doc, "site_drainage", zone)
+        let dsub = calc_idr(d_qty, dit.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(dsub))
+        lines.push(RabLine {
+            category: dit.category, sku: dit.sku, label: dit.label, qty_display: d_qty.to_str(),
+            unit: dit.unit, unit_price_idr: dit.unit_price_idr, default_unit_price_idr: ddf,
+            is_overridden: dov, subtotal_idr: dsub, subtotal_formatted: format_idr(dsub),
+        })
+    }
+
     let grand_dec = decimal.Decimal.sum(line_totals.view_of()) catch { _ => decimal.Decimal.ZERO }
     let total_idr = grand_dec.to_i64_trunc() catch { _ => 0 }
 
