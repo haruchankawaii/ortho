@@ -107,6 +107,7 @@ export interface PlanDoc {
   title: string
   client_name: string
   architect_name: string
+  studio_badge?: string
   scale_denom: number
   north_deg: number
   roof_style: string
@@ -475,6 +476,7 @@ interface OrthoExports {
   ortho_wasm_export_png: WasmFn
   ortho_wasm_export_dxf: WasmFn
   ortho_wasm_export_csv: WasmFn
+  ortho_wasm_export_xlsx: WasmFn
   ortho_wasm_export_schedule_csv: WasmFn
   ortho_wasm_export_shopping_csv: WasmFn
   ortho_wasm_export_obj: WasmFn
@@ -568,6 +570,10 @@ export class OrthoEngine {
 
   exportCsv(doc: PlanDoc): string {
     return this.dec.decode(this.callRaw(this.api.ortho_wasm_export_csv, JSON.stringify(doc)))
+  }
+
+  exportXlsx(doc: PlanDoc): Uint8Array {
+    return this.callRaw(this.api.ortho_wasm_export_xlsx, JSON.stringify(doc))
   }
 
   exportScheduleCsv(doc: PlanDoc): string {

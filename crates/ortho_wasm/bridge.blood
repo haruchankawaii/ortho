@@ -308,6 +308,16 @@ pub fn wasm_export_csv(mut out: [u8], doc_bytes: [u8]) -> u32 {
     write_str(mut out, csv_text)
 }
 
+@export("ortho_wasm_export_xlsx")
+pub fn wasm_export_xlsx(mut out: [u8], doc_bytes: [u8]) -> u32 {
+    let src = std.text.from_utf8_lossy(doc_bytes)
+    let doc = ortho_core.PlanDoc.from_json(src) catch { _ => return 0u32 }
+    let rooms = ortho_geom.detect_rooms(doc)
+    let rab = ortho_rab.estimate(doc, rooms.view_of())
+    let xlsx_bytes = ortho_export.export_xlsx(doc, rooms.view_of(), rab)
+    write_bytes(mut out, xlsx_bytes.view_of())
+}
+
 @export("ortho_wasm_export_schedule_csv")
 pub fn wasm_export_schedule_csv(mut out: [u8], doc_bytes: [u8]) -> u32 {
     let src = std.text.from_utf8_lossy(doc_bytes)

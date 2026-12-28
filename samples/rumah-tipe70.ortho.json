@@ -4,6 +4,7 @@
   "title": "Rumah 2 Lantai Tipe 70 (6x12m)",
   "client_name": "Keluarga Pratama",
   "architect_name": "Studio Ortho",
+  "studio_badge": "",
   "scale_denom": 100,
   "north_deg": 0,
   "roof_style": "pelana",
@@ -595,7 +596,8 @@
         "y": 5200
       },
       "name": "Kamar Tidur Utama",
-      "floor_sku": "floor_granit_60"
+      "floor_sku": "floor_granit_60",
+      "elevation_mm": 0
     },
     {
       "anchor": {
@@ -603,7 +605,8 @@
         "y": 8000
       },
       "name": "Kamar Mandi",
-      "floor_sku": "floor_keramik_km_30"
+      "floor_sku": "floor_keramik_km_30",
+      "elevation_mm": 0
     },
     {
       "anchor": {
@@ -611,7 +614,8 @@
         "y": 10000
       },
       "name": "Kamar Tidur 2",
-      "floor_sku": "floor_granit_60"
+      "floor_sku": "floor_granit_60",
+      "elevation_mm": 0
     },
     {
       "anchor": {
@@ -619,7 +623,8 @@
         "y": 6000
       },
       "name": "Ruang Keluarga",
-      "floor_sku": "floor_granit_60"
+      "floor_sku": "floor_granit_60",
+      "elevation_mm": 0
     },
     {
       "anchor": {
@@ -627,7 +632,8 @@
         "y": 9750
       },
       "name": "Dapur & Makan",
-      "floor_sku": "floor_keramik_40"
+      "floor_sku": "floor_keramik_40",
+      "elevation_mm": 0
     }
   ],
   "columns": [
@@ -1639,7 +1645,8 @@
             "y": 5200
           },
           "name": "Kamar Tidur Utama",
-          "floor_sku": "floor_granit_60"
+          "floor_sku": "floor_granit_60",
+          "elevation_mm": 0
         },
         {
           "anchor": {
@@ -1647,7 +1654,8 @@
             "y": 8000
           },
           "name": "Kamar Mandi",
-          "floor_sku": "floor_keramik_km_30"
+          "floor_sku": "floor_keramik_km_30",
+          "elevation_mm": 0
         },
         {
           "anchor": {
@@ -1655,7 +1663,8 @@
             "y": 10000
           },
           "name": "Kamar Tidur 2",
-          "floor_sku": "floor_granit_60"
+          "floor_sku": "floor_granit_60",
+          "elevation_mm": 0
         },
         {
           "anchor": {
@@ -1663,7 +1672,8 @@
             "y": 6000
           },
           "name": "Ruang Keluarga",
-          "floor_sku": "floor_granit_60"
+          "floor_sku": "floor_granit_60",
+          "elevation_mm": 0
         },
         {
           "anchor": {
@@ -1671,7 +1681,8 @@
             "y": 9750
           },
           "name": "Dapur & Makan",
-          "floor_sku": "floor_keramik_40"
+          "floor_sku": "floor_keramik_40",
+          "elevation_mm": 0
         }
       ],
       "columns": [
@@ -2449,7 +2460,8 @@
             "y": 6500
           },
           "name": "Kamar Utama Lt.2",
-          "floor_sku": "floor_granit_60"
+          "floor_sku": "floor_granit_60",
+          "elevation_mm": 0
         },
         {
           "anchor": {
@@ -2457,7 +2469,8 @@
             "y": 9500
           },
           "name": "Kamar Anak Lt.2",
-          "floor_sku": "floor_granit_60"
+          "floor_sku": "floor_granit_60",
+          "elevation_mm": 0
         },
         {
           "anchor": {
@@ -2465,7 +2478,8 @@
             "y": 6750
           },
           "name": "Ruang Santai Lt.2",
-          "floor_sku": "floor_granit_60"
+          "floor_sku": "floor_granit_60",
+          "elevation_mm": 0
         },
         {
           "anchor": {
@@ -2473,7 +2487,8 @@
             "y": 9750
           },
           "name": "Kamar Mandi Lt.2",
-          "floor_sku": "floor_keramik_km_30"
+          "floor_sku": "floor_keramik_km_30",
+          "elevation_mm": 0
         }
       ],
       "columns": [

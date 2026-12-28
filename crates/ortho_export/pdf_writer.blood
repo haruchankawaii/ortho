@@ -47,6 +47,55 @@ priv fn pdf_rect(mut s: std.bytes.Bytes, x: f64, y: f64, w: f64, h: f64, op: str
     s.push_str(op); s.push_byte('\n')
 }
 
+priv fn studio_monogram(badge: str) -> str {
+    let raw: [u8] = badge
+    let out = std.bytes.Bytes.with_capacity(2)
+    let want_next = true
+    for b in raw {
+        if b == ' ' || b == '-' || b == '_' || b == '.' {
+            want_next = true
+        } else if want_next && ((b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9')) {
+            let up = if b >= 'a' && b <= 'z' { b - 32u8 } else { b }
+            out.push_byte(up)
+            want_next = false
+            if out.len() >= 2 { break }
+        }
+    }
+    if out.len() == 0 { return "OR" }
+    if out.len() == 1 {
+        for b in raw {
+            if (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') {
+                let up = if b >= 'a' && b <= 'z' { b - 32u8 } else { b }
+                if out.len() < 2 {
+                    // Use second letter if single word
+                    if raw.len() > 1 {
+                        let b2 = raw[1]
+                        if (b2 >= 'A' && b2 <= 'Z') || (b2 >= 'a' && b2 <= 'z') {
+                            let up2 = if b2 >= 'a' && b2 <= 'z' { b2 - 32u8 } else { b2 }
+                            out.push_byte(up2)
+                        }
+                    }
+                }
+                break
+            }
+        }
+    }
+    out.to_str() ?? "OR"
+}
+
+/// Draw crisp Swiss geometric studio emblem + monogram inside PDF Title Block headers.
+priv fn pdf_studio_emblem(mut s: std.bytes.Bytes, x: f64, y: f64, badge: str) {
+    let mono = studio_monogram(badge)
+    // Vermilion square mark + crisp white L-frame
+    s.push_str("0.79 0.16 0.05 rg\n")
+    pdf_rect(mut s, x, y, 22.0, 22.0, "f")
+    s.push_str("1 1 1 RG 1.2 w\n")
+    pdf_line(mut s, x + 2.5, y + 19.5, x + 2.5, y + 2.5)
+    pdf_line(mut s, x + 2.5, y + 2.5, x + 19.5, y + 2.5)
+    s.push_str("1 1 1 rg\n")
+    pdf_text(mut s, "F2", 8.5, x + 4.8, y + 7.5, mono)
+}
+
 priv fn pdf_text(mut s: std.bytes.Bytes, font: str, size: f64, x: f64, y: f64, text: str) {
     s.push_str("BT /")
     s.push_str(font)
@@ -377,14 +426,16 @@ priv fn build_sheet1_stream(
     s.push_str("0.97 0.98 0.99 rg 0.10 0.12 0.18 RG 0.9 w\n")
     pdf_rect(mut s, sb_x, sb_y, sidebar_w - 2.5, sb_h, "B")
 
-    // Dark header bar
+    // Dark header bar with custom Studio Emblem (#046)
     let top_y = sb_y + sb_h
     s.push_str("0.07 0.10 0.16 rg\n")
     pdf_rect(mut s, sb_x, top_y - 38.0, sidebar_w - 2.5, 38.0, "f")
+    pdf_studio_emblem(mut s, sb_x + 8.0, top_y - 30.0, doc.studio_badge)
     s.push_str("1 1 1 rg\n")
-    pdf_text(mut s, "F2", 11.5, sb_x + 10.0, top_y - 17.0, "ORTHO BLUEPRINT")
+    let head_title = if doc.studio_badge.is_empty() { "ORTHO BLUEPRINT" } else { doc.studio_badge.clone() }
+    pdf_text(mut s, "F2", 10.5, sb_x + 36.0, top_y - 17.0, head_title)
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 7.0, sb_x + 10.0, top_y - 30.0, "LEMBAR 1/8 - DENAH KERJA")
+    pdf_text(mut s, "F1", 6.8, sb_x + 36.0, top_y - 29.0, "ORTHO BLUEPRINT - LEMBAR 1/8")
 
     // Project fields
     let cur_y = top_y - 54.0
@@ -1336,15 +1387,21 @@ priv fn build_sheet6_proposal_stream(
     s.push_str("0.5 w\n")
     pdf_rect(mut s, margin + 2.5, margin + 2.5, inner_w - 5.0, ph_pt - 2.0 * margin - 5.0, "S")
 
-    // Top Header Banner
+    // Top Header Banner with Studio Brand Emblem (#046)
     s.push_str("0.07 0.10 0.16 rg\n")
     pdf_rect(mut s, margin + 2.5, top_y - 44.0, inner_w - 5.0, 41.5, "f")
+    pdf_studio_emblem(mut s, margin + 12.0, top_y - 34.0, doc.studio_badge)
     s.push_str("1 1 1 rg\n")
-    pdf_text(mut s, "F2", 12.5, margin + 16.0, top_y - 20.0, "ORTHO PROPOSAL - RINGKASAN PROYEK, PBG & KURVA-S")
+    let prop_hdr = if doc.studio_badge.is_empty() {
+        "ORTHO PROPOSAL - RINGKASAN PROYEK, PBG & KURVA-S"
+    } else {
+        "${doc.studio_badge} | ORTHO PROPOSAL - PBG & KURVA-S"
+    }
+    pdf_text(mut s, "F2", 11.8, margin + 42.0, top_y - 20.0, prop_hdr)
     let client = if doc.client_name.is_empty() { "-" } else { doc.client_name.clone() }
     let arch = if doc.architect_name.is_empty() { "Ortho Studio" } else { doc.architect_name.clone() }
     s.push_str("0.72 0.78 0.86 rg\n")
-    pdf_text(mut s, "F1", 8.0, margin + 16.0, top_y - 34.0, "Proyek: ${doc.title}  |  Klien: ${client}  |  Wilayah: ${rab.zone_label}  |  Lembar 8/8")
+    pdf_text(mut s, "F1", 8.0, margin + 42.0, top_y - 34.0, "Proyek: ${doc.title}  |  Klien: ${client}  |  Wilayah: ${rab.zone_label}  |  Lembar 8/8")
 
     // Row 1: 4 Executive KPI Cards
     let kpi_y = top_y - 106.0

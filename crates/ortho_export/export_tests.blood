@@ -259,3 +259,36 @@ test "3D interior pro: SwimmingPool Water material, Lamp LEDs, SlidingGate & Vil
     }
     assert has_pool && has_gate
 }
+
+test "pure-Blood XLSX workbook packs 4 live-formula sheets into valid ZIP and PDF renders custom studio badge" {
+    let doc = ortho_core.preset_tipe45()
+    let _ = ortho_geom.apply_command(mut doc, .SetStudioBadge { badge: "PT ARSITEK NUSANTARA" })?
+    let rooms = ortho_geom.detect_rooms(doc)
+    let rab = ortho_rab.estimate(doc, rooms.view_of())
+
+    let xlsx = export_xlsx(doc.clone(), rooms.view_of(), rab.clone())
+    assert xlsx.len() > 4000
+    // ZIP Local File Header magic PK\x03\x04
+    assert xlsx[0] == 0x50u8 && xlsx[1] == 0x4Bu8 && xlsx[2] == 0x03u8 && xlsx[3] == 0x04u8
+    // End of Central Directory signature PK\x05\x06 at tail (22 bytes from end)
+    let eocd = xlsx.len() - 22
+    assert xlsx[eocd] == 0x50u8 && xlsx[eocd + 1] == 0x4Bu8 && xlsx[eocd + 2] == 0x05u8 && xlsx[eocd + 3] == 0x06u8
+
+    // Store ZIP contains plain UTF-8 XML inside: verify sheets and live Excel formulas
+    let raw_text = std.text.from_utf8_lossy(xlsx.view_of())
+    assert raw_text.contains("RAB Rekap")
+    assert raw_text.contains("Belanja SNI")
+    assert raw_text.contains("Kurva-S")
+    assert raw_text.contains("Jadwal Bukaan")
+    assert raw_text.contains("<f>ROUND(D5*F5,0)</f>")
+    assert raw_text.contains("<f>SUM(G5:G")
+
+    // Verify custom studio brand badge appears in PDF Title Block & Proposal
+    let pdf_b = export_pdf(doc, rooms.view_of(), rab, .A4Landscape)
+    let parsed = pdf.parse_doc(pdf_b.view_of())?
+    let pages = pdf.collect_pages(pdf_b.view_of(), mut parsed)?
+    let txt = std.bytes.Bytes.new()
+    pdf.extract_all_text(pdf_b.view_of(), mut parsed, pages.view_of(), mut txt)?
+    let out_s = txt.to_str()?
+    assert out_s.contains("PT ARSITEK NUSANTARA")
+}

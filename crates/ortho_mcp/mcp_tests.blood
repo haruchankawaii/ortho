@@ -78,5 +78,9 @@ test "MCP v1.0 tools: plan_pbg, plan_schedule, plan_set_material, and schedule_c
         let ex = handle_tool("plan_export", r#"{"path":"p10.ortho.json","format":"schedule_csv","out_path":"kurva-s.csv"}"#)
         assert !ex.is_error()
         assert std.sys.Fs.exists("kurva-s.csv")?
+
+        let xl = handle_tool("plan_export", r#"{"path":"p10.ortho.json","format":"xlsx","out_path":"rab-lengkap.xlsx"}"#)
+        assert !xl.is_error()
+        assert std.sys.Fs.exists("rab-lengkap.xlsx")?
     }
 }

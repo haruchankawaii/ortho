@@ -2015,6 +2015,8 @@ function updatePanels() {
   $<HTMLInputElement>("prop-title").value = doc.title
   $<HTMLInputElement>("prop-client").value = doc.client_name
   $<HTMLInputElement>("prop-arch").value = doc.architect_name
+  const sbEl = document.getElementById("prop-studio-badge") as HTMLInputElement | null
+  if (sbEl) sbEl.value = doc.studio_badge || ""
   $<HTMLInputElement>("prop-lot-w").value = String(doc.lot_width_mm / 10)
   $<HTMLInputElement>("prop-lot-d").value = String(doc.lot_depth_mm / 10)
   $<HTMLSelectElement>("prop-roof-finish").value = doc.roof_finish || "terracotta"
@@ -5105,6 +5107,12 @@ function bindEvents() {
   $("btn-export-png").onclick = triggerExportPng
   $("btn-export-svg").onclick = triggerExportSvg
   $("btn-export-dxf").onclick = triggerExportDxf
+  $("btn-export-xlsx").onclick = () => {
+    closeAllPopovers()
+    const bytes = engine.exportXlsx(doc)
+    downloadBlob(bytes, "ortho-rab-lengkap.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    setFeedback(`Excel XLSX 4-Sheet berumus selesai (${(bytes.length / 1024).toFixed(1)} KB).`)
+  }
   $("btn-export-csv").onclick = triggerExportCsv
   $("btn-export-sched-csv").onclick = () => {
     const csv = engine.exportScheduleCsv(doc)
@@ -5677,6 +5685,10 @@ function bindEvents() {
         zone: doc.zone,
       },
     })
+    const badgeVal = ($<HTMLInputElement>("prop-studio-badge")?.value || "").trim()
+    if (badgeVal !== (doc.studio_badge || "")) {
+      runCmd({ SetStudioBadge: { badge: badgeVal } })
+    }
     const lw = Math.max(2000, Math.round((Number($<HTMLInputElement>("prop-lot-w").value) || 600) * 10))
     const ld = Math.max(2000, Math.round((Number($<HTMLInputElement>("prop-lot-d").value) || 1200) * 10))
     const shape = $<HTMLSelectElement>("prop-lot-shape").value

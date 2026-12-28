@@ -343,6 +343,11 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
                         std.sys.write_text(a.out_path, text)?
                         mcp.Tool.Result.text("Exported RAB & BOQ CSV to ${a.out_path}.")
                     }
+                    "xlsx" => {
+                        let bytes = ortho_export.export_xlsx(doc, rooms.view_of(), rab)
+                        std.sys.Fs.write(a.out_path, bytes)?
+                        mcp.Tool.Result.text("Exported 4-sheet live-formula Excel XLSX to ${a.out_path}.")
+                    }
                     "schedule_csv" => {
                         let sched = ortho_rab.build_schedule(rab)
                         let text = ortho_export.export_schedule_csv(doc, sched)

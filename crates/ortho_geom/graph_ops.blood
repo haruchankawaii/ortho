@@ -625,6 +625,11 @@ pub fn apply_command(
             doc.rev += 1
             "Updated project info"
         }
+        .SetStudioBadge { badge } => {
+            doc.studio_badge = badge.clone()
+            doc.rev += 1
+            "Updated PDF studio brand badge"
+        }
         .SetLotSize { width_mm, depth_mm } => {
             if width_mm < 1000 || depth_mm < 1000 {
                 fail .InvalidParam { message: "Lot size must be at least 1000x1000 mm" }

@@ -304,9 +304,9 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Toggle `F10 POLAR` untuk sudut 15°/30°/45°/60°/90° lengkap dengan garis pandu polar di kanvas 2D + paket kualitas 1-klik (*Ekonomis / Standar / Premium*) di tab `RAB` & Smart Copilot sinkron 2D, 3D, & RAB.
 
 ### #046 — Milestone 14.1: Ekspor Excel `.XLSX` Multi-Sheet Berumus Hidup (Pure-Blood) & Custom Studio Logo PDF
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Generator `.xlsx` murni (ZIP + OpenXML di Blood) dengan 4 sheet (`RAB Rekap`, `Belanja SNI`, `Kurva-S`, `Jadwal Bukaan`) dan rumus `=SUM(...)` / perkalian hidup + stempel logo studio kustom pada Kop PDF.
+  - [x] Generator `.xlsx` murni (`crates/ortho_export/xlsx_writer.blood`, ZIP IEEE CRC-32 + OpenXML di Blood) dengan 4 sheet (`RAB Rekap`, `Belanja SNI`, `Kurva-S`, `Jadwal Bukaan`) dan rumus hidup `=ROUND(D*F,0)` / `=SUM(...)` + stempel logo studio kustom (`studio_badge` / `SetStudioBadge`) pada Kop PDF Lembar 1 & Proposal Lembar 8.
 
 ### #047 — Milestone 15.1: Ekspor Open-BIM `.IFC` (IFC4) & Impor DXF `LWPOLYLINE`/`ARC`
 - **Status:** Planned

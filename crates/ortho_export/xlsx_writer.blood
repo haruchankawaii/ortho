@@ -1,0 +1,557 @@
+namespace ortho_export
+
+/// Minimal ZIP Store container entry for OpenXML SpreadsheetML (`.xlsx`).
+priv struct ZipEntry {
+    priv name: str
+    priv data: Vec<u8>
+    priv crc: u32
+    priv offset: u32
+}
+
+priv fn xlsx_push_u16_le(mut out: std.bytes.Bytes, v: u32) {
+    out.push_byte((v & 0xFFu32).to_u8())
+    out.push_byte(((v >> 8u32) & 0xFFu32).to_u8())
+}
+
+priv fn xlsx_push_u32_le(mut out: std.bytes.Bytes, v: u32) {
+    out.push_byte((v & 0xFFu32).to_u8())
+    out.push_byte(((v >> 8u32) & 0xFFu32).to_u8())
+    out.push_byte(((v >> 16u32) & 0xFFu32).to_u8())
+    out.push_byte(((v >> 24u32) & 0xFFu32).to_u8())
+}
+
+/// Standard IEEE 802.3 CRC-32 checksum used by ZIP headers.
+priv fn crc32_ieee(data: [u8]) -> u32 {
+    let crc: u32 = 0xFFFF_FFFFu32
+    for b in data {
+        crc = crc ^ b.to_u32()
+        for _ in 0..8 {
+            if (crc & 1u32) != 0u32 {
+                crc = (crc >> 1u32) ^ 0xEDB8_8320u32
+            } else {
+                crc = crc >> 1u32
+            }
+        }
+    }
+    crc ^ 0xFFFF_FFFFu32
+}
+
+/// Pack named UTF-8 XML parts into a valid uncompressed (Store) ZIP archive.
+priv fn pack_zip_store(files: Vec<(str, str)>) -> Vec<u8> {
+    let out = std.bytes.Bytes.with_capacity(32_768)
+    let entries: Vec<ZipEntry> = []
+
+    for pair in files {
+        let name = pair.0
+        let content = pair.1
+        let name_bytes: [u8] = name
+        let content_bytes: [u8] = content
+        let data: Vec<u8> = []
+        for b in content_bytes { data.push(b) }
+        let crc = crc32_ieee(data.view_of())
+        let offset = out.len().to_u32()
+        let size = data.len().to_u32()
+
+        // Local File Header (30 bytes)
+        xlsx_push_u32_le(mut out, 0x0403_4B50u32)
+        xlsx_push_u16_le(mut out, 20u32)       // version needed 2.0
+        xlsx_push_u16_le(mut out, 0x0800u32)   // UTF-8 filename flag
+        xlsx_push_u16_le(mut out, 0u32)        // compression method: Store
+        xlsx_push_u16_le(mut out, 0u32)        // mod time
+        xlsx_push_u16_le(mut out, 0x5421u32)   // mod date (2022-01-01)
+        xlsx_push_u32_le(mut out, crc)
+        xlsx_push_u32_le(mut out, size)
+        xlsx_push_u32_le(mut out, size)
+        xlsx_push_u16_le(mut out, name_bytes.len().to_u32())
+        xlsx_push_u16_le(mut out, 0u32)        // extra length
+        out.push_bytes(name_bytes)
+        out.push_bytes(data.view_of())
+
+        entries.push(ZipEntry { name: name.clone(), data: move data, crc, offset })
+    }
+
+    let cd_offset = out.len().to_u32()
+    for e in entries {
+        let name_bytes: [u8] = e.name
+        let size = e.data.len().to_u32()
+
+        // Central Directory File Header (46 bytes)
+        xlsx_push_u32_le(mut out, 0x0201_4B50u32)
+        xlsx_push_u16_le(mut out, 20u32)       // version made by
+        xlsx_push_u16_le(mut out, 20u32)       // version needed
+        xlsx_push_u16_le(mut out, 0x0800u32)   // UTF-8 flag
+        xlsx_push_u16_le(mut out, 0u32)        // Store
+        xlsx_push_u16_le(mut out, 0u32)        // mod time
+        xlsx_push_u16_le(mut out, 0x5421u32)   // mod date
+        xlsx_push_u32_le(mut out, e.crc)
+        xlsx_push_u32_le(mut out, size)
+        xlsx_push_u32_le(mut out, size)
+        xlsx_push_u16_le(mut out, name_bytes.len().to_u32())
+        xlsx_push_u16_le(mut out, 0u32)        // extra len
+        xlsx_push_u16_le(mut out, 0u32)        // comment len
+        xlsx_push_u16_le(mut out, 0u32)        // disk start
+        xlsx_push_u16_le(mut out, 0u32)        // internal attr
+        xlsx_push_u32_le(mut out, 0u32)        // external attr
+        xlsx_push_u32_le(mut out, e.offset)
+        out.push_bytes(name_bytes)
+    }
+
+    let cd_size = out.len().to_u32() - cd_offset
+    let count = entries.len().to_u32()
+
+    // End of Central Directory Record (22 bytes)
+    xlsx_push_u32_le(mut out, 0x0605_4B50u32)
+    xlsx_push_u16_le(mut out, 0u32)
+    xlsx_push_u16_le(mut out, 0u32)
+    xlsx_push_u16_le(mut out, count)
+    xlsx_push_u16_le(mut out, count)
+    xlsx_push_u32_le(mut out, cd_size)
+    xlsx_push_u32_le(mut out, cd_offset)
+    xlsx_push_u16_le(mut out, 0u32)
+
+    std.bytes.Bytes.into_vec(move out)
+}
+
+priv fn xml_esc(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len() + 16)
+    let raw: [u8] = s
+    for b in raw {
+        if b == '&' {
+            out.push_str("&amp;")
+        } else if b == '<' {
+            out.push_str("&lt;")
+        } else if b == '>' {
+            out.push_str("&gt;")
+        } else if b == '"' {
+            out.push_str("&quot;")
+        } else if b == '\'' {
+            out.push_str("&apos;")
+        } else if b >= 32u8 || b == 9u8 || b == 10u8 || b == 13u8 {
+            out.push_byte(b)
+        }
+    }
+    out.to_str() ?? ""
+}
+
+priv fn clean_numeric_str(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len() + 2)
+    let raw: [u8] = s
+    let has_dot = false
+    for b in raw {
+        if b >= '0' && b <= '9' {
+            out.push_byte(b)
+        } else if b == '.' && !has_dot {
+            has_dot = true
+            out.push_byte('.')
+        }
+    }
+    let res = out.to_str() ?? ""
+    if res.is_empty() || res == "." { "0" } else { res }
+}
+
+priv fn cell_str(mut out: std.bytes.Bytes, col: str, row: u64, style: u64, val: str) {
+    out.push_str("<c r=\"${col}${row}\" s=\"${style}\" t=\"inlineStr\"><is><t>${xml_esc(val)}</t></is></c>")
+}
+
+priv fn cell_num(mut out: std.bytes.Bytes, col: str, row: u64, style: u64, val: str) {
+    out.push_str("<c r=\"${col}${row}\" s=\"${style}\"><v>${val}</v></c>")
+}
+
+priv fn cell_formula(mut out: std.bytes.Bytes, col: str, row: u64, style: u64, formula: str, cached: str) {
+    out.push_str("<c r=\"${col}${row}\" s=\"${style}\"><f>${xml_esc(formula)}</f><v>${cached}</v></c>")
+}
+
+priv fn build_sheet1_rab(doc: ortho_core.PlanDoc, rab: ortho_rab.RabReport) -> str {
+    let s = std.bytes.Bytes.with_capacity(12_288)
+    s.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+    s.push_str("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">")
+    s.push_str("<cols>")
+    s.push_str("<col min=\"1\" max=\"1\" width=\"16\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"2\" max=\"2\" width=\"22\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"3\" max=\"3\" width=\"42\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"4\" max=\"4\" width=\"12\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"5\" max=\"5\" width=\"10\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"6\" max=\"6\" width=\"18\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"7\" max=\"7\" width=\"20\" customWidth=\"1\"/>")
+    s.push_str("</cols><sheetData>")
+
+    // Row 1: Title
+    s.push_str("<row r=\"1\">")
+    cell_str(mut s, "A", 1, 2, "ORTHO RAB REKAP - ${doc.title}")
+    s.push_str("</row>")
+
+    // Row 2: Project metadata
+    let client = if doc.client_name.is_empty() { "-" } else { doc.client_name.clone() }
+    s.push_str("<row r=\"2\">")
+    cell_str(mut s, "A", 2, 0, "Klien: ${client}")
+    cell_str(mut s, "C", 2, 0, "Wilayah: ${rab.zone_label}")
+    cell_str(mut s, "E", 2, 0, "Luas (m2):")
+    cell_num(mut s, "F", 2, 5, ortho_rab.format_x100(rab.total_floor_m2_x100))
+    s.push_str("</row>")
+
+    // Row 4: Table header
+    s.push_str("<row r=\"4\">")
+    cell_str(mut s, "A", 4, 1, "Kategori")
+    cell_str(mut s, "B", 4, 1, "SKU")
+    cell_str(mut s, "C", 4, 1, "Uraian Pekerjaan / Material")
+    cell_str(mut s, "D", 4, 1, "Volume")
+    cell_str(mut s, "E", 4, 1, "Satuan")
+    cell_str(mut s, "F", 4, 1, "Harga Satuan (IDR)")
+    cell_str(mut s, "G", 4, 1, "Subtotal (IDR)")
+    s.push_str("</row>")
+
+    let r: u64 = 5
+    for line in rab.lines {
+        let q = clean_numeric_str(line.qty_display)
+        s.push_str("<row r=\"${r}\">")
+        cell_str(mut s, "A", r, 0, line.category)
+        cell_str(mut s, "B", r, 0, line.sku)
+        cell_str(mut s, "C", r, 0, line.label)
+        cell_num(mut s, "D", r, 5, q)
+        cell_str(mut s, "E", r, 0, line.unit)
+        cell_num(mut s, "F", r, 3, "${line.unit_price_idr}")
+        cell_formula(mut s, "G", r, 3, "ROUND(D${r}*F${r},0)", "${line.subtotal_idr}")
+        s.push_str("</row>")
+        r += 1
+    }
+
+    let last_data = if r > 5 { r - 1 } else { 5 }
+    let tot_row = r
+    s.push_str("<row r=\"${tot_row}\">")
+    cell_str(mut s, "A", tot_row, 6, "TOTAL")
+    cell_str(mut s, "C", tot_row, 6, "TOTAL ESTIMASI MATERIAL & PASANG")
+    cell_formula(mut s, "G", tot_row, 4, "SUM(G5:G${last_data})", "${rab.total_idr}")
+    s.push_str("</row>")
+
+    let m2_row = tot_row + 1
+    s.push_str("<row r=\"${m2_row}\">")
+    cell_str(mut s, "C", m2_row, 6, "BIAYA RATA-RATA PER M2 BANGUNAN")
+    cell_num(mut s, "D", m2_row, 5, ortho_rab.format_x100(rab.total_floor_m2_x100))
+    cell_str(mut s, "E", m2_row, 0, "m2")
+    cell_formula(mut s, "G", m2_row, 4, "IF(D${m2_row}>0,ROUND(G${tot_row}/D${m2_row},0),0)", "${rab.cost_per_m2_idr}")
+    s.push_str("</row>")
+
+    s.push_str("</sheetData></worksheet>")
+    s.to_str() ?? ""
+}
+
+priv fn build_sheet2_shopping(doc: ortho_core.PlanDoc, shop: ortho_rab.ShoppingListReport) -> str {
+    let s = std.bytes.Bytes.with_capacity(8192)
+    s.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+    s.push_str("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">")
+    s.push_str("<cols>")
+    s.push_str("<col min=\"1\" max=\"1\" width=\"18\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"2\" max=\"2\" width=\"38\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"3\" max=\"3\" width=\"12\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"4\" max=\"4\" width=\"12\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"5\" max=\"5\" width=\"20\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"6\" max=\"6\" width=\"34\" customWidth=\"1\"/>")
+    s.push_str("</cols><sheetData>")
+
+    s.push_str("<row r=\"1\">")
+    cell_str(mut s, "A", 1, 2, "DAFTAR BELANJA MATERIAL SNI - ${doc.title}")
+    s.push_str("</row>")
+
+    s.push_str("<row r=\"2\">")
+    cell_str(mut s, "A", 2, 6, "Material (${shop.material_pct}%):")
+    cell_num(mut s, "B", 2, 3, "${shop.material_total_idr}")
+    cell_str(mut s, "D", 2, 6, "Upah Tukang (${shop.labor_pct}%):")
+    cell_num(mut s, "E", 2, 3, "${shop.labor_total_idr}")
+    s.push_str("</row>")
+
+    s.push_str("<row r=\"4\">")
+    cell_str(mut s, "A", 4, 1, "Kelompok")
+    cell_str(mut s, "B", 4, 1, "Nama Material Belanja")
+    cell_str(mut s, "C", 4, 1, "Jumlah")
+    cell_str(mut s, "D", 4, 1, "Satuan")
+    cell_str(mut s, "E", 4, 1, "Estimasi Biaya (IDR)")
+    cell_str(mut s, "F", 4, 1, "Keterangan")
+    s.push_str("</row>")
+
+    let r: u64 = 5
+    for it in shop.items {
+        s.push_str("<row r=\"${r}\">")
+        cell_str(mut s, "A", r, 0, it.group)
+        cell_str(mut s, "B", r, 0, it.name)
+        cell_num(mut s, "C", r, 5, clean_numeric_str(it.qty_display))
+        cell_str(mut s, "D", r, 0, it.unit)
+        cell_num(mut s, "E", r, 3, "${it.est_cost_idr}")
+        cell_str(mut s, "F", r, 0, it.notes)
+        s.push_str("</row>")
+        r += 1
+    }
+
+    let last_data = if r > 5 { r - 1 } else { 5 }
+    s.push_str("<row r=\"${r}\">")
+    cell_str(mut s, "B", r, 6, "TOTAL ESTIMASI BELANJA MATERIAL")
+    cell_formula(mut s, "E", r, 4, "SUM(E5:E${last_data})", "${shop.material_total_idr}")
+    s.push_str("</row>")
+
+    s.push_str("</sheetData></worksheet>")
+    s.to_str() ?? ""
+}
+
+priv fn build_sheet3_schedule(doc: ortho_core.PlanDoc, sched: ortho_rab.ScheduleReport) -> str {
+    let s = std.bytes.Bytes.with_capacity(8192)
+    s.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+    s.push_str("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">")
+    s.push_str("<cols>")
+    s.push_str("<col min=\"1\" max=\"1\" width=\"10\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"2\" max=\"2\" width=\"34\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"3\" max=\"3\" width=\"12\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"4\" max=\"4\" width=\"12\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"5\" max=\"5\" width=\"12\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"6\" max=\"6\" width=\"12\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"7\" max=\"7\" width=\"20\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"8\" max=\"8\" width=\"26\" customWidth=\"1\"/>")
+    s.push_str("</cols><sheetData>")
+
+    s.push_str("<row r=\"1\">")
+    cell_str(mut s, "A", 1, 2, "JADWAL PELAKSANAAN & KURVA-S - ${doc.title}")
+    s.push_str("</row>")
+
+    s.push_str("<row r=\"2\">")
+    cell_str(mut s, "A", 2, 6, "Durasi: ${sched.total_weeks} Minggu")
+    cell_str(mut s, "C", 2, 0, "Tim: ${sched.recommended_crew}")
+    s.push_str("</row>")
+
+    s.push_str("<row r=\"4\">")
+    cell_str(mut s, "A", 4, 1, "Kode")
+    cell_str(mut s, "B", 4, 1, "Tahapan Pekerjaan")
+    cell_str(mut s, "C", 4, 1, "Mulai Mg")
+    cell_str(mut s, "D", 4, 1, "Selesai Mg")
+    cell_str(mut s, "E", 4, 1, "Durasi")
+    cell_str(mut s, "F", 4, 1, "Bobot (%)")
+    cell_str(mut s, "G", 4, 1, "Nilai (IDR)")
+    cell_str(mut s, "H", 4, 1, "Tim Tukang")
+    s.push_str("</row>")
+
+    let r: u64 = 5
+    let sum_cost: i64 = 0
+    for t in sched.tasks {
+        let w_whole = t.weight_pct_x10 / 10
+        let w_frac = t.weight_pct_x10 % 10
+        sum_cost += t.cost_idr
+        s.push_str("<row r=\"${r}\">")
+        cell_str(mut s, "A", r, 0, t.code)
+        cell_str(mut s, "B", r, 0, t.name)
+        cell_num(mut s, "C", r, 0, "${t.start_week}")
+        cell_num(mut s, "D", r, 0, "${t.end_week}")
+        cell_num(mut s, "E", r, 0, "${t.duration_weeks}")
+        cell_num(mut s, "F", r, 5, "${w_whole}.${w_frac}")
+        cell_num(mut s, "G", r, 3, "${t.cost_idr}")
+        cell_str(mut s, "H", r, 0, t.crew_summary)
+        s.push_str("</row>")
+        r += 1
+    }
+    let last_t = if r > 5 { r - 1 } else { 5 }
+    s.push_str("<row r=\"${r}\">")
+    cell_str(mut s, "B", r, 6, "TOTAL PROYEK")
+    cell_formula(mut s, "F", r, 5, "SUM(F5:F${last_t})", "100.0")
+    cell_formula(mut s, "G", r, 4, "SUM(G5:G${last_t})", "${sum_cost}")
+    s.push_str("</row>")
+
+    r += 2
+    s.push_str("<row r=\"${r}\">")
+    cell_str(mut s, "A", r, 1, "Minggu")
+    cell_str(mut s, "B", r, 1, "Progres Mingguan (%)")
+    cell_str(mut s, "C", r, 1, "Kumulatif (%)")
+    cell_str(mut s, "D", r, 1, "Serapan Kumulatif (IDR)")
+    s.push_str("</row>")
+    r += 1
+    for pt in sched.scurve {
+        s.push_str("<row r=\"${r}\">")
+        cell_num(mut s, "A", r, 0, "${pt.week}")
+        cell_num(mut s, "B", r, 5, "${pt.weekly_pct_x10 / 10}.${pt.weekly_pct_x10 % 10}")
+        cell_num(mut s, "C", r, 5, "${pt.cumulative_pct_x10 / 10}.${pt.cumulative_pct_x10 % 10}")
+        cell_num(mut s, "D", r, 3, "${pt.cumulative_idr}")
+        s.push_str("</row>")
+        r += 1
+    }
+
+    s.push_str("</sheetData></worksheet>")
+    s.to_str() ?? ""
+}
+
+priv fn build_sheet4_openings(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace], rab: ortho_rab.RabReport) -> str {
+    let s = std.bytes.Bytes.with_capacity(6144)
+    s.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+    s.push_str("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">")
+    s.push_str("<cols>")
+    s.push_str("<col min=\"1\" max=\"1\" width=\"12\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"2\" max=\"2\" width=\"26\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"3\" max=\"3\" width=\"14\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"4\" max=\"4\" width=\"14\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"5\" max=\"5\" width=\"14\" customWidth=\"1\"/>")
+    s.push_str("<col min=\"6\" max=\"6\" width=\"14\" customWidth=\"1\"/>")
+    s.push_str("</cols><sheetData>")
+
+    s.push_str("<row r=\"1\">")
+    cell_str(mut s, "A", 1, 2, "JADWAL BUKAAN & DAFTAR RUANGAN - ${doc.title}")
+    s.push_str("</row>")
+
+    s.push_str("<row r=\"3\">")
+    cell_str(mut s, "A", 3, 1, "Kode")
+    cell_str(mut s, "B", 3, 1, "Jenis Bukaan")
+    cell_str(mut s, "C", 3, 1, "Lebar (cm)")
+    cell_str(mut s, "D", 3, 1, "Tinggi (cm)")
+    cell_str(mut s, "E", 3, 1, "Ambang (cm)")
+    cell_str(mut s, "F", 3, 1, "Jumlah Unit")
+    s.push_str("</row>")
+
+    let r: u64 = 4
+    let sum_units: u64 = 0
+    for row in rab.schedule {
+        sum_units += row.count
+        s.push_str("<row r=\"${r}\">")
+        cell_str(mut s, "A", r, 0, row.code)
+        cell_str(mut s, "B", r, 0, row.kind_label)
+        cell_num(mut s, "C", r, 0, "${row.width_mm / 10}")
+        cell_num(mut s, "D", r, 0, "${row.height_mm / 10}")
+        cell_num(mut s, "E", r, 0, "${row.sill_mm / 10}")
+        cell_num(mut s, "F", r, 0, "${row.count}")
+        s.push_str("</row>")
+        r += 1
+    }
+    let last_op = if r > 4 { r - 1 } else { 4 }
+    s.push_str("<row r=\"${r}\">")
+    cell_str(mut s, "B", r, 6, "TOTAL UNIT BUKAAN")
+    cell_formula(mut s, "F", r, 6, "SUM(F4:F${last_op})", "${sum_units}")
+    s.push_str("</row>")
+
+    r += 2
+    s.push_str("<row r=\"${r}\">")
+    cell_str(mut s, "A", r, 1, "Nama Ruang")
+    cell_str(mut s, "B", r, 1, "Material Lantai")
+    cell_str(mut s, "C", r, 1, "Luas (m2)")
+    cell_str(mut s, "D", r, 1, "Keliling (m)")
+    cell_str(mut s, "E", r, 1, "Elevasi (cm)")
+    s.push_str("</row>")
+    r += 1
+    let rm_start = r
+    let sum_area_x100: i64 = 0
+    for rm in rooms {
+        let a_x100 = rm.area_mm2 / 10_000
+        sum_area_x100 += a_x100
+        s.push_str("<row r=\"${r}\">")
+        cell_str(mut s, "A", r, 0, rm.name)
+        cell_str(mut s, "B", r, 0, rm.floor_sku)
+        cell_num(mut s, "C", r, 5, ortho_rab.format_x100(a_x100))
+        cell_num(mut s, "D", r, 5, format_mm_as_m(rm.perimeter_mm))
+        cell_num(mut s, "E", r, 0, "${rm.elevation_mm / 10}")
+        s.push_str("</row>")
+        r += 1
+    }
+    let rm_end = if r > rm_start { r - 1 } else { rm_start }
+    s.push_str("<row r=\"${r}\">")
+    cell_str(mut s, "A", r, 6, "TOTAL LUAS LANTAI AKTIF")
+    cell_formula(mut s, "C", r, 5, "SUM(C${rm_start}:C${rm_end})", ortho_rab.format_x100(sum_area_x100))
+    s.push_str("</row>")
+
+    s.push_str("</sheetData></worksheet>")
+    s.to_str() ?? ""
+}
+
+/// Export a complete 4-sheet Microsoft Excel `.xlsx` workbook with live formulas (`=ROUND(...)`, `=SUM(...)`),
+/// packaged purely in Blood with standard OpenXML SpreadsheetML and IEEE CRC-32 ZIP container.
+pub fn export_xlsx(
+    doc: ortho_core.PlanDoc,
+    rooms: [ortho_core.RoomFace],
+    rab: ortho_rab.RabReport,
+) -> Vec<u8> {
+    let shop = ortho_rab.build_shopping_list(rab.clone())
+    let sched = ortho_rab.build_schedule(rab.clone())
+
+    let ct = std.bytes.Bytes.with_capacity(1024)
+    ct.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+    ct.push_str("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">")
+    ct.push_str("<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>")
+    ct.push_str("<Default Extension=\"xml\" ContentType=\"application/xml\"/>")
+    ct.push_str("<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>")
+    ct.push_str("<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>")
+    ct.push_str("<Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>")
+    ct.push_str("<Override PartName=\"/xl/worksheets/sheet2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>")
+    ct.push_str("<Override PartName=\"/xl/worksheets/sheet3.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>")
+    ct.push_str("<Override PartName=\"/xl/worksheets/sheet4.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>")
+    ct.push_str("</Types>")
+    let content_types = ct.to_str() ?? ""
+
+    let rr = std.bytes.Bytes.with_capacity(512)
+    rr.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+    rr.push_str("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">")
+    rr.push_str("<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/>")
+    rr.push_str("</Relationships>")
+    let root_rels = rr.to_str() ?? ""
+
+    let wb = std.bytes.Bytes.with_capacity(512)
+    wb.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+    wb.push_str("<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">")
+    wb.push_str("<sheets>")
+    wb.push_str("<sheet name=\"RAB Rekap\" sheetId=\"1\" r:id=\"rId1\"/>")
+    wb.push_str("<sheet name=\"Belanja SNI\" sheetId=\"2\" r:id=\"rId2\"/>")
+    wb.push_str("<sheet name=\"Kurva-S\" sheetId=\"3\" r:id=\"rId3\"/>")
+    wb.push_str("<sheet name=\"Jadwal Bukaan\" sheetId=\"4\" r:id=\"rId4\"/>")
+    wb.push_str("</sheets></workbook>")
+    let workbook = wb.to_str() ?? ""
+
+    let wr = std.bytes.Bytes.with_capacity(1024)
+    wr.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+    wr.push_str("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">")
+    wr.push_str("<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>")
+    wr.push_str("<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/>")
+    wr.push_str("<Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet3.xml\"/>")
+    wr.push_str("<Relationship Id=\"rId4\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet4.xml\"/>")
+    wr.push_str("<Relationship Id=\"rId5\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>")
+    wr.push_str("</Relationships>")
+    let wb_rels = wr.to_str() ?? ""
+
+    let st = std.bytes.Bytes.with_capacity(2048)
+    st.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
+    st.push_str("<styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">")
+    st.push_str("<numFmts count=\"1\"><numFmt numFmtId=\"164\" formatCode=\"#,##0\"/></numFmts>")
+    st.push_str("<fonts count=\"4\">")
+    st.push_str("<font><sz val=\"10\"/><name val=\"Calibri\"/></font>")
+    st.push_str("<font><b/><sz val=\"10\"/><color rgb=\"FFFFFFFF\"/><name val=\"Calibri\"/></font>")
+    st.push_str("<font><b/><sz val=\"13\"/><color rgb=\"FF111111\"/><name val=\"Calibri\"/></font>")
+    st.push_str("<font><b/><sz val=\"10\"/><color rgb=\"FF111111\"/><name val=\"Calibri\"/></font>")
+    st.push_str("</fonts>")
+    st.push_str("<fills count=\"4\">")
+    st.push_str("<fill><patternFill patternType=\"none\"/></fill>")
+    st.push_str("<fill><patternFill patternType=\"gray125\"/></fill>")
+    st.push_str("<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF111111\"/></patternFill></fill>")
+    st.push_str("<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FFF4F4F0\"/></patternFill></fill>")
+    st.push_str("</fills>")
+    st.push_str("<borders count=\"2\">")
+    st.push_str("<border><left/><right/><top/><bottom/><diagonal/></border>")
+    st.push_str("<border><left style=\"thin\"/><right style=\"thin\"/><top style=\"thin\"/><bottom style=\"thin\"/><diagonal/></border>")
+    st.push_str("</borders>")
+    st.push_str("<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>")
+    st.push_str("<cellXfs count=\"7\">")
+    st.push_str("<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>")
+    st.push_str("<xf numFmtId=\"0\" fontId=\"1\" fillId=\"2\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/>")
+    st.push_str("<xf numFmtId=\"0\" fontId=\"2\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\"/>")
+    st.push_str("<xf numFmtId=\"164\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/>")
+    st.push_str("<xf numFmtId=\"164\" fontId=\"3\" fillId=\"3\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyNumberFormat=\"1\"/>")
+    st.push_str("<xf numFmtId=\"2\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/>")
+    st.push_str("<xf numFmtId=\"0\" fontId=\"3\" fillId=\"3\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/>")
+    st.push_str("</cellXfs></styleSheet>")
+    let styles = st.to_str() ?? ""
+
+    let s1 = build_sheet1_rab(doc.clone(), rab.clone())
+    let s2 = build_sheet2_shopping(doc.clone(), shop)
+    let s3 = build_sheet3_schedule(doc.clone(), sched)
+    let s4 = build_sheet4_openings(doc, rooms, rab)
+
+    let files: Vec<(str, str)> = [
+        ("[Content_Types].xml", move content_types),
+        ("_rels/.rels", move root_rels),
+        ("xl/workbook.xml", move workbook),
+        ("xl/_rels/workbook.xml.rels", move wb_rels),
+        ("xl/styles.xml", move styles),
+        ("xl/worksheets/sheet1.xml", move s1),
+        ("xl/worksheets/sheet2.xml", move s2),
+        ("xl/worksheets/sheet3.xml", move s3),
+        ("xl/worksheets/sheet4.xml", move s4),
+    ]
+    pack_zip_store(files)
+}
