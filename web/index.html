@@ -11,20 +11,20 @@
 </head>
 <body>
   <div id="app">
-    <!-- Swiss Masthead Topbar -->
+    <!-- Swiss Masthead Topbar (Reduced, Calm, Zero Clutter) -->
     <header class="topbar">
       <div class="topbar-left">
         <div class="brand">
           <svg class="brand-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M3 3V21H21" stroke="#111111" stroke-width="3" stroke-linecap="square" />
-            <rect x="13" y="3" width="8" height="8" fill="#E63312" />
+            <path d="M3 3V21H21" stroke="currentColor" stroke-width="3" stroke-linecap="square" />
+            <rect x="13" y="3" width="8" height="8" fill="#C92A0E" />
           </svg>
           <h1 class="brand-name">ORTHO</h1>
-          <span class="brand-meta mono">2.0 / WASM</span>
+          <span class="brand-meta mono">2.1</span>
         </div>
 
         <label class="ctrl-cell">
-          <span class="ctrl-lbl mono">01 PRESET</span>
+          <span class="sr-only">Pilih preset denah</span>
           <select id="preset-select" aria-label="Pilih preset denah">
             <option value="tipe45" selected>Tipe 45 (6x12m)</option>
             <option value="tipe70">Tipe 70 / 2 Lt (6x12m)</option>
@@ -38,16 +38,15 @@
         </label>
 
         <div class="ctrl-cell floor-cell">
-          <span class="ctrl-lbl mono">02 LANTAI</span>
           <select id="floor-select" aria-label="Pilih lantai aktif">
             <option value="0" selected>Lantai 1</option>
           </select>
-          <button id="btn-add-floor" type="button" class="mini-icon-btn mono" title="Tambah Lantai Atas (salin struktur &amp; kolom)">+Lt</button>
-          <button id="btn-del-floor" type="button" class="mini-icon-btn mono hidden" title="Hapus lantai aktif">x</button>
+          <button id="btn-add-floor" type="button" class="mini-icon-btn mono" title="Tambah Lantai Atas (salin struktur dan kolom)" aria-label="Tambah lantai atas">+Lt</button>
+          <button id="btn-del-floor" type="button" class="mini-icon-btn mono hidden" title="Hapus lantai aktif" aria-label="Hapus lantai aktif">x</button>
         </div>
 
         <label class="ctrl-cell">
-          <span class="ctrl-lbl mono">03 WILAYAH</span>
+          <span class="sr-only">Pilih wilayah harga RAB</span>
           <select id="zone-select" aria-label="Pilih wilayah harga RAB">
             <option value="jabodetabek" selected>Jabodetabek</option>
             <option value="jateng">Jateng / DIY</option>
@@ -56,38 +55,52 @@
             <option value="sumatera">Sumatera</option>
           </select>
         </label>
-
-        <label class="ctrl-cell">
-          <span class="ctrl-lbl mono">04 SKALA</span>
-          <select id="scale-select" aria-label="Pilih skala cetak">
-            <option value="100" selected>1:100</option>
-            <option value="50">1:50</option>
-          </select>
-        </label>
       </div>
 
       <nav class="topbar-right" aria-label="Aksi dokumen dan ekspor">
-        <button id="btn-projects" type="button" class="btn-flat mono" title="Manajer Multi-Proyek Lokal &amp; Riwayat Revisi">Proyek</button>
-        <button id="btn-share-link" type="button" class="btn-flat mono" title="Buat &amp; salin link pratinjau klien (Read-Only, tanpa backend)">Share</button>
-        <button id="btn-generator" type="button" class="btn-outline mono" title="Parametric Auto-Layout Generator — buat 3 variasi denah otomatis dari ukuran lahan">Auto</button>
-        <button id="btn-theme" type="button" class="btn-flat mono" title="Ganti Tema: Archival Paper (Terang) / Drafting Slate (Gelap)">DARK</button>
+        <div class="popover-anchor">
+          <button id="btn-menu-file" type="button" class="btn-flat" aria-expanded="false" aria-controls="menu-file-pop">File ▾</button>
+          <div id="menu-file-pop" class="swiss-popover menu-pop hidden" role="menu" aria-label="Menu file dan proyek">
+            <button id="btn-save-json" type="button" class="pop-menu-item" role="menuitem"><span>Simpan ke Disk (.ortho.json)</span><kbd class="mono">Ctrl+S</kbd></button>
+            <button id="btn-load-json" type="button" class="pop-menu-item" role="menuitem"><span>Buka .ortho.json / Impor .dxf</span><span class="pop-hint">Lokal</span></button>
+            <div class="pop-divider"></div>
+            <button id="btn-projects" type="button" class="pop-menu-item" role="menuitem"><span>Manajer Proyek &amp; Revisi</span><span class="pop-hint">Workspace</span></button>
+            <button id="btn-share-link" type="button" class="pop-menu-item" role="menuitem"><span>Bagikan Link Klien (Read-Only)</span><span class="pop-hint">Tanpa server</span></button>
+          </div>
+        </div>
+
+        <button id="btn-generator" type="button" class="btn-flat" title="Buat 3 variasi denah otomatis dari ukuran lahan">Auto Denah</button>
         <span class="sep-v" aria-hidden="true"></span>
         <button id="btn-undo" type="button" class="btn-flat" title="Undo (Ctrl+Z)">Undo</button>
         <button id="btn-redo" type="button" class="btn-flat" title="Redo (Ctrl+Y)">Redo</button>
-        <button id="btn-fit" type="button" class="btn-flat" title="Fit View (Z)">Fit</button>
+        <button id="btn-fit" type="button" class="btn-flat" title="Pas ke Layar (Z)">Fit</button>
         <span class="sep-v" aria-hidden="true"></span>
-        <button id="btn-save-json" type="button" class="btn-flat" title="Simpan .ortho.json">Simpan</button>
-        <button id="btn-load-json" type="button" class="btn-flat" title="Buka .ortho.json atau Impor .dxf">Buka</button>
+        <button id="btn-theme" type="button" class="btn-flat" title="Ganti tema Terang / Gelap">Gelap</button>
+
         <input id="file-open-input" type="file" accept=".json,.ortho.json,.dxf" hidden />
         <input id="trace-file-input" type="file" accept="image/*" hidden />
 
-        <div class="export-strip">
-          <button id="btn-export-pdf" type="button" class="btn-vermilion" title="Unduh Paket Gambar Kerja PBG/IMB &amp; Proposal PDF 8 Lembar (A4)">Export PDF</button>
-          <button id="btn-export-pdf-a3" type="button" class="btn-ink" title="Unduh PDF A3 Landscape">A3</button>
-          <button id="btn-export-png" type="button" class="btn-outline" title="Unduh PNG HD Siap WhatsApp">PNG</button>
-          <button id="btn-export-svg" type="button" class="btn-outline" title="Unduh Vektor SVG">SVG</button>
-          <button id="btn-export-dxf" type="button" class="btn-outline" title="Unduh AutoCAD DXF R12">DXF</button>
-          <button id="btn-export-csv" type="button" class="btn-outline" title="Unduh Tabel RAB &amp; Bukaan CSV (Excel/Sheets)">CSV</button>
+        <div class="export-split">
+          <button id="btn-export-pdf" type="button" class="btn-vermilion" title="Unduh Paket Gambar Kerja PBG/IMB 8 Lembar (PDF A4)">Export PDF</button>
+          <div class="popover-anchor">
+            <button id="btn-menu-export" type="button" class="btn-ink export-caret" aria-expanded="false" aria-controls="menu-export-pop" aria-label="Opsi ekspor lainnya" title="Format ekspor lainnya (A3, PNG, SVG, DXF, CSV, Skala)">▾</button>
+            <div id="menu-export-pop" class="swiss-popover menu-pop hidden" role="menu" aria-label="Format ekspor dokumen">
+              <div class="pop-section-lbl">PAKET CETAK &amp; VEKTOR</div>
+              <button id="btn-export-pdf-a3" type="button" class="pop-menu-item" role="menuitem"><span>PDF 8 Lembar (A3 Landscape)</span><span class="pop-hint mono">A3</span></button>
+              <button id="btn-export-png" type="button" class="pop-menu-item" role="menuitem"><span>Gambar PNG HD (Siap WhatsApp)</span><span class="pop-hint mono">PNG</span></button>
+              <button id="btn-export-svg" type="button" class="pop-menu-item" role="menuitem"><span>Vektor Cetak Presisi</span><span class="pop-hint mono">SVG</span></button>
+              <button id="btn-export-dxf" type="button" class="pop-menu-item" role="menuitem"><span>AutoCAD DXF R12</span><span class="pop-hint mono">DXF</span></button>
+              <button id="btn-export-csv" type="button" class="pop-menu-item" role="menuitem"><span>Tabel RAB &amp; Bukaan (Excel/Sheets)</span><span class="pop-hint mono">CSV</span></button>
+              <div class="pop-divider"></div>
+              <label class="pop-scale-row">
+                <span>Skala Cetak</span>
+                <select id="scale-select" aria-label="Pilih skala cetak">
+                  <option value="100" selected>1:100</option>
+                  <option value="50">1:50</option>
+                </select>
+              </label>
+            </div>
+          </div>
         </div>
       </nav>
     </header>
@@ -104,7 +117,7 @@
           <kbd>S</kbd>
         </button>
 
-        <button type="button" class="tool-btn" data-tool="wall" title="Gambar Dinding Berantai (W) — ketik angka langsung untuk panjang presisi" aria-label="Wall tool (W)">
+        <button type="button" class="tool-btn" data-tool="wall" title="Gambar Dinding Berantai (W): ketik angka langsung untuk panjang presisi" aria-label="Wall tool (W)">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path d="M2 13V4H14" stroke="currentColor" stroke-width="2.4" stroke-linecap="square" />
           </svg>
@@ -112,7 +125,7 @@
           <kbd>W</kbd>
         </button>
 
-        <button type="button" class="tool-btn" data-tool="rect" title="Ruang Persegi 2-Klik (B / REC) — ketik 300x400 untuk ukuran presisi" aria-label="Rectangle room tool (B)">
+        <button type="button" class="tool-btn" data-tool="rect" title="Ruang Persegi 2-Klik (B / REC): ketik 300x400 untuk ukuran presisi" aria-label="Rectangle room tool (B)">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <rect x="2.5" y="3.5" width="11" height="9" stroke="currentColor" stroke-width="2" />
           </svg>
@@ -258,7 +271,7 @@
       <!-- Center Swiss Drafting Table Viewport -->
       <section class="viewport-wrap" aria-label="Kanvas Denah">
         <div id="readonly-banner" class="readonly-banner hidden">
-          <span class="mono">MODE PRATINJAU KLIEN (READ-ONLY) — Klik &quot;+ Pin Review&quot; untuk beri catatan pada denah</span>
+          <span class="mono">MODE PRATINJAU KLIEN (READ-ONLY): Klik &quot;+ Pin Review&quot; untuk beri catatan pada denah</span>
           <div class="readonly-actions">
             <button id="btn-pin-mode" type="button" class="btn-outline mono" title="Klik di denah 2D untuk menempelkan pin komentar review">+ Pin Review</button>
             <button id="btn-copy-reply-link" type="button" class="btn-ink mono" title="Salin link balasan terkompresi beserta semua pin komentar Anda">Salin Link Balasan</button>
@@ -269,24 +282,32 @@
           <span id="tool-hint">Mode Select: klik dinding, pintu/jendela, furnitur, atau ruang untuk edit properti. Drag sudut/furnitur langsung.</span>
           <div class="options-right">
             <div id="tool-extra-controls" class="tool-extra"></div>
-            <div class="layer-strip mono" aria-label="Mode Tampilan">
+            <div class="view-strip" role="group" aria-label="Mode tampilan">
               <button id="view-2d" type="button" class="layer-btn active" title="Mode Drafting 2D (2)">2D</button>
-              <button id="view-elev" type="button" class="layer-btn" title="Tampak Depan &amp; Potongan A-A Otomatis (4)">TAMPAK</button>
-              <button id="view-iso" type="button" class="layer-btn" title="Preview Isometrik 2.5D Cutaway (3)">ISO</button>
-              <button id="view-3d" type="button" class="layer-btn" title="Viewport 3D Real-Time WebGL + Walkthrough WASD (5)">3D</button>
+              <button id="view-elev" type="button" class="layer-btn" title="Tampak 4 Sisi dan Potongan A-A / B-B (4)">Tampak</button>
+              <button id="view-iso" type="button" class="layer-btn" title="Preview Isometrik 2.5D (3)">ISO</button>
+              <button id="view-3d" type="button" class="layer-btn" title="Viewport 3D Real-Time WebGL dan Walkthrough (5)">3D</button>
             </div>
-            <div id="layer-vis-strip" class="layer-strip mono" aria-label="Visibilitas Layer">
-              <button id="layer-sgrid" type="button" class="layer-btn active" title="Tampilkan / Sembunyikan Grid As Bangunan (A-B-C / 1-2-3)">AS</button>
-              <button id="layer-fond" type="button" class="layer-btn" title="Tampilkan / Sembunyikan Denah Fondasi (Batu Kali, Sloof &amp; Footplat)">FOND</button>
-              <button id="layer-roof" type="button" class="layer-btn" title="Tampilkan / Sembunyikan Rencana Atap, Overstek &amp; Kuda-Kuda Baja Ringan">ATAP</button>
-              <button id="layer-cols" type="button" class="layer-btn active" title="Tampilkan / Sembunyikan Kolom Struktur">COLS</button>
-              <button id="layer-mep" type="button" class="layer-btn active" title="Tampilkan / Sembunyikan Layer MEP Listrik &amp; Plumbing">MEP</button>
-              <button id="layer-furn" type="button" class="layer-btn active" title="Tampilkan / Sembunyikan Furnitur">FURN</button>
-              <button id="layer-dims" type="button" class="layer-btn active" title="Tampilkan / Sembunyikan Dimensi">DIMS</button>
-              <button id="layer-notes" type="button" class="layer-btn active" title="Tampilkan / Sembunyikan Elevasi &amp; Catatan">NOTE</button>
-              <button id="layer-hatch" type="button" class="layer-btn active" title="Tampilkan / Sembunyikan Arsiran Dinding">HATCH</button>
-              <button id="layer-climate" type="button" class="layer-btn" title="Simulasi Pencahayaan Alami (WFR) &amp; Ventilasi Silang Tropis">IKLIM</button>
-              <button id="layer-audit" type="button" class="layer-btn active" title="Tampilkan / Sembunyikan Tanda Linter">AUDIT</button>
+            <div id="layer-vis-strip" class="layer-controls" aria-label="Visibilitas layer">
+              <button id="layer-climate" type="button" class="layer-quick-btn" title="Simulasi Pencahayaan Alami (WFR) dan Ventilasi Silang Tropis">Iklim</button>
+              <div class="popover-anchor">
+                <button id="btn-menu-layers" type="button" class="layer-quick-btn" aria-expanded="false" aria-controls="menu-layers-pop">Layer <span id="layer-active-count" class="mono">8/11</span> ▾</button>
+                <div id="menu-layers-pop" class="swiss-popover layers-pop hidden" role="dialog" aria-label="Pengaturan visibilitas layer">
+                  <div class="pop-section-lbl">LAYER GAMBAR 2D</div>
+                  <div class="layers-grid">
+                    <button id="layer-sgrid" type="button" class="layer-item active">Grid As (A-1)</button>
+                    <button id="layer-fond" type="button" class="layer-item">Denah Fondasi</button>
+                    <button id="layer-roof" type="button" class="layer-item">Rencana Atap</button>
+                    <button id="layer-cols" type="button" class="layer-item active">Kolom Struktur</button>
+                    <button id="layer-mep" type="button" class="layer-item active">MEP Listrik &amp; Air</button>
+                    <button id="layer-furn" type="button" class="layer-item active">Furnitur</button>
+                    <button id="layer-dims" type="button" class="layer-item active">Dimensi Otomatis</button>
+                    <button id="layer-notes" type="button" class="layer-item active">Elevasi &amp; Catatan</button>
+                    <button id="layer-hatch" type="button" class="layer-item active">Arsiran Dinding</button>
+                    <button id="layer-audit" type="button" class="layer-item active">Tanda Audit</button>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -613,7 +634,7 @@
     <!-- Bottom Swiss Telemetry & Command Line -->
     <footer class="cmdbar">
       <div class="cmd-input-wrap">
-        <button id="btn-copilot" type="button" class="btn-copilot mono" title="Smart Copilot Drawer — Perintah Bahasa Alami dengan Preview Diff &amp; Delta RAB (Ctrl+K)">AI COPILOT</button>
+        <button id="btn-copilot" type="button" class="btn-copilot" title="Smart Copilot: perintah bahasa alami dengan preview Diff dan Delta RAB (Ctrl+K)">Copilot <kbd class="mono">Ctrl+K</kbd></button>
         <label for="cmd-input" class="cmd-prompt mono">CMD &gt;</label>
         <input
           id="cmd-input"
@@ -715,7 +736,7 @@
         <div class="modal-head">
           <div>
             <div class="micro-label mono">00 / DETERMINISTIC ARCHITECTURAL COPILOT</div>
-            <h2 id="copilot-modal-title" class="modal-title">Smart Copilot — Bahasa Alami &rarr; Diff &amp; Delta RAB</h2>
+            <h2 id="copilot-modal-title" class="modal-title">Smart Copilot: Bahasa Alami ke Diff &amp; Delta RAB</h2>
           </div>
           <button id="btn-copilot-close" type="button" class="btn-outline mono" aria-label="Tutup Copilot">ESC / X</button>
         </div>

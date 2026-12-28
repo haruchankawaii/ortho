@@ -257,7 +257,7 @@ export function simulateCopilotPrompt(
   const deltaRabIdr = afterSnap.rab.total_idr - beforeSnap.rab.total_idr
   return {
     ok: true,
-    summary: `${steps.length} aksi disimulasikan — RAB ${fmtSignedIdr(deltaRabIdr)}`,
+    summary: `${steps.length} aksi disimulasikan, RAB ${fmtSignedIdr(deltaRabIdr)}`,
     steps,
     previewDoc: cur,
     beforeSnap,

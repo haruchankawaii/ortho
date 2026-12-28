@@ -287,10 +287,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Live 3D Section Box (slider potong X & Tinggi Z) + pilihan warna kusen (`Charcoal`, `Putih`, `Kayu Jati`, `Bronze`) + preset latar 3D (`Taman Tropis`, `Studio Putih`).
 
 ### #043 — Milestone 12.3: Overhaul UI Swiss International Design & Antislop (Grids, Type Scale 1.25, Whitespace & Reduction)
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Sistem tipografi & spasi Swiss ketat (`4/8/16/24/32/48/64px`, skala tipe `1.25`, kontras WCAG AA terverifikasi `contrast-check.py` pada tema Terang & Gelap).
-  - [ ] Reduksi kekacauan topbar & toolbar: menu popover **`Ekspor ▾`** (menggabungkan PDF/PNG/SVG/DXF/CSV/XLSX/IFC) & popover **`Layer ▾`** menggantikan 11 tombol sempit, ruang bernapas lega di inspektor, nol em dash (`R-02`), aksesibilitas keyboard penuh (`R-32`, `R-39`).
+  - [x] Sistem tipografi & spasi Swiss ketat (`4/8/16/24/32/48/64px`, skala tipe `1.25`, kontras WCAG AA/AAA terverifikasi `contrast-check.py` pada tema Terang & Gelap).
+  - [x] Reduksi kekacauan topbar & toolbar: menu popover **`File ▾`**, **`Ekspor ▾`** (PDF A3/PNG/SVG/DXF/CSV/Skala) & popover **`Layer ▾`** menggantikan 11 tombol sempit, ruang bernapas lega di inspektor, nol em dash (`R-02`), aksesibilitas keyboard penuh (`R-32`, `R-39`).
 
 ### #044 — Milestone 13.1: Linter Struktur SNI (`STR001`–`STR004`) & Elevasi Split-Level Nyata
 - **Status:** Planned

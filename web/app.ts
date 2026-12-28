@@ -974,7 +974,7 @@ function renderToolOptions() {
   extra.innerHTML = ""
 
   if (viewMode === "elev") {
-    hint.textContent = "TAMPAK 4 SISI & POTONGAN A-A / B-B — Proyeksi otomatis dari Wall-Graph lintas lantai."
+    hint.textContent = "Tampak 4 Sisi dan Potongan A-A / B-B: proyeksi otomatis dari Wall-Graph lintas lantai."
     const rStyle = doc?.roof_style || "pelana"
     extra.innerHTML = `
       <select id="opt-elev-mode">
@@ -1171,7 +1171,7 @@ function renderToolOptions() {
       btn.textContent = "360°"
       if (blob) {
         downloadBlob(blob, "ortho-turntable-360.webm", blob.type || "video/webm")
-        setFeedback(`Video Tur 360° selesai (${(blob.size / 1024).toFixed(0)} KB .webm) — siap kirim WhatsApp!`)
+        setFeedback(`Video Tur 360° selesai (${(blob.size / 1024).toFixed(0)} KB .webm), siap kirim WhatsApp.`)
       } else {
         setFeedback("Browser tidak mendukung MediaRecorder WebM.", true)
       }
@@ -1185,7 +1185,7 @@ function renderToolOptions() {
     const hh = Math.floor(isoSunHour)
     const mm = Math.round((isoSunHour - hh) * 60)
     const timeStr = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`
-    hint.textContent = `ISO 2.5D (${fc} Lt) — Drag putar · Scroll zoom`
+    hint.textContent = `ISO 2.5D (${fc} Lt): drag putar, scroll zoom`
     extra.innerHTML = `
       <button id="iso-rot-l" type="button" class="btn-outline">-45°</button>
       <button id="iso-rot-r" type="button" class="btn-outline">+45°</button>
@@ -1363,7 +1363,7 @@ function renderToolOptions() {
     $<HTMLInputElement>("opt-note-text").oninput = e => { noteText = (e.target as HTMLInputElement).value; renderCanvas() }
   } else if (tool === "fillet") {
     hint.textContent = filletFirstWallId != null
-      ? `Fillet: dinding #${filletFirstWallId} dipilih — klik dinding kedua untuk menyambungkan sudut pertemuan.`
+      ? `Fillet: dinding #${filletFirstWallId} dipilih. Klik dinding kedua untuk menyambungkan sudut pertemuan.`
       : "Fillet / Extend (FI): klik dinding pertama lalu dinding kedua agar bertemu rapat di sudut perpotongan."
   } else if (tool === "mirror") {
     hint.textContent = "Mirror Denah (MI): pilih sumbu pencerminan untuk membalik seluruh denah secara instan."
@@ -1912,7 +1912,7 @@ function updatePanels() {
     })
   }
 
-  // Client Review Pins Panel (#036 — Zero-Backend Share Link Collaboration)
+  // Client Review Pins Panel (#036: Zero-Backend Share Link Collaboration)
   const pinsEl = $("review-pins-panel")
   if (pinsEl) {
     const openCount = reviewPins.filter(p => !p.resolved).length
@@ -2194,7 +2194,7 @@ function applyTheme(next: "light" | "dark") {
   document.documentElement.dataset.theme = next
   try { localStorage.setItem("ortho_theme_v1", next) } catch {}
   const btn = $("btn-theme")
-  if (btn) btn.textContent = next === "dark" ? "LIGHT" : "DARK"
+  if (btn) btn.textContent = next === "dark" ? "Terang" : "Gelap"
   if (viewer3d) { viewer3d.darkMode = next === "dark"; if (viewMode === "3d") viewer3d.render() }
   if (snap) renderCanvas()
 }
@@ -4024,19 +4024,19 @@ function triggerExportDxf() {
 function triggerExportCsv() {
   const csv = engine.exportCsv(doc)
   downloadBlob(csv, "ortho-rab-boq.csv", "text/csv;charset=utf-8")
-  setFeedback(`RAB CSV selesai (${(csv.length / 1024).toFixed(1)} KB) — siap buka di Excel/Sheets.`)
+  setFeedback(`RAB CSV selesai (${(csv.length / 1024).toFixed(1)} KB), siap buka di Excel/Sheets.`)
 }
 
 function triggerExportObj() {
   const obj = engine.exportObj(doc)
   downloadBlob(obj, "ortho-model-3d.obj", "text/plain;charset=utf-8")
-  setFeedback(`3D Wavefront OBJ selesai (${(obj.length / 1024).toFixed(1)} KB) — siap buka di Blender/SketchUp.`)
+  setFeedback(`3D Wavefront OBJ selesai (${(obj.length / 1024).toFixed(1)} KB), siap buka di Blender/SketchUp.`)
 }
 
 function triggerExportGlb() {
   const glb = engine.exportGlb(doc)
   downloadBlob(glb, "ortho-model-3d.glb", "model/gltf-binary")
-  setFeedback(`3D glTF 2.0 GLB selesai (${(glb.length / 1024).toFixed(1)} KB) — siap buka di Blender/3D Viewer.`)
+  setFeedback(`3D glTF 2.0 GLB selesai (${(glb.length / 1024).toFixed(1)} KB), siap buka di Blender/3D Viewer.`)
 }
 
 function syncStatusChips() {
@@ -4061,10 +4061,44 @@ function syncStatusChips() {
   $("layer-hatch").classList.toggle("active", showHatch)
   $("layer-climate").classList.toggle("active", showClimate)
   $("layer-audit").classList.toggle("active", showAudit)
+  const activeCount = [showStructGrid, showFoundation, showRoofPlan, showCols, showMep, showFurn, showDims, showNotes, showHatch, showClimate, showAudit].filter(Boolean).length
+  const cntEl = document.getElementById("layer-active-count")
+  if (cntEl) cntEl.textContent = `${activeCount}/11`
+}
+
+function closeAllPopovers() {
+  document.querySelectorAll<HTMLElement>(".swiss-popover").forEach(p => p.classList.add("hidden"))
+  document.querySelectorAll<HTMLElement>("[aria-expanded='true']").forEach(b => b.setAttribute("aria-expanded", "false"))
 }
 
 function bindEvents() {
   window.addEventListener("resize", () => renderCanvas())
+  document.addEventListener("click", e => {
+    const tgt = e.target as HTMLElement | null
+    if (!tgt?.closest(".popover-anchor")) closeAllPopovers()
+  })
+  const wirePopover = (btnId: string, popId: string, autoCloseOnItem = true) => {
+    const btn = document.getElementById(btnId)
+    const pop = document.getElementById(popId)
+    if (!btn || !pop) return
+    btn.onclick = ev => {
+      ev.stopPropagation()
+      const wasHidden = pop.classList.contains("hidden")
+      closeAllPopovers()
+      if (wasHidden) {
+        pop.classList.remove("hidden")
+        btn.setAttribute("aria-expanded", "true")
+      }
+    }
+    if (autoCloseOnItem) {
+      pop.querySelectorAll<HTMLButtonElement>("button.pop-menu-item").forEach(item => {
+        item.addEventListener("click", () => closeAllPopovers())
+      })
+    }
+  }
+  wirePopover("btn-menu-file", "menu-file-pop", true)
+  wirePopover("btn-menu-export", "menu-export-pop", true)
+  wirePopover("btn-menu-layers", "menu-layers-pop", false)
 
   canvas.addEventListener("contextmenu", e => {
     e.preventDefault()
@@ -4780,9 +4814,19 @@ function bindEvents() {
       return
     }
 
-    if (e.key === "Escape" && !$("copilot-modal").classList.contains("hidden")) {
-      $("copilot-modal").classList.add("hidden")
-      return
+    if (e.key === "Escape") {
+      if (document.querySelector(".swiss-popover:not(.hidden)")) {
+        closeAllPopovers()
+        return
+      }
+      if (!$("copilot-modal").classList.contains("hidden")) {
+        $("copilot-modal").classList.add("hidden")
+        return
+      }
+      if (!$("projects-modal").classList.contains("hidden")) {
+        $("projects-modal").classList.add("hidden")
+        return
+      }
     }
 
     if (e.key === "Escape" && !$("gen-modal").classList.contains("hidden")) {
@@ -4976,7 +5020,7 @@ function bindEvents() {
   $("btn-export-sched-csv").onclick = () => {
     const csv = engine.exportScheduleCsv(doc)
     downloadBlob(csv, "ortho-jadwal-kurva-s.csv", "text/csv;charset=utf-8")
-    setFeedback(`Kurva-S CSV selesai (${(csv.length / 1024).toFixed(1)} KB) — siap buka di Excel/Sheets.`)
+    setFeedback(`Kurva-S CSV selesai (${(csv.length / 1024).toFixed(1)} KB), siap buka di Excel/Sheets.`)
   }
   $("btn-export-shop-csv").onclick = () => {
     const csv = engine.exportShoppingCsv(doc)
@@ -5133,7 +5177,7 @@ function bindEvents() {
     history.replaceState(null, "", window.location.pathname)
     saveReviewPinsLocal()
     try { localStorage.setItem("ortho_autosave_v1", JSON.stringify(doc)) } catch {}
-    setFeedback("Denah & catatan review diduplikasi ke ruang kerja lokal Anda — mode edit aktif.")
+    setFeedback("Denah dan catatan review diduplikasi ke ruang kerja lokal Anda, mode edit aktif.")
   }
 
   // Quick Room Module Stamp buttons in Properti tab
