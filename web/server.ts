@@ -29,7 +29,9 @@ async function buildClient() {
   }
 }
 
-await buildClient()
+if (await Bun.file(join(ROOT, "app.ts")).exists()) {
+  await buildClient()
+}
 
 const server = Bun.serve({
   port: PORT,

@@ -324,6 +324,77 @@ function screenToWorld(sx: number, sy: number): PtMm {
   return { x: Math.round((sx - camX) / zoom), y: Math.round((camY - sy) / zoom) }
 }
 
+let activeFileHandle: any = null
+let activeFileName = ""
+
+async function saveProjectToDisk(forceSaveAs = false) {
+  const json = JSON.stringify(doc, null, 2)
+  const wAny = window as any
+  try {
+    if (activeFileHandle && !forceSaveAs) {
+      const writable = await activeFileHandle.createWritable()
+      await writable.write(json)
+      await writable.close()
+      setFeedback(`Tersimpan langsung ke disk: ${activeFileName || activeFileHandle.name}`)
+      return
+    }
+    if (typeof wAny.showSaveFilePicker === "function") {
+      const slug = (doc.title || "proyek").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "proyek"
+      const handle = await wAny.showSaveFilePicker({
+        suggestedName: `${slug}.ortho.json`,
+        types: [{ description: "Ortho Floor Plan (.ortho.json)", accept: { "application/json": [".ortho.json", ".json"] } }],
+      })
+      const writable = await handle.createWritable()
+      await writable.write(json)
+      await writable.close()
+      activeFileHandle = handle
+      activeFileName = handle.name || `${slug}.ortho.json`
+      setFeedback(`Tersimpan langsung ke disk: ${activeFileName} (tekan Ctrl+S untuk timpa langsung).`)
+      return
+    }
+  } catch (err: any) {
+    if (err && err.name === "AbortError") return
+  }
+  downloadBlob(json, activeFileName || "proyek.ortho.json", "application/json")
+  setFeedback(`Diunduh ke ${activeFileName || "proyek.ortho.json"}`)
+}
+
+async function openProjectFromDisk() {
+  const wAny = window as any
+  if (typeof wAny.showOpenFilePicker === "function") {
+    try {
+      const [handle] = await wAny.showOpenFilePicker({
+        multiple: false,
+        types: [{
+          description: "Ortho Plan (.ortho.json) / AutoCAD DXF (.dxf)",
+          accept: { "application/json": [".ortho.json", ".json"], "text/plain": [".dxf"] },
+        }],
+      })
+      const file: File = await handle.getFile()
+      const txt = await file.text()
+      if (file.name.toLowerCase().endsWith(".dxf")) {
+        activeFileHandle = null
+        activeFileName = ""
+        const imported = normalizeDoc(engine.importDxf(txt))
+        clearSelection()
+        commitDoc(imported, `Impor DXF '${file.name}' berhasil (${imported.walls.length} dinding).`)
+        fitToView()
+      } else {
+        const parsed = normalizeDoc(JSON.parse(txt) as PlanDoc)
+        activeFileHandle = handle
+        activeFileName = file.name
+        clearSelection()
+        commitDoc(parsed, `Membuka ${file.name} (Ctrl+S aktif untuk simpan langsung ke file ini).`)
+        fitToView()
+      }
+      return
+    } catch (err: any) {
+      if (err && err.name === "AbortError") return
+    }
+  }
+  $("file-open-input").click()
+}
+
 function setFeedback(msg: string, isErr = false) {
   const el = $("cmd-feedback")
   el.textContent = msg
@@ -4610,6 +4681,7 @@ function bindEvents() {
     if (e.key === "F3") { e.preventDefault(); osnapEnabled = !osnapEnabled; syncStatusChips(); return }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); doUndo(); return }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); doRedo(); return }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); void saveProjectToDisk(e.shiftKey); return }
 
     if (e.key === "Escape" && !$("gen-modal").classList.contains("hidden")) {
       $("gen-modal").classList.add("hidden")
@@ -5184,11 +5256,8 @@ function bindEvents() {
     setFeedback(`Snapshot '${label}' (${snap.rab.total_formatted}) disimpan.`)
   }
 
-  $("btn-save-json").onclick = () => {
-    downloadBlob(JSON.stringify(doc, null, 2), "proyek.ortho.json", "application/json")
-    setFeedback("Disimpan ke proyek.ortho.json")
-  }
-  $("btn-load-json").onclick = () => $("file-open-input").click()
+  $("btn-save-json").onclick = () => { void saveProjectToDisk(false) }
+  $("btn-load-json").onclick = () => { void openProjectFromDisk() }
   $<HTMLInputElement>("file-open-input").onchange = async e => {
     const file = (e.target as HTMLInputElement).files?.[0]
     if (!file) return

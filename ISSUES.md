@@ -255,9 +255,9 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] 3 preset siap pakai baru (`ruko2lt`, `hook8x14`, `villa`, 0-ERR lint + PBG pass pada `hook8x14` & `villa`) + ringkasan skor iklim tropis (WFR & Ventilasi Silang) di Proposal PDF Lembar 8/8.
 
 ### #038 — Milestone 11.1: Native Disk Save (`Ctrl+S` File System Access) & Windows Desktop Launcher
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Buka/simpan langsung ke file lokal `.ortho.json` via File System Access API (`Ctrl+S` menimpa file proyek langsung) + skrip launcher desktop native Windows (`Ortho.bat` / mode jendela app mandiri).
+  - [x] Buka/simpan langsung ke file lokal `.ortho.json` via File System Access API (`Ctrl+S` menimpa file proyek langsung, `Ctrl+Shift+S` Save As, dengan fallback otomatis) + launcher desktop native Windows (`Ortho.bat` + `scripts/Ortho-Desktop.ps1` mode jendela `--app` mandiri).
 
 ### #039 — Milestone 11.2: Smart Copilot Command Drawer (Bahasa Alami → Diff & Delta RAB)
 - **Status:** Planned
