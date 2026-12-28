@@ -7,6 +7,7 @@ import {
   DEFAULT_ASSET_CATALOG,
   FootprintBox,
   assetSvgPreview,
+  autoFurnishRoom,
   buildAssetInstances3D,
   checkInteriorPlacement,
   computeInteriorBoq,
@@ -437,6 +438,133 @@ let selectedManualDimId: number | null = null
 let selectedMepNodeId: number | null = null
 let selectedMepRunId: number | null = null
 let selectedRoomId: number | null = null
+
+interface ClickableDimHit {
+  wallId: number
+  cx: number
+  cy: number
+  hw: number
+  hh: number
+  lenMm: number
+  label: string
+}
+let clickableDimHits: ClickableDimHit[] = []
+let hoveredDimWallId: number | null = null
+let editingDimWallId: number | null = null
+
+function closeDimInlineEditor() {
+  editingDimWallId = null
+  const el = document.getElementById("dim-inline-editor")
+  if (el) el.classList.add("hidden")
+}
+
+function openDimInlineEditor(hit: ClickableDimHit) {
+  if (readOnlyShareMode) {
+    setFeedback("Mode Read-Only aktif: tidak bisa mengubah panjang dinding.", true)
+    return
+  }
+  editingDimWallId = hit.wallId
+  const el = document.getElementById("dim-inline-editor")
+  const titleEl = document.getElementById("dim-inline-title")
+  const inp = document.getElementById("dim-inline-cm") as HTMLInputElement | null
+  if (!el || !inp) return
+  if (titleEl) titleEl.textContent = `DINDING #${hit.wallId}`
+  inp.value = String(Math.round(hit.lenMm / 10))
+  const stage = el.parentElement
+  const sw = stage ? stage.clientWidth : 900
+  const sh = stage ? stage.clientHeight : 600
+  const clampedX = Math.max(130, Math.min(sw - 130, hit.cx))
+  const clampedY = Math.max(60, Math.min(sh - 30, hit.cy))
+  el.style.left = `${clampedX}px`
+  el.style.top = `${clampedY}px`
+  el.classList.remove("hidden")
+  setTimeout(() => { inp.focus(); inp.select() }, 10)
+}
+
+function applyDimInlineEdit() {
+  if (editingDimWallId == null) return
+  const inp = document.getElementById("dim-inline-cm") as HTMLInputElement | null
+  if (!inp) return
+  const cm = Number(inp.value)
+  if (!Number.isFinite(cm) || cm < 30 || cm > 3000) {
+    setFeedback("Masukkan panjang dinding antara 30 cm hingga 3000 cm.", true)
+    return
+  }
+  const w = doc.walls.find(x => x.id === editingDimWallId)
+  if (!w) { closeDimInlineEditor(); return }
+  const va = doc.vertices.find(v => v.id === w.a)
+  const vb = doc.vertices.find(v => v.id === w.b)
+  if (!va || !vb) { closeDimInlineEditor(); return }
+  const dx = vb.pos.x - va.pos.x
+  const dy = vb.pos.y - va.pos.y
+  const curLen = Math.hypot(dx, dy)
+  if (curLen < 1) { closeDimInlineEditor(); return }
+  const newLenMm = Math.round(cm * 10)
+  const ux = dx / curLen
+  const uy = dy / curLen
+  const newB: PtMm = {
+    x: Math.round(va.pos.x + ux * newLenMm),
+    y: Math.round(va.pos.y + uy * newLenMm),
+  }
+  closeDimInlineEditor()
+  if (runCmd({ MoveVertex: { vertex_id: w.b, pos: newB } })) {
+    setFeedback(`Panjang Dinding #${w.id} diubah menjadi ${(newLenMm / 1000).toFixed(2)} m (${cm} cm).`)
+  }
+}
+
+function findWallMatchingAutoDim(dm: { ext_a: PtMm; ext_b: PtMm; is_horizontal: boolean }): { wallId: number; lenMm: number } | null {
+  const vMap = new Map(doc.vertices.map(v => [v.id, v.pos]))
+  const targetLen = Math.hypot(dm.ext_b.x - dm.ext_a.x, dm.ext_b.y - dm.ext_a.y)
+  if (targetLen < 300) return null
+  let bestId: number | null = null
+  let bestErr = 220
+  let bestLen = targetLen
+  for (const w of doc.walls) {
+    if (w.kind === "SiteBoundary") continue
+    const a = vMap.get(w.a), b = vMap.get(w.b)
+    if (!a || !b) continue
+    const dx = Math.abs(b.x - a.x), dy = Math.abs(b.y - a.y)
+    if (dm.is_horizontal && dy > 60) continue
+    if (!dm.is_horizontal && dx > 60) continue
+    const wLen = Math.hypot(b.x - a.x, b.y - a.y)
+    if (Math.abs(wLen - targetLen) > 120) continue
+    const wMin = dm.is_horizontal ? Math.min(a.x, b.x) : Math.min(a.y, b.y)
+    const dMin = dm.is_horizontal ? Math.min(dm.ext_a.x, dm.ext_b.x) : Math.min(dm.ext_a.y, dm.ext_b.y)
+    const spanErr = Math.abs(wMin - dMin)
+    if (spanErr > 120) continue
+    const perpDist = dm.is_horizontal
+      ? Math.abs(a.y - dm.ext_a.y)
+      : Math.abs(a.x - dm.ext_a.x)
+    const score = spanErr + perpDist * 0.08
+    if (score < bestErr) {
+      bestErr = score
+      bestId = w.id
+      bestLen = wLen
+    }
+  }
+  return bestId != null ? { wallId: bestId, lenMm: bestLen } : null
+}
+
+function runAutoFurnishForRoom(room: { id: number; name: string; polygon: PtMm[]; centroid: PtMm; area_m2_x100: number; floor_sku: string; elevation_mm?: number }) {
+  if (readOnlyShareMode) {
+    setFeedback("Mode Read-Only aktif: tidak bisa menambahkan furnitur otomatis.", true)
+    return
+  }
+  const res = autoFurnishRoom(doc, room, assetCatalog, (cur, cmd) => {
+    const applied = engine.apply(cur, cmd)
+    return applied.ok ? { ok: true, doc: normalizeDoc(applied.doc) } : { ok: false }
+  })
+  if (res.placed.length > 0) {
+    commitDoc(
+      res.doc,
+      `Auto-Furnish '${room.name}' (${res.roomCategory}): +${res.placed.length} aset 1:1 (${res.placed.join(", ")}) tanpa tabrakan.`,
+    )
+  } else {
+    setFeedback(
+      `Auto-Furnish '${room.name}': ruang sudah terisi lengkap atau terlalu rapat untuk menambah aset baru tanpa memblokir pintu/Area Merah.`,
+    )
+  }
+}
 
 let pointerWorld: PtMm = { x: 0, y: 0 }
 let currentSnap: SnapResult = { pos: { x: 0, y: 0 }, kind: "Grid", wall_id: null, vertex_id: null, offset_on_wall_mm: null }
@@ -1421,6 +1549,9 @@ function render3DMatBar() {
       <div class="v3d-mat-row mono">
         ${floorOpts.map(([sku, lbl]) => `<button type="button" class="v3d-fin-btn ${target.floorSku === sku ? "active" : ""}" data-fl-sku="${sku}">${lbl}</button>`).join("")}
       </div>
+      <div class="v3d-mat-row mono" style="margin-top:2px">
+        <button id="v3d-room-autofurnish" type="button" class="btn-ink mono" style="font-size:10px;padding:4px 8px;width:100%">Isi Ruang Otomatis (Auto-Furnish 1:1)</button>
+      </div>
     `
     bar.querySelectorAll<HTMLButtonElement>("[data-fl-sku]").forEach(btn => {
       btn.onclick = () => {
@@ -1432,6 +1563,14 @@ function render3DMatBar() {
         }
       }
     })
+    const btnAf = document.getElementById("v3d-room-autofurnish")
+    if (btnAf) {
+      btnAf.onclick = () => {
+        const rm = snap.rooms.find(r => r.name === target.roomName && Math.hypot(r.centroid.x - target.centroid.x, r.centroid.y - target.centroid.y) < 300)
+          || snap.rooms.find(r => Math.hypot(r.centroid.x - target.centroid.x, r.centroid.y - target.centroid.y) < 500)
+        if (rm) runAutoFurnishForRoom(rm)
+      }
+    }
     $("v3d-mat-close").onclick = () => { picked3DTarget = null; render3DMatBar() }
     return
   }
@@ -3863,7 +4002,8 @@ function renderCanvas() {
     ctx.fillText(op.code, (s0.x + s1.x) * 0.5, (s0.y + s1.y) * 0.5 - 6)
   }
 
-  // 6. Auto-Dimensions
+  // 6. Auto-Dimensions (+ Click-to-Edit Wall Dimensions #068)
+  clickableDimHits = []
   if (showDims) {
     for (const dm of snap.auto_dims) {
       const a = worldToScreen(dm.a), b = worldToScreen(dm.b)
@@ -3884,12 +4024,62 @@ function renderCanvas() {
       const mx = (a.x + b.x) * 0.5, my = (a.y + b.y) * 0.5
       const tx = dm.is_horizontal ? mx : mx - 22
       const ty = dm.is_horizontal ? my - 7 : my + 4
-      ctx.fillStyle = pal.paper
-      ctx.fillRect(tx - 16, ty - 9, 32, 12)
-      ctx.fillStyle = dm.is_total ? pal.dimTotal : pal.dimSub
-      ctx.font = `${dm.is_total ? "700" : "500"} 10.5px "IBM Plex Mono", Consolas, monospace`
+      const matched = !dm.is_total ? findWallMatchingAutoDim(dm) : null
+      if (matched) {
+        clickableDimHits.push({
+          wallId: matched.wallId,
+          cx: tx,
+          cy: ty - 3,
+          hw: 20,
+          hh: 8,
+          lenMm: matched.lenMm,
+          label: dm.label,
+        })
+      }
+      const isHov = matched != null && hoveredDimWallId === matched.wallId
+      ctx.fillStyle = isHov ? "#FFF3F0" : pal.paper
+      ctx.fillRect(tx - 18, ty - 10, 36, 13)
+      if (isHov) {
+        ctx.strokeStyle = "#E63312"
+        ctx.lineWidth = 1.2
+        ctx.strokeRect(tx - 18, ty - 10, 36, 13)
+      }
+      ctx.fillStyle = isHov ? "#E63312" : dm.is_total ? pal.dimTotal : pal.dimSub
+      ctx.font = `${dm.is_total || isHov ? "700" : "500"} 10.5px "IBM Plex Mono", Consolas, monospace`
       ctx.textAlign = "center"
       ctx.fillText(dm.label, tx, ty)
+    }
+
+    // Selected Wall Clickable Inline Length Badge (#068)
+    if (selectedWallId != null) {
+      const sw = doc.walls.find(x => x.id === selectedWallId && x.kind !== "SiteBoundary")
+      if (sw) {
+        const va = doc.vertices.find(v => v.id === sw.a)
+        const vb = doc.vertices.find(v => v.id === sw.b)
+        if (va && vb) {
+          const wLen = Math.hypot(vb.pos.x - va.pos.x, vb.pos.y - va.pos.y)
+          if (wLen >= 300) {
+            const sa = worldToScreen(va.pos), sb = worldToScreen(vb.pos)
+            const sdx = sb.x - sa.x, sdy = sb.y - sa.y
+            const slen = Math.hypot(sdx, sdy) || 1
+            const nx = -sdy / slen, ny = sdx / slen
+            const cx = (sa.x + sb.x) * 0.5 + nx * 20
+            const cy = (sa.y + sb.y) * 0.5 + ny * 20
+            const txt = `${(wLen / 1000).toFixed(2)} m`
+            const hw = 28, hh = 9
+            clickableDimHits.unshift({ wallId: sw.id, cx, cy, hw, hh, lenMm: wLen, label: txt })
+            ctx.fillStyle = hoveredDimWallId === sw.id ? "#E63312" : "#FFFFFF"
+            ctx.fillRect(cx - hw, cy - hh, hw * 2, hh * 2)
+            ctx.strokeStyle = "#E63312"
+            ctx.lineWidth = 1.4
+            ctx.strokeRect(cx - hw, cy - hh, hw * 2, hh * 2)
+            ctx.fillStyle = hoveredDimWallId === sw.id ? "#FFFFFF" : "#E63312"
+            ctx.font = '700 10px "IBM Plex Mono", Consolas, monospace'
+            ctx.textAlign = "center"
+            ctx.fillText(txt, cx, cy + 3.5)
+          }
+        }
+      }
     }
 
     // User Manual Dimensions
@@ -5462,6 +5652,13 @@ function rotateSelectedFixture() {
 }
 
 function handleCommandLine(raw: string) {
+  const lowRaw = raw.trim().toLowerCase()
+  if (lowRaw === "autofurnish" || lowRaw === "isi ruang") {
+    const rm = snap.rooms.find(r => r.id === selectedRoomId) || snap.rooms[0]
+    if (rm) runAutoFurnishForRoom(rm)
+    else setFeedback("Pilih atau buat ruang tertutup terlebih dahulu untuk Auto-Furnish.", true)
+    return
+  }
   const anchor = wallAnchor ?? currentSnap.pos
   const cursorDeg = wallAnchor
     ? (Math.atan2(currentSnap.pos.y - wallAnchor.y, currentSnap.pos.x - wallAnchor.x) * 180) / Math.PI
@@ -5722,6 +5919,17 @@ function bindEvents() {
     }
 
     if (tool === "select") {
+      closeDimInlineEditor()
+      // -2. Clickable 2D Wall Dimension Labels (Click to Type New Wall Length in cm, #068)
+      if (showDims && !e.shiftKey && !readOnlyShareMode) {
+        const dimHit = clickableDimHits.find(h => Math.abs(sx - h.cx) <= h.hw + 2 && Math.abs(sy - h.cy) <= h.hh + 2)
+        if (dimHit) {
+          clearMultiSelection()
+          selectEntity("wall", dimHit.wallId, false)
+          openDimInlineEditor(dimHit)
+          return
+        }
+      }
       // -1. Interactive Draggable Section Cut Markers (A-A red badges & B-B blue badges)
       if (showNotes && snap.elevation && !e.shiftKey && !readOnlyShareMode) {
         const b = snap.bounds
@@ -6361,6 +6569,13 @@ function bindEvents() {
 
     $("status-coords").textContent = `X: ${currentSnap.pos.x}  Y: ${currentSnap.pos.y} mm`
     $("status-snap").textContent = `SNAP: ${currentSnap.kind.toUpperCase()}`
+    if (tool === "select" && viewMode === "2d" && showDims && draggingVertexId == null && draggingWallId == null && draggingFixtureId == null && draggingOpeningId == null && !panning) {
+      const hHit = clickableDimHits.find(h => Math.abs(sx - h.cx) <= h.hw + 2 && Math.abs(sy - h.cy) <= h.hh + 2)
+      hoveredDimWallId = hHit ? hHit.wallId : null
+      canvas.style.cursor = hHit ? "pointer" : ""
+    } else if (hoveredDimWallId != null) {
+      hoveredDimWallId = null
+    }
     renderCanvas()
   })
 
@@ -7454,6 +7669,22 @@ function bindEvents() {
       })
     }
   }
+
+  $("btn-auto-furnish").onclick = () => {
+    const r = snap.rooms.find(x => x.id === selectedRoomId)
+    if (!r) {
+      setFeedback("Klik salah satu ruangan di denah 2D terlebih dahulu untuk Auto-Furnish.", true)
+      return
+    }
+    runAutoFurnishForRoom(r)
+  }
+
+  $("btn-dim-inline-apply").onclick = applyDimInlineEdit
+  $("btn-dim-inline-cancel").onclick = closeDimInlineEditor
+  $<HTMLInputElement>("dim-inline-cm").addEventListener("keydown", e => {
+    if (e.key === "Enter") { e.preventDefault(); applyDimInlineEdit() }
+    else if (e.key === "Escape") { e.preventDefault(); closeDimInlineEditor() }
+  })
 
   $<HTMLInputElement>("cmd-input").addEventListener("keydown", e => {
     if (e.key === "Enter") {

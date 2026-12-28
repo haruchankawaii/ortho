@@ -851,3 +851,261 @@ export function checkInteriorPlacement(
     doorZones,
   }
 }
+
+export interface AutoFurnishResult {
+  doc: PlanDoc
+  placed: string[]
+  skipped: string[]
+  roomCategory: string
+}
+
+/** Classify a room's Indonesian/English name & area into a curated 1:1 asset kit (#068). */
+function pickAutoFurnishKit(roomName: string, areaM2: number): { category: string; assetIds: string[] } {
+  const n = roomName.toLowerCase()
+  if (n.includes("mandi") || n.includes("wc") || n.includes("toilet") || n.includes("bath") || n.includes("km")) {
+    return {
+      category: "Kamar Mandi",
+      assetIds: areaM2 >= 6.0
+        ? ["bathtub_freestanding", "toilet_seated", "washbasin", "water_heater"]
+        : ["toilet_seated", "shower_tray", "washbasin", "water_heater"],
+    }
+  }
+  if (n.includes("dapur") || n.includes("kitchen") || n.includes("pantry")) {
+    return {
+      category: "Dapur",
+      assetIds: areaM2 >= 10.5
+        ? ["kitchen_stove", "kitchen_sink", "fridge_double", "kitchen_island", "pendant_lamp"]
+        : ["kitchen_stove", "kitchen_sink", "fridge_double", "dining_table_4", "pendant_lamp"],
+    }
+  }
+  if (n.includes("tidur") || n.includes("suite") || n.includes("master") || n.includes("bedroom") || /\bkt\b/.test(n)) {
+    const bedId = (n.includes("utama") || n.includes("master") || n.includes("suite") || areaM2 >= 11.5)
+      ? "bed_king"
+      : areaM2 >= 7.5
+      ? "bed_queen"
+      : "bed_single"
+    return {
+      category: "Kamar Tidur",
+      assetIds: [bedId, "wardrobe", "work_desk", "ac_split", "pendant_lamp"],
+    }
+  }
+  if (n.includes("makan") || n.includes("dining")) {
+    return {
+      category: "Ruang Makan",
+      assetIds: ["dining_table_4", "bookshelf_credenza", "pendant_lamp", "indoor_plant"],
+    }
+  }
+  if (n.includes("kerja") || n.includes("office") || n.includes("belajar") || n.includes("studio")) {
+    return {
+      category: "Ruang Kerja",
+      assetIds: ["work_desk", "bookshelf_credenza", "floor_lamp", "ac_split", "indoor_plant"],
+    }
+  }
+  if (n.includes("teras") || n.includes("balkon") || n.includes("patio") || n.includes("taman") || n.includes("garden")) {
+    return {
+      category: "Teras / Outdoor",
+      assetIds: ["outdoor_lounge", "palm_pot", "indoor_plant"],
+    }
+  }
+  if (n.includes("carport") || n.includes("garasi") || n.includes("parkir")) {
+    return {
+      category: "Carport",
+      assetIds: ["carport_car", "scooter_motorbike"],
+    }
+  }
+  return {
+    category: "Ruang Tamu / Keluarga",
+    assetIds: ["sofa_3seat", "coffee_table_rug", "tv_console", "floor_lamp", "indoor_plant", "ac_split", "pendant_lamp"],
+  }
+}
+
+function boxInsideRoomPoly(
+  cx: number,
+  cy: number,
+  wMm: number,
+  dMm: number,
+  rotDeg: number,
+  poly: PtMm[],
+  insetMm = 60,
+): boolean {
+  if (poly.length < 3) return false
+  if (!pointInPoly({ x: cx, y: cy }, poly)) return false
+  const corners = obbCornersMm(cx, cy, wMm, dMm, rotDeg, insetMm)
+  for (const [x, y] of corners) {
+    if (!pointInPoly({ x, y }, poly)) return false
+  }
+  return true
+}
+
+/**
+ * 1-Click Auto-Furnish Room (#068):
+ * Automatically furnishes a room with a curated 1:1 asset kit using strict SAT OBB Area Merah/Hijau
+ * collision detection and Door Swing clearance zones so zero furniture ever overlaps or blocks doors.
+ */
+export function autoFurnishRoom(
+  startDoc: PlanDoc,
+  room: RoomFace,
+  catalog: AssetCatalogItem[],
+  applyCmd: (cur: PlanDoc, cmd: any) => { ok: boolean; doc?: PlanDoc },
+): AutoFurnishResult {
+  const areaM2 = (room.area_m2_x100 || 0) / 100
+  const kit = pickAutoFurnishKit(room.name || "", areaM2)
+  let curDoc = structuredClone(startDoc)
+  const placed: string[] = []
+  const skipped: string[] = []
+
+  if (!room.polygon || room.polygon.length < 3) {
+    return { doc: curDoc, placed, skipped: kit.assetIds, roomCategory: kit.category }
+  }
+
+  // Detect assets already placed inside this room so Auto-Furnish complements rather than duplicates
+  const existingAssetIds = new Set<string>()
+  const existingKinds = new Set<string>()
+  for (const f of curDoc.fixtures) {
+    if (pointInPoly(f.pos, room.polygon)) {
+      const cat = resolveCatalogForFixture(f, catalog)
+      if (cat) existingAssetIds.add(cat.id)
+      if (f.asset_id) existingAssetIds.add(f.asset_id)
+      existingKinds.add(f.kind)
+    }
+  }
+
+  // Room bounding box & inner polygon edges (oriented toward room interior)
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+  for (const p of room.polygon) {
+    if (p.x < minX) minX = p.x
+    if (p.x > maxX) maxX = p.x
+    if (p.y < minY) minY = p.y
+    if (p.y > maxY) maxY = p.y
+  }
+
+  const edges: { a: PtMm; b: PtMm; len: number; ux: number; uy: number; inX: number; inY: number }[] = []
+  for (let i = 0; i < room.polygon.length; i++) {
+    const a = room.polygon[i]
+    const b = room.polygon[(i + 1) % room.polygon.length]
+    const dx = b.x - a.x, dy = b.y - a.y
+    const len = Math.hypot(dx, dy)
+    if (len < 600) continue
+    const ux = dx / len, uy = dy / len
+    // Pick inward normal by testing a small probe point against room.polygon
+    let inX = -uy, inY = ux
+    const midX = (a.x + b.x) * 0.5
+    const midY = (a.y + b.y) * 0.5
+    if (!pointInPoly({ x: midX + inX * 140, y: midY + inY * 140 }, room.polygon)) {
+      inX = -inX
+      inY = -inY
+    }
+    edges.push({ a, b, len, ux, uy, inX, inY })
+  }
+  // Prefer longer walls first so primary furniture (bed/sofa/wardrobe) gets clean back-wall spans
+  edges.sort((e1, e2) => e2.len - e1.len)
+
+  const q50 = (v: number) => Math.round(v / 50) * 50
+
+  for (const aid of kit.assetIds) {
+    const item = catalog.find(c => c.id === aid)
+    if (!item) continue
+
+    // Avoid duplicating a bed, sofa, wardrobe, or exact asset already inside this room
+    const isBed = aid.startsWith("bed_")
+    const hasBed = existingAssetIds.has("bed_king") || existingAssetIds.has("bed_queen") || existingAssetIds.has("bed_single")
+    if (existingAssetIds.has(aid) || (isBed && hasBed)) {
+      continue
+    }
+
+    const candidates: { pos: PtMm; rot_deg: number }[] = []
+
+    if (item.mount === "ceiling") {
+      candidates.push(
+        { pos: { x: q50(room.centroid.x), y: q50(room.centroid.y) }, rot_deg: 0 },
+        { pos: { x: q50(room.centroid.x + 300), y: q50(room.centroid.y) }, rot_deg: 0 },
+        { pos: { x: q50(room.centroid.x - 300), y: q50(room.centroid.y) }, rot_deg: 0 },
+      )
+    } else if (item.wall_snap) {
+      const fracs = [0.5, 0.34, 0.66, 0.22, 0.78, 0.16, 0.84]
+      for (const ed of edges) {
+        const pushIn = item.depth_mm * 0.5 + (item.mount === "wall" ? 110 : 140)
+        for (const t of fracs) {
+          const probe: PtMm = {
+            x: ed.a.x + ed.ux * (ed.len * t) + ed.inX * Math.min(260, pushIn),
+            y: ed.a.y + ed.uy * (ed.len * t) + ed.inY * Math.min(260, pushIn),
+          }
+          const snapped = snapAssetToArchitecture(curDoc, probe, item, 0)
+          candidates.push({ pos: snapped.pos, rot_deg: snapped.rot_deg })
+        }
+      }
+    } else {
+      // Free-standing items (tables, rugs, lamps, plants, vehicles)
+      const isCornerDecor = aid === "floor_lamp" || aid === "indoor_plant" || aid === "palm_pot"
+      const rots = item.width_mm === item.depth_mm ? [0] : [0, 90, 180, 270]
+      const gridFracs = isCornerDecor
+        ? [
+            [0.16, 0.16], [0.84, 0.16], [0.16, 0.84], [0.84, 0.84],
+            [0.24, 0.24], [0.76, 0.24], [0.24, 0.76], [0.76, 0.76],
+            [0.5, 0.22], [0.5, 0.78], [0.22, 0.5], [0.78, 0.5],
+          ]
+        : [
+            [0.5, 0.5], [0.5, 0.42], [0.5, 0.58], [0.42, 0.5], [0.58, 0.5],
+            [0.36, 0.38], [0.64, 0.38], [0.36, 0.62], [0.64, 0.62],
+            [0.5, 0.3], [0.5, 0.7], [0.3, 0.5], [0.7, 0.5],
+          ]
+      for (const [fx, fy] of gridFracs) {
+        const px = q50(minX + (maxX - minX) * fx)
+        const py = q50(minY + (maxY - minY) * fy)
+        for (const rot_deg of rots) {
+          candidates.push({ pos: { x: px, y: py }, rot_deg })
+        }
+      }
+    }
+
+    let placedThis = false
+    for (const cand of candidates) {
+      const inset = item.mount === "wall" ? 80 : 75
+      if (!boxInsideRoomPoly(cand.pos.x, cand.pos.y, item.width_mm, item.depth_mm, cand.rot_deg, room.polygon, inset)) {
+        continue
+      }
+      const chk = checkInteriorPlacement(curDoc, catalog, {
+        x_mm: cand.pos.x,
+        y_mm: cand.pos.y,
+        width_mm: item.width_mm,
+        depth_mm: item.depth_mm,
+        height_mm: item.height_mm,
+        mount_z_mm: item.mount_z_mm,
+        rot_deg: cand.rot_deg,
+        mount: item.mount,
+        label: item.name,
+      })
+      if (!chk.ok) continue
+      if (item.mount === "floor" && chk.doorWarning) continue
+
+      const r1 = applyCmd(curDoc, {
+        PlaceFixture: {
+          pos: cand.pos,
+          width_mm: item.width_mm,
+          depth_mm: item.depth_mm,
+          rot_deg: cand.rot_deg,
+          label: item.name,
+          kind: item.fixtureKind,
+        },
+      })
+      if (!r1.ok || !r1.doc) continue
+      let nextDoc = r1.doc
+      const newFix = nextDoc.fixtures[nextDoc.fixtures.length - 1]
+      if (newFix) {
+        const r2 = applyCmd(nextDoc, { SetFixtureAsset: { fixture_id: newFix.id, asset_id: item.id } })
+        if (r2.ok && r2.doc) nextDoc = r2.doc
+      }
+      curDoc = nextDoc
+      existingAssetIds.add(item.id)
+      placed.push(item.name)
+      placedThis = true
+      break
+    }
+
+    if (!placedThis) {
+      skipped.push(item.name)
+    }
+  }
+
+  return { doc: curDoc, placed, skipped, roomCategory: kit.category }
+}

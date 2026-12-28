@@ -348,6 +348,15 @@
         <!-- Floating 3D Click-to-Select Material Picker Bar -->
         <div id="v3d-mat-bar" class="v3d-mat-bar hidden" aria-label="Pemilih Material 3D Langsung"></div>
 
+        <!-- Inline 2D Click-to-Edit Wall Dimension Popover (#068) -->
+        <div id="dim-inline-editor" class="dim-inline-editor hidden" role="dialog" aria-label="Ubah Panjang Dinding Presisi">
+          <span id="dim-inline-title" class="mono">DINDING</span>
+          <input id="dim-inline-cm" type="number" min="30" max="3000" step="5" aria-label="Panjang dinding dalam sentimeter" />
+          <span class="mono">cm</span>
+          <button id="btn-dim-inline-apply" type="button" class="btn-vermilion mono">OK</button>
+          <button id="btn-dim-inline-cancel" type="button" class="btn-flat mono" aria-label="Batal">x</button>
+        </div>
+
         <!-- Inline Client Review Pin Composer Popover (#036) -->
         <div id="review-pin-popover" class="pin-popover hidden" role="dialog" aria-label="Tambah Pin Komentar Review">
           <div class="pin-pop-head mono">
@@ -671,6 +680,7 @@
               <input id="room-edit-elev" type="number" step="5" value="0" />
             </label>
             <button id="btn-save-room" type="button" class="btn-vermilion full">Simpan Perubahan Ruang</button>
+            <button id="btn-auto-furnish" type="button" class="btn-ink full mono" style="margin-top:4px">Isi Ruang Otomatis (Auto-Furnish 1:1)</button>
           </div>
 
           <div class="section-hdr mono">00 / LIBRARY MODUL RUANG SIAP PAKAI</div>

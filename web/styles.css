@@ -1731,6 +1731,36 @@ button:active { transform: translateY(0.5px); }
   background: var(--surface);
   border: 2px solid var(--rule-strong);
 }
+
+/* Inline 2D Click-to-Edit Wall Dimension Popover (#068) */
+.dim-inline-editor {
+  position: absolute;
+  z-index: 28;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  background: var(--surface);
+  border: 2px solid var(--accent);
+  color: var(--ink);
+  font-size: 11px;
+  transform: translate(-50%, -120%);
+}
+.dim-inline-editor input {
+  width: 72px;
+  padding: 3px 6px;
+  border: 1px solid var(--rule-strong);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: "IBM Plex Mono", Consolas, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: right;
+}
+.dim-inline-editor input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 .pin-pop-head {
   display: flex;
   justify-content: space-between;

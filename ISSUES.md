@@ -447,10 +447,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Pemilih **Cat Bebas (`<input type="color">`)** per dinding di 3D (`#v3d-wall-paint`) maupun tab `Info` (`#wall-edit-paint`), dengan rendering PBR stucco warna kustom tanpa batas jumlah warna.
 
 ### #068 - Milestone 22.2: Auto-Furnish Ruang 1-Klik (Anti-Tabrakan) & Klik Dimensi 2D untuk Ubah Panjang Dinding
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Tombol **`Isi Ruang Otomatis (Auto-Furnish)`** pada editor ruang yang memilih paket furnitur 1:1 sesuai fungsi ruangan (Kamar Tidur, Ruang Keluarga, Dapur, Kamar Mandi, Teras) dan menempatkannya secara otomatis memakai SAT OBB Area Merah/Hijau + Zona Ayun Pintu.
-  - [ ] Klik langsung angka panjang dinding di kanvas 2D untuk mengetik panjang presisi baru (mis. `350` cm).
+  - [x] Tombol **`Isi Ruang Otomatis (Auto-Furnish)`** pada editor ruang 2D (`#btn-auto-furnish`) & bar lantai 3D (`#v3d-room-autofurnish`) yang memilih paket furnitur 1:1 sesuai fungsi ruangan (Kamar Tidur, Ruang Keluarga, Dapur, Kamar Mandi, Teras, Ruang Kerja) dan menempatkannya otomatis memakai SAT OBB Area Merah/Hijau + Zona Ayun Pintu dalam 1 langkah Undo atomik.
+  - [x] Klik langsung angka panjang dinding (chain `auto_dims` atau badge dinding terpilih) di kanvas 2D untuk membuka popover presisi `#dim-inline-editor` (cm -> `MoveVertex`).
 
 ### #069 - Milestone 22.3: Upgrade Excel `.XLSX` ke 6-Sheet Berumus (+ BOQ Interior) & Sinkron Proposal PDF
 - **Status:** Planned
