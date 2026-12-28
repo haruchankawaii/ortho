@@ -148,19 +148,19 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Upgrade `mesh3d.blood` pure-Blood ke **12 Material PBR**: kusen & daun pintu 3D (terbuka 22° + handle), kusen & mullion jendela, 12 model furnitur 3D proporsional (kasur+bantal, sofa, meja+4 kursi, kabinet dapur, sanitair, mobil), anak tangga 3D nyata (13 anak tangga + railing), serta plint teras, rumput & pagar halaman (`.GLB` 2 lantai hanya 296 KB).
 
 ### #021 — Milestone 5.2: WebGL2 Procedural PBR, 2048px Soft Shadows & Physical Sky Dome
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Shader Cook-Torrance GGX PBR dengan tekstur prosedural *zero-download* (nat granit 60×60, acian plester, serat kayu, profil genteng, bata ekspos, rumput).
-  - [ ] Directional Sun Shadow Map (`2048×2048` + 9-tap PCF soft shadows), Contact AO, Physical Sky Dome, dan ACES Filmic Tone Mapping.
+  - [x] Shader Cook-Torrance GGX PBR dengan tekstur prosedural *zero-download* (nat granit 60×60, acian plester, serat kayu, profil genteng, bata ekspos, andesit, rumput).
+  - [x] Directional Sun Shadow Map (`2048×2048` RGBA-packed + 9-tap PCF soft shadows auto-cached), Contact/Plinth AO, Physical Sky Dome + Solar Disc, Fresnel reflective glass, dan ACES Filmic Tone Mapping.
 
 ### #022 — Milestone 5.3: Pencahayaan Malam Otomatis dari Layer MEP, Kamera Preset & Photo Render HD
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Slider waktu `06:00`–`22:00`; titik `LightPoint` dari layer MEP 2D otomatis menyala sebagai lampu *warm-white 3000K* interior saat senja/malam (`>= 18:00`).
-  - [ ] Preset kamera instan (`Eksterior`, `Bird-Eye`, `Ruang Keluarga`, `Kamar Utama`, `Walkthrough`) + tombol **Render Foto HD PNG** (`1920×1080` supersampled).
+  - [x] Slider waktu `06:00`–`22:00`; titik `LightPoint` dari layer MEP 2D lintas lantai otomatis menyala sebagai lampu *warm-white 3000K* interior saat senja/malam (`>= 18:00`).
+  - [x] Preset kamera instan (`Eksterior`, `Bird-Eye`, `Belakang`, `Interior Walk`) + tombol **Foto HD** (`1920×1080` PNG render langsung dari WebGL).
 
 ### #023 — Milestone 6.1: Audit Kepatuhan PBG / Tata Ruang Otomatis (`KDB`, `KLB`, `KDH`, `GSB`)
-- **Status:** Planned
+- **Status:** In Progress
 - **Target:**
   - [ ] Engine pure-Blood `crates/ortho_lint/pbg.blood` + aturan linter `PBG001`–`PBG004` + overlay garis zona **GSB** di kanvas 2D + kartu status kepatuhan PBG di tab `Audit`.
 

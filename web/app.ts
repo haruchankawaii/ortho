@@ -437,6 +437,27 @@ function ensureViewer3dSynced(force = false) {
   viewer3d.darkMode = themeMode === "dark"
   viewer3d.sunHour = isoSunHour
   viewer3d.northDeg = isoNorthDeg
+  // Collect all MEP LightPoints across all floors as real 3D warm interior lamps!
+  const lamps: { x: number; y: number; z: number }[] = []
+  if (doc.floors && doc.floors.length > 1) {
+    doc.floors.forEach((fl, idx) => {
+      const nodes = idx === doc.active_floor ? doc.mep_nodes : fl.mep_nodes
+      const elevM = fl.elevation_mm * 0.001
+      for (const mn of nodes) {
+        if (mn.kind === "LightPoint") {
+          lamps.push({ x: mn.pos.x * 0.001, y: elevM + 2.75, z: -mn.pos.y * 0.001 })
+        }
+      }
+    })
+  } else {
+    const elevM = (doc.floor_elevation_mm || 0) * 0.001
+    for (const mn of doc.mep_nodes) {
+      if (mn.kind === "LightPoint") {
+        lamps.push({ x: mn.pos.x * 0.001, y: elevM + 2.75, z: -mn.pos.y * 0.001 })
+      }
+    }
+  }
+  viewer3d.setPointLights(lamps)
   if (force || glbDirtyRev !== doc.rev) {
     const glb = engine.exportGlb(doc)
     viewer3d.loadGlb(glb, doc.lot_width_mm / 1000, doc.lot_depth_mm / 1000)
@@ -484,17 +505,28 @@ function renderToolOptions() {
     const isWalk = v3?.mode === "walk"
     const cutLvl = v3?.cutawayLevel ?? 0
     const cutTxt = cutLvl === 0 ? (v3?.showRoof === false ? "Tanpa Atap" : "Atap Penuh") : cutLvl === 1 ? "Potong Lt.1" : "Potong Lt.2"
-    hint.textContent = v3 ? v3.getStatusText() : "3D WebGL — Drag orbit 360° · Scroll zoom"
+    hint.textContent = v3 ? v3.getStatusText() : "3D PBR — Drag orbit 360° · Scroll zoom"
     extra.innerHTML = `
-      <button id="btn-3d-walk" type="button" class="${isWalk ? "btn-vermilion" : "btn-outline"} mono">${isWalk ? "Mode Orbit" : "Walk (WASD)"}</button>
+      <select id="v3d-cam-preset" title="Kamera preset arsitektur">
+        <option value="exterior">Kamera: Eksterior</option>
+        <option value="birdeye">Kamera: Bird-Eye</option>
+        <option value="rear">Kamera: Belakang</option>
+        <option value="living">Kamera: Interior Walk</option>
+      </select>
+      <button id="btn-3d-walk" type="button" class="${isWalk ? "btn-vermilion" : "btn-outline"} mono">${isWalk ? "Orbit" : "Walk"}</button>
       <button id="btn-3d-cut" type="button" class="btn-outline mono" title="Ganti potongan: Atap Penuh -> Tanpa Atap -> Potong Lt.1">${cutTxt}</button>
-      <label style="display:flex;align-items:center;gap:4px" class="mono" title="Simulasi matahari 3D real-time (07:00-17:00)">
-        <span>SUN ${timeStr}</span>
-        <input id="v3d-sun-slider" type="range" min="7" max="17" step="0.5" value="${isoSunHour}" style="width:70px" />
+      <label style="display:flex;align-items:center;gap:4px" class="mono" title="Simulasi waktu 06:00-22:00 (Malam otomatis menyalakan Lampu MEP)">
+        <span>${hh >= 18 || hh < 6 ? "MALAM" : "SUN"} ${timeStr}</span>
+        <input id="v3d-sun-slider" type="range" min="6" max="22" step="0.5" value="${isoSunHour}" style="width:70px" />
       </label>
-      <button id="btn-export-glb-3d" type="button" class="btn-vermilion mono">3D GLB</button>
-      <button id="btn-export-obj-3d" type="button" class="btn-ink mono">OBJ</button>
+      <button id="btn-3d-photo" type="button" class="btn-vermilion mono" title="Render Foto HD 1920x1080 PNG">Foto HD</button>
+      <button id="btn-export-glb-3d" type="button" class="btn-ink mono" title="Unduh Model 3D PBR (.glb)">GLB</button>
     `
+    $<HTMLSelectElement>("v3d-cam-preset").onchange = e => {
+      const val = (e.target as HTMLSelectElement).value as any
+      viewer3d?.setCameraPreset(val)
+      renderToolOptions()
+    }
     $("btn-3d-walk").onclick = () => {
       if (!viewer3d) return
       viewer3d.setMode(viewer3d.mode === "walk" ? "orbit" : "walk")
@@ -512,6 +544,7 @@ function renderToolOptions() {
         viewer3d.cutawayLevel = 0
         viewer3d.showRoof = true
       }
+      viewer3d.invalidateShadows()
       viewer3d.render()
       renderToolOptions()
     }
@@ -519,11 +552,24 @@ function renderToolOptions() {
       isoSunHour = Number((e.target as HTMLInputElement).value) || 9.5
       const h2 = Math.floor(isoSunHour), m2 = Math.round((isoSunHour - h2) * 60)
       const lbl = (e.target as HTMLInputElement).previousElementSibling
-      if (lbl) lbl.textContent = `SUN ${String(h2).padStart(2, "0")}:${String(m2).padStart(2, "0")}`
-      if (viewer3d) { viewer3d.sunHour = isoSunHour; viewer3d.render() }
+      if (lbl) lbl.textContent = `${h2 >= 18 || h2 < 6 ? "MALAM" : "SUN"} ${String(h2).padStart(2, "0")}:${String(m2).padStart(2, "0")}`
+      if (viewer3d) {
+        viewer3d.sunHour = isoSunHour
+        viewer3d.invalidateShadows()
+        viewer3d.render()
+      }
+    }
+    $("btn-3d-photo").onclick = () => {
+      if (!viewer3d) return
+      const dataUrl = viewer3d.capturePhotoPng(1920, 1080)
+      if (!dataUrl) return
+      const a = document.createElement("a")
+      a.href = dataUrl
+      a.download = "ortho-render-3d-hd.png"
+      a.click()
+      setFeedback("Foto Render 3D HD (1920x1080 PNG) selesai diunduh!")
     }
     $("btn-export-glb-3d").onclick = triggerExportGlb
-    $("btn-export-obj-3d").onclick = triggerExportObj
     return
   }
 
