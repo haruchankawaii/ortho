@@ -1170,6 +1170,38 @@ function updatePanels() {
   badge.textContent = String(totalIssues)
   badge.className = "tab-count mono" + (snap.lint.error_count > 0 ? " err" : snap.lint.warning_count > 0 ? " warn" : "")
 
+  // PBG Compliance Panel (KDB, KLB, KDH, GSB)
+  if (snap.pbg) {
+    const p = snap.pbg
+    const pbgEl = $("pbg-panel")
+    pbgEl.innerHTML = `
+      <div class="pbg-badge mono ${p.passed ? "ok" : "warn"}">${p.passed ? "LULUS STANDAR PBG" : `PERLU CEK PBG (${p.issues.length} catatan)`} · LAHAN ${(p.lot_area_m2_x100 / 100).toFixed(1)} m2</div>
+      <div class="pbg-grid mono">
+        <div class="pbg-cell ${p.kdb_ok ? "" : "fail"}">
+          <div class="pbg-k">KDB (TAPAK)</div>
+          <div class="pbg-v">${(p.kdb_pct_x10 / 10).toFixed(1)}%</div>
+          <div class="pbg-lim">Maks ${p.limits.max_kdb_pct}% (${(p.ground_footprint_m2_x100 / 100).toFixed(1)} m2)</div>
+        </div>
+        <div class="pbg-cell ${p.klb_ok ? "" : "fail"}">
+          <div class="pbg-k">KLB (TOTAL)</div>
+          <div class="pbg-v">${(p.klb_x100 / 100).toFixed(2)}</div>
+          <div class="pbg-lim">Maks ${(p.limits.max_klb_x100 / 100).toFixed(2)} (${(p.total_floor_m2_x100 / 100).toFixed(1)} m2)</div>
+        </div>
+        <div class="pbg-cell ${p.kdh_ok ? "" : "fail"}">
+          <div class="pbg-k">KDH (HIJAU)</div>
+          <div class="pbg-v">${(p.kdh_pct_x10 / 10).toFixed(1)}%</div>
+          <div class="pbg-lim">Min ${p.limits.min_kdh_pct}% (${(p.green_area_m2_x100 / 100).toFixed(1)} m2)</div>
+        </div>
+        <div class="pbg-cell ${p.gsb_ok ? "" : "fail"}">
+          <div class="pbg-k">GSB (DEPAN)</div>
+          <div class="pbg-v">${(p.front_setback_mm / 1000).toFixed(2)} m</div>
+          <div class="pbg-lim">Min ${(p.limits.min_gsb_mm / 1000).toFixed(1)} m dari jalan</div>
+        </div>
+      </div>
+      ${p.issues.map(it => `<div class="lint-card Warning" style="margin-top:6px"><div class="lint-card-head"><span>${it.code}</span><span>PBG</span></div><div>${it.message}</div></div>`).join("")}
+    `
+  }
+
   const lintEl = $("lint-list")
   if (snap.lint.diagnostics.length === 0) {
     lintEl.innerHTML = `<div class="lint-ok">PASS: Semua aturan arsitektur dan aksesibilitas terpenuhi (0 error, 0 warning).</div>`
@@ -1528,6 +1560,21 @@ function renderCanvas() {
     const l0 = worldToScreen({ x: 0, y: 0 })
     const l1 = worldToScreen({ x: doc.lot_width_mm, y: doc.lot_depth_mm })
     ctx.strokeRect(l0.x, l1.y, l1.x - l0.x, l0.y - l1.y)
+  }
+  // GSB Front Setback Line (when Audit overlay is active)
+  if (showAudit && snap.pbg && snap.pbg.limits) {
+    const gsbY = snap.pbg.limits.min_gsb_mm
+    const ga = worldToScreen({ x: -300, y: gsbY })
+    const gb = worldToScreen({ x: doc.lot_width_mm + 300, y: gsbY })
+    ctx.strokeStyle = snap.pbg.gsb_ok ? "rgba(27, 107, 68, 0.55)" : "rgba(230, 51, 18, 0.78)"
+    ctx.setLineDash([7, 4])
+    ctx.lineWidth = 1.15
+    ctx.beginPath(); ctx.moveTo(ga.x, ga.y); ctx.lineTo(gb.x, gb.y); ctx.stroke()
+    ctx.setLineDash([])
+    ctx.fillStyle = snap.pbg.gsb_ok ? "#1B6B44" : "#E63312"
+    ctx.font = '700 8.5px "IBM Plex Mono", Consolas, monospace'
+    ctx.textAlign = "left"
+    ctx.fillText(`GSB ${(gsbY / 1000).toFixed(1)}m`, gb.x + 4, gb.y + 3)
   }
   ctx.restore()
 

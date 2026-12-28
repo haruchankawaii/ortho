@@ -265,6 +265,24 @@ export interface ScheduleReport {
   scurve: SCurvePoint[]
 }
 
+export interface PbgReport {
+  lot_area_m2_x100: number
+  ground_footprint_m2_x100: number
+  total_floor_m2_x100: number
+  green_area_m2_x100: number
+  front_setback_mm: number
+  kdb_pct_x10: number
+  klb_x100: number
+  kdh_pct_x10: number
+  kdb_ok: boolean
+  klb_ok: boolean
+  kdh_ok: boolean
+  gsb_ok: boolean
+  passed: boolean
+  limits: { max_kdb_pct: number; max_klb_x100: number; min_kdh_pct: number; min_gsb_mm: number }
+  issues: { code: string; severity: string; message: string }[]
+}
+
 export interface EvalSnapshot {
   rev: number
   bounds: { min_x: number; min_y: number; max_x: number; max_y: number }
@@ -306,6 +324,7 @@ export interface EvalSnapshot {
     warning_count: number
     diagnostics: { code: string; severity: string; message: string; at: PtMm; related_id: number }[]
   }
+  pbg: PbgReport
   rab: {
     zone: string
     zone_label: string

@@ -48,6 +48,7 @@ pub struct EvalSnapshot {
     pub rooms: Vec<ortho_core.RoomFace>
     pub auto_dims: Vec<ortho_export.AutoDim>
     pub lint: ortho_lint.LintReport
+    pub pbg: ortho_lint.PbgReport
     pub rab: ortho_rab.RabReport
     pub schedule: ortho_rab.ScheduleReport
 }
@@ -204,6 +205,7 @@ pub fn wasm_evaluate(mut out: [u8], doc_bytes: [u8]) -> u32 {
         roof_plan: ortho_export.build_roof_plan(doc)
         auto_dims: ortho_export.build_auto_dimensions(doc)
         lint: ortho_lint.check_plan(doc, rooms.view_of())
+        pbg: ortho_lint.check_pbg(doc, rooms.view_of())
         rab: move rab
         schedule: move schedule
         rooms: move rooms

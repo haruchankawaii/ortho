@@ -111,3 +111,31 @@ test "parametric auto-layout generator produces 3 valid 0-error architectural va
     let rep2 = check_plan(d2, ortho_geom.detect_rooms(d2).view_of())
     assert rep2.error_count == 0
 }
+
+test "PBG compliance calculator evaluates KDB, KLB, KDH, and GSB accurately" {
+    let d70 = ortho_core.preset_tipe70_2lt()
+    let p70 = check_pbg(d70, ortho_geom.detect_rooms(d70).view_of())
+    assert p70.lot_area_m2_x100 == 7200
+    assert p70.ground_footprint_m2_x100 == 4500
+    assert p70.total_floor_m2_x100 == 8100
+    assert p70.front_setback_mm == 3500
+    assert p70.gsb_ok
+    assert p70.klb_ok
+    // 45 / 72 = 62.5% -> triggers PBG001 warning cleanly (>60% KDB)
+    assert !p70.kdb_ok
+    assert p70.issues.len() >= 1
+
+    // Spacious 7x13m lot (91m2) with 1-story 53.9m2 Opsi C passes KDB <= 60% and GSB >= 3m!
+    let spec = ortho_core.LayoutSpec {
+        lot_width_mm: 7000
+        lot_depth_mm: 13000
+        bedrooms: 2
+        floors: 1
+        has_carport: true
+        zone: "jabodetabek"
+        roof_style: "pelana"
+    }
+    let vars = ortho_core.generate_layout_variants(spec)
+    let pc = check_pbg(vars[2], ortho_geom.detect_rooms(vars[2]).view_of())
+    assert pc.kdb_ok && pc.klb_ok && pc.kdh_ok && pc.gsb_ok && pc.passed
+}

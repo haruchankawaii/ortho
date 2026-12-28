@@ -1,0 +1,163 @@
+namespace ortho_lint
+
+/// Indonesian residential PBG (Persetujuan Bangunan Gedung) zoning limits.
+@derive(Copy, Eq, Show, std.Json)
+pub struct PbgLimits {
+    pub max_kdb_pct: i64 = 60
+    pub max_klb_x100: i64 = 120
+    pub min_kdh_pct: i64 = 15
+    pub min_gsb_mm: i64 = 3000
+}
+
+@derive(Eq, Show, std.Json)
+pub struct PbgIssue {
+    pub code: str
+    pub severity: str
+    pub message: str
+}
+
+/// Deterministic Indonesian PBG compliance calculation derived directly from the planar wall-graph.
+@derive(Eq, Show, std.Json)
+pub struct PbgReport {
+    pub lot_area_m2_x100: i64
+    pub ground_footprint_m2_x100: i64
+    pub total_floor_m2_x100: i64
+    pub green_area_m2_x100: i64
+    pub front_setback_mm: i64
+    pub kdb_pct_x10: i64
+    pub klb_x100: i64
+    pub kdh_pct_x10: i64
+    pub kdb_ok: bool
+    pub klb_ok: bool
+    pub kdh_ok: bool
+    pub gsb_ok: bool
+    pub passed: bool
+    pub limits: PbgLimits
+    pub issues: Vec<PbgIssue>
+}
+
+priv fn fmt_x10(v: i64) -> str {
+    let a = if v < 0 { -v } else { v }
+    "${a / 10}.${a % 10}"
+}
+
+priv fn fmt_x100(v: i64) -> str {
+    let a = if v < 0 { -v } else { v }
+    let f = a % 100
+    if f < 10 { "${a / 100}.0${f}" } else { "${a / 100}.${f}" }
+}
+
+/// Evaluate KDB, KLB, KDH, and GSB compliance across all stories of `doc`.
+pub fn check_pbg(doc: ortho_core.PlanDoc, active_rooms: [ortho_core.RoomFace]) -> PbgReport {
+    let lim = PbgLimits {}
+    let lot_mm2 = std.num.max<i64>(1_000_000, doc.lot_area_mm2())
+
+    let ground_mm2: i64 = 0
+    let total_mm2: i64 = 0
+    let explicit_green_mm2: i64 = 0
+    let has_carport = false
+    let front_setback_mm: i64 = doc.lot_depth_mm
+    let saw_ground_wall = false
+
+    let floor_count: u64 = if doc.floors.len() > 1 { doc.floors.len() } else { 1 }
+    for fi in 0..floor_count {
+        let is_active = (doc.floors.len() <= 1) || (fi == doc.active_floor)
+        let fdoc = if is_active { doc.clone() } else { doc.doc_for_layer(doc.floors[fi]) }
+        let frooms: Vec<ortho_core.RoomFace> = if is_active {
+            let v: Vec<ortho_core.RoomFace> = []
+            for r in active_rooms { v.push(r.clone()) }
+            v
+        } else {
+            ortho_geom.detect_rooms(fdoc)
+        }
+
+        for r in frooms {
+            if r.floor_sku == "floor_void" { continue }
+            if r.floor_sku == "floor_rumput" {
+                explicit_green_mm2 += r.area_mm2
+                continue
+            }
+            total_mm2 += r.area_mm2
+            if fi == 0 { ground_mm2 += r.area_mm2 }
+        }
+
+        if fi == 0 {
+            for f in fdoc.fixtures {
+                if f.kind is .CarportCar { has_carport = true }
+            }
+            for w in fdoc.walls {
+                if !w.kind.is_structural() { continue }
+                if ortho_geom.wall_endpoints(fdoc, w) is .Some((pa, pb)) {
+                    saw_ground_wall = true
+                    if pa.y < front_setback_mm { front_setback_mm = pa.y }
+                    if pb.y < front_setback_mm { front_setback_mm = pb.y }
+                }
+            }
+        }
+    }
+    if !saw_ground_wall { front_setback_mm = 0 }
+    if front_setback_mm < 0 { front_setback_mm = 0 }
+
+    let open_lot_mm2 = if lot_mm2 > ground_mm2 { lot_mm2 - ground_mm2 } else { 0 }
+    // Estimate carport hardscape (12 m2) when carport exists, leaving remainder as permeable green area
+    let carport_hardscape: i64 = if has_carport { 12_000_000 } else { 0 }
+    let est_green = if open_lot_mm2 > carport_hardscape { open_lot_mm2 - carport_hardscape } else { open_lot_mm2 / 2 }
+    let green_mm2 = std.num.max<i64>(explicit_green_mm2, est_green)
+
+    let kdb_pct_x10 = (ground_mm2 * 1000) / lot_mm2
+    let klb_x100 = (total_mm2 * 100) / lot_mm2
+    let kdh_pct_x10 = (green_mm2 * 1000) / lot_mm2
+
+    let kdb_ok = kdb_pct_x10 <= lim.max_kdb_pct * 10
+    let klb_ok = klb_x100 <= lim.max_klb_x100
+    let kdh_ok = kdh_pct_x10 >= lim.min_kdh_pct * 10
+    let gsb_ok = !saw_ground_wall || front_setback_mm >= lim.min_gsb_mm
+
+    let issues: Vec<PbgIssue> = []
+    if !kdb_ok {
+        issues.push(PbgIssue {
+            code: "PBG001"
+            severity: "Warning"
+            message: "KDB ${fmt_x10(kdb_pct_x10)}% melebihi batas maks ${lim.max_kdb_pct}% — kurangi tapak lantai dasar atau perluas lahan."
+        })
+    }
+    if !klb_ok {
+        issues.push(PbgIssue {
+            code: "PBG002"
+            severity: "Warning"
+            message: "KLB ${fmt_x100(klb_x100)} melebihi batas maks ${fmt_x100(lim.max_klb_x100)} — periksa total luas bangunan lintas lantai."
+        })
+    }
+    if !kdh_ok {
+        issues.push(PbgIssue {
+            code: "PBG003"
+            severity: "Warning"
+            message: "KDH ${fmt_x10(kdh_pct_x10)}% di bawah minimal ${lim.min_kdh_pct}% — tambahkan area taman/resapan terbuka."
+        })
+    }
+    if !gsb_ok {
+        issues.push(PbgIssue {
+            code: "PBG004"
+            severity: "Warning"
+            message: "GSB depan ${fmt_x100(front_setback_mm / 10)} m kurang dari minimal ${fmt_x100(lim.min_gsb_mm / 10)} m dari batas jalan."
+        })
+    }
+
+    PbgReport {
+        lot_area_m2_x100: lot_mm2 / 10_000
+        ground_footprint_m2_x100: ground_mm2 / 10_000
+        total_floor_m2_x100: total_mm2 / 10_000
+        green_area_m2_x100: green_mm2 / 10_000
+        front_setback_mm
+        kdb_pct_x10
+        klb_x100
+        kdh_pct_x10
+        kdb_ok
+        klb_ok
+        kdh_ok
+        gsb_ok
+        passed: kdb_ok && klb_ok && kdh_ok && gsb_ok
+        limits: lim
+        issues: move issues
+    }
+}

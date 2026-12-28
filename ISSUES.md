@@ -160,12 +160,12 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Preset kamera instan (`Eksterior`, `Bird-Eye`, `Belakang`, `Interior Walk`) + tombol **Foto HD** (`1920×1080` PNG render langsung dari WebGL).
 
 ### #023 — Milestone 6.1: Audit Kepatuhan PBG / Tata Ruang Otomatis (`KDB`, `KLB`, `KDH`, `GSB`)
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Engine pure-Blood `crates/ortho_lint/pbg.blood` + aturan linter `PBG001`–`PBG004` + overlay garis zona **GSB** di kanvas 2D + kartu status kepatuhan PBG di tab `Audit`.
+  - [x] Engine pure-Blood `crates/ortho_lint/pbg.blood` + aturan linter `PBG001`–`PBG004` + overlay garis zona **GSB** di kanvas 2D + kartu status kepatuhan PBG di tab `Audit`.
 
 ### #024 — Milestone 6.2: Tampak 4 Sisi Penuh (Depan/Belakang/Kiri/Kanan) + Potongan A–A & B–B
-- **Status:** Planned
+- **Status:** In Progress
 - **Target:**
   - [ ] Perluasan `elevation.blood` ke 6 proyeksi (4 Tampak + Potongan A–A horizontal & B–B vertikal) + garis penanda potongan `A–A`/`B–B` yang bisa digeser di Denah 2D.
 
