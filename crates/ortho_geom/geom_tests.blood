@@ -149,6 +149,15 @@ test "AddWallRect, FilletWalls, AutoPlaceColumns, MirrorPlan, ManualDim and Note
     assert doc.floors.len() == 1
 }
 
+test "DXF R12 importer parses LINE entities into planar wall graph and detects rooms" {
+    let dxf = "0\nSECTION\n2\nENTITIES\n0\nLINE\n8\nA-WALL\n10\n0.0\n20\n0.0\n11\n6000.0\n21\n0.0\n0\nLINE\n8\nA-WALL\n10\n6000.0\n20\n0.0\n11\n6000.0\n21\n4000.0\n0\nLINE\n8\nA-WALL\n10\n6000.0\n20\n4000.0\n11\n0.0\n21\n4000.0\n0\nLINE\n8\nA-WALL\n10\n0.0\n20\n4000.0\n11\n0.0\n21\n0.0\n0\nLINE\n8\nA-WALL\n10\n3000.0\n20\n0.0\n11\n3000.0\n21\n4000.0\n0\nTEXT\n8\nA-TEXT\n10\n1500.0\n20\n2000.0\n40\n150.0\n1\nKamar Utama\n0\nENDSEC\n0\nEOF\n"
+
+    let doc = import_dxf(dxf, "Impor Test")?
+    let rooms = detect_rooms(doc)
+    assert rooms.len() == 2
+    assert rooms[0].area_mm2 + rooms[1].area_mm2 == 24_000_000
+}
+
 test "property: arbitrary axis-aligned rectangle always has exact W*H room area" {
     verify.property(seed: 42, trials: 40) { mut t =>
         let w_m = t.int_span(2, 12)

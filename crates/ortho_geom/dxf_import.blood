@@ -1,0 +1,190 @@
+namespace ortho_geom
+
+@derive(Copy, Eq)
+priv struct DxfRawSeg {
+    priv x0: f64
+    priv y0: f64
+    priv x1: f64
+    priv y1: f64
+}
+
+priv struct DxfRawText {
+    priv x: f64
+    priv y: f64
+    priv text: str
+}
+
+priv fn ascii_upper_dxf(s: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(s.len())
+    let raw: [u8] = s
+    for b in raw {
+        if b >= 'a' && b <= 'z' { out.push_byte(b - 32) }
+        else { out.push_byte(b) }
+    }
+    out.to_str() ?? s.clone()
+}
+
+priv fn is_ignored_dxf_layer(layer_up: str) -> bool {
+    layer_up.contains("DIM") ||
+    layer_up.contains("FURN") ||
+    layer_up.contains("TEXT") ||
+    layer_up.contains("NOTE") ||
+    layer_up.contains("DOOR") ||
+    layer_up.contains("WIND") ||
+    layer_up.contains("SITE") ||
+    layer_up.contains("COL") ||
+    layer_up.starts_with("E-") ||
+    layer_up.starts_with("P-")
+}
+
+priv fn is_wall_dxf_layer(layer_up: str) -> bool {
+    layer_up.contains("WALL") || layer_up.contains("DINDING") || layer_up == "0" || layer_up.is_empty()
+}
+
+/// Round millimeter value to nearest 10mm (1 cm) for clean architectural snap alignment.
+priv fn round10_mm(v: f64) -> i64 {
+    std.f64.round(v * 0.1).to_i64() * 10
+}
+
+/// Import an ASCII DXF R12 file into a semantic planar `PlanDoc` wall-graph.
+/// Automatically filters non-wall layers, normalizes coordinates to positive millimeters,
+/// merges thin double-line outlines, and inserts walls through `insert_wall_planar`.
+pub fn import_dxf(dxf_src: str, title: str) -> ortho_core.PlanDoc fails { GeomError } {
+    let raw_lines = dxf_src.split("\n")
+    let lines: Vec<str> = []
+    for ln in raw_lines {
+        lines.push(ln.trim().clone())
+    }
+
+    let in_entities = false
+    let cur_entity = ""
+    let cur_layer = ""
+    let x0: f64 = 0.0; let y0: f64 = 0.0
+    let x1: f64 = 0.0; let y1: f64 = 0.0
+    let txt_val = ""
+    let has_x0 = false; let has_x1 = false
+
+    let wall_segs: Vec<DxfRawSeg> = []
+    let fallback_segs: Vec<DxfRawSeg> = []
+    let texts: Vec<DxfRawText> = []
+
+    let i: u64 = 0
+    while i + 1 < lines.len() {
+        let code = lines[i]
+        let val = lines[i + 1]
+        i += 2
+
+        if code == "2" && ascii_upper_dxf(val) == "ENTITIES" {
+            in_entities = true
+            continue
+        }
+        if code == "0" && ascii_upper_dxf(val) == "ENDSEC" && in_entities {
+            // Flush final entity
+            if cur_entity == "LINE" && has_x0 && has_x1 {
+                let lup = ascii_upper_dxf(cur_layer)
+                if is_wall_dxf_layer(lup) { wall_segs.push(DxfRawSeg { x0, y0, x1, y1 }) }
+                else if !is_ignored_dxf_layer(lup) { fallback_segs.push(DxfRawSeg { x0, y0, x1, y1 }) }
+            } else if cur_entity == "TEXT" && has_x0 && !txt_val.is_empty() {
+                texts.push(DxfRawText { x: x0, y: y0, text: txt_val.clone() })
+            }
+            in_entities = false
+            break
+        }
+        if !in_entities { continue }
+
+        if code == "0" {
+            // Flush previous entity
+            if cur_entity == "LINE" && has_x0 && has_x1 {
+                let lup = ascii_upper_dxf(cur_layer)
+                if is_wall_dxf_layer(lup) { wall_segs.push(DxfRawSeg { x0, y0, x1, y1 }) }
+                else if !is_ignored_dxf_layer(lup) { fallback_segs.push(DxfRawSeg { x0, y0, x1, y1 }) }
+            } else if cur_entity == "TEXT" && has_x0 && !txt_val.is_empty() {
+                texts.push(DxfRawText { x: x0, y: y0, text: txt_val.clone() })
+            }
+            cur_entity = ascii_upper_dxf(val)
+            cur_layer = ""
+            x0 = 0.0; y0 = 0.0; x1 = 0.0; y1 = 0.0
+            txt_val = ""
+            has_x0 = false; has_x1 = false
+        } else if code == "8" {
+            cur_layer = val.clone()
+        } else if code == "10" {
+            x0 = std.num.parse_f64(val) catch { _ => 0.0 }
+            has_x0 = true
+        } else if code == "20" {
+            y0 = std.num.parse_f64(val) catch { _ => 0.0 }
+        } else if code == "11" {
+            x1 = std.num.parse_f64(val) catch { _ => 0.0 }
+            has_x1 = true
+        } else if code == "21" {
+            y1 = std.num.parse_f64(val) catch { _ => 0.0 }
+        } else if code == "1" {
+            txt_val = val.clone()
+        }
+    }
+
+    let chosen = if !wall_segs.is_empty() { move wall_segs } else { move fallback_segs }
+    if chosen.is_empty() {
+        fail .InvalidParam { message: "File DXF tidak mengandung segmen LINE dinding pada section ENTITIES." }
+    }
+
+    // Detect units (if max span < 100 assume meters -> multiply by 1000; if < 1500 assume cm -> x10; else mm)
+    let min_x = chosen[0].x0; let max_x = chosen[0].x0
+    let min_y = chosen[0].y0; let max_y = chosen[0].y0
+    for s in chosen {
+        if s.x0 < min_x { min_x = s.x0 }; if s.x0 > max_x { max_x = s.x0 }
+        if s.x1 < min_x { min_x = s.x1 }; if s.x1 > max_x { max_x = s.x1 }
+        if s.y0 < min_y { min_y = s.y0 }; if s.y0 > max_y { max_y = s.y0 }
+        if s.y1 < min_y { min_y = s.y1 }; if s.y1 > max_y { max_y = s.y1 }
+    }
+    let raw_span = std.num.max<f64>(max_x - min_x, max_y - min_y)
+    let unit_mul: f64 = if raw_span > 0.5 && raw_span < 100.0 { 1000.0 }
+        else if raw_span >= 100.0 && raw_span < 1500.0 { 10.0 }
+        else { 1.0 }
+
+    let norm_w = std.f64.round((max_x - min_x) * unit_mul).to_i64()
+    let norm_h = std.f64.round((max_y - min_y) * unit_mul).to_i64()
+    let lot_w = std.num.max<i64>(4000, ((norm_w + 1999) / 1000) * 1000)
+    let lot_d = std.num.max<i64>(4000, ((norm_h + 1999) / 1000) * 1000)
+    let doc = ortho_core.PlanDoc.empty(if title.trim().is_empty() { "Denah Impor DXF" } else { title.trim().clone() }, lot_w, lot_d)
+
+    // Filter tiny wall-end caps (< 280mm) and merge closely spaced parallel double-line walls (<= 200mm)
+    let kept: Vec<(ortho_core.PtMm, ortho_core.PtMm)> = []
+    for s in chosen {
+        let p0 = ortho_core.PtMm.new(round10_mm((s.x0 - min_x) * unit_mul), round10_mm((s.y0 - min_y) * unit_mul))
+        let p1 = ortho_core.PtMm.new(round10_mm((s.x1 - min_x) * unit_mul), round10_mm((s.y1 - min_y) * unit_mul))
+        let slen = dist_mm(p0, p1)
+        if slen < 280 { continue }
+
+        // Check if a near-parallel overlapping wall already exists within 200mm (double-line DXF wall edge)
+        let dup = false
+        let mid = ortho_core.PtMm.new((p0.x + p1.x) / 2, (p0.y + p1.y) / 2)
+        for ex in kept {
+            let ex_len = dist_mm(ex.0, ex.1)
+            if (ex_len - slen).abs() <= 240 {
+                let pr = project_point_on_seg(mid, ex.0, ex.1)
+                if pr.dist_mm <= 200 {
+                    dup = true
+                    break
+                }
+            }
+        }
+        if !dup {
+            kept.push((p0, p1))
+        }
+    }
+
+    for pair in kept {
+        let _ = try insert_wall_planar(mut doc, pair.0, pair.1, 150, 3200, .Hebel100)
+    }
+
+    // Attach room labels from TEXT entities (ignoring numeric areas/codes like "m2" or "P1")
+    for t in texts {
+        let clean = t.text.trim()
+        if clean.len() < 4 || clean.contains("m2") || clean.contains("M2") { continue }
+        let tp = ortho_core.PtMm.new(round10_mm((t.x - min_x) * unit_mul), round10_mm((t.y - min_y) * unit_mul))
+        doc.set_room_meta(tp, clean.clone(), "floor_keramik_40")
+    }
+
+    doc
+}

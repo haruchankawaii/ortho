@@ -16,6 +16,7 @@ type Tool =
   | "fillet"
   | "mirror"
   | "measure"
+  | "trace"
   | "delete"
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
@@ -103,6 +104,18 @@ let dragMoved = false
 let panning = false
 let panLast = { x: 0, y: 0 }
 let spaceHeld = false
+
+// Image Tracing Reference Underlay (2-point millimeter scale calibration)
+let traceImg: HTMLImageElement | null = null
+let traceOriginWorld: PtMm = { x: 0, y: 0 }
+let traceMmPerPx = 12
+let traceOpacity = 0.45
+let traceCalibMode = false
+let traceCalibA: PtMm | null = null
+let traceCalibB: PtMm | null = null
+let traceCalibCm = 300
+let traceDragging = false
+let traceDragLastWorld: PtMm = { x: 0, y: 0 }
 
 // Selection state (mutually exclusive entity focus)
 let selectedWallId: number | null = null
@@ -481,6 +494,69 @@ function renderToolOptions() {
     $<HTMLInputElement>("opt-off-d").onchange = e => { offsetDistMm = Math.max(200, (Number((e.target as HTMLInputElement).value) || 300) * 10); renderCanvas() }
   } else if (tool === "measure") {
     hint.textContent = "Measure (DI): klik dua titik snap untuk mengukur jarak, delta X/Y, dan sudut."
+  } else if (tool === "trace") {
+    hint.textContent = traceImg
+      ? (traceCalibMode
+        ? (!traceCalibA ? "Kalibrasi: klik titik 1 ujung dinding pada gambar." : !traceCalibB ? "Kalibrasi: klik titik 2 ujung dinding pada gambar." : "Masukkan panjang asli (cm) lalu klik Terapkan Skala.")
+        : "Trace: geser gambar untuk sejajarkan, atau klik Kalibrasi 2-Titik lalu jiplak dengan WALL/REC.")
+      : "Trace Gambar (U): unggah foto/PNG denah brosur atau sketsa kertas untuk dijiplak ke skala milimeter."
+    extra.innerHTML = `
+      <button id="btn-trace-upload" type="button" class="btn-ink">Unggah Gambar</button>
+      ${traceImg ? `
+        <button id="btn-trace-calib" type="button" class="${traceCalibMode ? "btn-vermilion" : "btn-outline"}">Kalibrasi 2-Titik</button>
+        ${traceCalibA && traceCalibB ? `
+          <input id="trace-calib-cm" type="number" value="${traceCalibCm}" step="10" style="width:58px" title="Panjang asli (cm)" /> cm
+          <button id="btn-trace-apply-scale" type="button" class="btn-vermilion">Terapkan Skala</button>
+        ` : ""}
+        <label class="mono" style="display:flex;align-items:center;gap:4px">
+          <span>OP</span>
+          <input id="trace-opacity" type="range" min="0.1" max="0.85" step="0.05" value="${traceOpacity}" style="width:58px" />
+        </label>
+        <button id="btn-trace-clear" type="button" class="btn-outline">Hapus</button>
+      ` : ""}
+    `
+    $("btn-trace-upload").onclick = () => $("trace-file-input").click()
+    if (traceImg) {
+      $("btn-trace-calib").onclick = () => {
+        traceCalibMode = !traceCalibMode
+        traceCalibA = null
+        traceCalibB = null
+        renderToolOptions()
+        renderCanvas()
+      }
+      if (traceCalibA && traceCalibB) {
+        $<HTMLInputElement>("trace-calib-cm").oninput = e => {
+          traceCalibCm = Math.max(10, Number((e.target as HTMLInputElement).value) || 300)
+        }
+        $("btn-trace-apply-scale").onclick = () => {
+          if (!traceCalibA || !traceCalibB) return
+          const curDistMm = Math.hypot(traceCalibB.x - traceCalibA.x, traceCalibB.y - traceCalibA.y)
+          if (curDistMm > 10) {
+            const targetMm = traceCalibCm * 10
+            const ratio = targetMm / curDistMm
+            traceMmPerPx = Math.max(0.5, Math.min(200, traceMmPerPx * ratio))
+            setFeedback(`Skala gambar terkalibrasi (${traceCalibCm} cm -> ${(traceMmPerPx).toFixed(2)} mm/px). Siap jiplak dengan WALL/REC!`)
+          }
+          traceCalibMode = false
+          traceCalibA = null
+          traceCalibB = null
+          renderToolOptions()
+          renderCanvas()
+        }
+      }
+      $<HTMLInputElement>("trace-opacity").oninput = e => {
+        traceOpacity = Number((e.target as HTMLInputElement).value) || 0.45
+        renderCanvas()
+      }
+      $("btn-trace-clear").onclick = () => {
+        traceImg = null
+        traceCalibMode = false
+        traceCalibA = null
+        traceCalibB = null
+        renderToolOptions()
+        renderCanvas()
+      }
+    }
   } else if (tool === "delete") {
     hint.textContent = "Trim / Delete: klik dinding, pintu/jendela, atau furnitur untuk langsung menghapusnya."
   }
@@ -986,6 +1062,35 @@ function renderCanvas() {
       ctx.fillStyle = pal.roomStd
     }
     ctx.fill()
+  }
+
+  // 2b. Reference Image Underlay (drawn above room fills, beneath walls/symbols so tracing works inside rooms too!)
+  if (traceImg) {
+    const imgWmm = traceImg.naturalWidth * traceMmPerPx
+    const imgHmm = traceImg.naturalHeight * traceMmPerPx
+    const bl = worldToScreen(traceOriginWorld)
+    const tr = worldToScreen({ x: traceOriginWorld.x + imgWmm, y: traceOriginWorld.y + imgHmm })
+    ctx.save()
+    ctx.globalAlpha = traceOpacity
+    ctx.drawImage(traceImg, bl.x, tr.y, tr.x - bl.x, bl.y - tr.y)
+    ctx.globalAlpha = 1
+    if (tool === "trace") {
+      ctx.strokeStyle = pal.accent
+      ctx.setLineDash([5, 4])
+      ctx.lineWidth = 1.2
+      ctx.strokeRect(bl.x, tr.y, tr.x - bl.x, bl.y - tr.y)
+      if (traceCalibA) {
+        const pa = worldToScreen(traceCalibA)
+        ctx.fillStyle = pal.accent
+        ctx.fillRect(pa.x - 4, pa.y - 4, 8, 8)
+        const pb = traceCalibB ? worldToScreen(traceCalibB) : worldToScreen(pointerWorld)
+        ctx.setLineDash([])
+        ctx.lineWidth = 1.8
+        ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke()
+        if (traceCalibB) ctx.fillRect(pb.x - 4, pb.y - 4, 8, 8)
+      }
+    }
+    ctx.restore()
   }
 
   // 3. Architectural Furniture Symbols (computed directly in Blood Wasm!)
@@ -2597,6 +2702,21 @@ function bindEvents() {
       return
     }
 
+    if (tool === "trace") {
+      if (!traceImg) { $("trace-file-input").click(); return }
+      if (traceCalibMode) {
+        if (!traceCalibA) { traceCalibA = { ...pointerWorld } }
+        else if (!traceCalibB) { traceCalibB = { ...pointerWorld } }
+        else { traceCalibA = { ...pointerWorld }; traceCalibB = null }
+        renderToolOptions()
+        renderCanvas()
+      } else {
+        traceDragging = true
+        traceDragLastWorld = { ...pointerWorld }
+      }
+      return
+    }
+
     if (tool === "delete") {
       const hitMn = hitTestMepNode(pointerWorld)
       if (hitMn != null) { runCmd({ DeleteMepNode: { node_id: hitMn } }); return }
@@ -2645,6 +2765,15 @@ function bindEvents() {
     if (sx < 0 || sy < 0 || sx > r.width || sy > r.height) return
 
     pointerWorld = screenToWorld(sx, sy)
+    if (traceDragging && traceImg) {
+      traceOriginWorld = {
+        x: traceOriginWorld.x + (pointerWorld.x - traceDragLastWorld.x),
+        y: traceOriginWorld.y + (pointerWorld.y - traceDragLastWorld.y),
+      }
+      traceDragLastWorld = { ...pointerWorld }
+      renderCanvas()
+      return
+    }
     const snapRadiusMm = Math.max(120, Math.round(14 / zoom))
     currentSnap = engine.snap({
       doc,
@@ -2685,6 +2814,7 @@ function bindEvents() {
   window.addEventListener("mouseup", () => {
     if (isoOrbiting) isoOrbiting = false
     if (panning) panning = false
+    if (traceDragging) traceDragging = false
     if (draggingVertexId != null || draggingFixtureId != null) {
       const wasVertex = draggingVertexId != null
       draggingVertexId = null
@@ -2775,6 +2905,7 @@ function bindEvents() {
     else if (k === "e") setTool("fillet")
     else if (k === "x") setTool("mirror")
     else if (k === "m") setTool("measure")
+    else if (k === "u") setTool("trace")
     else if (k === "t") setTool("delete")
     else if (k === "z") { if (viewMode === "iso") { isoZoom = 0.046; isoPanX = 0; isoPanY = 0; renderCanvas() } else fitToView() }
     else if (k === "2") setViewMode("2d")
@@ -2892,13 +3023,41 @@ function bindEvents() {
     const file = (e.target as HTMLInputElement).files?.[0]
     if (!file) return
     try {
-      const parsed = normalizeDoc(JSON.parse(await file.text()) as PlanDoc)
-      clearSelection()
-      commitDoc(parsed, `Membuka ${file.name}`)
-      fitToView()
+      const txt = await file.text()
+      if (file.name.toLowerCase().endsWith(".dxf")) {
+        const imported = normalizeDoc(engine.importDxf(txt))
+        clearSelection()
+        commitDoc(imported, `Impor DXF '${file.name}' berhasil (${imported.walls.length} dinding).`)
+        fitToView()
+      } else {
+        const parsed = normalizeDoc(JSON.parse(txt) as PlanDoc)
+        clearSelection()
+        commitDoc(parsed, `Membuka ${file.name}`)
+        fitToView()
+      }
     } catch {
-      setFeedback("File .ortho.json tidak valid.", true)
+      setFeedback("File .ortho.json / .dxf tidak valid.", true)
     }
+    ;(e.target as HTMLInputElement).value = ""
+  }
+
+  $<HTMLInputElement>("trace-file-input").onchange = e => {
+    const file = (e.target as HTMLInputElement).files?.[0]
+    if (!file) return
+    const url = URL.createObjectURL(file)
+    const img = new Image()
+    img.onload = () => {
+      traceImg = img
+      traceMmPerPx = Math.max(2, doc.lot_width_mm / Math.max(100, img.naturalWidth))
+      traceOriginWorld = { x: 0, y: 0 }
+      traceCalibMode = false
+      traceCalibA = null
+      traceCalibB = null
+      setTool("trace")
+      setFeedback(`Gambar referensi '${file.name}' dimuat. Klik Kalibrasi 2-Titik untuk skala presisi.`)
+    }
+    img.src = url
+    ;(e.target as HTMLInputElement).value = ""
   }
 
   // Contextual Entity Editor Buttons

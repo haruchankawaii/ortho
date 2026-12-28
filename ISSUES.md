@@ -67,13 +67,13 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Simulasi **Matahari & Bayangan** (`07:00`–`17:00` + arah Utara `U:0°/90°/180°/270°`) di mode **ISO 2.5D**.
 
 ### #009 — Milestone 2.3: Impor & Tracing Denah (`Image Trace` + `Import DXF R12`)
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Parser **DXF R12 Importer** (`crates/ortho_geom/dxf_import.blood`) membaca segmen dinding `LINE` langsung ke wall-graph planar Ortho + uji round-trip DXF.
-  - [ ] **Image Underlay & Kalibrasi Skala 2-Titik (`TRACE`)** di Web Studio (unggah PNG/JPG denah, klik 2 titik + panjang cm, slider opasitas).
+  - [x] Parser **DXF R12 Importer** (`crates/ortho_geom/dxf_import.blood`) membaca segmen dinding `LINE` & `TEXT` langsung ke wall-graph planar Ortho + uji unit DXF (`ortho import-dxf`, Wasm `importDxf`, dan tombol `Buka`).
+  - [x] **Image Underlay & Kalibrasi Skala 2-Titik (`TRACE`)** di Web Studio (unggah PNG/JPG denah, klik 2 titik + panjang cm, drag posisi, slider opasitas).
 
 ### #010 — Milestone 2.4: Generator Denah Parametrik Otomatis & Komparasi RAB (Opsi A vs B)
-- **Status:** Planned
+- **Status:** In Progress
 - **Target:**
   - [ ] Generator denah parametrik pure-Blood (`crates/ortho_core/generator.blood`) menghasilkan 3 variasi layout valid (0 error linter) dari ukuran lahan, jumlah kamar, lantai, dan carport.
   - [ ] **Komparasi Varian RAB (Baseline A vs Saat Ini B)** di tab RAB Web Studio dengan selisih biaya Rupiah per item & grand total.

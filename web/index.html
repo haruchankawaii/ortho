@@ -68,8 +68,9 @@
         <button id="btn-fit" type="button" class="btn-flat" title="Fit View (Z)">Fit</button>
         <span class="sep-v" aria-hidden="true"></span>
         <button id="btn-save-json" type="button" class="btn-flat" title="Simpan .ortho.json">Simpan</button>
-        <button id="btn-load-json" type="button" class="btn-flat" title="Buka .ortho.json">Buka</button>
-        <input id="file-open-input" type="file" accept=".json,.ortho.json" hidden />
+        <button id="btn-load-json" type="button" class="btn-flat" title="Buka .ortho.json atau Impor .dxf">Buka</button>
+        <input id="file-open-input" type="file" accept=".json,.ortho.json,.dxf" hidden />
+        <input id="trace-file-input" type="file" accept="image/*" hidden />
 
         <div class="export-strip">
           <button id="btn-export-pdf" type="button" class="btn-vermilion" title="Unduh Paket Tukang PDF 4 Lembar: Denah, RAB, MEP, &amp; Tampak/Potongan (A4)">Export PDF</button>
@@ -223,6 +224,16 @@
           </svg>
           <span class="tool-lbl mono">DIST</span>
           <kbd>M</kbd>
+        </button>
+
+        <button type="button" class="tool-btn" data-tool="trace" title="Tracing Gambar Referensi & Kalibrasi Skala 2-Titik (U)" aria-label="Image trace tool (U)">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <rect x="2" y="3" width="12" height="10" stroke="currentColor" stroke-width="1.4" />
+            <path d="M3 11L6.5 7.5L9.5 10.5L11.5 8.5L13.5 11" stroke="currentColor" stroke-width="1.2" />
+            <circle cx="10.8" cy="5.5" r="1" fill="currentColor" />
+          </svg>
+          <span class="tool-lbl mono">TRAC</span>
+          <kbd>U</kbd>
         </button>
 
         <button type="button" class="tool-btn danger" data-tool="delete" title="Hapus Dinding / Bukaan / Furnitur / Kolom / Catatan (T / TR)" aria-label="Trim delete tool (T)">

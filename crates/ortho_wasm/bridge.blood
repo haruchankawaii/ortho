@@ -294,3 +294,10 @@ pub fn wasm_export_glb(mut out: [u8], doc_bytes: [u8]) -> u32 {
     let glb_bytes = ortho_export.export_glb(doc)
     write_bytes(mut out, glb_bytes.view_of())
 }
+
+@export("ortho_wasm_import_dxf")
+pub fn wasm_import_dxf(mut out: [u8], dxf_bytes: [u8]) -> u32 {
+    let src = std.text.from_utf8_lossy(dxf_bytes)
+    let doc = ortho_geom.import_dxf(src, "Denah Impor DXF") catch { _ => return 0u32 }
+    write_str(mut out, doc.to_json())
+}

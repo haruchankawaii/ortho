@@ -277,6 +277,7 @@ interface OrthoExports {
   ortho_wasm_export_csv: WasmFn
   ortho_wasm_export_obj: WasmFn
   ortho_wasm_export_glb: WasmFn
+  ortho_wasm_import_dxf: WasmFn
 }
 
 const OUT_CAP = 6 * 1024 * 1024  // 6 MiB output buffer (fits high-DPI PNG & multi-page PDF)
@@ -372,5 +373,9 @@ export class OrthoEngine {
 
   exportGlb(doc: PlanDoc): Uint8Array {
     return this.callRaw(this.api.ortho_wasm_export_glb, JSON.stringify(doc))
+  }
+
+  importDxf(dxfText: string): PlanDoc {
+    return this.callJson<PlanDoc>(this.api.ortho_wasm_import_dxf, dxfText)
   }
 }

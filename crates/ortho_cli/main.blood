@@ -10,6 +10,7 @@ priv fn print_usage() needs { std.sys.Stdio } {
     let _ = try std.sys.Stdio.write_out("  ortho lint <file.ortho.json>\n")
     let _ = try std.sys.Stdio.write_out("  ortho rab <file.ortho.json> [region]\n")
     let _ = try std.sys.Stdio.write_out("  ortho export <file.ortho.json> <pdf|svg|png|dxf|csv|obj|glb> <out_file> [A4|A3]\n")
+    let _ = try std.sys.Stdio.write_out("  ortho import-dxf <in.dxf> <out.ortho.json>\n")
     let _ = try std.sys.Stdio.write_out("  ortho mcp\n")
 }
 
@@ -23,6 +24,23 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let sub = args[0]
     match sub {
         "mcp" => ortho_mcp.run_stdio()
+        "import-dxf" => {
+            if args.len() < 3 {
+                std.sys.Stdio.eprintln("usage: ortho import-dxf <in.dxf> <out.ortho.json>")
+                return 2u8
+            }
+            try {
+                let dxf_text = std.sys.Fs.read_text(args[1])?
+                let doc = ortho_geom.import_dxf(dxf_text, "Denah Impor DXF")?
+                let pretty = std.json.format_pretty(doc.to_json()) ?? doc.to_json()
+                std.sys.write_text(args[2], pretty)?
+                let rooms = ortho_geom.detect_rooms(doc)
+                std.sys.Stdio.write_out("Imported DXF '${args[1]}' -> ${args[2]} (${doc.walls.len()} walls, ${rooms.len()} rooms)\n")?
+                0u8
+            } catch {
+                _ => { std.sys.Stdio.eprintln("ortho: failed importing DXF ${args[1]}"); 1u8 }
+            }
+        }
         "preset" => {
             if args.len() < 3 {
                 std.sys.Stdio.eprintln("usage: ortho preset <tipe45|tipe36|studio|empty> <out.ortho.json>")
