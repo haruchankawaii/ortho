@@ -961,7 +961,7 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                 let s0 = std.num.max<f64>(cur, o.offset_mm.to_f64())
                 let s1 = std.num.min<f64>(wlen, (o.offset_mm + o.width_mm).to_f64())
                 match w.finish {
-                    .WoodSlats => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
+                    .WoodSlats | .FlutedPanel => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
                     .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
                     .AndesiteStone => push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
                     _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
@@ -977,7 +977,7 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                 let op_top = std.num.min<f64>(wh - 120.0, sill + o.height_mm.to_f64())
                 if sill > 15.0 {
                     match w.finish {
-                        .WoodSlats => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
+                        .WoodSlats | .FlutedPanel => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
                         .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
                         .AndesiteStone => push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
                         _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
@@ -985,7 +985,7 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                 }
                 if op_top < wh - 15.0 {
                     match w.finish {
-                        .WoodSlats => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
+                        .WoodSlats | .FlutedPanel => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
                         .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
                         .AndesiteStone => push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
                         _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
@@ -1061,7 +1061,7 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                 cur = s1
             }
             match w.finish {
-                .WoodSlats => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
+                .WoodSlats | .FlutedPanel => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
                 .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
                 .AndesiteStone => push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
                 _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
@@ -1112,9 +1112,14 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
 
             // 2. Per-room live 3D floor finish veneer (works freely regardless of furniture/red-green zones!)
             let custom_floor = sr.floor_sku == "floor_parket_oak"
+                || sr.floor_sku == "floor_vinyl_spc"
                 || sr.floor_sku == "floor_paving"
+                || sr.floor_sku == "floor_teras_batu"
                 || sr.floor_sku == "floor_rumput"
                 || sr.floor_sku == "floor_keramik_30"
+                || sr.floor_sku == "floor_keramik_km_30"
+                || sr.floor_sku == "floor_terrazzo"
+                || sr.floor_sku == "floor_travertine"
             if custom_floor {
                 let z_ven = z0 + sr.elevation_mm.to_f64() + 10.0
                 let c_v = mm_to_gltf(sr.centroid.x.to_f64(), sr.centroid.y.to_f64(), z_ven)
@@ -1123,12 +1128,14 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                     let pj = if pi + 1 < plen { pi + 1 } else { 0 }
                     let p0 = mm_to_gltf(sr.polygon[pi].x.to_f64(), sr.polygon[pi].y.to_f64(), z_ven)
                     let p1 = mm_to_gltf(sr.polygon[pj].x.to_f64(), sr.polygon[pj].y.to_f64(), z_ven)
-                    if sr.floor_sku == "floor_parket_oak" {
+                    if sr.floor_sku == "floor_parket_oak" || sr.floor_sku == "floor_vinyl_spc" {
                         push_up_tri(mut m_wood, c_v, p0, p1)
-                    } else if sr.floor_sku == "floor_paving" {
+                    } else if sr.floor_sku == "floor_paving" || sr.floor_sku == "floor_teras_batu" {
                         push_up_tri(mut m_stone, c_v, p0, p1)
                     } else if sr.floor_sku == "floor_rumput" {
                         push_up_tri(mut m_lawn, c_v, p0, p1)
+                    } else if sr.floor_sku == "floor_travertine" {
+                        push_up_tri(mut m_fabric, c_v, p0, p1)
                     } else {
                         push_up_tri(mut m_ceramic, c_v, p0, p1)
                     }

@@ -71,6 +71,7 @@ pub enum WallFinish {
     TerracottaBrick
     WoodSlats
     AndesiteStone
+    FlutedPanel
 }
 
 pub fn WallFinish.cladding_sku(f: WallFinish) -> str {
@@ -78,6 +79,7 @@ pub fn WallFinish.cladding_sku(f: WallFinish) -> str {
         .TerracottaBrick => "finish_brick_exposed"
         .WoodSlats => "finish_wood_slats"
         .AndesiteStone => "finish_andesite"
+        .FlutedPanel => "finish_fluted_panel"
         _ => "none"
     }
 }

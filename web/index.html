@@ -382,6 +382,11 @@
               <span>/</span>
               <span id="rab-zone-lbl">Jabodetabek</span>
             </div>
+            <div id="rab-interior-break" class="rab-sub mono hidden" style="margin-top:4px;font-size:10px"></div>
+            <div class="rab-subtoggle mono" style="margin-top:8px" role="group" aria-label="Cakupan RAB Bangunan vs Paket Interior">
+              <button id="rab-mode-bldg" type="button" class="active">Bangunan Saja</button>
+              <button id="rab-mode-full" type="button">+ Paket Interior 1:1</button>
+            </div>
             <dl class="rab-kpi-grid">
               <div>
                 <dt class="mono">LUAS LANTAI</dt>
@@ -425,6 +430,12 @@
 
             <div class="section-hdr mono">02 / JADWAL PINTU &amp; JENDELA</div>
             <div id="rab-schedule" class="ledger-list"></div>
+
+            <div class="section-hdr-row">
+              <span class="mono">03 / BOQ PAKET INTERIOR &amp; FURNITUR (1:1)</span>
+              <span id="rab-interior-sum" class="mono" style="font-size:10px;color:var(--muted)">Rp 0</span>
+            </div>
+            <div id="rab-interior-list" class="ledger-list"></div>
           </div>
 
           <div id="rab-pane-shop" class="hidden">
@@ -552,6 +563,7 @@
                 <button type="button" class="swatch-btn" data-finish="ExposedConcrete"><i style="background:#8F9296"></i><span>Beton</span></button>
                 <button type="button" class="swatch-btn" data-finish="TerracottaBrick"><i style="background:#B45B43"></i><span>Bata</span></button>
                 <button type="button" class="swatch-btn" data-finish="WoodSlats"><i style="background:#9A6B42"></i><span>Kayu</span></button>
+                <button type="button" class="swatch-btn" data-finish="FlutedPanel"><i style="background:#B58246"></i><span>Fluted</span></button>
                 <button type="button" class="swatch-btn" data-finish="AndesiteStone"><i style="background:#555A60"></i><span>Andesit</span></button>
               </div>
             </div>
@@ -638,7 +650,10 @@
               <span class="mono">MATERIAL LANTAI</span>
               <select id="room-edit-sku">
                 <option value="floor_granit_60">Granit Tile 60x60 (1.44 m2/dus)</option>
-                <option value="floor_parket_oak">Parket Kayu Oak / Vinyl SPC</option>
+                <option value="floor_parket_oak">Parket Kayu Oak Solid</option>
+                <option value="floor_vinyl_spc">Vinyl SPC 5mm Herringbone</option>
+                <option value="floor_terrazzo">Terrazzo Cor Poles + Sealer</option>
+                <option value="floor_travertine">Marmer Travertine 60x60</option>
                 <option value="floor_keramik_40">Keramik 40x40 (1.00 m2/dus)</option>
                 <option value="floor_keramik_km_30">Keramik Anti-Slip KM 30x30</option>
                 <option value="floor_teras_batu">Batu Alam Teras / Balkon</option>

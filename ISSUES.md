@@ -425,10 +425,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Lembar 12/12: **Denah Pola & Finishing Lantai + Daftar Inventaris Aset Interior 1:1** per ruangan lintas lantai (`build_sheet12_floor_interior_stream`), lulus uji ekstraksi `pkg/pdf` 12 halaman.
 
 ### #065 — Milestone 21.3: Estimasi RAB Paket Interior (BOQ Furnitur) & Material Finishing Baru (Vinyl SPC, Terrazzo, Travertine, Fluted)
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Toggle RAB **"Bangunan Saja" vs "Bangunan + Interior"** dengan tabel BOQ furnitur 1:1 (harga per aset dapat di-edit inline & masuk `.XLSX`).
-  - [ ] Material finishing tambahan (*Vinyl SPC*, *Terrazzo*, *Marmer Travertine*, *Wall Panel Fluted*) sinkron 2D, 3D PBR, dan RAB.
+  - [x] Toggle RAB **"Bangunan Saja" vs "+ Paket Interior 1:1"** (`computeInteriorBoq` di `web/assets_catalog.ts` & `#tab-rab`) lengkap dengan tabel BOQ furnitur lintas lantai dan harga satuan editable inline (`ortho_interior_prices_v1`).
+  - [x] Material finishing tambahan (*Vinyl SPC 5mm*, *Terrazzo Cor*, *Marmer Travertine 60x60*, dan *Wall Panel Fluted*) sinkron 2D, 3D PBR (`mesh3d.blood`), RAB (`catalog.blood` / `rab.blood`), dan MCP `plan_set_material`.
 
 ### #066 — Milestone 21.4: 3D Shell Cache Zero-Lag, Linter Kernel `INT001` & Rilis Ortho v4.2.0
 - **Status:** Planned

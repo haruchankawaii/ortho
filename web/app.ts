@@ -9,6 +9,7 @@ import {
   assetSvgPreview,
   buildAssetInstances3D,
   checkInteriorPlacement,
+  computeInteriorBoq,
   effectiveFootprintMm,
   fetchAssetCatalog,
   findFixtureOverlapInDoc,
@@ -245,6 +246,10 @@ interface CustomBlock {
 }
 let customBlocks: CustomBlock[] = []
 let rabBaseline: RabBaseline | null = null
+let includeInteriorRab = false
+let interiorPriceOverrides: Record<string, number> = (() => {
+  try { return JSON.parse(localStorage.getItem("ortho_interior_prices_v1") || "{}") || {} } catch { return {} }
+})()
 let lastGeneratedVariants: GeneratedVariantOut[] = []
 let readOnlyShareMode = false
 
@@ -1332,8 +1337,11 @@ function render3DMatBar() {
   if (picked3DTarget.kind === "room") {
     const target = picked3DTarget
     const floorOpts: [string, string][] = [
-      ["floor_granit_60", "Granit 60x60"],
+      ["floor_granit_60", "Granit 60"],
       ["floor_parket_oak", "Parket Oak"],
+      ["floor_vinyl_spc", "Vinyl SPC"],
+      ["floor_terrazzo", "Terrazzo"],
+      ["floor_travertine", "Travertine"],
       ["floor_keramik_km_30", "Keramik 30"],
       ["floor_teras_batu", "Batu Teras"],
       ["floor_paving", "Paving"],
@@ -1370,6 +1378,7 @@ function render3DMatBar() {
       ["ExposedConcrete", "Beton"],
       ["TerracottaBrick", "Bata"],
       ["WoodSlats", "Kayu"],
+      ["FlutedPanel", "Fluted"],
       ["AndesiteStone", "Andesit"],
     ]
     bar.innerHTML = `
@@ -2397,8 +2406,14 @@ function updatePanels() {
   const areaStr = `${(snap.rab.total_floor_m2_x100 / 100).toFixed(2)} m2`
   const wallStr = `${(snap.rab.total_wall_net_m2_x100 / 100).toFixed(2)} m2`
 
+  const intBoq = computeInteriorBoq(doc, assetCatalog, interiorPriceOverrides)
+  const displayTotalIdr = includeInteriorRab ? snap.rab.total_idr + intBoq.totalIdr : snap.rab.total_idr
+  const displayTotalStr = `Rp ${displayTotalIdr.toLocaleString("id-ID")}`
+  const floorM2 = Math.max(1, snap.rab.total_floor_m2_x100 / 100)
+  const displayPerM2Str = `Rp ${Math.round(displayTotalIdr / floorM2).toLocaleString("id-ID")}/m2`
+
   $("hud-area").textContent = areaStr
-  $("hud-rab").textContent = snap.rab.total_formatted
+  $("hud-rab").textContent = displayTotalStr
   const lChip = $("hud-lint-chip")
   const lTxt = $("hud-lint")
   lChip.classList.remove("has-err", "has-warn")
@@ -2412,11 +2427,56 @@ function updatePanels() {
     lTxt.textContent = "PASS (0 ERR)"
   }
 
-  $("rab-total").textContent = snap.rab.total_formatted
-  $("rab-per-m2").textContent = `${snap.rab.cost_per_m2_formatted}/m2`
+  $("rab-total").textContent = displayTotalStr
+  $("rab-per-m2").textContent = displayPerM2Str
   $("rab-zone-lbl").textContent = snap.rab.zone_label
   $("rab-floor-m2").textContent = areaStr
   $("rab-wall-m2").textContent = wallStr
+
+  const breakEl = document.getElementById("rab-interior-break")
+  if (breakEl) {
+    breakEl.classList.toggle("hidden", !includeInteriorRab)
+    if (includeInteriorRab) {
+      breakEl.textContent = `Bangunan: ${snap.rab.total_formatted} + Interior (${intBoq.totalUnits} unit): Rp ${intBoq.totalIdr.toLocaleString("id-ID")}`
+    }
+  }
+  const intSumEl = document.getElementById("rab-interior-sum")
+  if (intSumEl) intSumEl.textContent = `Rp ${intBoq.totalIdr.toLocaleString("id-ID")} (${intBoq.totalUnits} unit)`
+  const intListEl = document.getElementById("rab-interior-list")
+  if (intListEl) {
+    intListEl.innerHTML = intBoq.lines.length
+      ? intBoq.lines.map(il => `
+        <div class="rab-row">
+          <div class="rab-row-top">
+            <span class="rab-cat">${il.category}${il.isOverridden ? ' <span class="rab-tag-custom mono">KUSTOM</span>' : ""}</span>
+            <span class="rab-sub-amt mono">Rp ${il.subtotalIdr.toLocaleString("id-ID")}</span>
+          </div>
+          <div class="rab-lbl">${il.name}</div>
+          <div class="rab-price-edit mono">
+            <span>${il.count} unit x Rp</span>
+            <input type="number" class="rab-price-inp rab-int-inp ${il.isOverridden ? "custom" : ""}" data-aid="${il.assetId}" value="${il.unitPriceIdr}" step="100000" min="0" aria-label="Harga interior ${il.name}" />
+            ${il.isOverridden ? `<button type="button" class="rab-reset-one rab-int-reset mono" data-reset-aid="${il.assetId}" title="Reset ke Rp ${il.defaultPriceIdr.toLocaleString("id-ID")}">x</button>` : ""}
+          </div>
+        </div>
+      `).join("")
+      : `<div class="rab-qty">Belum ada furnitur interior 1:1 terpasang.</div>`
+    intListEl.querySelectorAll<HTMLInputElement>(".rab-int-inp").forEach(inp => {
+      inp.onchange = () => {
+        const aid = inp.dataset.aid!
+        const val = Math.max(0, Math.round(Number(inp.value) || 0))
+        interiorPriceOverrides[aid] = val
+        try { localStorage.setItem("ortho_interior_prices_v1", JSON.stringify(interiorPriceOverrides)) } catch {}
+        updatePanels()
+      }
+    })
+    intListEl.querySelectorAll<HTMLButtonElement>(".rab-int-reset").forEach(btn => {
+      btn.onclick = () => {
+        delete interiorPriceOverrides[btn.dataset.resetAid!]
+        try { localStorage.setItem("ortho_interior_prices_v1", JSON.stringify(interiorPriceOverrides)) } catch {}
+        updatePanels()
+      }
+    })
+  }
 
   const resetBtn = $("btn-reset-prices")
   resetBtn.classList.toggle("hidden", !doc.price_overrides || doc.price_overrides.length === 0)
@@ -3359,8 +3419,10 @@ function renderCanvas() {
       ctx.fillStyle = themeMode === "dark" ? "#1E2D22" : "#E4EFE4"
     } else if (r.floor_sku === "floor_teras_batu" || r.floor_sku === "floor_paving") {
       ctx.fillStyle = themeMode === "dark" ? "#262624" : "#EAE8E1"
-    } else if (r.floor_sku === "floor_parket_oak") {
+    } else if (r.floor_sku === "floor_parket_oak" || r.floor_sku === "floor_vinyl_spc") {
       ctx.fillStyle = themeMode === "dark" ? "#2D2721" : "#F6EFE5"
+    } else if (r.floor_sku === "floor_terrazzo" || r.floor_sku === "floor_travertine") {
+      ctx.fillStyle = themeMode === "dark" ? "#2C2925" : "#F3EDE6"
     } else if (r.floor_sku === "floor_keramik_km_30") {
       ctx.fillStyle = pal.roomWet
     } else {
@@ -3503,6 +3565,7 @@ function renderCanvas() {
       const finTint: Record<string, string> = {
         TerracottaBrick: "#D69481",
         WoodSlats: "#C99F78",
+        FlutedPanel: "#B58246",
         AndesiteStone: "#8D9299",
         ExposedConcrete: "#B8BCC2",
         WarmCream: "#EFE8DC",
@@ -7222,6 +7285,18 @@ function bindEvents() {
   $("toggle-grid").onclick = () => { showGrid = !showGrid; syncStatusChips(); renderCanvas() }
   const splitRange = document.getElementById("v3d-split-range") as HTMLInputElement | null
   if (splitRange) splitRange.oninput = () => syncSplitCompareOverlay()
+
+  const setRabScope = (withInterior: boolean) => {
+    includeInteriorRab = withInterior
+    $("rab-mode-bldg").classList.toggle("active", !withInterior)
+    $("rab-mode-full").classList.toggle("active", withInterior)
+    updatePanels()
+    setFeedback(withInterior ? "RAB mencakup estimasi Bangunan + Paket Interior 1:1." : "RAB menampilkan biaya Konstruksi Bangunan Saja.")
+  }
+  const btnRabBldg = document.getElementById("rab-mode-bldg")
+  const btnRabFull = document.getElementById("rab-mode-full")
+  if (btnRabBldg) btnRabBldg.onclick = () => setRabScope(false)
+  if (btnRabFull) btnRabFull.onclick = () => setRabScope(true)
 
   // Schedule sub-toggle: Kurva-S Rencana vs Realisasi Lapangan (#057)
   const setSchedView = (mode: "plan" | "track") => {

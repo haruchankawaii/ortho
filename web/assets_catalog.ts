@@ -15,8 +15,123 @@ export interface AssetCatalogItem {
   stretchable: boolean
   model_url: string
   accent: string
+  price_idr?: number
   isCustom?: boolean
   nonBlocking?: boolean
+}
+
+export interface InteriorBoqLine {
+  assetId: string
+  name: string
+  category: string
+  count: number
+  unitPriceIdr: number
+  defaultPriceIdr: number
+  subtotalIdr: number
+  isOverridden: boolean
+}
+
+export interface InteriorBoqReport {
+  lines: InteriorBoqLine[]
+  totalIdr: number
+  totalUnits: number
+}
+
+/** Realistic Indonesian interior & sanitary unit pricing (IDR) per 1:1 asset (personal vehicles = 0). */
+export const DEFAULT_INTERIOR_PRICES_IDR: Record<string, number> = {
+  bed_king: 6_500_000,
+  bed_queen: 5_200_000,
+  bed_single: 3_400_000,
+  wardrobe: 5_400_000,
+  work_desk: 2_650_000,
+  vanity_mirror: 2_950_000,
+  sofa_3seat: 6_800_000,
+  coffee_table_rug: 2_450_000,
+  tv_console: 4_850_000,
+  bookshelf_credenza: 3_600_000,
+  dining_table_4: 4_900_000,
+  floor_lamp: 1_150_000,
+  indoor_plant: 450_000,
+  palm_pot: 650_000,
+  kitchen_stove: 4_200_000,
+  kitchen_sink: 3_100_000,
+  kitchen_island: 8_500_000,
+  fridge_double: 6_200_000,
+  laundry_washer: 5_400_000,
+  toilet_seated: 2_650_000,
+  washbasin: 1_950_000,
+  shower_tray: 3_450_000,
+  bathtub_freestanding: 7_200_000,
+  water_heater: 2_850_000,
+  ac_split: 4_250_000,
+  pendant_lamp: 1_250_000,
+  outdoor_lounge: 4_400_000,
+  pergola_wood: 9_500_000,
+  scooter_motorbike: 0,
+  carport_car: 0,
+}
+
+/** Compute grouped 1:1 Interior Furniture BOQ across all floors of a PlanDoc (#065). */
+export function computeInteriorBoq(
+  doc: PlanDoc,
+  catalog: AssetCatalogItem[],
+  overrides: Record<string, number> = {},
+): InteriorBoqReport {
+  const allFixtures: Fixture[] = []
+  if (doc.floors && doc.floors.length > 1) {
+    doc.floors.forEach((fl, idx) => {
+      const fList = idx === doc.active_floor ? doc.fixtures : fl.fixtures
+      for (const f of fList) allFixtures.push(f)
+    })
+  } else {
+    for (const f of doc.fixtures) allFixtures.push(f)
+  }
+
+  const grouped = new Map<string, { assetId: string; name: string; category: string; count: number; defaultPriceIdr: number }>()
+  for (const f of allFixtures) {
+    if (f.kind === "StairsStraight" || f.kind === "StairsL" || f.kind === "StairsU" || f.kind === "CanopyCarport" || f.kind === "BalconyRailing" || f.kind === "RosterWall" || f.kind === "SlidingGate" || f.kind === "SwimmingPool") {
+      continue
+    }
+    const cat = resolveCatalogForFixture(f, catalog)
+    const aid = f.asset_id || cat?.id || f.kind.toLowerCase()
+    const defP = cat?.price_idr ?? DEFAULT_INTERIOR_PRICES_IDR[aid] ?? 1_500_000
+    if (defP <= 0 && !(overrides[aid] > 0)) continue
+    const prev = grouped.get(aid)
+    if (prev) {
+      prev.count += 1
+    } else {
+      grouped.set(aid, {
+        assetId: aid,
+        name: cat?.name || f.label || f.kind,
+        category: cat?.category || "Interior",
+        count: 1,
+        defaultPriceIdr: defP,
+      })
+    }
+  }
+
+  const lines: InteriorBoqLine[] = []
+  let totalIdr = 0
+  let totalUnits = 0
+  for (const g of grouped.values()) {
+    const hasOv = overrides[g.assetId] !== undefined && overrides[g.assetId] >= 0 && overrides[g.assetId] !== g.defaultPriceIdr
+    const unitPriceIdr = hasOv ? overrides[g.assetId] : g.defaultPriceIdr
+    const subtotalIdr = unitPriceIdr * g.count
+    totalIdr += subtotalIdr
+    totalUnits += g.count
+    lines.push({
+      assetId: g.assetId,
+      name: g.name,
+      category: g.category,
+      count: g.count,
+      unitPriceIdr,
+      defaultPriceIdr: g.defaultPriceIdr,
+      subtotalIdr,
+      isOverridden: hasOv,
+    })
+  }
+  lines.sort((a, b) => b.subtotalIdr - a.subtotalIdr)
+  return { lines, totalIdr, totalUnits }
 }
 
 export interface FootprintBox {

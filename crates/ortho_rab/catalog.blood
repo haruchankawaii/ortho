@@ -82,6 +82,18 @@ pub fn lookup_item(sku: str, zone: str) -> PriceItem {
             sku: "floor_rumput", category: "Lantai", label: "Taman Rumput Gajah Mini + Media Tanam",
             unit: "m2", unit_price_idr: 85_000, waste_pct: 5, pack_cov_cm2: 10_000,
         }
+        "floor_vinyl_spc" => PriceItem {
+            sku: "floor_vinyl_spc", category: "Lantai", label: "Lantai Vinyl SPC 5mm + Underlayer Foam",
+            unit: "m2", unit_price_idr: 245_000, waste_pct: 8, pack_cov_cm2: 10_000,
+        }
+        "floor_terrazzo" => PriceItem {
+            sku: "floor_terrazzo", category: "Lantai", label: "Lantai Terrazzo Cor Poles + Sealer",
+            unit: "m2", unit_price_idr: 420_000, waste_pct: 5, pack_cov_cm2: 10_000,
+        }
+        "floor_travertine" => PriceItem {
+            sku: "floor_travertine", category: "Lantai", label: "Marmer Travertine Slab 60x60 + Pasang",
+            unit: "m2", unit_price_idr: 680_000, waste_pct: 10, pack_cov_cm2: 10_000,
+        }
         "paint_interior" => PriceItem {
             sku: "paint_interior", category: "Finishing", label: "Cat Tembok Interior 2 Lapis + Sealer (10 m2/L)",
             unit: "liter", unit_price_idr: 65_000, waste_pct: 5, pack_cov_cm2: 100_000,
@@ -97,6 +109,10 @@ pub fn lookup_item(sku: str, zone: str) -> PriceItem {
         "finish_andesite" => PriceItem {
             sku: "finish_andesite", category: "Finishing", label: "Cladding Batu Alam Andesit Bakar + Coating",
             unit: "m2", unit_price_idr: 340_000, waste_pct: 8, pack_cov_cm2: 10_000,
+        }
+        "finish_fluted_panel" => PriceItem {
+            sku: "finish_fluted_panel", category: "Finishing", label: "WPC Wall Panel Fluted Interior + Pemasangan",
+            unit: "m2", unit_price_idr: 395_000, waste_pct: 6, pack_cov_cm2: 10_000,
         }
         "door_single" => PriceItem {
             sku: "door_single", category: "Bukaan", label: "Pintu Panel + Kusen + Engsel/Handle",

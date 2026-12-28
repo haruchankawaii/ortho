@@ -146,8 +146,8 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         "wall_partition_90",
     ]
     let wall_mm2: [i64; 4] = [0, 0, 0, 0]
-    let clad_skus: [str; 3] = ["finish_brick_exposed", "finish_wood_slats", "finish_andesite"]
-    let clad_mm2: [i64; 3] = [0, 0, 0]
+    let clad_skus: [str; 4] = ["finish_brick_exposed", "finish_wood_slats", "finish_andesite", "finish_fluted_panel"]
+    let clad_mm2: [i64; 4] = [0, 0, 0, 0]
     let paintable_mm2: i64 = 0
     let sloof_len_mm: i64 = 0
     let ring_balok_len_mm: i64 = 0
@@ -182,6 +182,7 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
                 .TerracottaBrick => { clad_mm2[0] += net }
                 .WoodSlats => { clad_mm2[1] += net }
                 .AndesiteStone => { clad_mm2[2] += net }
+                .FlutedPanel => { clad_mm2[3] += net }
                 _ => {}
             }
         }
@@ -216,7 +217,7 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
     }
 
     // 2. Floor tiling across all floors + upper-floor slab area + roof footprint area
-    let floor_skus: [str; 7] = [
+    let floor_skus: [str; 10] = [
         "floor_granit_60",
         "floor_keramik_40",
         "floor_keramik_km_30",
@@ -224,8 +225,11 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         "floor_teras_batu",
         "floor_paving",
         "floor_rumput",
+        "floor_vinyl_spc",
+        "floor_terrazzo",
+        "floor_travertine",
     ]
-    let floor_mm2: [i64; 7] = [0, 0, 0, 0, 0, 0, 0]
+    let floor_mm2: [i64; 10] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     let total_floor_mm2: i64 = 0
     let upper_slab_mm2: i64 = 0
     let roof_footprint_mm2: i64 = 0
@@ -242,6 +246,9 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
                 else if r.floor_sku == "floor_teras_batu" { 4 }
                 else if r.floor_sku == "floor_paving" { 5 }
                 else if r.floor_sku == "floor_rumput" { 6 }
+                else if r.floor_sku == "floor_vinyl_spc" { 7 }
+                else if r.floor_sku == "floor_terrazzo" { 8 }
+                else if r.floor_sku == "floor_travertine" { 9 }
                 else { 1 }
             floor_mm2[idx] += r.area_mm2
         }
@@ -249,7 +256,7 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         if story_mm2 > roof_footprint_mm2 { roof_footprint_mm2 = story_mm2 }
     }
 
-    for i in 0..7u64 {
+    for i in 0..10u64 {
         if floor_mm2[i] <= 0 { continue }
         let (item, def_p, is_ov) = resolve_item(doc, floor_skus[i], zone)
         if i <= 2 {
@@ -322,8 +329,8 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         })
     }
 
-    // 3b. Accent wall architectural claddings (Bata Ekspos, Kisi Kayu WPC, Batu Andesit)
-    for ci in 0..3u64 {
+    // 3b. Accent wall architectural claddings (Bata Ekspos, Kisi Kayu WPC, Batu Andesit, Fluted Panel)
+    for ci in 0..4u64 {
         if clad_mm2[ci] <= 0 { continue }
         let (citem, cdef, cov) = resolve_item(doc, clad_skus[ci], zone)
         let carea = decimal.Decimal.from_i64(clad_mm2[ci]).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }

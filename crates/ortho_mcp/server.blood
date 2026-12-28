@@ -109,7 +109,7 @@ pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
         mcp.Tool.new("plan_rab", "Calculate parametric BOQ & exact Rupiah RAB across all floors (foundation, structure, walls, cladding, tiling, ceiling, roof C75/reng, openings, MEP, and custom price overrides).", move s_rab),
         mcp.Tool.new("plan_shopping", "Convert RAB into an actionable SNI AHSP hardware-store shopping list (cement sacks, sand/split/hebel m3, rebar bars & kg, paint pails, tiles, gypsum, baja ringan) plus Material vs Labor split.", move s_path_shop),
         mcp.Tool.new("plan_schedule", "Generate deterministic construction timeline (7 phases, duration weeks, crew recommendation, and weekly cumulative S-Curve / Kurva-S) from the plan's RAB.", move s_path_sched),
-        mcp.Tool.new("plan_set_material", "Set architectural wall finish (PlasterWhite, WarmCream, ExposedConcrete, TerracottaBrick, WoodSlats, AndesiteStone) and/or roof finish (terracotta, charcoal, slate) synced to 2D, 3D PBR & RAB.", move s_mat),
+        mcp.Tool.new("plan_set_material", "Set architectural wall finish (PlasterWhite, WarmCream, ExposedConcrete, TerracottaBrick, WoodSlats, AndesiteStone, FlutedPanel) and/or roof finish (terracotta, charcoal, slate) synced to 2D, 3D PBR & RAB.", move s_mat),
         mcp.Tool.new("plan_export", "Export Paket Tukang & Proposal deliverables (pdf 10-sheet, xlsx 5-sheet, ifc, svg, png, dxf, csv, shopping_csv, schedule_csv, obj, glb) from an Ortho plan file.", move s_export),
     ])?
 }
@@ -292,6 +292,7 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
                         "TerracottaBrick" => .TerracottaBrick
                         "WoodSlats" => .WoodSlats
                         "AndesiteStone" => .AndesiteStone
+                        "FlutedPanel" => .FlutedPanel
                         _ => .PlasterWhite
                     }
                     if a.wall_id > 0 {
