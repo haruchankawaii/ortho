@@ -22,8 +22,8 @@ async function buildClient() {
     entrypoints: [join(ROOT, "app.ts")],
     outdir: join(ROOT, "public"),
     target: "browser",
-    minify: false,
-    sourcemap: "inline",
+    minify: true,
+    sourcemap: "none",
   })
   if (!res.success) {
     console.error("Client bundle error:", res.logs)
@@ -62,4 +62,4 @@ const server = Bun.serve({
   },
 })
 
-console.log(`Ortho Studio running at http://localhost:${server.port}`)
+console.log(`Ortho Studio running at http://localhost:${server.port} (http://127.0.0.1:${server.port})`)
