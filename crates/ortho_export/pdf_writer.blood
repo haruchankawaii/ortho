@@ -384,7 +384,7 @@ priv fn build_sheet1_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 11.5, sb_x + 10.0, top_y - 17.0, "ORTHO BLUEPRINT")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 7.0, sb_x + 10.0, top_y - 30.0, "LEMBAR 1/6 - DENAH KERJA")
+    pdf_text(mut s, "F1", 7.0, sb_x + 10.0, top_y - 30.0, "LEMBAR 1/8 - DENAH KERJA")
 
     // Project fields
     let cur_y = top_y - 54.0
@@ -453,7 +453,7 @@ priv fn build_sheet2_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 13.0, margin + 16.0, top_y - 20.0, "ORTHO - JADWAL PINTU/JENDELA & ESTIMASI RAB")
     s.push_str("0.72 0.78 0.86 rg\n")
-    pdf_text(mut s, "F1", 8.5, margin + 16.0, top_y - 34.0, "Proyek: ${doc.title}  |  Wilayah Harga: ${rab.zone_label}  |  Lembar 2/6")
+    pdf_text(mut s, "F1", 8.5, margin + 16.0, top_y - 34.0, "Proyek: ${doc.title}  |  Wilayah Harga: ${rab.zone_label}  |  Lembar 2/8")
 
     // Section 1: Jadwal Pintu & Jendela
     let y = top_y - 68.0
@@ -690,7 +690,7 @@ priv fn build_sheet3_mep_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 11.0, sb_x + 10.0, top_y - 17.0, "ORTHO MEP PLAN")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 6.8, sb_x + 10.0, top_y - 30.0, "LEMBAR 3/6 - DENAH KELISTRIKAN & PLUMBING")
+    pdf_text(mut s, "F1", 6.8, sb_x + 10.0, top_y - 30.0, "LEMBAR 3/8 - DENAH KELISTRIKAN & PLUMBING")
 
     let cy = top_y - 56.0
     s.push_str("0.06 0.08 0.12 rg\n")
@@ -729,17 +729,19 @@ priv fn draw_pdf_elevation_panel(
     box_h: f64,
 ) {
     // Panel title header
+    let compact = box_w < 380.0
     s.push_str("0.07 0.10 0.16 rg\n")
-    pdf_text(mut s, "F2", 8.5, box_x + 4.0, box_y + box_h - 11.0, drw.title)
+    pdf_text(mut s, "F2", if compact { 7.0 } else { 8.5 }, box_x + 4.0, box_y + box_h - 10.5, drw.title)
 
     let span_x = std.num.max<f64>(2000.0, (drw.max_x - drw.min_x).to_f64())
     let min_z: f64 = -750.0
     let span_z = std.num.max<f64>(3500.0, drw.max_z.to_f64() - min_z)
-    let draw_w = box_w - 115.0
-    let draw_h = box_h - 26.0
+    let lbl_col = if compact { 62.0 } else { 115.0 }
+    let draw_w = std.num.max<f64>(80.0, box_w - lbl_col)
+    let draw_h = std.num.max<f64>(60.0, box_h - 24.0)
     let sc = std.num.min<f64>(draw_w / span_x, draw_h / span_z)
-    let ox = box_x + 12.0 + (draw_w - span_x * sc) * 0.5
-    let oy = box_y + 8.0 + (draw_h - span_z * sc) * 0.5
+    let ox = box_x + 10.0 + (draw_w - span_x * sc) * 0.5
+    let oy = box_y + 7.0 + (draw_h - span_z * sc) * 0.5
 
     // Ground horizon line (Z = 0)
     let gz = oy + (0.0 - min_z) * sc
@@ -810,13 +812,14 @@ priv fn draw_pdf_elevation_panel(
     }
 
     // Right-hand Elevation Datum Lines & Labels
-    let lbl_x = box_x + draw_w + 18.0
+    let lbl_x = box_x + draw_w + 14.0
     for lv in drw.levels {
         let lz = oy + (lv.z_mm.to_f64() - min_z) * sc
         s.push_str("0.72 0.76 0.80 RG 0.4 w [2 2] 0 d\n")
-        pdf_line(mut s, ox, lz, lbl_x - 4.0, lz)
+        pdf_line(mut s, ox, lz, lbl_x - 3.0, lz)
         s.push_str("[] 0 d 0.10 0.12 0.16 rg\n")
-        pdf_text(mut s, "F2", 6.2, lbl_x, lz - 2.0, lv.label)
+        let lbl_txt = if compact { format_elev_m(lv.z_mm) } else { lv.label.clone() }
+        pdf_text(mut s, "F2", if compact { 5.4 } else { 6.2 }, lbl_x, lz - 2.0, lbl_txt)
     }
 }
 
@@ -861,7 +864,7 @@ priv fn build_sheet4_elevation_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 10.5, sb_x + 10.0, top_y - 17.0, "ORTHO ELEVATION")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 6.8, sb_x + 10.0, top_y - 30.0, "LEMBAR 4/6 - TAMPAK & POTONGAN")
+    pdf_text(mut s, "F1", 6.8, sb_x + 10.0, top_y - 30.0, "LEMBAR 4/8 - TAMPAK DEPAN & POT. A-A")
 
     let cy = top_y - 58.0
     s.push_str("0.06 0.08 0.12 rg\n")
@@ -1039,7 +1042,7 @@ priv fn build_sheet5_foundation_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 10.5, sb_x + 10.0, top_y - 17.0, "ORTHO FOUNDATION")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 6.5, sb_x + 10.0, top_y - 30.0, "LEMBAR 5/6 - DENAH FONDASI, SLOOF & GRID AS")
+    pdf_text(mut s, "F1", 6.5, sb_x + 10.0, top_y - 30.0, "LEMBAR 6/8 - DENAH FONDASI, SLOOF & GRID AS")
 
     let cy = top_y - 58.0
     s.push_str("0.06 0.08 0.12 rg\n")
@@ -1064,8 +1067,252 @@ priv fn build_sheet5_foundation_stream(
     std.bytes.Bytes.into_vec(move s)
 }
 
-/// Build Sheet 6 content stream: Client Proposal, PBG Compliance Summary, Vector S-Curve,
-/// Recommended Payment Termins & Formal Sign-off Block.
+/// Build Sheet 5 content stream: 4-Panel Rear/Left/Right Elevations & Longitudinal Cross-Section B-B.
+priv fn build_sheet5_elev4_stream(
+    doc: ortho_core.PlanDoc,
+    pw_pt: f64,
+    ph_pt: f64,
+) -> Vec<u8> {
+    let s = std.bytes.Bytes.with_capacity(20_480)
+    let margin = 10.0 * MM_TO_PT
+    let sidebar_w = 64.0 * MM_TO_PT
+
+    s.push_str("0.07 0.09 0.15 RG 1.4 w\n")
+    pdf_rect(mut s, margin, margin, pw_pt - 2.0 * margin, ph_pt - 2.0 * margin, "S")
+    s.push_str("0.5 w\n")
+    pdf_rect(mut s, margin + 2.5, margin + 2.5, pw_pt - 2.0 * margin - 5.0, ph_pt - 2.0 * margin - 5.0, "S")
+
+    let elev = build_elevations(doc)
+    let vp_x = margin + 10.0
+    let vp_w = pw_pt - 2.0 * margin - sidebar_w - 20.0
+    let total_h = ph_pt - 2.0 * margin - 22.0
+    let col_w = (vp_w - 8.0) * 0.5
+    let row_h = (total_h - 8.0) * 0.5
+    let bot_y = margin + 10.0
+    let top_row_y = bot_y + row_h + 8.0
+
+    // Top row: Back Elevation & Left Elevation; Bottom row: Right Elevation & Longitudinal Section B-B
+    draw_pdf_elevation_panel(mut s, elev.back, vp_x, top_row_y, col_w, row_h)
+    draw_pdf_elevation_panel(mut s, elev.left, vp_x + col_w + 8.0, top_row_y, col_w, row_h)
+    draw_pdf_elevation_panel(mut s, elev.right, vp_x, bot_y, col_w, row_h)
+    draw_pdf_elevation_panel(mut s, elev.section_bb, vp_x + col_w + 8.0, bot_y, col_w, row_h)
+
+    // Hairline 2x2 divider cross
+    s.push_str("0.80 0.84 0.88 RG 0.5 w\n")
+    pdf_line(mut s, vp_x, bot_y + row_h + 4.0, vp_x + vp_w, bot_y + row_h + 4.0)
+    pdf_line(mut s, vp_x + col_w + 4.0, bot_y, vp_x + col_w + 4.0, bot_y + total_h)
+
+    // Right-hand Title Block
+    let sb_x = pw_pt - margin - sidebar_w
+    let sb_y = margin + 2.5
+    let sb_h = ph_pt - 2.0 * margin - 5.0
+    s.push_str("0.97 0.98 0.99 rg 0.10 0.12 0.18 RG 0.9 w\n")
+    pdf_rect(mut s, sb_x, sb_y, sidebar_w - 2.5, sb_h, "B")
+
+    let top_y = sb_y + sb_h
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_rect(mut s, sb_x, top_y - 38.0, sidebar_w - 2.5, 38.0, "f")
+    s.push_str("1 1 1 rg\n")
+    pdf_text(mut s, "F2", 10.0, sb_x + 9.0, top_y - 17.0, "ORTHO 4-SIDE ELEV")
+    s.push_str("0.65 0.72 0.80 rg\n")
+    pdf_text(mut s, "F1", 6.2, sb_x + 9.0, top_y - 30.0, "LEMBAR 5/8 - TAMPAK BELAKANG, SAMPING & B-B")
+
+    let cy = top_y - 58.0
+    s.push_str("0.06 0.08 0.12 rg\n")
+    pdf_text(mut s, "F2", 8.0, sb_x + 9.0, cy, doc.title)
+    s.push_str("0.25 0.30 0.38 rg\n")
+    pdf_text(mut s, "F1", 7.3, sb_x + 9.0, cy - 18.0, "1. Tampak Belakang (Utara)")
+    pdf_text(mut s, "F1", 7.3, sb_x + 9.0, cy - 31.0, "2. Tampak Samping Kiri (Barat)")
+    pdf_text(mut s, "F1", 7.3, sb_x + 9.0, cy - 44.0, "3. Tampak Samping Kanan (Timur)")
+    pdf_text(mut s, "F1", 7.3, sb_x + 9.0, cy - 57.0, "4. Potongan B-B @ X=${format_mm_as_m(elev.section_bb.cut_y_mm)}m")
+    pdf_text(mut s, "F1", 7.3, sb_x + 9.0, cy - 75.0, "Profil Atap: ${elev.roof_style}")
+
+    std.bytes.Bytes.into_vec(move s)
+}
+
+/// Draw one clean vector reinforced concrete rebar cross-section detail box inside Sheet 7.
+priv fn draw_pdf_rebar_detail(
+    mut s: std.bytes.Bytes,
+    bx: f64,
+    by: f64,
+    bw: f64,
+    bh: f64,
+    title: str,
+    spec1: str,
+    spec2: str,
+    sec_w: f64,
+    sec_h: f64,
+    is_pad: bool,
+) {
+    s.push_str("0.98 0.99 1.00 rg 0.72 0.76 0.80 RG 0.6 w\n")
+    pdf_rect(mut s, bx, by, bw, bh, "B")
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_text(mut s, "F2", 6.8, bx + 6.0, by + bh - 11.0, title)
+
+    let cx = bx + bw * 0.5
+    let cy = by + bh * 0.52
+    let rw = sec_w
+    let rh = sec_h
+    // Outer concrete section
+    s.push_str("0.90 0.91 0.93 rg 0.10 0.12 0.16 RG 0.9 w\n")
+    pdf_rect(mut s, cx - rw * 0.5, cy - rh * 0.5, rw, rh, "B")
+
+    if is_pad {
+        // Footplat 2-way rebar grid + column starter pedestal
+        s.push_str("0.82 0.18 0.08 RG 0.7 w\n")
+        for i in 1..5u64 {
+            let fx = (cx - rw * 0.5) + (i.to_f64() / 5.0) * rw
+            let fy = (cy - rh * 0.5) + (i.to_f64() / 5.0) * rh
+            pdf_line(mut s, fx, cy - rh * 0.42, fx, cy + rh * 0.42)
+            pdf_line(mut s, cx - rw * 0.42, fy, cx + rw * 0.42, fy)
+        }
+        s.push_str("0.18 0.22 0.28 rg 0.08 0.10 0.14 RG 0.7 w\n")
+        pdf_rect(mut s, cx - 7.0, cy - 7.0, 14.0, 14.0, "B")
+    } else {
+        // Inner stirrup (begel) + 4 corner main rebar dots
+        let ins = 4.5
+        s.push_str("0.82 0.18 0.08 RG 0.85 w\n")
+        pdf_rect(mut s, cx - rw * 0.5 + ins, cy - rh * 0.5 + ins, rw - 2.0 * ins, rh - 2.0 * ins, "S")
+        s.push_str("0.08 0.10 0.14 rg\n")
+        let rx0 = cx - rw * 0.5 + ins + 1.5
+        let rx1 = cx + rw * 0.5 - ins - 1.5
+        let ry0 = cy - rh * 0.5 + ins + 1.5
+        let ry1 = cy + rh * 0.5 - ins - 1.5
+        pdf_rect(mut s, rx0 - 1.8, ry0 - 1.8, 3.6, 3.6, "f")
+        pdf_rect(mut s, rx1 - 1.8, ry0 - 1.8, 3.6, 3.6, "f")
+        pdf_rect(mut s, rx0 - 1.8, ry1 - 1.8, 3.6, 3.6, "f")
+        pdf_rect(mut s, rx1 - 1.8, ry1 - 1.8, 3.6, 3.6, "f")
+    }
+
+    s.push_str("0.22 0.27 0.34 rg\n")
+    pdf_text(mut s, "F2", 6.0, bx + 6.0, by + 13.0, spec1)
+    pdf_text(mut s, "F1", 5.8, bx + 6.0, by + 4.5, spec2)
+}
+
+/// Build Sheet 7 content stream: Roof Plan (Overstek, Nok, Jurai, Baja Ringan Trusses) +
+/// 4 Vector Reinforced Concrete Rebar Detail Schematics (KP, K1, Sloof, Footplat).
+priv fn build_sheet7_roof_rebar_stream(
+    doc: ortho_core.PlanDoc,
+    rab: ortho_rab.RabReport,
+    pw_pt: f64,
+    ph_pt: f64,
+) -> Vec<u8> {
+    let s = std.bytes.Bytes.with_capacity(16_384)
+    let margin = 10.0 * MM_TO_PT
+    let sidebar_w = 68.0 * MM_TO_PT
+
+    s.push_str("0.07 0.09 0.15 RG 1.4 w\n")
+    pdf_rect(mut s, margin, margin, pw_pt - 2.0 * margin, ph_pt - 2.0 * margin, "S")
+    s.push_str("0.5 w\n")
+    pdf_rect(mut s, margin + 2.5, margin + 2.5, pw_pt - 2.0 * margin - 5.0, ph_pt - 2.0 * margin - 5.0, "S")
+
+    let rp = build_roof_plan(doc)
+    let shop = ortho_rab.build_shopping_list(rab.clone())
+    let vp_x0 = margin + 12.0
+    let vp_w = pw_pt - 2.0 * margin - sidebar_w - 22.0
+    let detail_h = 112.0
+    let roof_y0 = margin + 14.0 + detail_h + 12.0
+    let roof_h = ph_pt - 2.0 * margin - detail_h - 36.0
+
+    // 1. Top Panel: Scaled Roof Plan & Baja Ringan Truss Framing
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_text(mut s, "F2", 8.5, vp_x0, roof_y0 + roof_h - 8.0, "RENCANA ATAP, OVERSTEK (${rp.overhang_mm / 10}cm) & KUDA-KUDA BAJA RINGAN")
+
+    let pad_mm = 1000.0
+    let w_min_x = rp.eave_min_x.to_f64() - pad_mm
+    let w_min_y = rp.eave_min_y.to_f64() - pad_mm
+    let w_span_x = std.num.max<f64>(2000.0, (rp.eave_max_x - rp.eave_min_x).to_f64() + 2.0 * pad_mm)
+    let w_span_y = std.num.max<f64>(2000.0, (rp.eave_max_y - rp.eave_min_y).to_f64() + 2.0 * pad_mm)
+    let pt_per_mm = std.num.min<f64>((vp_w - 16.0) / w_span_x, (roof_h - 24.0) / w_span_y)
+    let ox = vp_x0 + 8.0 + ((vp_w - 16.0) - w_span_x * pt_per_mm) * 0.5
+    let oy = roof_y0 + 6.0 + ((roof_h - 24.0) - w_span_y * pt_per_mm) * 0.5
+    let xf = PdfXform { ox, oy, w_min_x, w_min_y, pt_per_mm }
+
+    // Ghost top-story wall outline beneath roof overhang
+    let top_doc = if doc.floors.len() > 1 { doc.doc_for_layer(doc.floors[doc.floors.len() - 1]) } else { doc.clone() }
+    let wpolys = ortho_geom.build_wall_polygons(top_doc)
+    for wp in wpolys {
+        if wp.corners.len() < 4 || wp.kind is .SiteBoundary { continue }
+        s.push_str("0.93 0.94 0.96 rg 0.72 0.75 0.78 RG 0.4 w [2 2] 0 d\n")
+        for i in 0..wp.corners.len() {
+            let p = wp.corners[i]
+            pdf_pt(mut s, xf.x(p.x.to_f64())); s.push_byte(' '); pdf_pt(mut s, xf.y(p.y.to_f64()))
+            if i == 0 { s.push_str(" m ") } else { s.push_str(" l ") }
+        }
+        s.push_str("h B\n")
+    }
+    s.push_str("[] 0 d\n")
+
+    // Roof framing lines (eave, ridge, hip, truss, slope arrow)
+    for rl in rp.lines {
+        let ax = xf.x(rl.a.x.to_f64()); let ay = xf.y(rl.a.y.to_f64())
+        let bx = xf.x(rl.b.x.to_f64()); let by = xf.y(rl.b.y.to_f64())
+        if rl.kind == "eave" {
+            s.push_str("0.07 0.10 0.16 RG 1.3 w [] 0 d\n")
+        } else if rl.kind == "ridge" || rl.kind == "hip" {
+            s.push_str("0.85 0.20 0.08 RG 1.6 w [] 0 d\n")
+        } else if rl.kind == "truss" {
+            s.push_str("0.10 0.42 0.68 RG 0.65 w [4 2] 0 d\n")
+        } else {
+            s.push_str("0.35 0.40 0.46 RG 0.8 w [] 0 d\n")
+        }
+        pdf_line(mut s, ax, ay, bx, by)
+    }
+    s.push_str("[] 0 d\n")
+
+    // 2. Bottom Panel: 4 Vector Rebar Cross-Section Details (SNI Beton Bertulang)
+    let det_y = margin + 12.0
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_text(mut s, "F2", 8.0, vp_x0, det_y + detail_h + 2.0, "DETAIL PENULANGAN STRUKTUR BETON BERTULANG (SNI 2847)")
+    let gap = 8.0
+    let dw = (vp_w - 3.0 * gap) * 0.25
+    draw_pdf_rebar_detail(mut s, vp_x0, det_y, dw, detail_h - 4.0, "KOLOM PRAKTIS KP 15x15", "Tul. Pokok: 4 dia. 10 mm", "Begel: dia. 8 - 15 cm | K-175", 34.0, 34.0, false)
+    draw_pdf_rebar_detail(mut s, vp_x0 + dw + gap, det_y, dw, detail_h - 4.0, "KOLOM STRUKTUR K1 20x20", "Tul. Pokok: 4 D13 Ulir", "Begel: dia. 8 - 12 cm | K-225", 42.0, 42.0, false)
+    draw_pdf_rebar_detail(mut s, vp_x0 + 2.0 * (dw + gap), det_y, dw, detail_h - 4.0, "SLOOF 15x20 / RING BALOK", "Tul. Pokok: 4 dia. 10 mm", "Begel: dia. 8 - 15 cm | Selimut 2.5cm", 32.0, 44.0, false)
+    draw_pdf_rebar_detail(mut s, vp_x0 + 3.0 * (dw + gap), det_y, dw, detail_h - 4.0, "FOOTPLAT FP1 80x80x25", "Tul. Bawah: D12 - 15cm 2 Arah", "Lantai Kerja 5cm | Beton K-225", 46.0, 46.0, true)
+
+    // 3. Right-hand Roof & Structural Rebar Summary Title Block
+    let sb_x = pw_pt - margin - sidebar_w
+    let sb_y = margin + 2.5
+    let sb_h = ph_pt - 2.0 * margin - 5.0
+    s.push_str("0.97 0.98 0.99 rg 0.10 0.12 0.18 RG 0.9 w\n")
+    pdf_rect(mut s, sb_x, sb_y, sidebar_w - 2.5, sb_h, "B")
+
+    let top_y = sb_y + sb_h
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_rect(mut s, sb_x, top_y - 38.0, sidebar_w - 2.5, 38.0, "f")
+    s.push_str("1 1 1 rg\n")
+    pdf_text(mut s, "F2", 10.0, sb_x + 10.0, top_y - 17.0, "ORTHO ROOF & REBAR")
+    s.push_str("0.65 0.72 0.80 rg\n")
+    pdf_text(mut s, "F1", 6.2, sb_x + 10.0, top_y - 30.0, "LEMBAR 7/8 - RENCANA ATAP & PENULANGAN")
+
+    let cy = top_y - 58.0
+    s.push_str("0.06 0.08 0.12 rg\n")
+    pdf_text(mut s, "F2", 8.0, sb_x + 10.0, cy, "REKAP RANGKA ATAP")
+    s.push_str("0.22 0.27 0.34 rg\n")
+    pdf_text(mut s, "F1", 7.4, sb_x + 10.0, cy - 16.0, "Model Atap: ${rp.roof_style} (${rp.pitch_deg} deg)")
+    pdf_text(mut s, "F1", 7.4, sb_x + 10.0, cy - 30.0, "Overstek: ${rp.overhang_mm / 10} cm keliling")
+    pdf_text(mut s, "F1", 7.4, sb_x + 10.0, cy - 44.0, "Luas Miring: ${ortho_rab.format_x100(rp.roof_area_m2_x100)} m2")
+    pdf_text(mut s, "F1", 7.4, sb_x + 10.0, cy - 58.0, "Kanal C75 (6m): ${rp.c75_bars} batang")
+    pdf_text(mut s, "F1", 7.4, sb_x + 10.0, cy - 72.0, "Reng Baja Ringan: ${rp.reng_bars} batang")
+    pdf_text(mut s, "F1", 7.4, sb_x + 10.0, cy - 86.0, "Listplank GRC: ${ortho_rab.format_x100(rp.listplank_m_x100)} m'")
+
+    let ry = cy - 114.0
+    s.push_str("0.80 0.84 0.88 RG 0.5 w\n")
+    pdf_line(mut s, sb_x + 8.0, ry + 12.0, pw_pt - margin - 10.0, ry + 12.0)
+    s.push_str("0.06 0.08 0.12 rg\n")
+    pdf_text(mut s, "F2", 8.0, sb_x + 10.0, ry, "ESTIMASI BELANJA UTAMA (SNI)")
+    s.push_str("0.22 0.27 0.34 rg\n")
+    pdf_text(mut s, "F2", 7.6, sb_x + 10.0, ry - 18.0, "Semen 50kg: ${shop.cement_sacks} sak")
+    pdf_text(mut s, "F2", 7.6, sb_x + 10.0, ry - 32.0, "Besi Beton Total: ${shop.rebar_total_kg} kg")
+    pdf_text(mut s, "F1", 7.2, sb_x + 10.0, ry - 48.0, "Material (${shop.material_pct}%): ${shop.material_formatted}")
+    pdf_text(mut s, "F1", 7.2, sb_x + 10.0, ry - 62.0, "Upah Tukang (${shop.labor_pct}%): ${shop.labor_formatted}")
+
+    std.bytes.Bytes.into_vec(move s)
+}
+
+/// Build Sheet 8 content stream: Client Proposal, PBG Compliance Summary, Vector S-Curve,
+/// Recommended Payment Termins, Hardware Shopping Summary & Formal Sign-off Block.
 priv fn build_sheet6_proposal_stream(
     doc: ortho_core.PlanDoc,
     rooms: [ortho_core.RoomFace],
@@ -1080,6 +1327,7 @@ priv fn build_sheet6_proposal_stream(
 
     let pbg = ortho_lint.check_pbg(doc, rooms)
     let sched = ortho_rab.build_schedule(rab)
+    let shop = ortho_rab.build_shopping_list(rab.clone())
 
     // Outer double frame
     s.push_str("0.07 0.09 0.15 RG 1.4 w\n")
@@ -1095,7 +1343,7 @@ priv fn build_sheet6_proposal_stream(
     let client = if doc.client_name.is_empty() { "-" } else { doc.client_name.clone() }
     let arch = if doc.architect_name.is_empty() { "Ortho Studio" } else { doc.architect_name.clone() }
     s.push_str("0.72 0.78 0.86 rg\n")
-    pdf_text(mut s, "F1", 8.0, margin + 16.0, top_y - 34.0, "Proyek: ${doc.title}  |  Klien: ${client}  |  Wilayah: ${rab.zone_label}  |  Lembar 6/6")
+    pdf_text(mut s, "F1", 8.0, margin + 16.0, top_y - 34.0, "Proyek: ${doc.title}  |  Klien: ${client}  |  Wilayah: ${rab.zone_label}  |  Lembar 8/8")
 
     // Row 1: 4 Executive KPI Cards
     let kpi_y = top_y - 106.0
@@ -1236,6 +1484,15 @@ priv fn build_sheet6_proposal_stream(
         ty -= 15.0
     }
 
+    // Compact SNI Material vs Labor & Core Store Order summary strip under Termin table
+    let sh_y = ty - 14.0
+    s.push_str("0.97 0.98 0.99 rg 0.78 0.82 0.86 RG 0.6 w\n")
+    pdf_rect(mut s, left_x, sh_y - 24.0, col_w, 34.0, "B")
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_text(mut s, "F2", 7.0, left_x + 8.0, sh_y - 2.0, "KOMPOSISI SNI: MATERIAL ${shop.material_pct}% (${shop.material_formatted})  |  UPAH ${shop.labor_pct}% (${shop.labor_formatted})")
+    s.push_str("0.28 0.33 0.40 rg\n")
+    pdf_text(mut s, "F1", 6.8, left_x + 8.0, sh_y - 16.0, "Belanja Utama: Semen 50kg = ${shop.cement_sacks} sak  |  Total Besi Beton = ${shop.rebar_total_kg} kg  (${shop.items.len()} item toko bangunan)")
+
     // RIGHT COLUMN SECTION 3: Vector S-Curve Chart (Kurva-S)
     s.push_str("0.07 0.10 0.16 rg\n")
     pdf_text(mut s, "F2", 9.0, right_x, body_top, "3. GRAFIK KURVA-S (BOBOT KUMULATIF MINGGUAN)")
@@ -1320,12 +1577,12 @@ priv fn build_sheet6_proposal_stream(
     pdf_text(mut s, "F2", 7.4, right_x + 10.0, sig_y + 9.0, "Nama: ${arch}   |   Tanggal: ____/____/20__")
 
     s.push_str("0.42 0.47 0.54 rg\n")
-    pdf_text(mut s, "F1", 6.4, left_x, margin + 8.0, "Dokumen proposal & paket gambar kerja 6 lembar dihasilkan otomatis dari model Wall-Graph Ortho (Exact Decimal RAB).")
+    pdf_text(mut s, "F1", 6.4, left_x, margin + 8.0, "Dokumen proposal & paket gambar kerja PBG/IMB 8 lembar dihasilkan otomatis dari model Wall-Graph Ortho (Exact Decimal RAB).")
 
     std.bytes.Bytes.into_vec(move s)
 }
 
-/// Emit a complete 6-page PDF 1.7 vector blueprint & client proposal package ("Paket Tukang")
+/// Emit a complete 8-page PDF 1.7 PBG/IMB architectural blueprint & client proposal suite ("Paket Tukang")
 /// compressed with `FlateDecode` (`std.compress.deflate`).
 pub fn export_pdf(
     doc: ortho_core.PlanDoc,
@@ -1341,16 +1598,20 @@ pub fn export_pdf(
     let raw_s2 = build_sheet2_stream(doc, rab, pw, ph)
     let raw_s3 = build_sheet3_mep_stream(doc, rooms, pw, ph)
     let raw_s4 = build_sheet4_elevation_stream(doc, pw, ph)
-    let raw_s5 = build_sheet5_foundation_stream(doc, pw, ph)
-    let raw_s6 = build_sheet6_proposal_stream(doc, rooms, rab, pw, ph)
+    let raw_s5 = build_sheet5_elev4_stream(doc, pw, ph)
+    let raw_s6 = build_sheet5_foundation_stream(doc, pw, ph)
+    let raw_s7 = build_sheet7_roof_rebar_stream(doc, rab, pw, ph)
+    let raw_s8 = build_sheet6_proposal_stream(doc, rooms, rab, pw, ph)
     let z1 = std.compress.deflate.deflate_zlib_level(raw_s1.view_of(), 6u8)
     let z2 = std.compress.deflate.deflate_zlib_level(raw_s2.view_of(), 6u8)
     let z3 = std.compress.deflate.deflate_zlib_level(raw_s3.view_of(), 6u8)
     let z4 = std.compress.deflate.deflate_zlib_level(raw_s4.view_of(), 6u8)
     let z5 = std.compress.deflate.deflate_zlib_level(raw_s5.view_of(), 6u8)
     let z6 = std.compress.deflate.deflate_zlib_level(raw_s6.view_of(), 6u8)
+    let z7 = std.compress.deflate.deflate_zlib_level(raw_s7.view_of(), 6u8)
+    let z8 = std.compress.deflate.deflate_zlib_level(raw_s8.view_of(), 6u8)
 
-    let out = std.bytes.Bytes.with_capacity(z1.len() + z2.len() + z3.len() + z4.len() + z5.len() + z6.len() + 4096)
+    let out = std.bytes.Bytes.with_capacity(z1.len() + z2.len() + z3.len() + z4.len() + z5.len() + z6.len() + z7.len() + z8.len() + 8192)
     let offsets: Vec<u64> = []
     offsets.push(0) // obj 0 free
 
@@ -1362,9 +1623,9 @@ pub fn export_pdf(
     offsets.push(out.len())
     out.push_str("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
 
-    // Obj 2: Pages (6 sheets)
+    // Obj 2: Pages (8 sheets — Complete PBG/IMB Blueprint & Proposal Package)
     offsets.push(out.len())
-    out.push_str("2 0 obj\n<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R 11 0 R 13 0 R 15 0 R] /Count 6 >>\nendobj\n")
+    out.push_str("2 0 obj\n<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R 11 0 R 13 0 R 15 0 R 17 0 R 19 0 R] /Count 8 >>\nendobj\n")
 
     // Obj 3: Font F1 (Helvetica)
     offsets.push(out.len())
@@ -1374,76 +1635,84 @@ pub fn export_pdf(
     offsets.push(out.len())
     out.push_str("4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n")
 
-    // Obj 5: Page 1 (Blueprint)
+    // Obj 5-6: Page 1 (Blueprint)
     offsets.push(out.len())
     out.push_str("5 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ")
     pdf_pt(mut out, pw); out.push_byte(' '); pdf_pt(mut out, ph)
     out.push_str("] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>\nendobj\n")
-
-    // Obj 6: Content Stream 1 (FlateDecode)
     offsets.push(out.len())
     out.push_str("6 0 obj\n<< /Length ${z1.len()} /Filter /FlateDecode >>\nstream\n")
     out.push_bytes(z1.view_of())
     out.push_str("\nendstream\nendobj\n")
 
-    // Obj 7: Page 2 (Opening Schedule + RAB)
+    // Obj 7-8: Page 2 (Opening Schedule + RAB)
     offsets.push(out.len())
     out.push_str("7 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ")
     pdf_pt(mut out, pw); out.push_byte(' '); pdf_pt(mut out, ph)
     out.push_str("] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >>\nendobj\n")
-
-    // Obj 8: Content Stream 2 (FlateDecode)
     offsets.push(out.len())
     out.push_str("8 0 obj\n<< /Length ${z2.len()} /Filter /FlateDecode >>\nstream\n")
     out.push_bytes(z2.view_of())
     out.push_str("\nendstream\nendobj\n")
 
-    // Obj 9: Page 3 (MEP Electrical & Plumbing Plan)
+    // Obj 9-10: Page 3 (MEP Electrical & Plumbing Plan)
     offsets.push(out.len())
     out.push_str("9 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ")
     pdf_pt(mut out, pw); out.push_byte(' '); pdf_pt(mut out, ph)
     out.push_str("] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 10 0 R >>\nendobj\n")
-
-    // Obj 10: Content Stream 3 (FlateDecode)
     offsets.push(out.len())
     out.push_str("10 0 obj\n<< /Length ${z3.len()} /Filter /FlateDecode >>\nstream\n")
     out.push_bytes(z3.view_of())
     out.push_str("\nendstream\nendobj\n")
 
-    // Obj 11: Page 4 (Front Elevation & Cross-Section A-A)
+    // Obj 11-12: Page 4 (Front Elevation & Cross-Section A-A)
     offsets.push(out.len())
     out.push_str("11 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ")
     pdf_pt(mut out, pw); out.push_byte(' '); pdf_pt(mut out, ph)
     out.push_str("] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 12 0 R >>\nendobj\n")
-
-    // Obj 12: Content Stream 4 (FlateDecode)
     offsets.push(out.len())
     out.push_str("12 0 obj\n<< /Length ${z4.len()} /Filter /FlateDecode >>\nstream\n")
     out.push_bytes(z4.view_of())
     out.push_str("\nendstream\nendobj\n")
 
-    // Obj 13: Page 5 (Foundation, Sloof & Structural Grid Plan)
+    // Obj 13-14: Page 5 (Rear/Left/Right Elevations & Longitudinal Section B-B)
     offsets.push(out.len())
     out.push_str("13 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ")
     pdf_pt(mut out, pw); out.push_byte(' '); pdf_pt(mut out, ph)
     out.push_str("] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 14 0 R >>\nendobj\n")
-
-    // Obj 14: Content Stream 5 (FlateDecode)
     offsets.push(out.len())
     out.push_str("14 0 obj\n<< /Length ${z5.len()} /Filter /FlateDecode >>\nstream\n")
     out.push_bytes(z5.view_of())
     out.push_str("\nendstream\nendobj\n")
 
-    // Obj 15: Page 6 (Client Proposal, PBG Summary, Vector S-Curve & Sign-off)
+    // Obj 15-16: Page 6 (Foundation, Sloof & Structural Grid Plan)
     offsets.push(out.len())
     out.push_str("15 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ")
     pdf_pt(mut out, pw); out.push_byte(' '); pdf_pt(mut out, ph)
     out.push_str("] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 16 0 R >>\nendobj\n")
-
-    // Obj 16: Content Stream 6 (FlateDecode)
     offsets.push(out.len())
     out.push_str("16 0 obj\n<< /Length ${z6.len()} /Filter /FlateDecode >>\nstream\n")
     out.push_bytes(z6.view_of())
+    out.push_str("\nendstream\nendobj\n")
+
+    // Obj 17-18: Page 7 (Roof Plan & Structural Rebar Cross-Section Details)
+    offsets.push(out.len())
+    out.push_str("17 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ")
+    pdf_pt(mut out, pw); out.push_byte(' '); pdf_pt(mut out, ph)
+    out.push_str("] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 18 0 R >>\nendobj\n")
+    offsets.push(out.len())
+    out.push_str("18 0 obj\n<< /Length ${z7.len()} /Filter /FlateDecode >>\nstream\n")
+    out.push_bytes(z7.view_of())
+    out.push_str("\nendstream\nendobj\n")
+
+    // Obj 19-20: Page 8 (Client Proposal, PBG Summary, Vector S-Curve, SNI Store Summary & Sign-off)
+    offsets.push(out.len())
+    out.push_str("19 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ")
+    pdf_pt(mut out, pw); out.push_byte(' '); pdf_pt(mut out, ph)
+    out.push_str("] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 20 0 R >>\nendobj\n")
+    offsets.push(out.len())
+    out.push_str("20 0 obj\n<< /Length ${z8.len()} /Filter /FlateDecode >>\nstream\n")
+    out.push_bytes(z8.view_of())
     out.push_str("\nendstream\nendobj\n")
 
     // Classic xref table

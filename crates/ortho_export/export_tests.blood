@@ -10,10 +10,10 @@ test "exported PDF 1.7 passes pkg/pdf structural check and text extraction" {
 
     let parsed = pdf.parse_doc(pdf_bytes.view_of())?
     let summary = pdf.check_doc(pdf_bytes.view_of(), mut parsed)?
-    assert summary.pages == 6
+    assert summary.pages == 8
 
     let pages = pdf.collect_pages(pdf_bytes.view_of(), mut parsed)?
-    assert pages.len() == 6
+    assert pages.len() == 8
 
     let text_buf = std.bytes.Bytes.new()
     pdf.extract_all_text(pdf_bytes.view_of(), mut parsed, pages.view_of(), mut text_buf)?
@@ -24,7 +24,11 @@ test "exported PDF 1.7 passes pkg/pdf structural check and text extraction" {
     assert extracted.contains("ORTHO MEP PLAN")
     assert extracted.contains("TAMPAK DEPAN")
     assert extracted.contains("POTONGAN A-A")
+    assert extracted.contains("ORTHO 4-SIDE ELEV")
+    assert extracted.contains("POTONGAN B-B")
     assert extracted.contains("ORTHO FOUNDATION")
+    assert extracted.contains("ORTHO ROOF & REBAR")
+    assert extracted.contains("KOLOM PRAKTIS KP 15x15")
     assert extracted.contains("ORTHO PROPOSAL")
     assert extracted.contains("TERMIN PEMBAYARAN")
     assert extracted.contains("KURVA-S")

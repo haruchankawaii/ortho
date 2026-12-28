@@ -354,7 +354,7 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
 pub fn run_stdio() -> u8 needs { std.sys.Stdio, std.sys.Fs } {
     try {
         let catalog = build_catalog()?
-        let session = mcp.Session.new(mcp.Session.Config.new("ortho", "1.0.0"), move catalog)?
+        let session = mcp.Session.new(mcp.Session.Config.new("ortho", "1.2.0"), move catalog)?
         let runner = mcp.stdio.Runner.new()
         while runner.next(mut session)? is .Some(event) {
             match move event {

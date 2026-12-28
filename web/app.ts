@@ -5118,7 +5118,7 @@ async function boot() {
     }
     setFeedback(readOnlyShareMode
       ? "Mode Pratinjau Klien (Read-Only) dimuat dari link share."
-      : "Ortho v1.0 siap (Blood Wasm + 3D PBR + Audit PBG + Offline PWA aktif).")
+      : "Ortho v1.2 siap (Blood Wasm + 3D Enscape-Lite SSAO + Belanja SNI + PDF 8 Lembar PBG).")
   } catch (err) {
     setFeedback(`Gagal memuat ortho.wasm: ${err}`, true)
     console.error(err)
