@@ -384,7 +384,7 @@ priv fn build_sheet1_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 11.5, sb_x + 10.0, top_y - 17.0, "ORTHO BLUEPRINT")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 7.0, sb_x + 10.0, top_y - 30.0, "LEMBAR 1/5 - DENAH KERJA")
+    pdf_text(mut s, "F1", 7.0, sb_x + 10.0, top_y - 30.0, "LEMBAR 1/6 - DENAH KERJA")
 
     // Project fields
     let cur_y = top_y - 54.0
@@ -453,7 +453,7 @@ priv fn build_sheet2_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 13.0, margin + 16.0, top_y - 20.0, "ORTHO - JADWAL PINTU/JENDELA & ESTIMASI RAB")
     s.push_str("0.72 0.78 0.86 rg\n")
-    pdf_text(mut s, "F1", 8.5, margin + 16.0, top_y - 34.0, "Proyek: ${doc.title}  |  Wilayah Harga: ${rab.zone_label}  |  Lembar 2/5")
+    pdf_text(mut s, "F1", 8.5, margin + 16.0, top_y - 34.0, "Proyek: ${doc.title}  |  Wilayah Harga: ${rab.zone_label}  |  Lembar 2/6")
 
     // Section 1: Jadwal Pintu & Jendela
     let y = top_y - 68.0
@@ -690,7 +690,7 @@ priv fn build_sheet3_mep_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 11.0, sb_x + 10.0, top_y - 17.0, "ORTHO MEP PLAN")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 6.8, sb_x + 10.0, top_y - 30.0, "LEMBAR 3/5 - DENAH KELISTRIKAN & PLUMBING")
+    pdf_text(mut s, "F1", 6.8, sb_x + 10.0, top_y - 30.0, "LEMBAR 3/6 - DENAH KELISTRIKAN & PLUMBING")
 
     let cy = top_y - 56.0
     s.push_str("0.06 0.08 0.12 rg\n")
@@ -861,7 +861,7 @@ priv fn build_sheet4_elevation_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 10.5, sb_x + 10.0, top_y - 17.0, "ORTHO ELEVATION")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 6.8, sb_x + 10.0, top_y - 30.0, "LEMBAR 4/5 - TAMPAK & POTONGAN")
+    pdf_text(mut s, "F1", 6.8, sb_x + 10.0, top_y - 30.0, "LEMBAR 4/6 - TAMPAK & POTONGAN")
 
     let cy = top_y - 58.0
     s.push_str("0.06 0.08 0.12 rg\n")
@@ -870,7 +870,8 @@ priv fn build_sheet4_elevation_stream(
     pdf_text(mut s, "F1", 7.6, sb_x + 10.0, cy - 18.0, "Profil Atap: ${elev.roof_style}")
     pdf_text(mut s, "F1", 7.6, sb_x + 10.0, cy - 32.0, "Jumlah Lantai: ${if doc.floors.len() > 1 { doc.floors.len() } else { 1 }} lantai")
     pdf_text(mut s, "F1", 7.6, sb_x + 10.0, cy - 46.0, "Potongan A-A: Y = ${format_mm_as_m(elev.section_aa.cut_y_mm)} m")
-    pdf_text(mut s, "F1", 7.6, sb_x + 10.0, cy - 60.0, "Skala Proporsional (Satuan m)")
+    pdf_text(mut s, "F1", 7.6, sb_x + 10.0, cy - 60.0, "Potongan B-B: X = ${format_mm_as_m(elev.section_bb.cut_y_mm)} m")
+    pdf_text(mut s, "F1", 7.6, sb_x + 10.0, cy - 74.0, "Skala Proporsional (Satuan m)")
 
     s.push_str("0.42 0.47 0.54 rg\n")
     pdf_text(mut s, "F1", 6.8, sb_x + 10.0, sb_y + 18.0, "Proyeksi otomatis dari Wall-Graph Ortho.")
@@ -1038,7 +1039,7 @@ priv fn build_sheet5_foundation_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 10.5, sb_x + 10.0, top_y - 17.0, "ORTHO FOUNDATION")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 6.5, sb_x + 10.0, top_y - 30.0, "LEMBAR 5/5 - DENAH FONDASI, SLOOF & GRID AS")
+    pdf_text(mut s, "F1", 6.5, sb_x + 10.0, top_y - 30.0, "LEMBAR 5/6 - DENAH FONDASI, SLOOF & GRID AS")
 
     let cy = top_y - 58.0
     s.push_str("0.06 0.08 0.12 rg\n")
@@ -1063,7 +1064,268 @@ priv fn build_sheet5_foundation_stream(
     std.bytes.Bytes.into_vec(move s)
 }
 
-/// Emit a complete 5-page PDF 1.7 vector blueprint package ("Paket Tukang")
+/// Build Sheet 6 content stream: Client Proposal, PBG Compliance Summary, Vector S-Curve,
+/// Recommended Payment Termins & Formal Sign-off Block.
+priv fn build_sheet6_proposal_stream(
+    doc: ortho_core.PlanDoc,
+    rooms: [ortho_core.RoomFace],
+    rab: ortho_rab.RabReport,
+    pw_pt: f64,
+    ph_pt: f64,
+) -> Vec<u8> {
+    let s = std.bytes.Bytes.with_capacity(16_384)
+    let margin = 10.0 * MM_TO_PT
+    let inner_w = pw_pt - 2.0 * margin
+    let top_y = ph_pt - margin
+
+    let pbg = ortho_lint.check_pbg(doc, rooms)
+    let sched = ortho_rab.build_schedule(rab)
+
+    // Outer double frame
+    s.push_str("0.07 0.09 0.15 RG 1.4 w\n")
+    pdf_rect(mut s, margin, margin, inner_w, ph_pt - 2.0 * margin, "S")
+    s.push_str("0.5 w\n")
+    pdf_rect(mut s, margin + 2.5, margin + 2.5, inner_w - 5.0, ph_pt - 2.0 * margin - 5.0, "S")
+
+    // Top Header Banner
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_rect(mut s, margin + 2.5, top_y - 44.0, inner_w - 5.0, 41.5, "f")
+    s.push_str("1 1 1 rg\n")
+    pdf_text(mut s, "F2", 12.5, margin + 16.0, top_y - 20.0, "ORTHO PROPOSAL - RINGKASAN PROYEK, PBG & KURVA-S")
+    let client = if doc.client_name.is_empty() { "-" } else { doc.client_name.clone() }
+    let arch = if doc.architect_name.is_empty() { "Ortho Studio" } else { doc.architect_name.clone() }
+    s.push_str("0.72 0.78 0.86 rg\n")
+    pdf_text(mut s, "F1", 8.0, margin + 16.0, top_y - 34.0, "Proyek: ${doc.title}  |  Klien: ${client}  |  Wilayah: ${rab.zone_label}  |  Lembar 6/6")
+
+    // Row 1: 4 Executive KPI Cards
+    let kpi_y = top_y - 106.0
+    let kpi_h = 52.0
+    let gap = 10.0
+    let card_w = (inner_w - 32.0 - 3.0 * gap) * 0.25
+    let c0_x = margin + 16.0
+
+    // Card 1: Total RAB
+    s.push_str("0.97 0.98 0.99 rg 0.78 0.82 0.86 RG 0.7 w\n")
+    pdf_rect(mut s, c0_x, kpi_y, card_w, kpi_h, "B")
+    s.push_str("0.40 0.45 0.52 rg\n")
+    pdf_text(mut s, "F2", 6.6, c0_x + 8.0, kpi_y + 39.0, "ESTIMASI TOTAL RAB")
+    s.push_str("0.06 0.45 0.42 rg\n")
+    pdf_text(mut s, "F2", 11.0, c0_x + 8.0, kpi_y + 22.0, rab.total_formatted)
+    s.push_str("0.32 0.37 0.44 rg\n")
+    pdf_text(mut s, "F1", 7.0, c0_x + 8.0, kpi_y + 9.0, "${rab.cost_per_m2_formatted}/m2")
+
+    // Card 2: Area & Stories
+    let c1_x = c0_x + card_w + gap
+    s.push_str("0.97 0.98 0.99 rg 0.78 0.82 0.86 RG 0.7 w\n")
+    pdf_rect(mut s, c1_x, kpi_y, card_w, kpi_h, "B")
+    s.push_str("0.40 0.45 0.52 rg\n")
+    pdf_text(mut s, "F2", 6.6, c1_x + 8.0, kpi_y + 39.0, "LUAS BANGUNAN / LAHAN")
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_text(mut s, "F2", 10.5, c1_x + 8.0, kpi_y + 22.0, "${ortho_rab.format_x100(rab.total_floor_m2_x100)} m2 (${rab.floor_count} Lt)")
+    s.push_str("0.32 0.37 0.44 rg\n")
+    pdf_text(mut s, "F1", 7.0, c1_x + 8.0, kpi_y + 9.0, "Lahan: ${ortho_rab.format_x100(pbg.lot_area_m2_x100)} m2")
+
+    // Card 3: Duration & Crew
+    let c2_x = c1_x + card_w + gap
+    s.push_str("0.97 0.98 0.99 rg 0.78 0.82 0.86 RG 0.7 w\n")
+    pdf_rect(mut s, c2_x, kpi_y, card_w, kpi_h, "B")
+    s.push_str("0.40 0.45 0.52 rg\n")
+    pdf_text(mut s, "F2", 6.6, c2_x + 8.0, kpi_y + 39.0, "ESTIMASI DURASI & TIM")
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_text(mut s, "F2", 10.5, c2_x + 8.0, kpi_y + 22.0, "${sched.total_weeks} Minggu (~${sched.estimated_months_x10 / 10}.${sched.estimated_months_x10 % 10} Bln)")
+    s.push_str("0.32 0.37 0.44 rg\n")
+    pdf_text(mut s, "F1", 6.7, c2_x + 8.0, kpi_y + 9.0, sched.recommended_crew)
+
+    // Card 4: PBG Status
+    let c3_x = c2_x + card_w + gap
+    s.push_str("0.97 0.98 0.99 rg 0.78 0.82 0.86 RG 0.7 w\n")
+    pdf_rect(mut s, c3_x, kpi_y, card_w, kpi_h, "B")
+    s.push_str("0.40 0.45 0.52 rg\n")
+    pdf_text(mut s, "F2", 6.6, c3_x + 8.0, kpi_y + 39.0, "AUDIT PBG / TATA RUANG")
+    if pbg.passed {
+        s.push_str("0.10 0.42 0.26 rg\n")
+        pdf_text(mut s, "F2", 10.5, c3_x + 8.0, kpi_y + 22.0, "LULUS PBG")
+    } else {
+        s.push_str("0.85 0.20 0.08 rg\n")
+        pdf_text(mut s, "F2", 10.5, c3_x + 8.0, kpi_y + 22.0, "CEK PBG (${pbg.issues.len()})")
+    }
+    s.push_str("0.32 0.37 0.44 rg\n")
+    pdf_text(mut s, "F1", 6.8, c3_x + 8.0, kpi_y + 9.0, "KDB ${pbg.kdb_pct_x10 / 10}.${pbg.kdb_pct_x10 % 10}% | KLB ${ortho_rab.format_x100(pbg.klb_x100)} | KDH ${pbg.kdh_pct_x10 / 10}.${pbg.kdh_pct_x10 % 10}%")
+
+    // Two-column main content area
+    let col_gap = 18.0
+    let left_x = margin + 16.0
+    let col_w = (inner_w - 32.0 - col_gap) * 0.5
+    let right_x = left_x + col_w + col_gap
+    let body_top = kpi_y - 18.0
+
+    // LEFT COLUMN SECTION 1: PBG Compliance Table
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_text(mut s, "F2", 9.0, left_x, body_top, "1. RINGKASAN KEPATUHAN PBG (KDB, KLB, KDH & GSB)")
+    let py = body_top - 16.0
+    s.push_str("0.93 0.95 0.97 rg\n")
+    pdf_rect(mut s, left_x, py - 4.0, col_w, 15.0, "f")
+    s.push_str("0.08 0.10 0.15 rg\n")
+    pdf_text(mut s, "F2", 7.2, left_x + 6.0, py + 1.0, "PARAMETER")
+    pdf_text(mut s, "F2", 7.2, left_x + 150.0, py + 1.0, "HASIL DESAIN")
+    pdf_text(mut s, "F2", 7.2, left_x + 240.0, py + 1.0, "BATAS PBG")
+    pdf_text(mut s, "F2", 7.2, left_x + 322.0, py + 1.0, "STATUS")
+    py -= 16.0
+
+    let pbg_rows: [(str, str, str, bool); 4] = [
+        ("KDB (Koef. Dasar Bangunan)", "${pbg.kdb_pct_x10 / 10}.${pbg.kdb_pct_x10 % 10}%", "<= ${pbg.limits.max_kdb_pct}%", pbg.kdb_ok),
+        ("KLB (Koef. Lantai Bangunan)", "${ortho_rab.format_x100(pbg.klb_x100)}", "<= ${ortho_rab.format_x100(pbg.limits.max_klb_x100)}", pbg.klb_ok),
+        ("KDH (Koef. Daerah Hijau)", "${pbg.kdh_pct_x10 / 10}.${pbg.kdh_pct_x10 % 10}%", ">= ${pbg.limits.min_kdh_pct}%", pbg.kdh_ok),
+        ("GSB (Garis Sempadan Depan)", "${format_mm_as_m(pbg.front_setback_mm)} m", ">= ${format_mm_as_m(pbg.limits.min_gsb_mm)} m", pbg.gsb_ok),
+    ]
+    for ri in 0..4u64 {
+        let (lbl, val, lim_s, ok) = pbg_rows[ri]
+        s.push_str("0.15 0.18 0.24 rg\n")
+        pdf_text(mut s, "F1", 7.4, left_x + 6.0, py, lbl)
+        pdf_text(mut s, "F2", 7.4, left_x + 150.0, py, val)
+        pdf_text(mut s, "F1", 7.4, left_x + 240.0, py, lim_s)
+        if ok {
+            s.push_str("0.10 0.42 0.26 rg\n")
+            pdf_text(mut s, "F2", 7.4, left_x + 322.0, py, "OK")
+        } else {
+            s.push_str("0.85 0.20 0.08 rg\n")
+            pdf_text(mut s, "F2", 7.4, left_x + 322.0, py, "CEK")
+        }
+        s.push_str("0.88 0.90 0.92 RG 0.35 w\n")
+        pdf_line(mut s, left_x, py - 3.5, left_x + col_w, py - 3.5)
+        py -= 14.5
+    }
+
+    // LEFT COLUMN SECTION 2: Payment Termin Schedule (30 / 35 / 30 / 5)
+    let ty = py - 14.0
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_text(mut s, "F2", 9.0, left_x, ty, "2. REKOMENDASI TERMIN PEMBAYARAN (4 TAHAP)")
+    ty -= 16.0
+    s.push_str("0.93 0.95 0.97 rg\n")
+    pdf_rect(mut s, left_x, ty - 4.0, col_w, 15.0, "f")
+    s.push_str("0.08 0.10 0.15 rg\n")
+    pdf_text(mut s, "F2", 7.2, left_x + 6.0, ty + 1.0, "TERMIN")
+    pdf_text(mut s, "F2", 7.2, left_x + 160.0, ty + 1.0, "TARGET")
+    pdf_text(mut s, "F2", 7.2, left_x + 250.0, ty + 1.0, "NILAI PEMBAYARAN")
+    ty -= 16.0
+
+    let t1_idr = (rab.total_idr * 30) / 100
+    let t2_idr = (rab.total_idr * 35) / 100
+    let t3_idr = (rab.total_idr * 30) / 100
+    let t4_idr = rab.total_idr - t1_idr - t2_idr - t3_idr
+    let w30: u64 = 3
+    let w65: u64 = (sched.total_weeks * 65 + 50) / 100
+    for pt in sched.scurve {
+        if pt.cumulative_pct_x10 >= 300 && w30 == 3 { w30 = pt.week }
+        if pt.cumulative_pct_x10 >= 650 && w65 > pt.week { w65 = pt.week }
+    }
+    let termin_rows: [(str, str, i64); 4] = [
+        ("Termin 1 - Uang Muka (30%)", "Minggu 1", t1_idr),
+        ("Termin 2 - Progres Struktur (35%)", "Minggu ${w30}", t2_idr),
+        ("Termin 3 - Atap & MEP (30%)", "Minggu ${w65}", t3_idr),
+        ("Termin 4 - Retensi BAST (5%)", "Minggu ${sched.total_weeks}", t4_idr),
+    ]
+    for ti in 0..4u64 {
+        let (tlbl, twk, tidr) = termin_rows[ti]
+        s.push_str("0.15 0.18 0.24 rg\n")
+        pdf_text(mut s, "F1", 7.4, left_x + 6.0, ty, tlbl)
+        pdf_text(mut s, "F1", 7.4, left_x + 160.0, ty, twk)
+        pdf_text(mut s, "F2", 7.6, left_x + 250.0, ty, ortho_rab.format_idr(tidr))
+        s.push_str("0.88 0.90 0.92 RG 0.35 w\n")
+        pdf_line(mut s, left_x, ty - 3.5, left_x + col_w, ty - 3.5)
+        ty -= 15.0
+    }
+
+    // RIGHT COLUMN SECTION 3: Vector S-Curve Chart (Kurva-S)
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_text(mut s, "F2", 9.0, right_x, body_top, "3. GRAFIK KURVA-S (BOBOT KUMULATIF MINGGUAN)")
+    let ch_x = right_x
+    let ch_y = body_top - 118.0
+    let ch_w = col_w
+    let ch_h = 104.0
+    s.push_str("0.98 0.99 1.00 rg 0.78 0.82 0.86 RG 0.6 w\n")
+    pdf_rect(mut s, ch_x, ch_y, ch_w, ch_h, "B")
+
+    let gx0 = ch_x + 28.0
+    let gy0 = ch_y + 18.0
+    let gw = ch_w - 40.0
+    let gh = ch_h - 30.0
+    // Horizontal percentage grid lines (0, 25, 50, 75, 100%)
+    for gi in 0..5u64 {
+        let pct = gi * 25
+        let ly = gy0 + (pct.to_f64() / 100.0) * gh
+        s.push_str("0.84 0.87 0.90 RG 0.35 w [2 2] 0 d\n")
+        pdf_line(mut s, gx0, ly, gx0 + gw, ly)
+        s.push_str("[] 0 d 0.42 0.46 0.52 rg\n")
+        pdf_text(mut s, "F1", 5.8, ch_x + 5.0, ly - 2.0, "${pct}%")
+    }
+    let nw = std.num.max<u64>(1, sched.scurve.len())
+    // Cumulative S-Curve vector polyline
+    s.push_str("0.88 0.20 0.07 RG 1.6 w\n")
+    pdf_pt(mut s, gx0); s.push_byte(' '); pdf_pt(mut s, gy0); s.push_str(" m ")
+    for idx in 0..sched.scurve.len() {
+        let pt = sched.scurve[idx]
+        let px = gx0 + ((idx + 1).to_f64() / nw.to_f64()) * gw
+        let py_pt = gy0 + (pt.cumulative_pct_x10.to_f64() / 1000.0) * gh
+        pdf_pt(mut s, px); s.push_byte(' '); pdf_pt(mut s, py_pt); s.push_str(" l ")
+    }
+    s.push_str("S\n")
+    // Week tick labels
+    s.push_str("0.42 0.46 0.52 rg\n")
+    pdf_text(mut s, "F1", 6.0, gx0 - 2.0, ch_y + 5.0, "M1")
+    pdf_text(mut s, "F1", 6.0, gx0 + gw * 0.5 - 6.0, ch_y + 5.0, "M${(nw + 1) / 2}")
+    pdf_text(mut s, "F1", 6.0, gx0 + gw - 12.0, ch_y + 5.0, "M${nw}")
+
+    // RIGHT COLUMN SECTION 4: 7-Phase Construction Schedule Table
+    let sy = ch_y - 16.0
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_text(mut s, "F2", 9.0, right_x, sy, "4. TAHAPAN PELAKSANAAN (${sched.total_weeks} MINGGU)")
+    sy -= 14.0
+    s.push_str("0.93 0.95 0.97 rg\n")
+    pdf_rect(mut s, right_x, sy - 3.0, col_w, 13.0, "f")
+    s.push_str("0.08 0.10 0.15 rg\n")
+    pdf_text(mut s, "F2", 6.8, right_x + 4.0, sy + 1.0, "TAHAP PEKERJAAN")
+    pdf_text(mut s, "F2", 6.8, right_x + 212.0, sy + 1.0, "JADWAL")
+    pdf_text(mut s, "F2", 6.8, right_x + 262.0, sy + 1.0, "BOBOT")
+    pdf_text(mut s, "F2", 6.8, right_x + 302.0, sy + 1.0, "BIAYA")
+    sy -= 13.0
+    for tk in sched.tasks {
+        if sy < margin + 102.0 { break }
+        s.push_str("0.15 0.18 0.24 rg\n")
+        pdf_text(mut s, "F1", 6.6, right_x + 4.0, sy, "${tk.code}. ${tk.name}")
+        pdf_text(mut s, "F1", 6.6, right_x + 212.0, sy, "M${tk.start_week}-M${tk.end_week}")
+        pdf_text(mut s, "F2", 6.6, right_x + 262.0, sy, "${tk.weight_pct_x10 / 10}.${tk.weight_pct_x10 % 10}%")
+        pdf_text(mut s, "F2", 6.6, right_x + 302.0, sy, tk.cost_formatted)
+        s.push_str("0.88 0.90 0.92 RG 0.3 w\n")
+        pdf_line(mut s, right_x, sy - 2.5, right_x + col_w, sy - 2.5)
+        sy -= 11.5
+    }
+
+    // Bottom Formal Client / Contractor Approval Signature Block
+    let sig_y = margin + 20.0
+    let sig_h = 68.0
+    s.push_str("0.98 0.99 1.00 rg 0.72 0.76 0.80 RG 0.7 w\n")
+    pdf_rect(mut s, left_x, sig_y, col_w, sig_h, "B")
+    pdf_rect(mut s, right_x, sig_y, col_w, sig_h, "B")
+
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_text(mut s, "F2", 7.4, left_x + 10.0, sig_y + 54.0, "DISETUJUI OLEH (PEMILIK / KLIEN)")
+    pdf_text(mut s, "F2", 7.4, right_x + 10.0, sig_y + 54.0, "DISIAPKAN OLEH (PERANCANG / KONTRAKTOR)")
+
+    s.push_str("0.55 0.60 0.66 RG 0.5 w [3 2] 0 d\n")
+    pdf_line(mut s, left_x + 10.0, sig_y + 22.0, left_x + 190.0, sig_y + 22.0)
+    pdf_line(mut s, right_x + 10.0, sig_y + 22.0, right_x + 190.0, sig_y + 22.0)
+    s.push_str("[] 0 d 0.18 0.22 0.28 rg\n")
+    pdf_text(mut s, "F2", 7.4, left_x + 10.0, sig_y + 9.0, "Nama: ${client}   |   Tanggal: ____/____/20__")
+    pdf_text(mut s, "F2", 7.4, right_x + 10.0, sig_y + 9.0, "Nama: ${arch}   |   Tanggal: ____/____/20__")
+
+    s.push_str("0.42 0.47 0.54 rg\n")
+    pdf_text(mut s, "F1", 6.4, left_x, margin + 8.0, "Dokumen proposal & paket gambar kerja 6 lembar dihasilkan otomatis dari model Wall-Graph Ortho (Exact Decimal RAB).")
+
+    std.bytes.Bytes.into_vec(move s)
+}
+
+/// Emit a complete 6-page PDF 1.7 vector blueprint & client proposal package ("Paket Tukang")
 /// compressed with `FlateDecode` (`std.compress.deflate`).
 pub fn export_pdf(
     doc: ortho_core.PlanDoc,
@@ -1080,13 +1342,15 @@ pub fn export_pdf(
     let raw_s3 = build_sheet3_mep_stream(doc, rooms, pw, ph)
     let raw_s4 = build_sheet4_elevation_stream(doc, pw, ph)
     let raw_s5 = build_sheet5_foundation_stream(doc, pw, ph)
+    let raw_s6 = build_sheet6_proposal_stream(doc, rooms, rab, pw, ph)
     let z1 = std.compress.deflate.deflate_zlib_level(raw_s1.view_of(), 6u8)
     let z2 = std.compress.deflate.deflate_zlib_level(raw_s2.view_of(), 6u8)
     let z3 = std.compress.deflate.deflate_zlib_level(raw_s3.view_of(), 6u8)
     let z4 = std.compress.deflate.deflate_zlib_level(raw_s4.view_of(), 6u8)
     let z5 = std.compress.deflate.deflate_zlib_level(raw_s5.view_of(), 6u8)
+    let z6 = std.compress.deflate.deflate_zlib_level(raw_s6.view_of(), 6u8)
 
-    let out = std.bytes.Bytes.with_capacity(z1.len() + z2.len() + z3.len() + z4.len() + z5.len() + 4096)
+    let out = std.bytes.Bytes.with_capacity(z1.len() + z2.len() + z3.len() + z4.len() + z5.len() + z6.len() + 4096)
     let offsets: Vec<u64> = []
     offsets.push(0) // obj 0 free
 
@@ -1098,9 +1362,9 @@ pub fn export_pdf(
     offsets.push(out.len())
     out.push_str("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
 
-    // Obj 2: Pages (5 sheets)
+    // Obj 2: Pages (6 sheets)
     offsets.push(out.len())
-    out.push_str("2 0 obj\n<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R 11 0 R 13 0 R] /Count 5 >>\nendobj\n")
+    out.push_str("2 0 obj\n<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R 11 0 R 13 0 R 15 0 R] /Count 6 >>\nendobj\n")
 
     // Obj 3: Font F1 (Helvetica)
     offsets.push(out.len())
@@ -1168,6 +1432,18 @@ pub fn export_pdf(
     offsets.push(out.len())
     out.push_str("14 0 obj\n<< /Length ${z5.len()} /Filter /FlateDecode >>\nstream\n")
     out.push_bytes(z5.view_of())
+    out.push_str("\nendstream\nendobj\n")
+
+    // Obj 15: Page 6 (Client Proposal, PBG Summary, Vector S-Curve & Sign-off)
+    offsets.push(out.len())
+    out.push_str("15 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ")
+    pdf_pt(mut out, pw); out.push_byte(' '); pdf_pt(mut out, ph)
+    out.push_str("] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 16 0 R >>\nendobj\n")
+
+    // Obj 16: Content Stream 6 (FlateDecode)
+    offsets.push(out.len())
+    out.push_str("16 0 obj\n<< /Length ${z6.len()} /Filter /FlateDecode >>\nstream\n")
+    out.push_bytes(z6.view_of())
     out.push_str("\nendstream\nendobj\n")
 
     // Classic xref table

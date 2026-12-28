@@ -4044,6 +4044,7 @@ function bindEvents() {
     downloadBlob(csv, "ortho-jadwal-kurva-s.csv", "text/csv;charset=utf-8")
     setFeedback(`Kurva-S CSV selesai (${(csv.length / 1024).toFixed(1)} KB) — siap buka di Excel/Sheets.`)
   }
+  $("btn-export-proposal-pdf").onclick = () => triggerExportPdf("A4")
   $("btn-reset-prices").onclick = () => runCmd("ClearPriceOverrides")
 
   // RAB A/B Comparison Baseline controls

@@ -170,12 +170,12 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Perluasan `elevation.blood` ke 6 proyeksi (Tampak Depan, Belakang, Samping Kiri, Samping Kanan + Potongan A–A horizontal & Potongan B–B vertikal) + tampilan grid `4 Tampak Penuh (2×2)` & `Potongan A–A + B–B` di mode `TAMPAK` + garis penanda potongan `A–A` & `B–B` di Denah 2D.
 
 ### #025 — Milestone 6.3: Paket Tukang PDF 6 Lembar & Proposal Penawaran Klien
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Upgrade PDF 1.7 ke **6 Lembar** (*Lembar 6/6: Proposal Proyek, Kurva-S, Rekomendasi Termin, Status PBG & Kolom Tanda Tangan*) + tombol ekspor **Proposal Klien**.
+  - [x] Upgrade PDF 1.7 ke **6 Lembar** (*Lembar 6/6: ORTHO PROPOSAL — 4 kartu KPI, Ringkasan PBG KDB/KLB/KDH/GSB, Grafik Kurva-S Vektor, Rekomendasi Termin 30/35/30/5%, Tabel 7 Tahap, & Blok Tanda Tangan Klien/Perancang*) + tombol **`Proposal PDF`** di tab `Jadwal` + uji ekstraksi `pkg/pdf` & verifikasi visual sampel 6 lembar.
 
 ### #026 — Milestone 7.1: Multi-Proyek Workspace Manager, Riwayat Revisi & Modul Kustom
-- **Status:** Planned
+- **Status:** In Progress
 - **Target:**
   - [ ] Manajer banyak proyek lokal (`IndexedDB` / `localStorage`) dengan daftar proyek, duplikat, snapshot revisi (`Rev 1 / Rev 2 / Final`), dan **Simpan Seleksi sebagai Modul Kustom**.
 
