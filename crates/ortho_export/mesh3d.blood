@@ -59,6 +59,16 @@ priv fn push_quad(mut m: MeshPart, a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
     push_tri(mut m, a, c, d)
 }
 
+/// Push a horizontal triangle guaranteed to face upward (+Y) regardless of 2D polygon winding.
+priv fn push_up_tri(mut m: MeshPart, a: Vec3, b: Vec3, c: Vec3) {
+    let ny = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z)
+    if ny >= 0.0 {
+        push_tri(mut m, a, b, c)
+    } else {
+        push_tri(mut m, a, c, b)
+    }
+}
+
 /// Push a smooth-shaded tapered vertical cylinder (for organic tree trunks, branches, & pillars).
 priv fn push_cylinder_mm(
     mut m: MeshPart,
@@ -1076,27 +1086,96 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
             push_fixture_3d(mut m_wood, mut m_frames, mut m_fabric, mut m_ceramic, mut m_glass, mut m_stone, mut m_water, f, z0)
         }
 
-        // True Split-Level Floor Plinths for rooms with non-zero elevation_mm!
+        // True Split-Level Floor Plinths, Per-Room 3D Floor Finishes & Recessed Drop Ceiling + 3000K LED Cove (#061)!
+        let ceil_z = z0 + story_h - 155.0
         let story_rooms = ortho_geom.detect_rooms(d)
         for sr in story_rooms {
-            if sr.elevation_mm > 10 && sr.polygon.len() >= 3 {
-                let rx0 = sr.polygon[0].x.to_f64(); let rx1 = rx0
-                let ry0 = sr.polygon[0].y.to_f64(); let ry1 = ry0
-                for pt in sr.polygon {
-                    let px = pt.x.to_f64(); let py = pt.y.to_f64()
-                    if px < rx0 { rx0 = px }; if px > rx1 { rx1 = px }
-                    if py < ry0 { ry0 = py }; if py > ry1 { ry1 = py }
-                }
+            if sr.polygon.len() < 3 { continue }
+            let rx0 = sr.polygon[0].x.to_f64(); let rx1 = rx0
+            let ry0 = sr.polygon[0].y.to_f64(); let ry1 = ry0
+            for pt in sr.polygon {
+                let px = pt.x.to_f64(); let py = pt.y.to_f64()
+                if px < rx0 { rx0 = px }; if px > rx1 { rx1 = px }
+                if py < ry0 { ry0 = py }; if py > ry1 { ry1 = py }
+            }
+            let rw = rx1 - rx0
+            let rd = ry1 - ry0
+
+            // 1. Split-level elevated plinth
+            if sr.elevation_mm > 10 {
                 if sr.floor_sku == "floor_parket_oak" {
                     push_aabb_mm(mut m_wood, rx0 + 75.0, ry0 + 75.0, rx1 - 75.0, ry1 - 75.0, z0, z0 + sr.elevation_mm.to_f64())
                 } else {
                     push_aabb_mm(mut m_slabs, rx0 + 75.0, ry0 + 75.0, rx1 - 75.0, ry1 - 75.0, z0, z0 + sr.elevation_mm.to_f64())
                 }
             }
+
+            // 2. Per-room live 3D floor finish veneer (works freely regardless of furniture/red-green zones!)
+            let custom_floor = sr.floor_sku == "floor_parket_oak"
+                || sr.floor_sku == "floor_paving"
+                || sr.floor_sku == "floor_rumput"
+                || sr.floor_sku == "floor_keramik_30"
+            if custom_floor {
+                let z_ven = z0 + sr.elevation_mm.to_f64() + 10.0
+                let c_v = mm_to_gltf(sr.centroid.x.to_f64(), sr.centroid.y.to_f64(), z_ven)
+                let plen = sr.polygon.len()
+                for pi in 0..plen {
+                    let pj = if pi + 1 < plen { pi + 1 } else { 0 }
+                    let p0 = mm_to_gltf(sr.polygon[pi].x.to_f64(), sr.polygon[pi].y.to_f64(), z_ven)
+                    let p1 = mm_to_gltf(sr.polygon[pj].x.to_f64(), sr.polygon[pj].y.to_f64(), z_ven)
+                    if sr.floor_sku == "floor_parket_oak" {
+                        push_up_tri(mut m_wood, c_v, p0, p1)
+                    } else if sr.floor_sku == "floor_paving" {
+                        push_up_tri(mut m_stone, c_v, p0, p1)
+                    } else if sr.floor_sku == "floor_rumput" {
+                        push_up_tri(mut m_lawn, c_v, p0, p1)
+                    } else {
+                        push_up_tri(mut m_ceramic, c_v, p0, p1)
+                    }
+                }
+            }
+
+            // 3. Recessed Architectural Gypsum Drop Ceiling Perimeter Soffit + Warm 3000K Emissive LED Cove (#061)
+            // Uses open visible-only quads (12 quads/room) for razor-thin GLB size with zero hidden back-faces!
+            let is_habitable = !sr.is_exterior
+                && sr.floor_sku != "floor_void"
+                && sr.floor_sku != "floor_paving"
+                && sr.floor_sku != "floor_rumput"
+                && sr.area_mm2 >= 6_000_000
+                && rw >= 2200.0
+                && rd >= 2200.0
+                && sr.area_mm2.to_f64() >= rw * rd * 0.78
+            if is_habitable {
+                let ix0 = rx0 + 85.0; let ix1 = rx1 - 85.0
+                let iy0 = ry0 + 85.0; let iy1 = ry1 - 85.0
+                let sw: f64 = 380.0
+                let tx0 = ix0 + sw; let tx1 = ix1 - sw
+                let ty0 = iy0 + sw; let ty1 = iy1 - sw
+                let dz0 = ceil_z - 135.0
+                let dz1 = ceil_z + 5.0
+                // 4 downward-facing (-Y) gypsum soffit bands
+                push_quad(mut m_walls, mm_to_gltf(ix0, iy0, dz0), mm_to_gltf(ix0, ty0, dz0), mm_to_gltf(ix1, ty0, dz0), mm_to_gltf(ix1, iy0, dz0))
+                push_quad(mut m_walls, mm_to_gltf(ix0, ty1, dz0), mm_to_gltf(ix0, iy1, dz0), mm_to_gltf(ix1, iy1, dz0), mm_to_gltf(ix1, ty1, dz0))
+                push_quad(mut m_walls, mm_to_gltf(ix0, ty0, dz0), mm_to_gltf(ix0, ty1, dz0), mm_to_gltf(tx0, ty1, dz0), mm_to_gltf(tx0, ty0, dz0))
+                push_quad(mut m_walls, mm_to_gltf(tx1, ty0, dz0), mm_to_gltf(tx1, ty1, dz0), mm_to_gltf(ix1, ty1, dz0), mm_to_gltf(ix1, ty0, dz0))
+                // 4 inward-facing tray vertical riser walls
+                push_quad(mut m_walls, mm_to_gltf(tx1, ty0, dz0), mm_to_gltf(tx0, ty0, dz0), mm_to_gltf(tx0, ty0, dz1), mm_to_gltf(tx1, ty0, dz1))
+                push_quad(mut m_walls, mm_to_gltf(tx0, ty1, dz0), mm_to_gltf(tx1, ty1, dz0), mm_to_gltf(tx1, ty1, dz1), mm_to_gltf(tx0, ty1, dz1))
+                push_quad(mut m_walls, mm_to_gltf(tx0, ty0, dz0), mm_to_gltf(tx0, ty1, dz0), mm_to_gltf(tx0, ty1, dz1), mm_to_gltf(tx0, ty0, dz1))
+                push_quad(mut m_walls, mm_to_gltf(tx1, ty1, dz0), mm_to_gltf(tx1, ty0, dz0), mm_to_gltf(tx1, ty0, dz1), mm_to_gltf(tx1, ty1, dz1))
+                // 4 recessed warm 3000K LED cove strips tucked 6mm inside the tray lip
+                let lz0 = ceil_z - 88.0
+                let lz1 = ceil_z - 52.0
+                let lx0 = tx0 + 6.0; let lx1 = tx1 - 6.0
+                let ly0 = ty0 + 6.0; let ly1 = ty1 - 6.0
+                push_quad(mut m_lamp, mm_to_gltf(lx1, ly0, lz0), mm_to_gltf(lx0, ly0, lz0), mm_to_gltf(lx0, ly0, lz1), mm_to_gltf(lx1, ly0, lz1))
+                push_quad(mut m_lamp, mm_to_gltf(lx0, ly1, lz0), mm_to_gltf(lx1, ly1, lz0), mm_to_gltf(lx1, ly1, lz1), mm_to_gltf(lx0, ly1, lz1))
+                push_quad(mut m_lamp, mm_to_gltf(lx0, ly0, lz0), mm_to_gltf(lx0, ly1, lz0), mm_to_gltf(lx0, ly1, lz1), mm_to_gltf(lx0, ly0, lz1))
+                push_quad(mut m_lamp, mm_to_gltf(lx1, ly1, lz0), mm_to_gltf(lx1, ly0, lz0), mm_to_gltf(lx1, ly0, lz1), mm_to_gltf(lx1, ly1, lz1))
+            }
         }
 
         // Recessed Warm LED Ceiling Downlights directly from MEP LightPoints!
-        let ceil_z = z0 + story_h - 155.0
         for mn in d.mep_nodes {
             if mn.kind is .LightPoint {
                 let lx = mn.pos.x.to_f64()
@@ -1424,7 +1503,7 @@ priv fn encode_glb_parts(doc: ortho_core.PlanDoc, parts: Vec<MeshPart>) -> Vec<u
     }
 
     let json = std.bytes.Bytes.with_capacity(12_288)
-    json.push_str("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Ortho CAD v3.0 Studio Pro (Blood)\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"name\":\"OrthoBuilding\",\"mesh\":0}],\"materials\":[")
+    json.push_str("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Ortho v4.1.0 Studio Pro (Blood)\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"name\":\"OrthoBuilding\",\"mesh\":0}],\"materials\":[")
     json.push_str("{\"name\":\"Walls\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.94,0.92,0.89,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.86}},")
     json.push_str("{\"name\":\"Columns\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.86,0.84,0.80,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.82}},")
     json.push_str("{\"name\":\"Slabs\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.82,0.81,0.78,1.0],\"metallicFactor\":0.02,\"roughnessFactor\":0.42}},")

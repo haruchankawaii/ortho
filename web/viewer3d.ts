@@ -310,6 +310,7 @@ const PBR_FS = `
   uniform float uDarkMode;
   uniform float uStudioMode;
   uniform float uClayMode;
+  uniform float uCeilingMode;
   uniform float uTime;
   uniform sampler2D uShadowMap;
   uniform float uShadowEnabled;
@@ -383,30 +384,40 @@ const PBR_FS = `
     int mid = int(uMatId + 0.5);
 
     if (mid == 0) {
-      // Walls: fine tactile stucco plaster micro-bump + soft story floor/soffit contact AO
-      float g0 = vnoise(triUv * 22.0);
-      float gx = vnoise(triUv * 22.0 + vec2(0.08, 0.0)) - g0;
-      float gy = vnoise(triUv * 22.0 + vec2(0.0, 0.08)) - g0;
-      N = normalize(N + vec3(gx, gy, gx) * 0.14);
-      float grain = g0 * 0.04 + vnoise(triUv * 5.5) * 0.03;
-      albedo *= (0.96 + grain);
-      float storyY = fract(max(wp.y, 0.0) / 3.2);
-      float floorAo = mix(0.84, 1.0, smoothstep(0.0, 0.12, storyY));
-      float ceilAo = mix(0.89, 1.0, smoothstep(1.0, 0.91, storyY));
-      albedo *= floorAo * ceilAo;
+      // Walls & Architectural Ceilings (Gypsum Drop Ceiling or Warm Teak Wood Plank Ceiling!)
+      if (N.y < -0.65 && wp.y > 2.2 && uCeilingMode > 0.5 && uCeilingMode < 1.5) {
+        // Warm Teak Wood Slat Ceiling (RCP Kayu Jati)
+        float cg = sin(wp.x * 34.0 + vnoise(wp.xz * 7.5) * 3.6) * 0.5 + 0.5;
+        float cp = fract(wp.x * 8.0);
+        float cplank = smoothstep(0.0, 0.08, cp) * smoothstep(0.0, 0.08, 1.0 - cp);
+        albedo = vec3(0.32, 0.175, 0.088) * mix(0.76, 1.08, cg * 0.55 + 0.45) * mix(0.64, 1.0, cplank);
+        rough = mix(0.56, 0.34, cg);
+      } else {
+        // Fine tactile stucco plaster micro-bump + soft story floor/soffit contact AO
+        float g0 = vnoise(triUv * 22.0);
+        float gx = vnoise(triUv * 22.0 + vec2(0.08, 0.0)) - g0;
+        float gy = vnoise(triUv * 22.0 + vec2(0.0, 0.08)) - g0;
+        N = normalize(N + vec3(gx, gy, gx) * 0.14);
+        float grain = g0 * 0.04 + vnoise(triUv * 5.5) * 0.03;
+        albedo *= (N.y < -0.65 ? 1.02 : (0.96 + grain));
+        float storyY = fract(max(wp.y, 0.0) / 3.2);
+        float floorAo = mix(0.82, 1.0, smoothstep(0.0, 0.12, storyY));
+        float ceilAo = mix(0.88, 1.0, smoothstep(1.0, 0.90, storyY));
+        albedo *= floorAo * ceilAo;
+      }
     } else if (mid == 1) {
       // Architectural Concrete Piers: board-formed concrete micro-grain
       float c = vnoise(triUv * 14.0) * 0.07 + vnoise(triUv * 3.5) * 0.04;
       albedo *= (0.93 + c);
     } else if (mid == 2) {
-      // Slabs: 60x60cm polished Granit Tile grid with tactile grout recess & glossy sheen
+      // Slabs: 60x60cm polished Granit Tile grid with tactile grout recess & glossy mirror-sheen
       vec2 tileUv = fract(wp.xz / 0.60);
       float groutX = smoothstep(0.0, 0.018, tileUv.x) * smoothstep(0.0, 0.018, 1.0 - tileUv.x);
       float groutZ = smoothstep(0.0, 0.018, tileUv.y) * smoothstep(0.0, 0.018, 1.0 - tileUv.y);
       float grout = groutX * groutZ;
       float vein = vnoise(wp.xz * 4.5 + vnoise(wp.xz * 2.2) * 1.4);
-      albedo *= mix(0.72, 0.94 + vein * 0.10, grout);
-      rough = mix(0.78, 0.24, grout);
+      albedo *= mix(0.70, 0.94 + vein * 0.10, grout);
+      rough = mix(0.76, 0.16, grout);
     } else if (mid == 4) {
       // Roof: sculpted ceramic/metal genteng tile courses with realistic 3D normal bump!
       float rib = sin(wp.x * 28.0);
@@ -418,13 +429,13 @@ const PBR_FS = `
       N = normalize(N + vec3(ribSlope * 0.22, 0.0, (course - 0.5) * 0.18));
       rough = 0.44;
     } else if (mid == 5) {
-      // Wood: tactile teak wood grain + deep plank seam bump
+      // Wood: tactile teak wood grain + satin clearcoat + deep plank seam bump
       float g = sin(triUv.x * 32.0 + vnoise(triUv * 8.0) * 4.2) * 0.5 + 0.5;
       float pf = fract(triUv.x * 7.5);
       float plank = smoothstep(0.0, 0.06, pf) * smoothstep(0.0, 0.06, 1.0 - pf);
       albedo *= mix(0.76, 1.08, g * 0.6 + 0.4) * mix(0.70, 1.0, plank);
       N = normalize(N + vec3((pf - 0.5) * (1.0 - plank) * 0.45, 0.0, (g - 0.5) * 0.08));
-      rough = mix(0.66, 0.38, g);
+      rough = mix(0.60, 0.30, g);
     } else if (mid == 7) {
       float wv = (sin(triUv.x * 90.0) * sin(triUv.y * 90.0)) * 0.035;
       albedo *= (0.96 + wv + vnoise(triUv * 8.0) * 0.05);
@@ -514,15 +525,19 @@ const PBR_FS = `
       gl_FragColor = vec4(pow(aces(wCol), vec3(1.0 / 2.2)), 0.84);
       return;
     } else if (mid == 15) {
-      // Warm 3000K Architectural Recessed LED Ceiling Downlight
-      vec3 ledCol = vec3(1.0, 0.90, 0.70) * (1.35 + uLightBoost * 3.8);
+      // Warm 3000K Architectural Recessed LED Ceiling Downlights & Drop-Ceiling Cove Strips (#061)
+      vec3 ledCol = uCeilingMode > 1.5
+        ? vec3(1.0, 0.95, 0.88) * (1.12 + uLightBoost * 2.4)
+        : vec3(1.0, 0.89, 0.66) * (1.42 + uLightBoost * 4.2);
       gl_FragColor = vec4(pow(aces(ledCol), vec3(1.0 / 2.2)), 1.0);
       return;
     } else if (mid == 90) {
-      // Curated 1:1 Blender PBR Asset: glTF baseColorFactor is already linear RGB!
+      // Curated 1:1 Blender PBR Asset: glTF baseColorFactor is linear RGB + grounded floor contact AO!
       albedo = uColor.rgb;
       float micro = vnoise(triUv * 18.0) * 0.04;
-      albedo *= (0.98 + micro);
+      float objFloorY = fract(max(wp.y, 0.0) / 3.2);
+      float contactAo = mix(0.78, 1.0, smoothstep(0.0, 0.055, objFloorY));
+      albedo *= (0.98 + micro) * contactAo;
     } else if (mid == 91) {
       // Emissive Blender Asset Material (pendant lamp bulb / vehicle headlights)
       vec3 emCol = max(uColor.rgb, vec3(1.0, 0.90, 0.72)) * (1.2 + uLightBoost * 2.6);
@@ -606,15 +621,17 @@ const PBR_FS = `
     }
     vec3 amb = albedo * mix(gndAmb, skyAmb, hemi) * 0.68 * (1.0 - metal * 0.55);
 
-    // Subtle specular sky reflection on glossy floors & metal frames
+    // Glossy Fresnel sky/room reflection on polished granite, satin wood & metal frames (#061)
     vec3 R = reflect(-V, N);
     vec3 envRefl = mix(gndAmb, skyAmb, clamp(0.5 + 0.5 * R.y, 0.0, 1.0));
-    amb += envRefl * F0 * (1.0 - rough) * 0.55;
+    vec3 Fenv = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - ndv, 4.0);
+    amb += envRefl * Fenv * (1.0 - rough) * 0.72;
 
-    // Real-time Interior MEP Warm Point Lights (3000K warm-white glow at dusk/night with smooth radial fade!)
+    // Real-time Interior MEP Warm Point Lights (3000K diffuse + glossy floor/furniture specular!)
     vec3 interiorLit = vec3(0.0);
     if (uLightBoost > 0.01) {
-      vec3 warmCol = vec3(1.0, 0.74, 0.42) * (1.85 * uLightBoost);
+      vec3 warmCol = vec3(1.0, 0.74, 0.42) * (1.92 * uLightBoost);
+      float specPow = mix(10.0, 72.0, clamp(1.0 - rough, 0.0, 1.0));
       for (int i = 0; i < 12; i++) {
         if (i >= uPointLightCount) break;
         vec3 toL = uPointLights[i] - wp;
@@ -625,7 +642,9 @@ const PBR_FS = `
         float pNdl = max(dot(N, pDir), 0.10);
         float smoothCut = smoothstep(36.0, 6.0, d2);
         float atten = smoothCut / (1.0 + 0.45 * dist + 0.24 * d2);
-        interiorLit += albedo * warmCol * pNdl * atten;
+        vec3 pH = normalize(pDir + V);
+        float pSpec = pow(max(dot(N, pH), 0.0), specPow) * (1.0 - rough) * 0.45;
+        interiorLit += (albedo * pNdl + vec3(pSpec)) * warmCol * atten;
       }
     }
 
@@ -778,6 +797,7 @@ export class OrthoViewer3D {
   public darkMode = false
   public envPreset: "garden" | "studio" = "garden"
   public clayMode = false
+  public ceilingStyle: "drop_cove" | "wood" | "flat" = "drop_cove"
   public frameColor: [number, number, number] | null = null
   public sectionClipY = 99.0  // Live 3D Section Box height clip (m)
   public sectionClipX = 99.0  // Live 3D Section Box X clip (m)
@@ -1729,6 +1749,10 @@ export class OrthoViewer3D {
     gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uDarkMode"), this.darkMode ? 1.0 : 0.0)
     gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uStudioMode"), studioF)
     gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uClayMode"), this.clayMode ? 1.0 : 0.0)
+    gl.uniform1f(
+      gl.getUniformLocation(this.pbrProg, "uCeilingMode"),
+      this.ceilingStyle === "wood" ? 1.0 : this.ceilingStyle === "flat" ? 2.0 : 0.0,
+    )
     gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uTime"), (performance.now() * 0.001) % 628.0)
 
     if (this.shadowTex) {

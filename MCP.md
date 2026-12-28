@@ -1,6 +1,6 @@
-# Ortho AI Copilot - Panduan Integrasi MCP v4.0 (`ortho mcp`)
+# Ortho AI Copilot - Panduan Integrasi MCP v4.1 (`ortho mcp`)
 
-**Ortho v4.0** menyertakan server **Model Context Protocol (MCP)** bawaan berbasis stdio (`pkg/mcp` + `pkg/mcp/stdio` di Blood).
+**Ortho v4.1** menyertakan server **Model Context Protocol (MCP)** bawaan berbasis stdio (`pkg/mcp` + `pkg/mcp/stdio` di Blood).
 Dengan `ortho mcp`, agen AI (Claude Desktop, Cursor, Antigravity, dll.) dapat merancang denah (8 preset termasuk Ruko 2 Lt, Rumah Hook 3 KT & Villa Tropis Bali), mengatur elevasi split-level, kontur lahan & stempel studio PDF, menjalankan Auto-Routing MEP, mengaudit **PBG (`KDB`/`KLB`/`KDH`/`GSB`)**, **Iklim Tropis (`WFR` & Ventilasi Silang)**, **Struktur SNI (`STR001` sampai `STR004`)**, dan **Daya PLN / Grup MCB**, menghitung RAB, **Daftar Belanja Toko Bangunan AHSP SNI**, **Bar Bending Schedule (BBS 12m)**, & **Kurva-S**, serta mengekspor **Paket PBG/IMB 10 Lembar PDF, Excel `.XLSX` 5-Sheet Berumus Hidup, Open-BIM `.IFC` (IFC4), & 3D Studio Pro `.GLB`** secara langsung.
 
 ---
@@ -20,7 +20,7 @@ Dengan `ortho mcp`, agen AI (Claude Desktop, Cursor, Antigravity, dll.) dapat me
 
 ---
 
-## 2. Daftar Tool MCP v4.0 Tersedia (14 Tools)
+## 2. Daftar Tool MCP v4.1 Tersedia (14 Tools)
 
 | Tool | Fungsi | Argumen Utama |
 |---|---|---|

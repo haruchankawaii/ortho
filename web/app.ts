@@ -124,6 +124,7 @@ let showGrid = true
 let showStructGrid = true
 let showFoundation = false
 let showRoofPlan = false
+let showRcp = false
 let showCols = true
 let showMep = true
 let showFurn = true
@@ -1572,6 +1573,12 @@ function renderToolOptions() {
             <button type="button" class="pop-opt ${v3?.envPreset !== "studio" ? "active" : ""}" data-3d-env="garden">Taman Tropis</button>
             <button type="button" class="pop-opt ${v3?.envPreset === "studio" ? "active" : ""}" data-3d-env="studio">Studio Putih</button>
           </div>
+          <div class="pop-section-lbl mono" style="margin-top:10px">PLAFON &amp; LED COVE (RCP)</div>
+          <div class="pop-btn-row">
+            <button type="button" class="pop-opt ${(!v3 || v3.ceilingStyle === "drop_cove") ? "active" : ""}" data-3d-ceil="drop_cove">Drop + LED</button>
+            <button type="button" class="pop-opt ${v3?.ceilingStyle === "wood" ? "active" : ""}" data-3d-ceil="wood">Kayu Jati</button>
+            <button type="button" class="pop-opt ${v3?.ceilingStyle === "flat" ? "active" : ""}" data-3d-ceil="flat">Minimalis</button>
+          </div>
           <div class="pop-section-lbl mono" style="margin-top:10px">WARNA KUSEN &amp; LISTPLANK</div>
           <div class="pop-btn-row">
             <button type="button" class="pop-opt" data-3d-frame="charcoal">Charcoal</button>
@@ -1661,6 +1668,17 @@ function renderToolOptions() {
         viewer3d.invalidateShadows()
         viewer3d.render()
         renderToolOptions()
+      }
+    })
+    document.querySelectorAll<HTMLButtonElement>("[data-3d-ceil]").forEach(btn => {
+      btn.onclick = () => {
+        if (!viewer3d) return
+        const mode = (btn.dataset["3dCeil"] || "drop_cove") as "drop_cove" | "wood" | "flat"
+        viewer3d.ceilingStyle = mode
+        viewer3d.render()
+        renderToolOptions()
+        const lbl = mode === "wood" ? "Plafon Kayu Jati" : mode === "flat" ? "Plafon Minimalis" : "Drop Ceiling Gypsum + LED Cove 3000K"
+        setFeedback(`Gaya plafon 3D: ${lbl}.`)
       }
     })
     const FRAME_PAL: Record<string, [number, number, number] | null> = {
@@ -3767,6 +3785,80 @@ function renderCanvas() {
     ctx.restore()
   }
 
+  // 9b. Reflected Ceiling Plan (RCP): Recessed Drop Ceiling Soffits, 3000K LED Cove & Downlight Alignment (#061)
+  if (showRcp) {
+    ctx.save()
+    const ceilH = ((doc.wall_height_mm || 3200) - 155) / 1000
+    const dropH = ceilH - 0.135
+    for (const r of snap.rooms) {
+      if (r.is_exterior || r.floor_sku === "floor_void" || r.floor_sku === "floor_paving" || r.floor_sku === "floor_rumput") continue
+      if (r.polygon.length < 3 || r.area_mm2 < 2_500_000) continue
+      let rx0 = Infinity, rx1 = -Infinity, ry0 = Infinity, ry1 = -Infinity
+      for (const pt of r.polygon) {
+        if (pt.x < rx0) rx0 = pt.x; if (pt.x > rx1) rx1 = pt.x
+        if (pt.y < ry0) ry0 = pt.y; if (pt.y > ry1) ry1 = pt.y
+      }
+      const rw = rx1 - rx0, rd = ry1 - ry0
+      const hasDrop = r.area_mm2 >= 6_000_000 && rw >= 2200 && rd >= 2200 && r.area_mm2 >= rw * rd * 0.78
+
+      // Subtle architectural RCP diagonal hatch tint inside room
+      ctx.beginPath()
+      r.polygon.forEach((pt, idx) => {
+        const s = worldToScreen(pt)
+        if (idx === 0) ctx.moveTo(s.x, s.y); else ctx.lineTo(s.x, s.y)
+      })
+      ctx.closePath()
+      ctx.fillStyle = themeMode === "dark" ? "rgba(245, 158, 11, 0.06)" : "rgba(180, 83, 9, 0.05)"
+      ctx.fill()
+
+      if (hasDrop) {
+        const inset = 465 // 85mm wall half + 380mm gypsum drop soffit width
+        const p0 = worldToScreen({ x: rx0 + inset, y: ry1 - inset })
+        const p1 = worldToScreen({ x: rx1 - inset, y: ry0 + inset })
+        const boxW = p1.x - p0.x, boxH = p1.y - p0.y
+        if (boxW > 14 && boxH > 14) {
+          // Recessed gypsum drop-ceiling inner tray line
+          ctx.strokeStyle = themeMode === "dark" ? "#E2E8F0" : "#1F2937"
+          ctx.lineWidth = 1.3
+          ctx.setLineDash([6, 3])
+          ctx.strokeRect(p0.x, p0.y, boxW, boxH)
+          // Warm 3000K LED cove strip line tucked 4px inside the tray
+          ctx.strokeStyle = themeMode === "dark" ? "#F59E0B" : "#B45309"
+          ctx.lineWidth = 1.6
+          ctx.setLineDash([3, 2])
+          ctx.strokeRect(p0.x + 4, p0.y + 4, Math.max(4, boxW - 8), Math.max(4, boxH - 8))
+        }
+      }
+
+      // Recessed ceiling downlight crosshair markers inside room
+      const cSc = worldToScreen(r.centroid)
+      ctx.setLineDash([])
+      ctx.strokeStyle = themeMode === "dark" ? "#F59E0B" : "#B45309"
+      ctx.lineWidth = 1.2
+      const lights = doc.mep_nodes.filter(n => n.kind === "LightPoint" && n.pos.x >= rx0 && n.pos.x <= rx1 && n.pos.y >= ry0 && n.pos.y <= ry1)
+      const ptsToDraw = lights.length > 0 ? lights.map(l => l.pos) : [r.centroid]
+      for (const lp of ptsToDraw) {
+        const ls = worldToScreen(lp)
+        ctx.beginPath(); ctx.arc(ls.x, ls.y, 5, 0, Math.PI * 2); ctx.stroke()
+        ctx.beginPath(); ctx.moveTo(ls.x - 8, ls.y); ctx.lineTo(ls.x + 8, ls.y); ctx.moveTo(ls.x, ls.y - 8); ctx.lineTo(ls.x, ls.y + 8); ctx.stroke()
+      }
+
+      // Crisp Swiss ceiling elevation tag
+      const tag = hasDrop ? `RCP +${ceilH.toFixed(2)}m · DROP +${dropH.toFixed(2)}m · LED` : `RCP +${ceilH.toFixed(2)}m`
+      ctx.font = '700 9px "IBM Plex Mono", Consolas, monospace'
+      const tw = ctx.measureText(tag).width + 10
+      ctx.fillStyle = themeMode === "dark" ? "rgba(24,24,27,0.90)" : "rgba(255,251,235,0.94)"
+      ctx.fillRect(cSc.x - tw * 0.5, cSc.y + 14, tw, 15)
+      ctx.strokeStyle = themeMode === "dark" ? "#F59E0B" : "#B45309"
+      ctx.lineWidth = 1
+      ctx.strokeRect(cSc.x - tw * 0.5, cSc.y + 14, tw, 15)
+      ctx.fillStyle = themeMode === "dark" ? "#FCD34D" : "#92400E"
+      ctx.textAlign = "center"
+      ctx.fillText(tag, cSc.x, cSc.y + 24.5)
+    }
+    ctx.restore()
+  }
+
   // 2c. Tropical Daylight & Cross-Ventilation Heatmap + Airflow Arrows Overlay (#035)
   if (showClimate && snap.climate) {
     const climMap = new Map(snap.climate.rooms.map(rc => [rc.room_id, rc]))
@@ -5067,6 +5159,7 @@ function syncStatusChips() {
   $("layer-sgrid").classList.toggle("active", showStructGrid)
   $("layer-fond").classList.toggle("active", showFoundation)
   $("layer-roof").classList.toggle("active", showRoofPlan)
+  $("layer-rcp").classList.toggle("active", showRcp)
   $("layer-cols").classList.toggle("active", showCols)
   $("layer-mep").classList.toggle("active", showMep)
   $("layer-furn").classList.toggle("active", showFurn)
@@ -5075,9 +5168,9 @@ function syncStatusChips() {
   $("layer-hatch").classList.toggle("active", showHatch)
   $("layer-climate").classList.toggle("active", showClimate)
   $("layer-audit").classList.toggle("active", showAudit)
-  const activeCount = [showStructGrid, showFoundation, showRoofPlan, showCols, showMep, showFurn, showDims, showNotes, showHatch, showClimate, showAudit].filter(Boolean).length
+  const activeCount = [showStructGrid, showFoundation, showRoofPlan, showRcp, showCols, showMep, showFurn, showDims, showNotes, showHatch, showClimate, showAudit].filter(Boolean).length
   const cntEl = document.getElementById("layer-active-count")
-  if (cntEl) cntEl.textContent = `${activeCount}/11`
+  if (cntEl) cntEl.textContent = `${activeCount}/12`
 }
 
 function closeAllPopovers() {
@@ -6089,6 +6182,7 @@ function bindEvents() {
   $("layer-sgrid").onclick = () => { showStructGrid = !showStructGrid; syncStatusChips(); renderCanvas() }
   $("layer-fond").onclick = () => { showFoundation = !showFoundation; syncStatusChips(); renderCanvas() }
   $("layer-roof").onclick = () => { showRoofPlan = !showRoofPlan; syncStatusChips(); renderCanvas() }
+  $("layer-rcp").onclick = () => { showRcp = !showRcp; syncStatusChips(); renderCanvas() }
   $("layer-cols").onclick = () => { showCols = !showCols; syncStatusChips(); renderCanvas() }
   $("layer-mep").onclick = () => { showMep = !showMep; syncStatusChips(); renderCanvas() }
   $("layer-furn").onclick = () => { showFurn = !showFurn; syncStatusChips(); renderCanvas() }
@@ -7256,7 +7350,7 @@ async function boot() {
     }
     setFeedback(readOnlyShareMode
       ? "Mode Pratinjau Klien (Read-Only) dimuat dari link share."
-      : "Ortho v4.0 siap (Blood Wasm + 18 Aset 1:1 GLB + 10-Sheet PBG PDF + BBS 5-Sheet XLSX + Open-BIM IFC4 Round-Trip + Copilot Auto-Fix).")
+      : "Ortho v4.1 siap (Blood Wasm + 30 Aset 1:1 GLB + Area Kolisi Merah/Hijau + Direct 3D Drag + RCP Drop Ceiling & LED Cove + 10-Sheet PBG PDF + BBS 5-Sheet XLSX + Open-BIM IFC4).")
   } catch (err) {
     setFeedback(`Gagal memuat ortho.wasm: ${err}`, true)
     console.error(err)

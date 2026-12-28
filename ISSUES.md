@@ -399,9 +399,9 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Produksi dan validasi visual round-trip 12 aset 1:1 baru via Blender 4.5.17 LTS (`kitchen_island`, `coffee_table_rug`, `bookshelf_credenza`, `laundry_washer`, `vanity_mirror`, `bathtub_freestanding`, `water_heater`, `outdoor_lounge`, `pergola_wood`, `scooter_motorbike`, `palm_pot`, `floor_lamp`, tanpa Draco; total seluruh 30 aset hanya `1.12 MB`) + pembaruan `web/assets/catalog.json` & SVG plan glyphs di `web/assets_catalog.ts`.
 
 ### #061 — Milestone 20.3: Reflected Ceiling Plan (RCP / Drop Ceiling + LED Cove) & Upgrade Shader PBR
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Mode desain plafon (`flat`, `drop_cove`, `exposed_wood`) dengan layer 2D **Plafon (RCP)**, geometri 3D *Drop Ceiling* + *LED Cove Strip* 3000K di `crates/ortho_export/mesh3d.blood`, serta peningkatan shader 3D PBR (refleksi lantai granit/parket & contact AO sudut interior).
+  - [x] Mode desain plafon (`drop_cove`, `wood`, `flat`) dengan layer 2D **Plafon (RCP)**, geometri 3D *Drop Ceiling* + *LED Cove Strip* 3000K + *per-room 3D floor veneer* bebas kolisi di `crates/ortho_export/mesh3d.blood`, serta peningkatan shader 3D PBR (refleksi lantai granit/parket, specular interior 3000K, & *floor contact AO* pada aset 1:1).
 
 ### #062 — Milestone 20.4: Verifikasi Browser Penuh & Rilis Ortho v4.1.0
 - **Status:** Planned
