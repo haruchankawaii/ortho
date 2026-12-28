@@ -496,8 +496,8 @@
     {
       "id": 63,
       "pos": {
-        "x": 2300,
-        "y": 6100
+        "x": 2800,
+        "y": 5650
       },
       "width_mm": 1800,
       "depth_mm": 2000,
@@ -538,8 +538,8 @@
         "x": 5500,
         "y": 9600
       },
-      "width_mm": 1600,
-      "depth_mm": 900,
+      "width_mm": 1200,
+      "depth_mm": 1440,
       "rot_deg": 0,
       "label": "Meja Makan",
       "kind": "DiningTable4",
@@ -652,8 +652,8 @@
     {
       "id": 75,
       "pos": {
-        "x": 1350,
-        "y": 7400
+        "x": 1380,
+        "y": 7500
       },
       "width_mm": 1600,
       "depth_mm": 550,
@@ -679,10 +679,10 @@
       "id": 77,
       "pos": {
         "x": 8000,
-        "y": 7950
+        "y": 7750
       },
-      "width_mm": 1200,
-      "depth_mm": 600,
+      "width_mm": 1300,
+      "depth_mm": 1050,
       "rot_deg": 0,
       "label": "Meja Kerja",
       "kind": "WorkDesk",

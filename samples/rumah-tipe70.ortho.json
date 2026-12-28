@@ -537,12 +537,12 @@
     {
       "id": 54,
       "pos": {
-        "x": 4750,
-        "y": 6200
+        "x": 3600,
+        "y": 6400
       },
       "width_mm": 2100,
       "depth_mm": 850,
-      "rot_deg": 90,
+      "rot_deg": 270,
       "label": "Sofa 3-Seat",
       "kind": "Sofa3Seat",
       "asset_id": ""
@@ -1595,12 +1595,12 @@
         {
           "id": 54,
           "pos": {
-            "x": 4750,
-            "y": 6200
+            "x": 3600,
+            "y": 6400
           },
           "width_mm": 2100,
           "depth_mm": 850,
-          "rot_deg": 90,
+          "rot_deg": 270,
           "label": "Sofa 3-Seat",
           "kind": "Sofa3Seat",
           "asset_id": ""

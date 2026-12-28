@@ -239,6 +239,13 @@ pub fn preset_tipe70_2lt() -> PlanDoc {
     let doc = preset_tipe45()
     doc.title = "Rumah 2 Lantai Tipe 70 (6x12m)"
     doc.client_name = "Keluarga Pratama"
+    // Geser Sofa 3-Seat ke sisi kiri Ruang Keluarga agar berjarak lega (+87 cm) dari tangga naik
+    for i in 0..doc.fixtures.len() {
+        if doc.fixtures[i].kind is .Sofa3Seat {
+            doc.fixtures[i].pos = PtMm.new(3600, 6400)
+            doc.fixtures[i].rot_deg = 270
+        }
+    }
     // Tambahkan tangga di Ruang Keluarga Lantai 1
     let _ = doc.add_fixture_raw(PtMm.new(5400, 5000), 1000, 2800, 0, "Tangga Naik", .StairsStraight)
     doc.sync_active_floor()
@@ -630,10 +637,10 @@ pub fn preset_villa_tropis() -> PlanDoc {
         let _ = doc.add_column_raw(cp, 200, 200, 3500, .Struktur200)
     }
 
-    let _ = doc.add_fixture_raw(PtMm.new(2300, 6100), 1800, 2000, 0, "King Bed", .BedKing)
+    let _ = doc.add_fixture_raw(PtMm.new(2800, 5650), 1800, 2000, 0, "King Bed", .BedKing)
     let _ = doc.add_fixture_raw(PtMm.new(8000, 6000), 1600, 2000, 0, "Queen Bed", .BedQueen)
     let _ = doc.add_fixture_raw(PtMm.new(5500, 6350), 1900, 850, 0, "Sofa Lounge", .Sofa3Seat)
-    let _ = doc.add_fixture_raw(PtMm.new(5500, 9600), 1600, 900, 0, "Meja Makan", .DiningTable4)
+    let _ = doc.add_fixture_raw(PtMm.new(5500, 9600), 1200, 1440, 0, "Meja Makan", .DiningTable4)
     let _ = doc.add_fixture_raw(PtMm.new(1800, 10600), 450, 700, 0, "Kloset", .ToiletSeated)
     let _ = doc.add_fixture_raw(PtMm.new(3200, 10600), 900, 900, 0, "Rain Shower", .ShowerTray)
     let _ = doc.add_fixture_raw(PtMm.new(8400, 9600), 750, 550, 90, "Kompor", .KitchenStove)
@@ -642,9 +649,9 @@ pub fn preset_villa_tropis() -> PlanDoc {
     let _ = doc.add_fixture_raw(PtMm.new(7600, 2200), 3400, 3400, 0, "Kanopi Kayu", .CanopyCarport)
     let _ = doc.add_fixture_raw(PtMm.new(2500, 3600), 2200, 180, 0, "Roster Tropis", .RosterWall)
     let _ = doc.add_fixture_raw(PtMm.new(5000, 12800), 5400, 2000, 0, "Kolam Renang", .SwimmingPool)
-    let _ = doc.add_fixture_raw(PtMm.new(1350, 7400), 1600, 550, 90, "Lemari Suite", .Wardrobe)
+    let _ = doc.add_fixture_raw(PtMm.new(1380, 7500), 1600, 550, 90, "Lemari Suite", .Wardrobe)
     let _ = doc.add_fixture_raw(PtMm.new(4300, 6400), 1700, 420, 90, "TV Backdrop", .TvConsole)
-    let _ = doc.add_fixture_raw(PtMm.new(8000, 7950), 1200, 600, 0, "Meja Kerja", .WorkDesk)
+    let _ = doc.add_fixture_raw(PtMm.new(8000, 7750), 1300, 1050, 0, "Meja Kerja", .WorkDesk)
 
     doc.set_room_meta(PtMm.new(2500, 6500), "Master Suite", "floor_parket_oak")
     doc.set_room_meta(PtMm.new(2500, 10000), "Kamar Mandi Suite", "floor_keramik_km_30")

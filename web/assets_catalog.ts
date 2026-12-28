@@ -44,16 +44,16 @@ export const DEFAULT_ASSET_CATALOG: AssetCatalogItem[] = [
   { id: "bed_queen", fixtureKind: "BedQueen", name: "Kasur Queen 160x200", category: "Kamar Tidur", width_mm: 1600, depth_mm: 2000, height_mm: 1000, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: true, model_url: "/assets/models/bed_queen.glb", accent: "#4A5664" },
   { id: "bed_single", fixtureKind: "BedSingle", name: "Kasur Single 100x200", category: "Kamar Tidur", width_mm: 1000, depth_mm: 2000, height_mm: 940, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: true, model_url: "/assets/models/bed_single.glb", accent: "#5A6D63" },
   { id: "wardrobe", fixtureKind: "Wardrobe", name: "Lemari Pakaian 3 Pintu", category: "Kamar Tidur", width_mm: 1600, depth_mm: 600, height_mm: 2200, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: true, model_url: "/assets/models/wardrobe.glb", accent: "#8D6A43" },
-  { id: "work_desk", fixtureKind: "WorkDesk", name: "Meja Kerja & Kursi", category: "Kamar Tidur", width_mm: 1300, depth_mm: 650, height_mm: 1200, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: false, model_url: "/assets/models/work_desk.glb", accent: "#6B5439" },
+  { id: "work_desk", fixtureKind: "WorkDesk", name: "Meja Kerja & Kursi", category: "Kamar Tidur", width_mm: 1300, depth_mm: 1070, height_mm: 1200, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: false, model_url: "/assets/models/work_desk.glb", accent: "#6B5439" },
   { id: "vanity_mirror", fixtureKind: "WorkDesk", name: "Meja Rias & Cermin", category: "Kamar Tidur", width_mm: 1100, depth_mm: 550, height_mm: 1620, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: false, model_url: "/assets/models/vanity_mirror.glb", accent: "#A6824A" },
   { id: "sofa_3seat", fixtureKind: "Sofa3Seat", name: "Sofa 3-Seater Tropis", category: "Ruang Tamu", width_mm: 2100, depth_mm: 850, height_mm: 820, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: true, model_url: "/assets/models/sofa_3seat.glb", accent: "#B36A4C" },
   { id: "coffee_table_rug", fixtureKind: "DiningTable4", name: "Meja Kopi & Karpet", category: "Ruang Tamu", width_mm: 1400, depth_mm: 900, height_mm: 580, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: false, model_url: "/assets/models/coffee_table_rug.glb", accent: "#8B6948" },
   { id: "tv_console", fixtureKind: "TvConsole", name: "Credenza & TV 55\"", category: "Ruang Tamu", width_mm: 1800, depth_mm: 450, height_mm: 1350, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: true, model_url: "/assets/models/tv_console.glb", accent: "#3B281B" },
   { id: "bookshelf_credenza", fixtureKind: "Wardrobe", name: "Rak Buku Arsitektural", category: "Ruang Tamu", width_mm: 1600, depth_mm: 400, height_mm: 1850, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: true, model_url: "/assets/models/bookshelf_credenza.glb", accent: "#6E5236" },
-  { id: "dining_table_4", fixtureKind: "DiningTable4", name: "Meja Makan + 4 Kursi", category: "Ruang Tamu", width_mm: 1200, depth_mm: 800, height_mm: 930, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: false, model_url: "/assets/models/dining_table_4.glb", accent: "#9A7448" },
+  { id: "dining_table_4", fixtureKind: "DiningTable4", name: "Meja Makan + 4 Kursi", category: "Ruang Tamu", width_mm: 1200, depth_mm: 1440, height_mm: 930, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: false, model_url: "/assets/models/dining_table_4.glb", accent: "#9A7448" },
   { id: "floor_lamp", fixtureKind: "IndoorPlant", name: "Lampu Lantai Brass", category: "Ruang Tamu", width_mm: 420, depth_mm: 440, height_mm: 1600, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: false, model_url: "/assets/models/floor_lamp.glb", accent: "#B88C3A" },
-  { id: "indoor_plant", fixtureKind: "IndoorPlant", name: "Tanaman Pot Indoor", category: "Ruang Tamu", width_mm: 500, depth_mm: 500, height_mm: 1370, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: false, model_url: "/assets/models/indoor_plant.glb", accent: "#2E6A30" },
-  { id: "palm_pot", fixtureKind: "IndoorPlant", name: "Palem Tropis Pot Bali", category: "Ruang Tamu", width_mm: 750, depth_mm: 750, height_mm: 1610, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: false, model_url: "/assets/models/palm_pot.glb", accent: "#246B2E" },
+  { id: "indoor_plant", fixtureKind: "IndoorPlant", name: "Tanaman Pot Indoor", category: "Ruang Tamu", width_mm: 600, depth_mm: 600, height_mm: 1370, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: false, model_url: "/assets/models/indoor_plant.glb", accent: "#2E6A30" },
+  { id: "palm_pot", fixtureKind: "IndoorPlant", name: "Palem Tropis Pot Bali", category: "Ruang Tamu", width_mm: 950, depth_mm: 990, height_mm: 1610, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: false, model_url: "/assets/models/palm_pot.glb", accent: "#246B2E" },
   { id: "kitchen_stove", fixtureKind: "KitchenStove", name: "Kitchen Set Kompor", category: "Dapur", width_mm: 750, depth_mm: 550, height_mm: 2260, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: true, model_url: "/assets/models/kitchen_stove.glb", accent: "#493322" },
   { id: "kitchen_sink", fixtureKind: "KitchenSink", name: "Kitchen Set Sink", category: "Dapur", width_mm: 800, depth_mm: 550, height_mm: 2260, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: true, model_url: "/assets/models/kitchen_sink.glb", accent: "#5A4230" },
   { id: "kitchen_island", fixtureKind: "DiningTable4", name: "Kitchen Island + 2 Bar", category: "Dapur", width_mm: 1800, depth_mm: 860, height_mm: 970, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: true, model_url: "/assets/models/kitchen_island.glb", accent: "#6E4B2E" },
@@ -69,7 +69,7 @@ export const DEFAULT_ASSET_CATALOG: AssetCatalogItem[] = [
   { id: "outdoor_lounge", fixtureKind: "Sofa3Seat", name: "Sofa Teras Kayu Jati", category: "Eksterior", width_mm: 1500, depth_mm: 780, height_mm: 780, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: false, model_url: "/assets/models/outdoor_lounge.glb", accent: "#7A5534" },
   { id: "pergola_wood", fixtureKind: "CanopyCarport", name: "Pergola Kayu Teras", category: "Eksterior", width_mm: 3000, depth_mm: 2600, height_mm: 2610, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: true, nonBlocking: true, model_url: "/assets/models/pergola_wood.glb", accent: "#6E4A2A" },
   { id: "scooter_motorbike", fixtureKind: "CarportCar", name: "Skuter Motor (1:1)", category: "Eksterior", width_mm: 750, depth_mm: 1850, height_mm: 1180, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: false, model_url: "/assets/models/scooter_motorbike.glb", accent: "#476B60" },
-  { id: "carport_car", fixtureKind: "CarportCar", name: "Mobil SUV (1:1)", category: "Eksterior", width_mm: 1800, depth_mm: 4200, height_mm: 1480, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: false, model_url: "/assets/models/carport_car.glb", accent: "#5A6572" },
+  { id: "carport_car", fixtureKind: "CarportCar", name: "Mobil SUV (1:1)", category: "Eksterior", width_mm: 1800, depth_mm: 4200, height_mm: 1480, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: true, model_url: "/assets/models/carport_car.glb", accent: "#5A6572" },
 ]
 
 export async function fetchAssetCatalog(): Promise<AssetCatalogItem[]> {
@@ -346,19 +346,39 @@ function pointInPoly(pt: PtMm, poly: PtMm[]): boolean {
   return inside
 }
 
+/** Canonical primary 1:1 asset id for each fixtureKind (prevents Batch 2 variants from hijacking default preset kinds!). */
+const CANONICAL_ASSET_BY_KIND: Record<string, string> = {
+  BedKing: "bed_king",
+  BedQueen: "bed_queen",
+  BedSingle: "bed_single",
+  Wardrobe: "wardrobe",
+  WorkDesk: "work_desk",
+  Sofa3Seat: "sofa_3seat",
+  DiningTable4: "dining_table_4",
+  TvConsole: "tv_console",
+  IndoorPlant: "indoor_plant",
+  KitchenStove: "kitchen_stove",
+  KitchenSink: "kitchen_sink",
+  FridgeDouble: "fridge_double",
+  ToiletSeated: "toilet_seated",
+  Washbasin: "washbasin",
+  ShowerTray: "shower_tray",
+  AcSplit: "ac_split",
+  PendantLamp: "pendant_lamp",
+  CarportCar: "carport_car",
+}
+
 /** Build all real-scale 1:1 Multi-GLB AssetInstance3D transforms across all stories of a PlanDoc. */
 export function buildAssetInstances3D(
   doc: PlanDoc,
   activeRooms: RoomFace[],
   catalog: AssetCatalogItem[],
 ): AssetInstance3D[] {
-  const byId = new Map(catalog.map(c => [c.id, c]))
-  const byKind = new Map(catalog.map(c => [c.fixtureKind, c]))
   const out: AssetInstance3D[] = []
 
   const processFloor = (fixtures: Fixture[], floorElevMm: number, floorHeightMm: number, rooms: RoomFace[]) => {
     for (const f of fixtures) {
-      const item = (f.asset_id && byId.get(f.asset_id)) || byKind.get(f.kind)
+      const item = resolveCatalogForFixture(f, catalog)
       if (!item) continue
       // Respect room split-level elevation_mm (#044)
       let roomSplitMm = 0
@@ -410,9 +430,60 @@ const NON_BLOCKING_FIXTURE_KINDS = new Set([
   "SwimmingPool",
 ])
 
-/** Resolve catalog item metadata for a placed fixture. */
+/** Resolve catalog item metadata for a placed fixture (exact asset_id first, then canonical kind!). */
 export function resolveCatalogForFixture(f: Fixture, catalog: AssetCatalogItem[]): AssetCatalogItem | undefined {
-  return (f.asset_id ? catalog.find(c => c.id === f.asset_id) : undefined) || catalog.find(c => c.fixtureKind === f.kind)
+  if (f.asset_id) {
+    const exact = catalog.find(c => c.id === f.asset_id)
+    if (exact) return exact
+  }
+  const canonicalId = CANONICAL_ASSET_BY_KIND[f.kind]
+  if (canonicalId) {
+    const primary = catalog.find(c => c.id === canonicalId)
+    if (primary) return primary
+  }
+  return catalog.find(c => c.fixtureKind === f.kind)
+}
+
+/** True rendered 1:1 3D footprint in mm (guards non-stretchable GLBs from protruding outside their collision box). */
+export function effectiveFootprintMm(f: Fixture, cat?: AssetCatalogItem): { width_mm: number; depth_mm: number } {
+  const fw = f.width_mm || cat?.width_mm || 800
+  const fd = f.depth_mm || cat?.depth_mm || 600
+  if (cat && !cat.stretchable) {
+    return {
+      width_mm: Math.max(fw, cat.width_mm),
+      depth_mm: Math.max(fd, cat.depth_mm),
+    }
+  }
+  return { width_mm: fw, depth_mm: fd }
+}
+
+/** Check if any fixture in `doc` (optionally limited to `checkIds`) overlaps another fixture or wall. */
+export function findFixtureOverlapInDoc(
+  doc: PlanDoc,
+  catalog: AssetCatalogItem[],
+  checkIds?: Set<number>,
+): string | null {
+  for (const f of doc.fixtures) {
+    if (checkIds && !checkIds.has(f.id)) continue
+    if (NON_BLOCKING_FIXTURE_KINDS.has(f.kind)) continue
+    const cat = resolveCatalogForFixture(f, catalog)
+    if (cat?.nonBlocking) continue
+    const eff = effectiveFootprintMm(f, cat)
+    const chk = checkInteriorPlacement(doc, catalog, {
+      x_mm: f.pos.x,
+      y_mm: f.pos.y,
+      width_mm: eff.width_mm,
+      depth_mm: eff.depth_mm,
+      height_mm: cat?.height_mm || 1000,
+      mount_z_mm: cat?.mount_z_mm || 0,
+      rot_deg: f.rot_deg,
+      mount: cat?.mount ?? "floor",
+      label: f.label || cat?.name || f.kind,
+      fixtureId: f.id,
+    }, f.id)
+    if (!chk.ok) return `'${f.label || f.kind}' bertabrakan dengan ${chk.collidedLabel}`
+  }
+  return null
 }
 
 /** Compute 4 world-space millimeter corners of an oriented 2D bounding box (with optional edge inset). */
@@ -479,7 +550,8 @@ export function checkInteriorPlacement(
   ignoreFixtureId?: number,
 ): CollisionCheckResult {
   const occupied: FootprintBox[] = []
-  const candVerts = obbCornersMm(candidate.x_mm, candidate.y_mm, candidate.width_mm, candidate.depth_mm, candidate.rot_deg, 28)
+  // Strict anti-merge guard: expand candidate & existing furniture boxes by +10mm per side (20mm gap, zero penetration!)
+  const candVerts = obbCornersMm(candidate.x_mm, candidate.y_mm, candidate.width_mm, candidate.depth_mm, candidate.rot_deg, -10)
 
   let collidedLabel: string | null = null
 
@@ -491,11 +563,12 @@ export function checkInteriorPlacement(
     if (cat?.nonBlocking) continue
     const fMount = cat?.mount ?? "floor"
     if (fMount !== candidate.mount) continue
+    const eff = effectiveFootprintMm(f, cat)
     const fBox: FootprintBox = {
       x_mm: f.pos.x,
       y_mm: f.pos.y,
-      width_mm: f.width_mm || cat?.width_mm || 800,
-      depth_mm: f.depth_mm || cat?.depth_mm || 600,
+      width_mm: eff.width_mm,
+      depth_mm: eff.depth_mm,
       height_mm: cat?.height_mm || 1000,
       mount_z_mm: cat?.mount_z_mm || 0,
       rot_deg: f.rot_deg,
@@ -513,7 +586,7 @@ export function checkInteriorPlacement(
           fBox.mount_z_mm < candidate.mount_z_mm + candidate.height_mm
         if (!zOverlap) continue
       }
-      const fVerts = obbCornersMm(fBox.x_mm, fBox.y_mm, fBox.width_mm, fBox.depth_mm, fBox.rot_deg, 28)
+      const fVerts = obbCornersMm(fBox.x_mm, fBox.y_mm, fBox.width_mm, fBox.depth_mm, fBox.rot_deg, -10)
       if (polysOverlapSAT(candVerts, fVerts)) {
         collidedLabel = fBox.label
       }

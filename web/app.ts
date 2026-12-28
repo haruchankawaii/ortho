@@ -9,7 +9,9 @@ import {
   assetSvgPreview,
   buildAssetInstances3D,
   checkInteriorPlacement,
+  effectiveFootprintMm,
   fetchAssetCatalog,
+  findFixtureOverlapInDoc,
   inspectGlbDimensionsMm,
   obbCornersMm,
   resolveCatalogForFixture,
@@ -636,9 +638,26 @@ function stampCustomBlock(block: CustomBlock, origin: PtMm) {
     if (res.ok) { cur = normalizeDoc(res.doc); okAny = true }
   }
   for (const f of block.fixtures) {
+    const fPos = { x: origin.x + f.pos.x, y: origin.y + f.pos.y }
+    const cat = resolveCatalogForFixture(f as any, assetCatalog)
+    const chk = checkInteriorPlacement(cur, assetCatalog, {
+      x_mm: fPos.x,
+      y_mm: fPos.y,
+      width_mm: f.width_mm || cat?.width_mm || 800,
+      depth_mm: f.depth_mm || cat?.depth_mm || 600,
+      height_mm: cat?.height_mm || 1000,
+      mount_z_mm: cat?.mount_z_mm || 0,
+      rot_deg: f.rot_deg,
+      mount: cat?.mount ?? "floor",
+      label: f.label || f.kind,
+    })
+    if (!chk.ok) {
+      setFeedback(`AREA MERAH: Modul '${block.name}' dibatalkan karena '${f.label}' bertabrakan dengan ${chk.collidedLabel}.`, true)
+      return
+    }
     const res = engine.apply(cur, {
       PlaceFixture: {
-        pos: { x: origin.x + f.pos.x, y: origin.y + f.pos.y },
+        pos: fPos,
         width_mm: f.width_mm,
         depth_mm: f.depth_mm,
         rot_deg: f.rot_deg,
@@ -679,7 +698,7 @@ function clearMultiSelection() {
 
 function runMultiTransform(mode: "move" | "copy" | "rotate" | "array" | "delete", rotDeg = 0, count = 1) {
   if (multiCount() === 0) return
-  const ok = runCmd({
+  const cmd = {
     TransformSelection: {
       wall_ids: Array.from(multiWalls),
       fixture_ids: Array.from(multiFixtures),
@@ -692,7 +711,22 @@ function runMultiTransform(mode: "move" | "copy" | "rotate" | "array" | "delete"
       rot_deg: rotDeg,
       count,
     },
-  })
+  }
+  if (mode !== "delete" && multiFixtures.size > 0) {
+    const prevIds = new Set(doc.fixtures.map(f => f.id))
+    const preview = engine.apply(doc, cmd)
+    if (preview.ok) {
+      const nd = normalizeDoc(preview.doc)
+      const checkIds = new Set<number>(Array.from(multiFixtures))
+      for (const f of nd.fixtures) if (!prevIds.has(f.id)) checkIds.add(f.id)
+      const err = findFixtureOverlapInDoc(nd, assetCatalog, checkIds)
+      if (err) {
+        setFeedback(`AREA MERAH: Transformasi dibatalkan (${err}).`, true)
+        return
+      }
+    }
+  }
+  const ok = runCmd(cmd)
   if (ok && mode === "delete") {
     clearMultiSelection()
   }
@@ -870,9 +904,10 @@ function handlePick3DRay(origin: [number, number, number], dir: [number, number,
     const z0 = fl.elev * 0.001
     // Test 1:1 3D Fixtures first (click sofa/bed/kitchen/car directly in 3D to rotate/nudge/delete!)
     for (const f of fl.fixtures) {
-      const cat = (f.asset_id && assetCatalog.find(a => a.id === f.asset_id)) || assetCatalog.find(a => a.fixtureKind === f.kind)
-      const hw = Math.max(0.22, (f.width_mm || 800) * 0.0005)
-      const hd = Math.max(0.22, (f.depth_mm || 600) * 0.0005)
+      const cat = resolveCatalogForFixture(f, assetCatalog)
+      const eff = effectiveFootprintMm(f, cat)
+      const hw = Math.max(0.22, eff.width_mm * 0.0005)
+      const hd = Math.max(0.22, eff.depth_mm * 0.0005)
       const fh = Math.max(0.55, (cat?.height_mm || 1100) * 0.001)
       const fy0 = z0 + ((cat?.mount_z_mm || 0) * 0.001)
       const fx = f.pos.x * 0.001, fz = -f.pos.y * 0.001
@@ -948,12 +983,13 @@ function sync3DSelectedOverlay() {
     const f = fl.fixtures.find(x => x.id === picked3DTarget!.fixtureId)
     if (f) {
       const cat = resolveCatalogForFixture(f, assetCatalog)
+      const eff = effectiveFootprintMm(f, cat)
       viewer3d.setFootprintOverlays([{
         x_m: f.pos.x * 0.001,
         y_m: ((fl.elevation_mm || 0) + (cat?.mount_z_mm || 0)) * 0.001,
         z_m: -f.pos.y * 0.001,
-        w_m: (f.width_mm || cat?.width_mm || 800) * 0.001,
-        d_m: (f.depth_mm || cat?.depth_mm || 600) * 0.001,
+        w_m: eff.width_mm * 0.001,
+        d_m: eff.depth_mm * 0.001,
         h_m: (cat?.height_mm || 950) * 0.001,
         rot_rad: (f.rot_deg * Math.PI) / 180,
         state: "selected",
@@ -1010,11 +1046,12 @@ function handleTryStart3DDrag(origin: [number, number, number], dir: [number, nu
   if (hit === null) return false
 
   const mount = cat?.mount ?? "floor"
+  const eff = effectiveFootprintMm(f, cat)
   const cand: FootprintBox = {
     x_mm: f.pos.x,
     y_mm: f.pos.y,
-    width_mm: f.width_mm || cat?.width_mm || 800,
-    depth_mm: f.depth_mm || cat?.depth_mm || 600,
+    width_mm: eff.width_mm,
+    depth_mm: eff.depth_mm,
     height_mm: cat?.height_mm || 1000,
     mount_z_mm: cat?.mount_z_mm || 0,
     rot_deg: f.rot_deg,
@@ -1165,11 +1202,12 @@ function render3DMatBar() {
         const nRot = ((f.rot_deg + dRot) % 360 + 360) % 360
         const nextPos = { x: f.pos.x + dxMm, y: f.pos.y + dyMm }
         const cat = resolveCatalogForFixture(f, assetCatalog)
+        const eff = effectiveFootprintMm(f, cat)
         const chk = checkInteriorPlacement(cur, assetCatalog, {
           x_mm: nextPos.x,
           y_mm: nextPos.y,
-          width_mm: f.width_mm || cat?.width_mm || 800,
-          depth_mm: f.depth_mm || cat?.depth_mm || 600,
+          width_mm: eff.width_mm,
+          depth_mm: eff.depth_mm,
           height_mm: cat?.height_mm || 1000,
           mount_z_mm: cat?.mount_z_mm || 0,
           rot_deg: nRot,
@@ -1200,9 +1238,40 @@ function render3DMatBar() {
       runOnFixtureFloor(cur => {
         const f = cur.fixtures.find(x => x.id === target.fixtureId)
         if (!f) return null
+        const cat = resolveCatalogForFixture(f, assetCatalog)
+        const eff = effectiveFootprintMm(f, cat)
+        const stepX = Math.max(600, eff.width_mm + 120)
+        const stepY = Math.max(600, eff.depth_mm + 120)
+        const candidates: PtMm[] = [
+          { x: f.pos.x + stepX, y: f.pos.y },
+          { x: f.pos.x - stepX, y: f.pos.y },
+          { x: f.pos.x, y: f.pos.y + stepY },
+          { x: f.pos.x, y: f.pos.y - stepY },
+        ]
+        let chosenPos: PtMm | null = null
+        let lastCol = "objek di sekitar"
+        for (const pt of candidates) {
+          const chk = checkInteriorPlacement(cur, assetCatalog, {
+            x_mm: pt.x,
+            y_mm: pt.y,
+            width_mm: eff.width_mm,
+            depth_mm: eff.depth_mm,
+            height_mm: cat?.height_mm || 1000,
+            mount_z_mm: cat?.mount_z_mm || 0,
+            rot_deg: f.rot_deg,
+            mount: cat?.mount ?? "floor",
+            label: f.label || target.label,
+          })
+          if (chk.ok) { chosenPos = pt; break }
+          if (chk.collidedLabel) lastCol = chk.collidedLabel
+        }
+        if (!chosenPos) {
+          setFeedback(`AREA MERAH: Tidak ada ruang kosong di sekitar '${f.label}' untuk duplikasi (terhalang ${lastCol}).`, true)
+          return null
+        }
         const prevMax = cur.fixtures.reduce((m, x) => Math.max(m, x.id), 0)
         const r = engine.apply(cur, {
-          PlaceFixture: { pos: { x: f.pos.x + Math.max(600, f.width_mm + 100), y: f.pos.y }, width_mm: f.width_mm, depth_mm: f.depth_mm, rot_deg: f.rot_deg, label: f.label, kind: f.kind },
+          PlaceFixture: { pos: chosenPos, width_mm: f.width_mm, depth_mm: f.depth_mm, rot_deg: f.rot_deg, label: f.label, kind: f.kind },
         })
         if (!r.ok) return null
         let nd = normalizeDoc(r.doc)
@@ -1214,7 +1283,7 @@ function render3DMatBar() {
           }
         }
         return nd
-      }, `${target.label} diduplikasi 1:1.`)
+      }, `AREA HIJAU: ${target.label} diduplikasi 1:1 di ruang kosong.`)
     }
     $("v3d-fix-del").onclick = () => {
       runOnFixtureFloor(cur => {
@@ -4745,11 +4814,12 @@ function renderGhostPreviews() {
     const f = doc.fixtures.find(x => x.id === draggingFixtureId)
     if (f) {
       const cat = resolveCatalogForFixture(f, assetCatalog)
+      const eff = effectiveFootprintMm(f, cat)
       drawFootprintZones2D({
         x_mm: dragFixturePreviewPos.x,
         y_mm: dragFixturePreviewPos.y,
-        width_mm: f.width_mm || cat?.width_mm || 800,
-        depth_mm: f.depth_mm || cat?.depth_mm || 600,
+        width_mm: eff.width_mm,
+        depth_mm: eff.depth_mm,
         height_mm: cat?.height_mm || 1000,
         mount_z_mm: cat?.mount_z_mm || 0,
         rot_deg: f.rot_deg,
@@ -5013,11 +5083,30 @@ function rotateSelectedFixture() {
   if (selectedFixtureId == null) return
   const f = doc.fixtures.find(x => x.id === selectedFixtureId)
   if (!f) return
+  const nextRot = (f.rot_deg + 90) % 360
+  const cat = resolveCatalogForFixture(f, assetCatalog)
+  const eff = effectiveFootprintMm(f, cat)
+  const chk = checkInteriorPlacement(doc, assetCatalog, {
+    x_mm: f.pos.x,
+    y_mm: f.pos.y,
+    width_mm: eff.width_mm,
+    depth_mm: eff.depth_mm,
+    height_mm: cat?.height_mm || 1000,
+    mount_z_mm: cat?.mount_z_mm || 0,
+    rot_deg: nextRot,
+    mount: cat?.mount ?? "floor",
+    label: f.label || f.kind,
+    fixtureId: f.id,
+  }, f.id)
+  if (!chk.ok) {
+    setFeedback(`AREA MERAH: Tidak bisa memutar '${f.label}', akan menyatu dengan ${chk.collidedLabel}.`, true)
+    return
+  }
   runCmd({
     MoveFixture: {
       fixture_id: f.id,
       to: f.pos,
-      rot_deg: (f.rot_deg + 90) % 360,
+      rot_deg: nextRot,
     },
   })
 }
@@ -5893,11 +5982,12 @@ function bindEvents() {
       const f = doc.fixtures.find(x => x.id === draggingFixtureId)
       if (f) {
         const cat = resolveCatalogForFixture(f, assetCatalog)
+        const eff = effectiveFootprintMm(f, cat)
         const cand: FootprintBox = {
           x_mm: currentSnap.pos.x,
           y_mm: currentSnap.pos.y,
-          width_mm: f.width_mm || cat?.width_mm || 800,
-          depth_mm: f.depth_mm || cat?.depth_mm || 600,
+          width_mm: eff.width_mm,
+          depth_mm: eff.depth_mm,
           height_mm: cat?.height_mm || 1000,
           mount_z_mm: cat?.mount_z_mm || 0,
           rot_deg: f.rot_deg,
@@ -6839,12 +6929,31 @@ function bindEvents() {
     if (selectedFixtureId == null) return
     const f = doc.fixtures.find(x => x.id === selectedFixtureId)
     if (!f) return
+    const nextW = Math.max(200, Math.round((Number($<HTMLInputElement>("fix-edit-w").value) || 100) * 10))
+    const nextD = Math.max(200, Math.round((Number($<HTMLInputElement>("fix-edit-d").value) || 100) * 10))
+    const cat = resolveCatalogForFixture(f, assetCatalog)
+    const chk = checkInteriorPlacement(doc, assetCatalog, {
+      x_mm: f.pos.x,
+      y_mm: f.pos.y,
+      width_mm: cat && !cat.stretchable ? Math.max(nextW, cat.width_mm) : nextW,
+      depth_mm: cat && !cat.stretchable ? Math.max(nextD, cat.depth_mm) : nextD,
+      height_mm: cat?.height_mm || 1000,
+      mount_z_mm: cat?.mount_z_mm || 0,
+      rot_deg: f.rot_deg,
+      mount: cat?.mount ?? "floor",
+      label: $<HTMLInputElement>("fix-edit-label").value.trim() || f.label,
+      fixtureId: f.id,
+    }, f.id)
+    if (!chk.ok) {
+      setFeedback(`AREA MERAH: Ukuran baru '${f.label}' akan menyatu dengan ${chk.collidedLabel}.`, true)
+      return
+    }
     runCmd({
       UpdateFixture: {
         fixture_id: f.id,
         pos: f.pos,
-        width_mm: Math.max(200, Math.round((Number($<HTMLInputElement>("fix-edit-w").value) || 100) * 10)),
-        depth_mm: Math.max(200, Math.round((Number($<HTMLInputElement>("fix-edit-d").value) || 100) * 10)),
+        width_mm: nextW,
+        depth_mm: nextD,
         rot_deg: f.rot_deg,
         label: $<HTMLInputElement>("fix-edit-label").value.trim() || f.label,
         kind: f.kind,
