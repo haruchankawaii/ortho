@@ -95,11 +95,16 @@ test "exported 3D OBJ and binary glTF 2.0 GLB produce valid watertight multi-sto
     assert obj.contains("o Slabs")
     assert obj.contains("o Glass")
     assert obj.contains("o Roof")
+    assert obj.contains("o Wood")
+    assert obj.contains("o Frames")
+    assert obj.contains("o Fabric")
+    assert obj.contains("o Lawn")
     assert obj.contains("\nv ")
     assert obj.contains("\nf ")
 
     let glb = export_glb(doc)
     assert glb.len() > 2000
+    assert glb.len() < 600_000
     assert glb.len() % 4 == 0
     // GLB magic "glTF"
     assert glb[0] == 0x67u8 && glb[1] == 0x6Cu8 && glb[2] == 0x54u8 && glb[3] == 0x46u8

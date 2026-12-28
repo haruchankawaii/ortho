@@ -143,12 +143,12 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Pemilih swatch material 6 warna (`#wall-finish-swatches`) di editor dinding & sinkronisasi otomatis ke tampilan 2D, 3D, dan RAB.
 
 ### #020 — Milestone 5.1: Detail Mesh 3D Arsitektur, Furnitur 3D & Tangga Nyata (`mesh3d.blood`)
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Upgrade `mesh3d.blood` pure-Blood: kusen & daun pintu 3D (terbuka 20° + handle), kusen & mullion jendela, 12 model furnitur 3D proporsional (kasur, sofa, meja makan, dapur, sanitair, mobil), anak tangga 3D nyata + railing, serta plint teras, rumput & pagar halaman.
+  - [x] Upgrade `mesh3d.blood` pure-Blood ke **12 Material PBR**: kusen & daun pintu 3D (terbuka 22° + handle), kusen & mullion jendela, 12 model furnitur 3D proporsional (kasur+bantal, sofa, meja+4 kursi, kabinet dapur, sanitair, mobil), anak tangga 3D nyata (13 anak tangga + railing), serta plint teras, rumput & pagar halaman (`.GLB` 2 lantai hanya 296 KB).
 
 ### #021 — Milestone 5.2: WebGL2 Procedural PBR, 2048px Soft Shadows & Physical Sky Dome
-- **Status:** Planned
+- **Status:** In Progress
 - **Target:**
   - [ ] Shader Cook-Torrance GGX PBR dengan tekstur prosedural *zero-download* (nat granit 60×60, acian plester, serat kayu, profil genteng, bata ekspos, rumput).
   - [ ] Directional Sun Shadow Map (`2048×2048` + 9-tap PCF soft shadows), Contact AO, Physical Sky Dome, dan ACES Filmic Tone Mapping.

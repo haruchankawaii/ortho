@@ -72,22 +72,35 @@ priv fn push_box_quad_mm(
     let t1 = mm_to_gltf(c1x, c1y, z1)
     let t2 = mm_to_gltf(c2x, c2y, z1)
     let t3 = mm_to_gltf(c3x, c3y, z1)
-    // Top (+Y) & Bottom (-Y)
     push_quad(mut m, t0, t1, t2, t3)
     push_quad(mut m, b3, b2, b1, b0)
-    // 4 Side faces
     push_quad(mut m, b0, b1, t1, t0)
     push_quad(mut m, b1, b2, t2, t1)
     push_quad(mut m, b2, b3, t3, t2)
     push_quad(mut m, b3, b0, t0, t3)
 }
 
-/// Push an axis-aligned 3D box in world millimeters `[x0..x1, y0..y1, z0..z1]`.
 priv fn push_aabb_mm(mut m: MeshPart, x0: f64, y0: f64, x1: f64, y1: f64, z0: f64, z1: f64) {
     push_box_quad_mm(mut m, x0, y0, x1, y0, x1, y1, x0, y1, z0, z1)
 }
 
-/// Push an oriented wall sub-segment `[s0..s1]` along wall `pa -> pb` with thickness `thick` and Z `[z0..z1]`.
+/// Push a rotated local-space 3D box centered around `(fx, fy)` rotated by `cos_r, sin_r` at floor `z0`.
+priv fn push_local_box(
+    mut m: MeshPart,
+    fx: f64, fy: f64,
+    cos_r: f64, sin_r: f64,
+    z0: f64,
+    lx0: f64, ly0: f64,
+    lx1: f64, ly1: f64,
+    lz0: f64, lz1: f64,
+) {
+    let x0 = fx + lx0 * cos_r - ly0 * sin_r; let y0 = fy + lx0 * sin_r + ly0 * cos_r
+    let x1 = fx + lx1 * cos_r - ly0 * sin_r; let y1 = fy + lx1 * sin_r + ly0 * cos_r
+    let x2 = fx + lx1 * cos_r - ly1 * sin_r; let y2 = fy + lx1 * sin_r + ly1 * cos_r
+    let x3 = fx + lx0 * cos_r - ly1 * sin_r; let y3 = fy + lx0 * sin_r + ly1 * cos_r
+    push_box_quad_mm(mut m, x0, y0, x1, y1, x2, y2, x3, y3, z0 + lz0, z0 + lz1)
+}
+
 priv fn push_wall_slice(
     mut m: MeshPart,
     pax: f64, pay: f64,
@@ -110,19 +123,144 @@ priv fn push_wall_slice(
     )
 }
 
-/// Build all 5 semantic 3D mesh groups (`Walls`, `Columns`, `Slabs`, `Glass`, `Roof`) across all stories.
+/// Emit detailed 3D furniture & multi-step staircase meshes for a `Fixture`.
+priv fn push_fixture_3d(
+    mut m_wood: MeshPart,
+    mut m_frames: MeshPart,
+    mut m_fabric: MeshPart,
+    mut m_ceramic: MeshPart,
+    mut m_glass: MeshPart,
+    mut m_stone: MeshPart,
+    f: ortho_core.Fixture,
+    z0: f64,
+) {
+    let fx = f.pos.x.to_f64()
+    let fy = f.pos.y.to_f64()
+    let rad = f.rot_deg.to_f64() * std.f64.PI / 180.0
+    let c = std.f64.cos(rad)
+    let s = std.f64.sin(rad)
+    let hw = f.width_mm.to_f64() * 0.5
+    let hd = f.depth_mm.to_f64() * 0.5
+
+    match f.kind {
+        .BedSingle | .BedQueen | .BedKing => {
+            // Wooden bed platform + tall headboard
+            push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, -hd, hw, hd, 40.0, 260.0)
+            push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, hd - 90.0, hw, hd, 260.0, 980.0)
+            // Plush mattress
+            push_local_box(mut m_fabric, fx, fy, c, s, z0, -hw + 40.0, -hd + 40.0, hw - 40.0, hd - 100.0, 260.0, 520.0)
+            // Pillows
+            if f.width_mm >= 1300 {
+                push_local_box(mut m_ceramic, fx, fy, c, s, z0, -hw + 120.0, hd - 460.0, -60.0, hd - 140.0, 520.0, 650.0)
+                push_local_box(mut m_ceramic, fx, fy, c, s, z0, 60.0, hd - 460.0, hw - 120.0, hd - 140.0, 520.0, 650.0)
+            } else {
+                push_local_box(mut m_ceramic, fx, fy, c, s, z0, -hw + 140.0, hd - 460.0, hw - 140.0, hd - 140.0, 520.0, 650.0)
+            }
+        }
+        .Sofa3Seat => {
+            // Plinth + seat cushions + backrest + armrests
+            push_local_box(mut m_wood, fx, fy, c, s, z0, -hw + 30.0, -hd + 30.0, hw - 30.0, hd - 30.0, 0.0, 120.0)
+            push_local_box(mut m_fabric, fx, fy, c, s, z0, -hw + 160.0, -hd, hw - 160.0, hd - 180.0, 120.0, 440.0)
+            push_local_box(mut m_fabric, fx, fy, c, s, z0, -hw, hd - 200.0, hw, hd, 120.0, 820.0)
+            push_local_box(mut m_fabric, fx, fy, c, s, z0, -hw, -hd, -hw + 160.0, hd, 120.0, 640.0)
+            push_local_box(mut m_fabric, fx, fy, c, s, z0, hw - 160.0, -hd, hw, hd, 120.0, 640.0)
+        }
+        .DiningTable4 => {
+            // Tabletop + 4 wooden legs + 4 side chairs
+            push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, -hd, hw, hd, 710.0, 760.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + 50.0, -hd + 50.0, -hw + 110.0, -hd + 110.0, 0.0, 710.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, hw - 110.0, -hd + 50.0, hw - 50.0, -hd + 110.0, 0.0, 710.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + 50.0, hd - 110.0, -hw + 110.0, hd - 50.0, 0.0, 710.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, hw - 110.0, hd - 110.0, hw - 50.0, hd - 50.0, 0.0, 710.0)
+            // 2 chairs along each side
+            for cx in [-hw * 0.45, hw * 0.45] {
+                push_local_box(mut m_fabric, fx, fy, c, s, z0, cx - 180.0, -hd - 240.0, cx + 180.0, -hd + 60.0, 420.0, 465.0)
+                push_local_box(mut m_wood, fx, fy, c, s, z0, cx - 180.0, -hd - 250.0, cx + 180.0, -hd - 200.0, 0.0, 840.0)
+                push_local_box(mut m_fabric, fx, fy, c, s, z0, cx - 180.0, hd - 60.0, cx + 180.0, hd + 240.0, 420.0, 465.0)
+                push_local_box(mut m_wood, fx, fy, c, s, z0, cx - 180.0, hd + 200.0, cx + 180.0, hd + 250.0, 0.0, 840.0)
+            }
+        }
+        .KitchenStove => {
+            push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, -hd, hw, hd, 0.0, 810.0)
+            push_local_box(mut m_stone, fx, fy, c, s, z0, -hw - 15.0, -hd - 15.0, hw + 15.0, hd + 15.0, 810.0, 855.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + 80.0, -hd + 80.0, hw - 80.0, hd - 80.0, 855.0, 895.0)
+        }
+        .KitchenSink => {
+            push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, -hd, hw, hd, 0.0, 810.0)
+            push_local_box(mut m_stone, fx, fy, c, s, z0, -hw - 15.0, -hd - 15.0, hw + 15.0, hd + 15.0, 810.0, 855.0)
+            push_local_box(mut m_ceramic, fx, fy, c, s, z0, -hw + 90.0, -hd + 90.0, hw - 90.0, hd - 90.0, 840.0, 885.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -20.0, hd - 110.0, 20.0, hd - 60.0, 855.0, 1080.0)
+        }
+        .ToiletSeated => {
+            // Cistern + bowl
+            push_local_box(mut m_ceramic, fx, fy, c, s, z0, -hw + 20.0, hd - 210.0, hw - 20.0, hd, 360.0, 790.0)
+            push_local_box(mut m_ceramic, fx, fy, c, s, z0, -hw + 40.0, -hd + 40.0, hw - 40.0, hd - 160.0, 0.0, 410.0)
+        }
+        .ShowerTray => {
+            push_local_box(mut m_ceramic, fx, fy, c, s, z0, -hw, -hd, hw, hd, 0.0, 70.0)
+            push_local_box(mut m_glass, fx, fy, c, s, z0, -hw, -hd, hw, -hd + 18.0, 70.0, 2050.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, -hd - 5.0, hw, -hd + 23.0, 2030.0, 2070.0)
+        }
+        .Washbasin => {
+            push_local_box(mut m_ceramic, fx, fy, c, s, z0, -110.0, -60.0, 110.0, hd - 40.0, 0.0, 740.0)
+            push_local_box(mut m_ceramic, fx, fy, c, s, z0, -hw, -hd, hw, hd, 740.0, 840.0)
+        }
+        .StairsStraight => {
+            // 13 real ascending wooden steps + steel side stringer & handrail!
+            let steps: i64 = 13
+            let step_d = (hd * 2.0) / steps.to_f64()
+            let step_h = 3000.0 / steps.to_f64()
+            for si in 0..steps {
+                let sy0 = -hd + si.to_f64() * step_d
+                let sy1 = sy0 + step_d + 25.0
+                let sz_top = (si + 1).to_f64() * step_h
+                push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, sy0, hw, sy1, sz_top - 65.0, sz_top)
+                // Railing post every 3rd step
+                if si % 3 == 0 || si == steps - 1 {
+                    push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + 20.0, sy0 + 40.0, -hw + 55.0, sy0 + 75.0, sz_top, sz_top + 900.0)
+                }
+            }
+            // Side stringer beam
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, -hd, -hw + 55.0, hd, 0.0, 240.0)
+        }
+        .CarportCar => {
+            // Sleek modern sedan silhouette (body + glazed cabin + 4 wheels)
+            push_local_box(mut m_stone, fx, fy, c, s, z0, -hw + 60.0, -hd + 100.0, hw - 60.0, hd - 100.0, 240.0, 840.0)
+            push_local_box(mut m_glass, fx, fy, c, s, z0, -hw + 180.0, -hd * 0.45, hw - 180.0, hd * 0.42, 840.0, 1440.0)
+            push_local_box(mut m_stone, fx, fy, c, s, z0, -hw + 200.0, -hd * 0.36, hw - 200.0, hd * 0.34, 1420.0, 1480.0)
+            for wy in [-hd + 680.0, hd - 680.0] {
+                push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + 20.0, wy - 300.0, -hw + 240.0, wy + 300.0, 0.0, 540.0)
+                push_local_box(mut m_frames, fx, fy, c, s, z0, hw - 240.0, wy - 300.0, hw - 20.0, wy + 300.0, 0.0, 540.0)
+            }
+        }
+    }
+}
+
+/// Build all semantic 3D mesh groups (architecture, kusen, door leaves, furniture, stairs, lawn & roof).
 priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
     let m_walls = MeshPart.new("Walls")
     let m_cols = MeshPart.new("Columns")
     let m_slabs = MeshPart.new("Slabs")
     let m_glass = MeshPart.new("Glass")
     let m_roof = MeshPart.new("Roof")
+    let m_wood = MeshPart.new("Wood")
+    let m_frames = MeshPart.new("Frames")
+    let m_fabric = MeshPart.new("Fabric")
+    let m_ceramic = MeshPart.new("Ceramic")
+    let m_brick = MeshPart.new("BrickWall")
+    let m_stone = MeshPart.new("StoneWall")
+    let m_lawn = MeshPart.new("Lawn")
+
+    // Site Lawn / Ground Yard pad covering the full lot
+    let lw = doc.lot_width_mm.to_f64()
+    let ld = doc.lot_depth_mm.to_f64()
+    push_aabb_mm(mut m_lawn, -600.0, -600.0, lw + 600.0, ld + 600.0, -260.0, -185.0)
 
     let stories = collect_stories(doc)
     let top_x0: f64 = 0.0
-    let top_x1: f64 = doc.lot_width_mm.to_f64()
+    let top_x1: f64 = lw
     let top_y0: f64 = 0.0
-    let top_y1: f64 = doc.lot_depth_mm.to_f64()
+    let top_y1: f64 = ld
     let top_z: f64 = 3200.0
     let has_top = false
 
@@ -133,14 +271,18 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
 
         // Floor slab spanning structural wall footprint
         if story_wall_bounds(d) is .Some((sx0, sx1, sy0, sy1, sh)) {
-            let slab_t: f64 = if fi == 0 { 180.0 } else { 140.0 }
-            let pad: f64 = if fi == 0 { 250.0 } else { 100.0 }
+            let slab_t: f64 = if fi == 0 { 185.0 } else { 140.0 }
+            let pad: f64 = if fi == 0 { 260.0 } else { 80.0 }
             push_aabb_mm(
                 mut m_slabs,
                 sx0.to_f64() - pad, sy0.to_f64() - pad,
                 sx1.to_f64() + pad, sy1.to_f64() + pad,
                 z0 - slab_t, z0,
             )
+            // Ground floor front entrance plinth step
+            if fi == 0 && sy0 > 1200 {
+                push_aabb_mm(mut m_stone, sx0.to_f64(), 0.0, sx1.to_f64(), sy0.to_f64() - pad, -185.0, -135.0)
+            }
             top_x0 = sx0.to_f64()
             top_x1 = sx1.to_f64()
             top_y0 = sy0.to_f64()
@@ -149,9 +291,8 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
             has_top = true
         }
 
-        // Walls with true pierced 3D openings (sill walls below windows + lintel beams above openings!)
+        // Walls with pierced 3D openings + 3D kusen frames + door leaves + window mullions!
         for w in d.walls {
-            if !w.kind.is_structural() { continue }
             let .Some((pa, pb)) = ortho_geom.wall_endpoints(d, w) else { continue }
             let dx = (pb.x - pa.x).to_f64()
             let dy = (pb.y - pa.y).to_f64()
@@ -159,11 +300,19 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
             if wlen < 10.0 { continue }
             let ux = dx / wlen; let uy = dy / wlen
             let nx = -uy; let ny = ux
-            let ht = (if w.thickness_mm >= 50 { w.thickness_mm } else { 150 }).to_f64() * 0.5
-            let wh = (if w.height_mm >= 1000 { w.height_mm } else { 3200 }).to_f64()
             let pax = pa.x.to_f64(); let pay = pa.y.to_f64()
 
-            // Collect and sort openings hosted on this wall
+            // Low architectural perimeter garden wall along SiteBoundary
+            if !w.kind.is_structural() {
+                if fi == 0 {
+                    push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, 0.0, wlen, 65.0, -185.0, 820.0)
+                }
+                continue
+            }
+
+            let ht = (if w.thickness_mm >= 50 { w.thickness_mm } else { 150 }).to_f64() * 0.5
+            let wh = (if w.height_mm >= 1000 { w.height_mm } else { 3200 }).to_f64()
+
             let ops: Vec<ortho_core.Opening> = []
             for o in d.openings {
                 if o.wall_id == w.id { ops.push(o.clone()) }
@@ -178,29 +327,84 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
             for o in ops {
                 let s0 = std.num.max<f64>(cur, o.offset_mm.to_f64())
                 let s1 = std.num.min<f64>(wlen, (o.offset_mm + o.width_mm).to_f64())
-                // Solid full-height jamb before opening
-                push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
+                // Route wall slice to matching architectural finish group
+                match w.finish {
+                    .WoodSlats => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
+                    .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
+                    .AndesiteStone => push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
+                    _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
+                }
 
-                // Sill below window/vent + Lintel above opening + Glass pane
-                let (sill, is_glass): (f64, bool) = match o.kind {
-                    .Window { sill_mm } => (sill_mm.to_f64(), true)
-                    .Vent { sill_mm } => (sill_mm.to_f64(), true)
-                    _ => (0.0, false)
+                let (sill, is_glass, is_door, is_sliding): (f64, bool, bool, bool) = match o.kind {
+                    .Window { sill_mm } => (sill_mm.to_f64(), true, false, false)
+                    .Vent { sill_mm } => (sill_mm.to_f64(), true, false, false)
+                    .DoorSingle { .. } | .DoorDouble { .. } => (0.0, false, true, false)
+                    .DoorSliding => (0.0, true, false, true)
+                    _ => (0.0, false, false, false)
                 }
                 let op_top = std.num.min<f64>(wh, sill + o.height_mm.to_f64())
                 if sill > 20.0 {
-                    push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
+                    match w.finish {
+                        .WoodSlats => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
+                        .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
+                        .AndesiteStone => push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
+                        _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
+                    }
                 }
                 if op_top < wh - 20.0 {
-                    push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
+                    match w.finish {
+                        .WoodSlats => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
+                        .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
+                        .AndesiteStone => push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
+                        _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
+                    }
                 }
-                if is_glass && op_top > sill + 20.0 {
-                    push_wall_slice(mut m_glass, pax, pay, ux, uy, nx, ny, s0 + 20.0, s1 - 20.0, 14.0, z0 + sill + 20.0, z0 + op_top - 20.0)
+
+                // 3D Kusen Frames (protruding 12mm beyond wall for crisp shadows!)
+                let f_ht = ht + 14.0
+                let f_bar: f64 = 45.0
+                if s1 > s0 + 120.0 && op_top > sill + 120.0 {
+                    // Left jamb, Right jamb, Top header
+                    push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s0, s0 + f_bar, f_ht, z0 + sill, z0 + op_top)
+                    push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s1 - f_bar, s1, f_ht, z0 + sill, z0 + op_top)
+                    push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s0, s1, f_ht, z0 + op_top - f_bar, z0 + op_top)
+                    if is_glass {
+                        // Bottom sill frame + center vertical mullion for wide windows
+                        push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s0, s1, f_ht + 10.0, z0 + sill, z0 + sill + f_bar)
+                        let ow = s1 - s0
+                        if ow >= 900.0 {
+                            let mid_s = (s0 + s1) * 0.5
+                            push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_s - 20.0, mid_s + 20.0, 28.0, z0 + sill + f_bar, z0 + op_top - f_bar)
+                        }
+                        push_wall_slice(mut m_glass, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 12.0, z0 + sill + f_bar, z0 + op_top - f_bar)
+                    } else if is_door {
+                        // Artistic 3D wooden door leaf opened ~22 degrees inward so interior stays visible!
+                        let leaf_w = (s1 - s0) - 2.0 * f_bar
+                        if leaf_w > 200.0 {
+                            let hx = pax + ux * (s0 + f_bar)
+                            let hy = pay + uy * (s0 + f_bar)
+                            let open_ang = 0.38 // ~22 deg
+                            let lx = ux * std.f64.cos(open_ang) + nx * std.f64.sin(open_ang)
+                            let ly = uy * std.f64.cos(open_ang) + ny * std.f64.sin(open_ang)
+                            let lnx = -ly; let lny = lx
+                            push_wall_slice(mut m_wood, hx, hy, lx, ly, lnx, lny, 0.0, leaf_w, 22.0, z0 + 8.0, z0 + op_top - f_bar)
+                            // Door handle
+                            push_wall_slice(mut m_frames, hx, hy, lx, ly, lnx, lny, leaf_w - 110.0, leaf_w - 60.0, 48.0, z0 + 960.0, z0 + 1020.0)
+                        }
+                    }
+                    if is_sliding {
+                        let mid_s = (s0 + s1) * 0.5
+                        push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_s - 25.0, mid_s + 25.0, 32.0, z0, z0 + op_top - f_bar)
+                    }
                 }
                 cur = s1
             }
-            // Trailing full-height wall segment
-            push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, cur, wlen, ht, z0, z0 + wh)
+            match w.finish {
+                .WoodSlats => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, cur, wlen, ht, z0, z0 + wh)
+                .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, cur, wlen, ht, z0, z0 + wh)
+                .AndesiteStone => push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, cur, wlen, ht, z0, z0 + wh)
+                _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, cur, wlen, ht, z0, z0 + wh)
+            }
         }
 
         // Structural & practical columns
@@ -215,35 +419,46 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
                 z0, z0 + ch,
             )
         }
+
+        // 3D Interior Furniture & Real Multi-Step Staircases
+        for f in d.fixtures {
+            push_fixture_3d(mut m_wood, mut m_frames, mut m_fabric, mut m_ceramic, mut m_glass, mut m_stone, f, z0)
+        }
     }
 
-    // 3D Roof Mesh on top story matching `doc.roof_style`
+    // 3D Roof Mesh + Architectural Fascia / Listplank on top story
     if has_top && top_x1 > top_x0 + 200.0 && top_y1 > top_y0 + 200.0 {
         let rstyle = if doc.roof_style.is_empty() { "pelana" } else { doc.roof_style.clone() }
         if rstyle == "datar" {
             let ov: f64 = 450.0
             push_aabb_mm(mut m_roof, top_x0 - ov, top_y0 - ov, top_x1 + ov, top_y1 + ov, top_z, top_z + 180.0)
-            // Parapet walls around flat roof
-            push_aabb_mm(mut m_roof, top_x0, top_y0, top_x1, top_y0 + 150.0, top_z + 180.0, top_z + 550.0)
-            push_aabb_mm(mut m_roof, top_x0, top_y1 - 150.0, top_x1, top_y1, top_z + 180.0, top_z + 550.0)
-            push_aabb_mm(mut m_roof, top_x0, top_y0, top_x0 + 150.0, top_y1, top_z + 180.0, top_z + 550.0)
-            push_aabb_mm(mut m_roof, top_x1 - 150.0, top_y0, top_x1, top_y1, top_z + 180.0, top_z + 550.0)
+            push_aabb_mm(mut m_walls, top_x0, top_y0, top_x1, top_y0 + 150.0, top_z + 180.0, top_z + 580.0)
+            push_aabb_mm(mut m_walls, top_x0, top_y1 - 150.0, top_x1, top_y1, top_z + 180.0, top_z + 580.0)
+            push_aabb_mm(mut m_walls, top_x0, top_y0, top_x0 + 150.0, top_y1, top_z + 180.0, top_z + 580.0)
+            push_aabb_mm(mut m_walls, top_x1 - 150.0, top_y0, top_x1, top_y1, top_z + 180.0, top_z + 580.0)
+            push_aabb_mm(mut m_frames, top_x0 - 30.0, top_y0 - 30.0, top_x1 + 30.0, top_y0 + 180.0, top_z + 580.0, top_z + 625.0)
         } else {
-            let ov: f64 = 650.0
+            let ov: f64 = 750.0
             let rx0 = top_x0 - ov; let rx1 = top_x1 + ov
             let ry0 = top_y0 - ov; let ry1 = top_y1 + ov
             let span = top_x1 - top_x0
-            let ridge_h = std.num.max<f64>(1200.0, std.num.min<f64>(2600.0, span * 0.28))
+            let ridge_h = std.num.max<f64>(1250.0, std.num.min<f64>(2650.0, span * 0.28))
             let mid_x = (rx0 + rx1) * 0.5
             let z_eave = top_z
             let z_peak = top_z + ridge_h
+
+            // Fascia / Listplank perimeter rim
+            push_aabb_mm(mut m_frames, rx0, ry0, rx1, ry0 + 40.0, z_eave - 140.0, z_eave + 40.0)
+            push_aabb_mm(mut m_frames, rx0, ry1 - 40.0, rx1, ry1, z_eave - 140.0, z_eave + 40.0)
+            push_aabb_mm(mut m_frames, rx0, ry0, rx0 + 40.0, ry1, z_eave - 140.0, z_eave + 40.0)
+            push_aabb_mm(mut m_frames, rx1 - 40.0, ry0, rx1, ry1, z_eave - 140.0, z_eave + 40.0)
 
             let c0 = mm_to_gltf(rx0, ry0, z_eave)
             let c1 = mm_to_gltf(rx1, ry0, z_eave)
             let c2 = mm_to_gltf(rx1, ry1, z_eave)
             let c3 = mm_to_gltf(rx0, ry1, z_eave)
-            // Eave soffit underside
-            push_quad(mut m_roof, c3, c2, c1, c0)
+            // White soffit underside
+            push_quad(mut m_walls, c3, c2, c1, c0)
 
             if rstyle == "limasan" {
                 let ins_x = (rx1 - rx0) * 0.25
@@ -258,13 +473,12 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
                 push_quad(mut m_roof, c3, c0, r0, r3)
                 push_quad(mut m_roof, r0, r1, r2, r3)
             } else {
-                // Classic Gable (Pelana) ridge running South->North
                 let rf = mm_to_gltf(mid_x, ry0, z_peak)
                 let rb = mm_to_gltf(mid_x, ry1, z_peak)
                 push_quad(mut m_roof, c0, rf, rb, c3)
                 push_quad(mut m_roof, rf, c1, c2, rb)
-                push_tri(mut m_roof, c0, c1, rf)
-                push_tri(mut m_roof, c2, c3, rb)
+                push_tri(mut m_walls, c0, c1, rf)
+                push_tri(mut m_walls, c2, c3, rb)
             }
         }
     }
@@ -275,6 +489,13 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
     if !m_slabs.indices.is_empty() { parts.push(move m_slabs) }
     if !m_glass.indices.is_empty() { parts.push(move m_glass) }
     if !m_roof.indices.is_empty() { parts.push(move m_roof) }
+    if !m_wood.indices.is_empty() { parts.push(move m_wood) }
+    if !m_frames.indices.is_empty() { parts.push(move m_frames) }
+    if !m_fabric.indices.is_empty() { parts.push(move m_fabric) }
+    if !m_ceramic.indices.is_empty() { parts.push(move m_ceramic) }
+    if !m_brick.indices.is_empty() { parts.push(move m_brick) }
+    if !m_stone.indices.is_empty() { parts.push(move m_stone) }
+    if !m_lawn.indices.is_empty() { parts.push(move m_lawn) }
     parts
 }
 
@@ -282,7 +503,7 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
 /// ready for Blender, SketchUp, FreeCAD, Rhino, and Unreal Engine.
 pub fn export_obj(doc: ortho_core.PlanDoc) -> str {
     let parts = build_scene_meshes(doc)
-    let out = std.bytes.Bytes.with_capacity(65_536)
+    let out = std.bytes.Bytes.with_capacity(98_304)
     out.push_str("# Ortho 3D Architectural Model (Wavefront OBJ, units: meters, Y-up)\n")
     out.push_str("# Project: ")
     out.push_str(doc.title)
@@ -325,18 +546,26 @@ priv fn mat_index_for_name(name: str) -> u64 {
         "Columns" => 1
         "Slabs" => 2
         "Glass" => 3
-        _ => 4
+        "Roof" => 4
+        "Wood" => 5
+        "Frames" => 6
+        "Fabric" => 7
+        "Ceramic" => 8
+        "BrickWall" => 9
+        "StoneWall" => 10
+        _ => 11
     }
 }
 
 /// Export a standards-compliant Binary glTF 2.0 (`.GLB`) 3D architectural model with
-/// PBR materials (plaster walls, concrete columns/slabs, transparent glass, and roof).
+/// 12 PBR materials (plaster, concrete, polished granit, glass, roof, wood, aluminium frames,
+/// linen fabric, porcelain ceramic, terracotta brick, andesite stone, and tropical grass lawn).
 pub fn export_glb(doc: ortho_core.PlanDoc) -> Vec<u8> {
     let parts = build_scene_meshes(doc)
-    let bin = std.bytes.Bytes.with_capacity(65_536)
-    let bv_json = std.bytes.Bytes.with_capacity(2048)
-    let acc_json = std.bytes.Bytes.with_capacity(4096)
-    let prim_json = std.bytes.Bytes.with_capacity(2048)
+    let bin = std.bytes.Bytes.with_capacity(98_304)
+    let bv_json = std.bytes.Bytes.with_capacity(4096)
+    let acc_json = std.bytes.Bytes.with_capacity(8192)
+    let prim_json = std.bytes.Bytes.with_capacity(4096)
 
     let bv_idx: u64 = 0
     let acc_idx: u64 = 0
@@ -347,7 +576,6 @@ pub fn export_glb(doc: ortho_core.PlanDoc) -> Vec<u8> {
         let icount = part.indices.len()
         if vcount == 0 || icount == 0 { continue }
 
-        // Compute exact bounding box required by glTF 2.0 spec for POSITION accessor
         let min_x = part.positions[0].x; let max_x = min_x
         let min_y = part.positions[0].y; let max_y = min_y
         let min_z = part.positions[0].z; let max_z = min_z
@@ -357,7 +585,6 @@ pub fn export_glb(doc: ortho_core.PlanDoc) -> Vec<u8> {
             if p.z < min_z { min_z = p.z }; if p.z > max_z { max_z = p.z }
         }
 
-        // 1. Positions bufferView + accessor
         let pos_off = bin.len()
         for p in part.positions {
             push_f32_le(mut bin, p.x); push_f32_le(mut bin, p.y); push_f32_le(mut bin, p.z)
@@ -366,7 +593,6 @@ pub fn export_glb(doc: ortho_core.PlanDoc) -> Vec<u8> {
         let pos_bv = bv_idx; bv_idx += 1
         let pos_acc = acc_idx; acc_idx += 1
 
-        // 2. Normals bufferView + accessor
         let norm_off = bin.len()
         for n in part.normals {
             push_f32_le(mut bin, n.x); push_f32_le(mut bin, n.y); push_f32_le(mut bin, n.z)
@@ -375,7 +601,6 @@ pub fn export_glb(doc: ortho_core.PlanDoc) -> Vec<u8> {
         let norm_bv = bv_idx; bv_idx += 1
         let norm_acc = acc_idx; acc_idx += 1
 
-        // 3. Indices bufferView + accessor
         let idx_off = bin.len()
         for ix in part.indices {
             push_u32_le(mut bin, ix)
@@ -405,43 +630,54 @@ pub fn export_glb(doc: ortho_core.PlanDoc) -> Vec<u8> {
         prim_json.push_str("{\"attributes\":{\"POSITION\":${pos_acc},\"NORMAL\":${norm_acc}},\"indices\":${idx_acc},\"material\":${mat_i}}")
     }
 
-    // Pad BIN chunk to 4-byte boundary with 0x00
     while bin.len() % 4 != 0 { bin.push_byte(0u8) }
     let bin_len = bin.len()
 
-    let json = std.bytes.Bytes.with_capacity(8192)
-    json.push_str("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Ortho CAD (Blood)\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"name\":\"OrthoBuilding\",\"mesh\":0}],\"materials\":[")
-    json.push_str("{\"name\":\"Walls\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.93,0.93,0.90,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.85}},")
-    json.push_str("{\"name\":\"Columns\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.22,0.24,0.27,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.8}},")
-    json.push_str("{\"name\":\"Slabs\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.78,0.78,0.75,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.9}},")
-    json.push_str("{\"name\":\"Glass\",\"alphaMode\":\"BLEND\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.35,0.64,0.86,0.42],\"metallicFactor\":0.1,\"roughnessFactor\":0.15}},")
-    json.push_str("{\"name\":\"Roof\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.72,0.56,0.46,1.0],\"metallicFactor\":0.05,\"roughnessFactor\":0.75}}")
+    let roof_rgba = if doc.roof_finish == "charcoal" {
+        "[0.20,0.22,0.25,1.0]"
+    } else if doc.roof_finish == "slate" {
+        "[0.34,0.38,0.42,1.0]"
+    } else {
+        "[0.66,0.38,0.28,1.0]"
+    }
+
+    let json = std.bytes.Bytes.with_capacity(12_288)
+    json.push_str("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Ortho CAD v0.5 (Blood)\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"name\":\"OrthoBuilding\",\"mesh\":0}],\"materials\":[")
+    json.push_str("{\"name\":\"Walls\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.94,0.93,0.90,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.84}},")
+    json.push_str("{\"name\":\"Columns\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.24,0.26,0.29,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.78}},")
+    json.push_str("{\"name\":\"Slabs\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.86,0.85,0.82,1.0],\"metallicFactor\":0.02,\"roughnessFactor\":0.24}},")
+    json.push_str("{\"name\":\"Glass\",\"alphaMode\":\"BLEND\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.48,0.72,0.88,0.34],\"metallicFactor\":0.15,\"roughnessFactor\":0.08}},")
+    json.push_str("{\"name\":\"Roof\",\"pbrMetallicRoughness\":{\"baseColorFactor\":")
+    json.push_str(roof_rgba)
+    json.push_str(",\"metallicFactor\":0.08,\"roughnessFactor\":0.58}},")
+    json.push_str("{\"name\":\"Wood\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.58,0.39,0.25,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.56}},")
+    json.push_str("{\"name\":\"Frames\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.14,0.16,0.19,1.0],\"metallicFactor\":0.65,\"roughnessFactor\":0.32}},")
+    json.push_str("{\"name\":\"Fabric\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.85,0.82,0.77,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.92}},")
+    json.push_str("{\"name\":\"Ceramic\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.96,0.97,0.98,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.16}},")
+    json.push_str("{\"name\":\"BrickWall\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.68,0.36,0.26,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.88}},")
+    json.push_str("{\"name\":\"StoneWall\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.38,0.40,0.43,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.82}},")
+    json.push_str("{\"name\":\"Lawn\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.38,0.52,0.32,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.94}}")
     json.push_str("],\"meshes\":[{\"name\":\"Building\",\"primitives\":[")
     json.push_bytes(prim_json.view_of())
-    json.push_str("]}],\"buffers\":[{\"byteLength\":${bin_len}}],\"bufferViews\":[")
-    json.push_bytes(bv_json.view_of())
-    json.push_str("],\"accessors\":[")
+    json.push_str("]}],\"accessors\":[")
     json.push_bytes(acc_json.view_of())
-    json.push_str("]}")
+    json.push_str("],\"bufferViews\":[")
+    json.push_bytes(bv_json.view_of())
+    json.push_str("],\"buffers\":[{\"byteLength\":${bin_len}}]}")
 
-    // Pad JSON chunk to 4-byte boundary with ASCII spaces (0x20)
     while json.len() % 4 != 0 { json.push_byte(0x20u8) }
     let json_len = json.len()
+    let total_len = 12 + 8 + json_len + 8 + bin_len
 
-    let total_len: u64 = 12 + 8 + json_len + 8 + bin_len
-    let glb = std.bytes.Bytes.with_capacity(total_len)
-    // 12-byte GLB header: magic "glTF", version 2, total byte length
-    push_u32_le(mut glb, 0x46546C67u32)
-    push_u32_le(mut glb, 2u32)
-    push_u32_le(mut glb, total_len.to_u32())
-    // Chunk 0: JSON (0x4E4F534A)
-    push_u32_le(mut glb, json_len.to_u32())
-    push_u32_le(mut glb, 0x4E4F534Au32)
-    glb.push_bytes(json.view_of())
-    // Chunk 1: BIN (0x004E4942)
-    push_u32_le(mut glb, bin_len.to_u32())
-    push_u32_le(mut glb, 0x004E4942u32)
-    glb.push_bytes(bin.view_of())
-
-    std.bytes.Bytes.into_vec(move glb)
+    let out = std.bytes.Bytes.with_capacity(total_len)
+    push_u32_le(mut out, 0x4654_6C67u32)
+    push_u32_le(mut out, 2u32)
+    push_u32_le(mut out, total_len.to_u32())
+    push_u32_le(mut out, json_len.to_u32())
+    push_u32_le(mut out, 0x4E4F_534Au32)
+    out.push_bytes(json.view_of())
+    push_u32_le(mut out, bin_len.to_u32())
+    push_u32_le(mut out, 0x004E_4942u32)
+    out.push_bytes(bin.view_of())
+    std.bytes.Bytes.into_vec(move out)
 }
