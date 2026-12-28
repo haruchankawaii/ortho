@@ -26,6 +26,7 @@ pub enum EditCmd {
     AddNote { pos: PtMm, text: str, kind: NoteKind }
     DeleteNote { note_id: u64 }
     SetRoomMeta { anchor: PtMm, name: str, floor_sku: str }
+    SetRoomElevation { anchor: PtMm, elevation_mm: i64 }
     SetProjectInfo { title: str, client_name: str, architect_name: str, scale_denom: u32, zone: str }
     SetLotSize { width_mm: i64, depth_mm: i64 }
     SetLotPolygon { points: Vec<PtMm> }

@@ -1,0 +1,164 @@
+namespace ortho_lint
+
+/// One structural engineering diagnostic (SNI 2847 quick-check).
+@derive(Eq, Show, std.Json)
+pub struct StructDiag {
+    pub code: str
+    pub severity: Severity
+    pub message: str
+    pub at: ortho_core.PtMm
+}
+
+/// Real-time structural integrity & SNI 2847 beam sizing quick-check report.
+@derive(Eq, Show, std.Json)
+pub struct StructReport {
+    pub passed: bool
+    pub max_span_mm: i64
+    pub rec_beam: str
+    pub floating_cols: u64
+    pub long_spans: u64
+    pub diagnostics: Vec<StructDiag>
+}
+
+/// Evaluate multi-story column alignment (floating columns), unsupported structural spans (> 4.5 m),
+/// structural corner columns, and SNI 2847 beam dimension recommendations (`L/12`).
+pub fn check_structure(doc: ortho_core.PlanDoc) -> StructReport {
+    let diags: Vec<StructDiag> = []
+    let max_span_mm: i64 = 0
+    let floating_cols: u64 = 0
+    let long_spans: u64 = 0
+
+    // Collect floor docs for multi-story continuity checks
+    let fdocs: Vec<ortho_core.PlanDoc> = []
+    if doc.floors.len() <= 1 {
+        fdocs.push(doc.clone())
+    } else {
+        for fi in 0..doc.floors.len() {
+            if fi == doc.active_floor {
+                fdocs.push(doc.clone())
+            } else {
+                fdocs.push(doc.doc_for_layer(doc.floors[fi]))
+            }
+        }
+    }
+
+    // 1. STR001: Floating Column Detection (Upper floor column without supporting column directly below)
+    if fdocs.len() >= 2 {
+        for fi in 1..fdocs.len() {
+            let up = fdocs[fi].clone()
+            let below = fdocs[fi - 1].clone()
+            for c_up in up.columns {
+                let supported = false
+                for c_dn in below.columns {
+                    if ortho_geom.dist_mm(c_up.pos, c_dn.pos) <= 350 {
+                        supported = true
+                        break
+                    }
+                }
+                if !supported {
+                    floating_cols += 1
+                    diags.push(StructDiag {
+                        code: "STR001"
+                        severity: .Warning
+                        message: "Kolom lantai ${fi + 1} di (${c_up.pos.x / 10}, ${c_up.pos.y / 10} cm) menggantung (floating column) tanpa kolom tumpuan langsung di lantai ${fi}."
+                        at: c_up.pos
+                    })
+                }
+            }
+        }
+    }
+
+    // 2. STR002: Unsupported Structural Wall / Beam Clear Span > 4500 mm (SNI 2847 residential guidance)
+    for w in doc.walls {
+        if !w.kind.is_structural() || (w.kind is .Partition90) { continue }
+        let .Some((pa, pb)) = ortho_geom.wall_endpoints(doc, w) else { continue }
+        let wlen = ortho_geom.dist_mm(pa, pb)
+        if wlen > max_span_mm { max_span_mm = wlen }
+        if wlen <= 4500 { continue }
+
+        // Find any column supporting along the interior of this wall
+        let dx = (pb.x - pa.x).to_f64()
+        let dy = (pb.y - pa.y).to_f64()
+        let len2 = dx * dx + dy * dy
+        if len2 < 100.0 { continue }
+
+        let splits: Vec<f64> = [0.0, 1.0]
+        for col in doc.columns {
+            let t = ((col.pos.x - pa.x).to_f64() * dx + (col.pos.y - pa.y).to_f64() * dy) / len2
+            if t > 0.08 && t < 0.92 {
+                let px = pa.x.to_f64() + dx * t
+                let py = pa.y.to_f64() + dy * t
+                let d = std.f64.sqrt((col.pos.x.to_f64() - px) * (col.pos.x.to_f64() - px) + (col.pos.y.to_f64() - py) * (col.pos.y.to_f64() - py))
+                if d <= 260.0 { splits.push(t) }
+            }
+        }
+        splits.sort_by { a, b =>
+            if a < b { .Less } else if a > b { .Greater } else { .Equal }
+        }
+        let max_seg_mm: i64 = 0
+        for si in 0..(splits.len() - 1) {
+            let seg = std.f64.round((splits[si + 1] - splits[si]) * wlen.to_f64()).to_i64()
+            if seg > max_seg_mm { max_seg_mm = seg }
+        }
+        if max_seg_mm > 4500 {
+            long_spans += 1
+            let mid = ortho_core.PtMm.new((pa.x + pb.x) / 2, (pa.y + pb.y) / 2)
+            let span_d = max_seg_mm / 100
+            diags.push(StructDiag {
+                code: "STR002"
+                severity: .Warning
+                message: "Bentang dinding #${w.id} (${span_d / 10}.${span_d % 10} m) melebihi 4.5 m tanpa kolom tengah: tambahkan kolom K1 atau balok anak."
+                at: mid
+            })
+        }
+    }
+
+    // 3. STR003: Check primary structural vertices (degree >= 2) if columns are placed
+    if !doc.columns.is_empty() {
+        let missing_corners: u64 = 0
+        for v in doc.vertices {
+            let deg: u64 = 0
+            for w in doc.walls {
+                if !w.kind.is_structural() || (w.kind is .Partition90) { continue }
+                if w.a == v.id || w.b == v.id { deg += 1 }
+            }
+            if deg < 2 { continue }
+            let has_col = false
+            for col in doc.columns {
+                if ortho_geom.dist_mm(col.pos, v.pos) <= 280 {
+                    has_col = true
+                    break
+                }
+            }
+            if !has_col && missing_corners < 3 {
+                missing_corners += 1
+                diags.push(StructDiag {
+                    code: "STR003"
+                    severity: .Info
+                    message: "Sudut pertemuan struktur di (${v.pos.x / 10}, ${v.pos.y / 10} cm) belum memiliki kolom praktis/struktur."
+                    at: v.pos
+                })
+            }
+        }
+    }
+
+    // 4. STR004: SNI 2847 Beam Sizing Guidance (h ~= L/12)
+    let rec_beam = if max_span_mm <= 3500 {
+        "Balok Induk 15x25 cm (4D10 + Sengkang D8-150)"
+    } else if max_span_mm <= 4500 {
+        "Balok Induk 15x30 cm (4D12 + Sengkang D8-150)"
+    } else if max_span_mm <= 5500 {
+        "Balok Induk 20x35 cm (6D12 + Sengkang D8-120)"
+    } else {
+        "Balok Induk 20x45 cm (6D16 + Sengkang D10-100)"
+    }
+
+    StructReport {
+        passed: floating_cols == 0 && long_spans == 0
+        max_span_mm
+        rec_beam
+        floating_cols
+        long_spans
+        diagnostics: move diags
+    }
+}

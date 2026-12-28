@@ -213,6 +213,7 @@ pub struct RoomMeta {
     pub anchor: PtMm
     pub name: str
     pub floor_sku: str
+    pub elevation_mm: i64 = 0
 }
 
 /// Derived closed room polygon detected automatically from the wall graph.
@@ -221,6 +222,7 @@ pub struct RoomFace {
     pub id: u64
     pub name: str
     pub floor_sku: str
+    pub elevation_mm: i64 = 0
     pub polygon: Vec<PtMm>
     pub wall_ids: Vec<u64>
     pub centroid: PtMm
@@ -687,12 +689,28 @@ pub fn PlanDoc.set_room_meta(mut doc: PlanDoc, anchor: PtMm, name: str, floor_sk
         let dx = (m.anchor.x - anchor.x).abs()
         let dy = (m.anchor.y - anchor.y).abs()
         if dx <= 300 && dy <= 300 {
-            doc.room_metas[i] = RoomMeta { anchor, name: name.clone(), floor_sku: floor_sku.clone() }
+            doc.room_metas[i] = RoomMeta { anchor, name: name.clone(), floor_sku: floor_sku.clone(), elevation_mm: m.elevation_mm }
             doc.rev += 1
             return
         }
     }
-    doc.room_metas.push(RoomMeta { anchor, name: name.clone(), floor_sku: floor_sku.clone() })
+    doc.room_metas.push(RoomMeta { anchor, name: name.clone(), floor_sku: floor_sku.clone(), elevation_mm: 0 })
+    doc.rev += 1
+}
+
+pub fn PlanDoc.set_room_elevation(mut doc: PlanDoc, anchor: PtMm, elevation_mm: i64) {
+    let clamped = std.num.max<i64>(-600, std.num.min<i64>(1200, elevation_mm))
+    for i in 0..doc.room_metas.len() {
+        let m = doc.room_metas[i]
+        let dx = (m.anchor.x - anchor.x).abs()
+        let dy = (m.anchor.y - anchor.y).abs()
+        if dx <= 300 && dy <= 300 {
+            doc.room_metas[i].elevation_mm = clamped
+            doc.rev += 1
+            return
+        }
+    }
+    doc.room_metas.push(RoomMeta { anchor, name: "Ruang", floor_sku: "floor_granit_60", elevation_mm: clamped })
     doc.rev += 1
 }
 

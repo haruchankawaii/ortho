@@ -175,3 +175,32 @@ test "Indonesian presets ruko2lt, hook8x14, and villa pass architectural lint wi
     let pv = check_pbg(villa, ortho_geom.detect_rooms(villa).view_of())
     assert pv.passed
 }
+
+test "structural linter catches floating columns (STR001), long spans (STR002) & sizes SNI beam" {
+    let d70 = ortho_core.preset_tipe70_2lt()
+    let s0 = check_structure(d70)
+    assert s0.max_span_mm >= 3000
+    assert s0.rec_beam.contains("Balok Induk")
+
+    // Add a deliberate floating column on Lantai 2 at (1800, 7200) where Lantai 1 has no column
+    assert d70.switch_floor(1)
+    let _ = d70.add_column_raw(ortho_core.PtMm.new(1800, 7200), 200, 200, 3200, .Struktur200)
+    let s1 = check_structure(d70)
+    assert s1.floating_cols >= 1
+    assert !s1.passed
+    let saw_str001 = false
+    for dg in s1.diagnostics {
+        if dg.code == "STR001" { saw_str001 = true }
+    }
+    assert saw_str001
+
+    // Split-level elevation round-trip
+    let d45 = ortho_core.preset_tipe45()
+    let _ = ortho_geom.apply_command(mut d45, .SetRoomElevation { anchor: ortho_core.PtMm.new(4500, 6000), elevation_mm: 300 })?
+    let rs = ortho_geom.detect_rooms(d45)
+    let saw_elev = false
+    for r in rs {
+        if r.elevation_mm == 300 { saw_elev = true }
+    }
+    assert saw_elev
+}

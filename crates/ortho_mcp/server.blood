@@ -85,6 +85,7 @@ pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
     let s_path_lint = s_path.clone()
     let s_path_pbg = s_path.clone()
     let s_path_clim = s_path.clone()
+    let s_path_str = s_path.clone()
     let s_path_sched = s_path.clone()
     let s_path_shop = s_path.clone()
     let s_preset = mcp.Schema.parse(r#"{"type":"object","properties":{"preset":{"type":"string"},"out_path":{"type":"string"}},"required":["preset","out_path"]}"#)?
@@ -102,6 +103,7 @@ pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
         mcp.Tool.new("plan_lint", "Run Ortho's real-time architectural & MEP linter (ARCH001-ARCH008: door collisions, room/stair reachability, ventilation, lighting/outlets, bathroom floor drain).", move s_path_lint),
         mcp.Tool.new("plan_pbg", "Run Indonesian PBG zoning compliance audit (KDB <= 60%, KLB <= 1.20, KDH >= 15%, GSB >= 3.0m) across all stories.", move s_path_pbg),
         mcp.Tool.new("plan_climate", "Run Tropical Daylight (WFR >= 10% SNI), Cross-Ventilation Airflow & West Solar Heat Comfort analysis across all rooms.", move s_path_clim),
+        mcp.Tool.new("plan_structure", "Run SNI 2847 structural quick-check (STR001 floating column detection, STR002 long spans > 4.5m, STR003 corner columns, STR004 L/12 beam sizing).", move s_path_str),
         mcp.Tool.new("plan_rab", "Calculate parametric BOQ & exact Rupiah RAB across all floors (foundation, structure, walls, cladding, tiling, ceiling, roof C75/reng, openings, MEP, and custom price overrides).", move s_rab),
         mcp.Tool.new("plan_shopping", "Convert RAB into an actionable SNI AHSP hardware-store shopping list (cement sacks, sand/split/hebel m3, rebar bars & kg, paint pails, tiles, gypsum, baja ringan) plus Material vs Labor split.", move s_path_shop),
         mcp.Tool.new("plan_schedule", "Generate deterministic construction timeline (7 phases, duration weeks, crew recommendation, and weekly cumulative S-Curve / Kurva-S) from the plan's RAB.", move s_path_sched),
@@ -218,6 +220,16 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
                 mcp.Tool.Result.text(std.json.encode<ortho_lint.ClimateReport>(cl))
             } catch {
                 _ => mcp.Tool.Result.error("Failed to analyze tropical daylight and cross-ventilation.")
+            }
+        }
+        "plan_structure" => {
+            try {
+                let a = std.json.decode<PathArgs>(args_json)?
+                let doc = load_plan(a.path)?
+                let st = ortho_lint.check_structure(doc)
+                mcp.Tool.Result.text(std.json.encode<ortho_lint.StructReport>(st))
+            } catch {
+                _ => mcp.Tool.Result.error("Failed to run structural SNI quick-check.")
             }
         }
         "plan_rab" => {

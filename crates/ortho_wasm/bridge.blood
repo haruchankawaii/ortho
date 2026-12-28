@@ -50,6 +50,7 @@ pub struct EvalSnapshot {
     pub lint: ortho_lint.LintReport
     pub pbg: ortho_lint.PbgReport
     pub climate: ortho_lint.ClimateReport
+    pub structure: ortho_lint.StructReport
     pub rab: ortho_rab.RabReport
     pub shopping: ortho_rab.ShoppingListReport
     pub schedule: ortho_rab.ScheduleReport
@@ -210,6 +211,7 @@ pub fn wasm_evaluate(mut out: [u8], doc_bytes: [u8]) -> u32 {
         lint: ortho_lint.check_plan(doc, rooms.view_of())
         pbg: ortho_lint.check_pbg(doc, rooms.view_of())
         climate: ortho_lint.analyze_climate(doc, rooms.view_of())
+        structure: ortho_lint.check_structure(doc)
         rab: move rab
         shopping: move shopping
         schedule: move schedule

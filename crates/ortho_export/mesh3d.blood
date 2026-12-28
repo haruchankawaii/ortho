@@ -1042,6 +1042,25 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
             push_fixture_3d(mut m_wood, mut m_frames, mut m_fabric, mut m_ceramic, mut m_glass, mut m_stone, mut m_water, f, z0)
         }
 
+        // True Split-Level Floor Plinths for rooms with non-zero elevation_mm!
+        let story_rooms = ortho_geom.detect_rooms(d)
+        for sr in story_rooms {
+            if sr.elevation_mm > 10 && sr.polygon.len() >= 3 {
+                let rx0 = sr.polygon[0].x.to_f64(); let rx1 = rx0
+                let ry0 = sr.polygon[0].y.to_f64(); let ry1 = ry0
+                for pt in sr.polygon {
+                    let px = pt.x.to_f64(); let py = pt.y.to_f64()
+                    if px < rx0 { rx0 = px }; if px > rx1 { rx1 = px }
+                    if py < ry0 { ry0 = py }; if py > ry1 { ry1 = py }
+                }
+                if sr.floor_sku == "floor_parket_oak" {
+                    push_aabb_mm(mut m_wood, rx0 + 75.0, ry0 + 75.0, rx1 - 75.0, ry1 - 75.0, z0, z0 + sr.elevation_mm.to_f64())
+                } else {
+                    push_aabb_mm(mut m_slabs, rx0 + 75.0, ry0 + 75.0, rx1 - 75.0, ry1 - 75.0, z0, z0 + sr.elevation_mm.to_f64())
+                }
+            }
+        }
+
         // Recessed Warm LED Ceiling Downlights directly from MEP LightPoints!
         let ceil_z = z0 + story_h - 155.0
         for mn in d.mep_nodes {

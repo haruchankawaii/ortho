@@ -612,6 +612,10 @@ pub fn apply_command(
             doc.set_room_meta(anchor, name.clone(), floor_sku.clone())
             "Updated room metadata"
         }
+        .SetRoomElevation { anchor, elevation_mm } => {
+            doc.set_room_elevation(anchor, elevation_mm)
+            "Updated room split-level elevation"
+        }
         .SetProjectInfo { title, client_name, architect_name, scale_denom, zone } => {
             doc.title = title.clone()
             doc.client_name = client_name.clone()
@@ -1236,13 +1240,15 @@ pub fn detect_rooms(doc: ortho_core.PlanDoc) -> Vec<ortho_core.RoomFace> {
         let perim = polygon_perimeter_mm(cycle_pts.view_of())
         let centroid = polygon_centroid(cycle_pts.view_of())
 
-        // Resolve room name & floor SKU from doc.room_metas via point-in-polygon.
+        // Resolve room name, floor SKU & split-level elevation from doc.room_metas via point-in-polygon.
         let r_name = "Ruang ${room_counter}"
         let r_sku = "floor_keramik_40"
+        let r_elev: i64 = 0
         for meta in doc.room_metas {
             if point_in_polygon(meta.anchor, cycle_pts.view_of()) {
                 r_name = meta.name.clone()
                 r_sku = meta.floor_sku.clone()
+                r_elev = meta.elevation_mm
                 break
             }
         }
@@ -1251,6 +1257,7 @@ pub fn detect_rooms(doc: ortho_core.PlanDoc) -> Vec<ortho_core.RoomFace> {
             id: room_counter
             name: r_name
             floor_sku: r_sku
+            elevation_mm: r_elev
             polygon: move cycle_pts
             wall_ids: move cycle_walls
             centroid

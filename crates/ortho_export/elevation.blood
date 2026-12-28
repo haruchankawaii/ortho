@@ -524,6 +524,29 @@ pub fn build_elevations(doc: ortho_core.PlanDoc) -> ElevationPack {
             }
         }
 
+        // Split-level room slabs intersecting Y = cut_y (#044)
+        let s_rooms = ortho_geom.detect_rooms(st.doc)
+        for rm in s_rooms {
+            if rm.elevation_mm == 0 || rm.polygon.len() < 3 { continue }
+            let rx0 = rm.polygon[0].x; let rx1 = rm.polygon[0].x
+            let ry0 = rm.polygon[0].y; let ry1 = rm.polygon[0].y
+            for pt in rm.polygon {
+                if pt.x < rx0 { rx0 = pt.x }
+                if pt.x > rx1 { rx1 = pt.x }
+                if pt.y < ry0 { ry0 = pt.y }
+                if pt.y > ry1 { ry1 = pt.y }
+            }
+            if ry0 <= cut_y && ry1 >= cut_y && rx1 > rx0 + 100 {
+                if rm.elevation_mm > 0 {
+                    s_rects.push(ElevRect { x: rx0, z: z0, w: rx1 - rx0, h: rm.elevation_mm, kind: .Slab, label: "Split ${rm.name}" })
+                } else {
+                    let drop = 0 - rm.elevation_mm
+                    s_rects.push(ElevRect { x: rx0, z: z0 - drop, w: rx1 - rx0, h: drop, kind: .Slab, label: "Drop ${rm.name}" })
+                }
+                s_levels.push(ElevLevel { z_mm: z0 + rm.elevation_mm, label: "${format_elev_m(z0 + rm.elevation_mm)} ${rm.name}" })
+            }
+        }
+
         // Ring balok & ceiling line at top of each story
         s_rects.push(ElevRect { x: sx0 - 80, z: z0 + wh - 150, w: (sx1 - sx0) + 160, h: 150, kind: .WallCut, label: "Ring Balok" })
     }
@@ -793,6 +816,28 @@ pub fn build_elevations(doc: ortho_core.PlanDoc) -> ElevationPack {
                         sb_rects.push(ElevRect { x: iy - 260, z: -600, w: 520, h: 460, kind: .Slab, label: "Pondasi" })
                     }
                 }
+            }
+        }
+        // Split-level room slabs intersecting X = cut_x (#044)
+        let sb_rooms = ortho_geom.detect_rooms(st.doc)
+        for rm in sb_rooms {
+            if rm.elevation_mm == 0 || rm.polygon.len() < 3 { continue }
+            let rx0 = rm.polygon[0].x; let rx1 = rm.polygon[0].x
+            let ry0 = rm.polygon[0].y; let ry1 = rm.polygon[0].y
+            for pt in rm.polygon {
+                if pt.x < rx0 { rx0 = pt.x }
+                if pt.x > rx1 { rx1 = pt.x }
+                if pt.y < ry0 { ry0 = pt.y }
+                if pt.y > ry1 { ry1 = pt.y }
+            }
+            if rx0 <= cut_x && rx1 >= cut_x && ry1 > ry0 + 100 {
+                if rm.elevation_mm > 0 {
+                    sb_rects.push(ElevRect { x: ry0, z: z0, w: ry1 - ry0, h: rm.elevation_mm, kind: .Slab, label: "Split ${rm.name}" })
+                } else {
+                    let drop = 0 - rm.elevation_mm
+                    sb_rects.push(ElevRect { x: ry0, z: z0 - drop, w: ry1 - ry0, h: drop, kind: .Slab, label: "Drop ${rm.name}" })
+                }
+                sb_levels.push(ElevLevel { z_mm: z0 + rm.elevation_mm, label: "${format_elev_m(z0 + rm.elevation_mm)} ${rm.name}" })
             }
         }
         sb_rects.push(ElevRect { x: sy0 - 80, z: z0 + wh - 150, w: (sy1 - sy0) + 160, h: 150, kind: .WallCut, label: "Ring Balok" })

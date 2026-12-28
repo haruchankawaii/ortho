@@ -293,10 +293,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Reduksi kekacauan topbar & toolbar: menu popover **`File ▾`**, **`Ekspor ▾`** (PDF A3/PNG/SVG/DXF/CSV/Skala) & popover **`Layer ▾`** menggantikan 11 tombol sempit, ruang bernapas lega di inspektor, nol em dash (`R-02`), aksesibilitas keyboard penuh (`R-32`, `R-39`).
 
 ### #044 — Milestone 13.1: Linter Struktur SNI (`STR001`–`STR004`) & Elevasi Split-Level Nyata
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Engine `crates/ortho_lint/structure_lint.blood` mendeteksi *floating column* lintas lantai, bentang dinding > 4.5 m tanpa kolom, sudut tanpa kolom, & rekomendasi dimensi balok SNI (`L/12`).
-  - [ ] Elevasi per ruang (`elevation_mm` di `RoomMeta` / `RoomFace`) terproyeksi nyata ke 3D & Potongan A–A/B–B.
+  - [x] Engine `crates/ortho_lint/structure_lint.blood` mendeteksi *floating column* lintas lantai, bentang dinding > 4.5 m tanpa kolom, sudut tanpa kolom, & rekomendasi dimensi balok SNI (`L/12`) + panel `Audit` + tool MCP `plan_structure`.
+  - [x] Elevasi per ruang (`elevation_mm` di `RoomMeta` / `RoomFace` + `SetRoomElevation`) terproyeksi nyata ke 2D, 3D (`mesh3d.blood`), & Potongan A–A/B–B (`elevation.blood`).
 
 ### #045 — Milestone 13.2: Polar Tracking (30°/45°/60°) & Preset Kualitas Material 1-Klik
 - **Status:** Planned

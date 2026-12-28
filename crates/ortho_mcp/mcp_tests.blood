@@ -55,6 +55,9 @@ test "MCP v1.0 tools: plan_pbg, plan_schedule, plan_set_material, and schedule_c
         let clim = handle_tool("plan_climate", r#"{"path":"p10.ortho.json"}"#)
         assert !clim.is_error()
 
+        let stru = handle_tool("plan_structure", r#"{"path":"p10.ortho.json"}"#)
+        assert !stru.is_error()
+
         let sch = handle_tool("plan_schedule", r#"{"path":"p10.ortho.json"}"#)
         assert !sch.is_error()
 

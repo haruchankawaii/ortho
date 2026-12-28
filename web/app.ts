@@ -1592,6 +1592,7 @@ function syncEntityEditors() {
       rEd.classList.remove("hidden")
       $<HTMLInputElement>("room-edit-name").value = r.name
       $<HTMLSelectElement>("room-edit-sku").value = r.floor_sku
+      $<HTMLInputElement>("room-edit-elev").value = String(Math.round((r.elevation_mm || 0) / 10))
     }
   }
 }
@@ -1886,6 +1887,42 @@ function updatePanels() {
         renderCanvas()
       }
     }
+  }
+
+  // Structural Linter SNI Panel (#044)
+  if (snap.structure) {
+    const st = snap.structure
+    const stEl = $("struct-panel")
+    const maxSpanM = (st.max_span_mm / 1000).toFixed(2)
+    stEl.innerHTML = `
+      <div class="pbg-badge mono ${st.passed ? "ok" : "warn"}">${st.passed ? "STRUKTUR SNI PASS" : "PERLU TINJAUAN STRUKTUR"} · BENTANG MAKS ${maxSpanM} M</div>
+      <div class="climate-row" style="margin-top:6px">
+        <div class="climate-row-head">
+          <span>Rekomendasi Balok SNI 2847</span>
+          <span class="mono">L/12</span>
+        </div>
+        <div class="climate-sub mono">${st.rec_beam}</div>
+        <div class="climate-sub mono">Floating Column: ${st.floating_cols} · Bentang &gt; 4.5m: ${st.long_spans}</div>
+      </div>
+      ${st.diagnostics.map((d, idx) => `
+        <button type="button" class="lint-card ${d.severity}" data-struct-idx="${idx}" style="margin-top:6px">
+          <div class="lint-card-head"><span>${d.code}</span><span>${d.severity.toUpperCase()}</span></div>
+          <div>${d.message}</div>
+        </button>
+      `).join("")}
+    `
+    stEl.querySelectorAll<HTMLElement>("[data-struct-idx]").forEach(el => {
+      el.onclick = () => {
+        const d = st.diagnostics[Number(el.dataset.structIdx)]
+        if (d) {
+          highlightPoint = d.at
+          const r = canvas.getBoundingClientRect()
+          camX = r.width * 0.5 - d.at.x * zoom
+          camY = r.height * 0.5 + d.at.y * zoom
+          renderCanvas()
+        }
+      }
+    })
   }
 
   const lintEl = $("lint-list")
@@ -2874,9 +2911,11 @@ function renderCanvas() {
   for (const r of snap.rooms) {
     const c = worldToScreen(r.centroid)
     const nameUp = r.name.toUpperCase()
-    const areaTxt = `${(r.area_mm2 / 1_000_000).toFixed(2)} m2`
+    const elevMm = r.elevation_mm || 0
+    const elevStr = elevMm !== 0 ? ` · ${elevMm > 0 ? "+" : ""}${(elevMm / 1000).toFixed(2)}m` : ""
+    const areaTxt = `${(r.area_mm2 / 1_000_000).toFixed(2)} m2${elevStr}`
     ctx.font = `700 ${roomFontSz}px "Helvetica Neue", Arial, sans-serif`
-    const tw = Math.max(ctx.measureText(nameUp).width, 50) + 10
+    const tw = Math.max(ctx.measureText(nameUp).width, ctx.measureText(areaTxt).width, 50) + 12
     ctx.fillStyle = r.floor_sku === "floor_keramik_km_30" ? pal.roomHaloWet : pal.roomHaloStd
     ctx.fillRect(c.x - tw * 0.5, c.y - 14, tw, 28)
     ctx.fillStyle = pal.ink
@@ -5625,6 +5664,8 @@ function bindEvents() {
   $("btn-save-room").onclick = () => {
     const r = snap.rooms.find(x => x.id === selectedRoomId)
     if (!r) return
+    const elevCm = Math.round(Number($<HTMLInputElement>("room-edit-elev").value) || 0)
+    const elevMm = elevCm * 10
     runCmd({
       SetRoomMeta: {
         anchor: r.centroid,
@@ -5632,6 +5673,14 @@ function bindEvents() {
         floor_sku: $<HTMLSelectElement>("room-edit-sku").value,
       },
     })
+    if (elevMm !== (r.elevation_mm || 0)) {
+      runCmd({
+        SetRoomElevation: {
+          anchor: r.centroid,
+          elevation_mm: elevMm,
+        },
+      })
+    }
   }
 
   $<HTMLInputElement>("cmd-input").addEventListener("keydown", e => {

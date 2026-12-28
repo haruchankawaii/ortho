@@ -36,7 +36,7 @@ export interface Fixture {
   label: string
   kind: string
 }
-export interface RoomMeta { anchor: PtMm; name: string; floor_sku: string }
+export interface RoomMeta { anchor: PtMm; name: string; floor_sku: string; elevation_mm?: number }
 export interface Column {
   id: number
   pos: PtMm
@@ -139,6 +139,7 @@ export interface RoomFace {
   id: number
   name: string
   floor_sku: string
+  elevation_mm?: number
   polygon: PtMm[]
   wall_ids: number[]
   centroid: PtMm
@@ -315,6 +316,21 @@ export interface ClimateReport {
   airflows: AirflowVector[]
 }
 
+export interface StructDiag {
+  code: string
+  severity: string
+  message: string
+  at: PtMm
+}
+export interface StructReport {
+  passed: boolean
+  max_span_mm: number
+  rec_beam: string
+  floating_cols: number
+  long_spans: number
+  diagnostics: StructDiag[]
+}
+
 export interface ShoppingItem {
   group: string
   name: string
@@ -379,6 +395,7 @@ export interface EvalSnapshot {
   }
   pbg: PbgReport
   climate: ClimateReport
+  structure?: StructReport
   rab: {
     zone: string
     zone_label: string
