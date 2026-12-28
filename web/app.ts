@@ -887,7 +887,8 @@ function renderToolOptions() {
     hint.textContent = v3 ? `${v3.getStatusText()} · Klik dinding/atap ganti material` : "3D PBR — Drag orbit 360°"
     extra.innerHTML = `
       <select id="v3d-cam-preset" title="Kamera preset arsitektur">
-        <option value="exterior">Eksterior</option>
+        <option value="exterior">Fasad Hero</option>
+        <option value="angle34">Sudut 3/4</option>
         <option value="birdeye">Bird-Eye</option>
         <option value="rear">Belakang</option>
         <option value="living">Interior Walk</option>

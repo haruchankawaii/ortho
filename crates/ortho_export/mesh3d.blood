@@ -35,14 +35,19 @@ priv fn mm_to_gltf(wx: f64, wy: f64, wz: f64) -> Vec3 {
     Vec3 { x: wx * 0.001, y: wz * 0.001, z: -wy * 0.001 }
 }
 
+priv fn v3_norm(v: Vec3) -> Vec3 {
+    let len = std.f64.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
+    if len > 1e-9 { Vec3 { x: v.x / len, y: v.y / len, z: v.z / len } } else { Vec3 { x: 0.0, y: 1.0, z: 0.0 } }
+}
+
 priv fn push_tri(mut m: MeshPart, a: Vec3, b: Vec3, c: Vec3) {
     let e1x = b.x - a.x; let e1y = b.y - a.y; let e1z = b.z - a.z
     let e2x = c.x - a.x; let e2y = c.y - a.y; let e2z = c.z - a.z
-    let nx = e1y * e2z - e1z * e2y
-    let ny = e1z * e2x - e1x * e2z
-    let nz = e1x * e2y - e1y * e2x
-    let len = std.f64.sqrt(nx * nx + ny * ny + nz * nz)
-    let n = if len > 1e-9 { Vec3 { x: nx / len, y: ny / len, z: nz / len } } else { Vec3 { x: 0.0, y: 1.0, z: 0.0 } }
+    let n = v3_norm(Vec3 {
+        x: e1y * e2z - e1z * e2y
+        y: e1z * e2x - e1x * e2z
+        z: e1x * e2y - e1y * e2x
+    })
     let base = m.positions.len().to_u32()
     m.positions.push(a); m.positions.push(b); m.positions.push(c)
     m.normals.push(n); m.normals.push(n); m.normals.push(n)
@@ -52,6 +57,79 @@ priv fn push_tri(mut m: MeshPart, a: Vec3, b: Vec3, c: Vec3) {
 priv fn push_quad(mut m: MeshPart, a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
     push_tri(mut m, a, b, c)
     push_tri(mut m, a, c, d)
+}
+
+/// Push a smooth-shaded tapered vertical cylinder (for organic tree trunks, branches, & pillars).
+priv fn push_cylinder_mm(
+    mut m: MeshPart,
+    cx: f64, cy: f64,
+    z0: f64, z1: f64,
+    r0: f64, r1: f64,
+    tilt_x: f64, tilt_y: f64,
+    segs: u64,
+) {
+    let n = if segs < 6 { 6 } else { segs }
+    let base = m.positions.len().to_u32()
+    for i in 0..=n {
+        let ang = (i.to_f64() / n.to_f64()) * std.f64.TAU
+        let ca = std.f64.cos(ang)
+        let sa = std.f64.sin(ang)
+        let pb = mm_to_gltf(cx + ca * r0, cy + sa * r0, z0)
+        let pt = mm_to_gltf(cx + tilt_x + ca * r1, cy + tilt_y + sa * r1, z1)
+        let norm = v3_norm(Vec3 { x: ca, y: 0.12, z: -sa })
+        m.positions.push(pb); m.normals.push(norm)
+        m.positions.push(pt); m.normals.push(norm)
+    }
+    for i in 0..n {
+        let b0 = base + (i * 2).to_u32()
+        let t0 = b0 + 1u32
+        let b1 = b0 + 2u32
+        let t1 = b0 + 3u32
+        m.indices.push(b0); m.indices.push(b1); m.indices.push(t1)
+        m.indices.push(b0); m.indices.push(t1); m.indices.push(t0)
+    }
+}
+
+/// Push a smooth-shaded organic ellipsoid with gentle natural perturbation (anti-Minecraft foliage!).
+priv fn push_smooth_canopy_mm(
+    mut m: MeshPart,
+    cx: f64, cy: f64, cz: f64,
+    rx: f64, ry: f64, rz: f64,
+    slices: u64, stacks: u64,
+) {
+    let sl = if slices < 6 { 6 } else { slices }
+    let st = if stacks < 4 { 4 } else { stacks }
+    let base = m.positions.len().to_u32()
+    for j in 0..=st {
+        let phi = (j.to_f64() / st.to_f64()) * std.f64.PI - (std.f64.PI * 0.5)
+        let cp = std.f64.cos(phi)
+        let sp = std.f64.sin(phi)
+        for i in 0..=sl {
+            let theta = (i.to_f64() / sl.to_f64()) * std.f64.TAU
+            let ct = std.f64.cos(theta)
+            let st_a = std.f64.sin(theta)
+            // Subtle organic botanical lumpiness so canopies look leafy instead of plastic balls
+            let bump = 1.0 + 0.09 * std.f64.sin(theta * 3.0 + phi * 2.0) * cp
+            let px = cx + ct * cp * rx * bump
+            let py = cy + st_a * cp * ry * bump
+            let pz = cz + sp * rz * bump
+            let p = mm_to_gltf(px, py, pz)
+            let norm = v3_norm(Vec3 { x: ct * cp, y: sp * 0.85 + 0.25, z: -st_a * cp })
+            m.positions.push(p)
+            m.normals.push(norm)
+        }
+    }
+    let row = (sl + 1).to_u32()
+    for j in 0..st {
+        for i in 0..sl {
+            let a = base + j.to_u32() * row + i.to_u32()
+            let b = a + 1u32
+            let c = a + row
+            let d = c + 1u32
+            m.indices.push(a); m.indices.push(b); m.indices.push(d)
+            m.indices.push(a); m.indices.push(d); m.indices.push(c)
+        }
+    }
 }
 
 /// Extrude an oriented 2D rectangle (4 CCW world-mm corners `c0..c3`) vertically from `z0` to `z1`.
@@ -101,6 +179,107 @@ priv fn push_local_box(
     push_box_quad_mm(mut m, x0, y0, x1, y1, x2, y2, x3, y3, z0 + lz0, z0 + lz1)
 }
 
+/// Push a tapered / sloped local-space frustum (for contoured car cabin, hood, & windshields).
+priv fn push_local_frustum(
+    mut m: MeshPart,
+    fx: f64, fy: f64,
+    cos_r: f64, sin_r: f64,
+    z0: f64,
+    bx0: f64, by0: f64, bx1: f64, by1: f64, bz: f64,
+    tx0: f64, ty0: f64, tx1: f64, ty1: f64, tz: f64,
+) {
+    let b0 = mm_to_gltf(fx + bx0 * cos_r - by0 * sin_r, fy + bx0 * sin_r + by0 * cos_r, z0 + bz)
+    let b1 = mm_to_gltf(fx + bx1 * cos_r - by0 * sin_r, fy + bx1 * sin_r + by0 * cos_r, z0 + bz)
+    let b2 = mm_to_gltf(fx + bx1 * cos_r - by1 * sin_r, fy + bx1 * sin_r + by1 * cos_r, z0 + bz)
+    let b3 = mm_to_gltf(fx + bx0 * cos_r - by1 * sin_r, fy + bx0 * sin_r + by1 * cos_r, z0 + bz)
+    let t0 = mm_to_gltf(fx + tx0 * cos_r - ty0 * sin_r, fy + tx0 * sin_r + ty0 * cos_r, z0 + tz)
+    let t1 = mm_to_gltf(fx + tx1 * cos_r - ty0 * sin_r, fy + tx1 * sin_r + ty0 * cos_r, z0 + tz)
+    let t2 = mm_to_gltf(fx + tx1 * cos_r - ty1 * sin_r, fy + tx1 * sin_r + ty1 * cos_r, z0 + tz)
+    let t3 = mm_to_gltf(fx + tx0 * cos_r - ty1 * sin_r, fy + tx0 * sin_r + ty1 * cos_r, z0 + tz)
+    push_quad(mut m, t0, t1, t2, t3)
+    push_quad(mut m, b3, b2, b1, b0)
+    push_quad(mut m, b0, b1, t1, t0)
+    push_quad(mut m, b1, b2, t2, t1)
+    push_quad(mut m, b2, b3, t3, t2)
+    push_quad(mut m, b3, b0, t0, t3)
+}
+
+/// Push a smooth horizontal cylindrical wheel in fixture local space (axis along local X) for real round car tires & rims!
+priv fn push_local_wheel(
+    mut m: MeshPart,
+    fx: f64, fy: f64,
+    cos_r: f64, sin_r: f64,
+    z0: f64,
+    lx0: f64, lx1: f64,
+    cy: f64, cz: f64,
+    radius: f64,
+    segs: u64,
+) {
+    let n = if segs < 8 { 8 } else { segs }
+    let base = m.positions.len().to_u32()
+    // Outer barrel
+    for i in 0..=n {
+        let ang = (i.to_f64() / n.to_f64()) * std.f64.TAU
+        let ca = std.f64.cos(ang)
+        let sa = std.f64.sin(ang)
+        let ly = cy + ca * radius
+        let lz = cz + sa * radius
+        let p0 = mm_to_gltf(fx + lx0 * cos_r - ly * sin_r, fy + lx0 * sin_r + ly * cos_r, z0 + lz)
+        let p1 = mm_to_gltf(fx + lx1 * cos_r - ly * sin_r, fy + lx1 * sin_r + ly * cos_r, z0 + lz)
+        let ny_w = -ca * sin_r
+        let nx_w = ca * cos_r
+        let norm = v3_norm(Vec3 { x: ny_w, y: sa, z: -nx_w })
+        m.positions.push(p0); m.normals.push(norm)
+        m.positions.push(p1); m.normals.push(norm)
+    }
+    for i in 0..n {
+        let a0 = base + (i * 2).to_u32()
+        let a1 = a0 + 1u32
+        let b0 = a0 + 2u32
+        let b1 = a0 + 3u32
+        m.indices.push(a0); m.indices.push(b0); m.indices.push(b1)
+        m.indices.push(a0); m.indices.push(b1); m.indices.push(a1)
+    }
+    // Flat hubcap discs on both sides (lx0 and lx1)
+    let c0 = mm_to_gltf(fx + lx0 * cos_r - cy * sin_r, fy + lx0 * sin_r + cy * cos_r, z0 + cz)
+    let c1 = mm_to_gltf(fx + lx1 * cos_r - cy * sin_r, fy + lx1 * sin_r + cy * cos_r, z0 + cz)
+    for i in 0..n {
+        let a0 = (i.to_f64() / n.to_f64()) * std.f64.TAU
+        let a1 = ((i + 1).to_f64() / n.to_f64()) * std.f64.TAU
+        let ly0 = cy + std.f64.cos(a0) * radius; let lz0 = cz + std.f64.sin(a0) * radius
+        let ly1 = cy + std.f64.cos(a1) * radius; let lz1 = cz + std.f64.sin(a1) * radius
+        let q0a = mm_to_gltf(fx + lx0 * cos_r - ly0 * sin_r, fy + lx0 * sin_r + ly0 * cos_r, z0 + lz0)
+        let q0b = mm_to_gltf(fx + lx0 * cos_r - ly1 * sin_r, fy + lx0 * sin_r + ly1 * cos_r, z0 + lz1)
+        let q1a = mm_to_gltf(fx + lx1 * cos_r - ly0 * sin_r, fy + lx1 * sin_r + ly0 * cos_r, z0 + lz0)
+        let q1b = mm_to_gltf(fx + lx1 * cos_r - ly1 * sin_r, fy + lx1 * sin_r + ly1 * cos_r, z0 + lz1)
+        push_tri(mut m, c0, q0a, q0b)
+        push_tri(mut m, c1, q1b, q1a)
+    }
+}
+
+/// Push a wall slice with asymmetric normal offset `[n_neg, n_pos]` (so exterior topi-topi / sills protrude OUTWARD only!).
+priv fn push_wall_slice_asym(
+    mut m: MeshPart,
+    pax: f64, pay: f64,
+    ux: f64, uy: f64,
+    nx: f64, ny: f64,
+    s0: f64, s1: f64,
+    n_lo: f64, n_hi: f64,
+    z0: f64, z1: f64,
+) {
+    if s1 <= s0 + 4.0 || z1 <= z0 + 4.0 || n_hi <= n_lo + 2.0 { return }
+    let ax = pax + ux * s0; let ay = pay + uy * s0
+    let bx = pax + ux * s1; let by = pay + uy * s1
+    push_box_quad_mm(
+        mut m,
+        ax + nx * n_lo, ay + ny * n_lo,
+        bx + nx * n_lo, by + ny * n_lo,
+        bx + nx * n_hi, by + ny * n_hi,
+        ax + nx * n_hi, ay + ny * n_hi,
+        z0, z1,
+    )
+}
+
 priv fn push_wall_slice(
     mut m: MeshPart,
     pax: f64, pay: f64,
@@ -110,20 +289,30 @@ priv fn push_wall_slice(
     half_t: f64,
     z0: f64, z1: f64,
 ) {
-    if s1 <= s0 + 5.0 || z1 <= z0 + 5.0 { return }
-    let ax = pax + ux * s0; let ay = pay + uy * s0
-    let bx = pax + ux * s1; let by = pay + uy * s1
-    push_box_quad_mm(
-        mut m,
-        ax - nx * half_t, ay - ny * half_t,
-        bx - nx * half_t, by - ny * half_t,
-        bx + nx * half_t, by + ny * half_t,
-        ax + nx * half_t, ay + ny * half_t,
-        z0, z1,
-    )
+    push_wall_slice_asym(mut m, pax, pay, ux, uy, nx, ny, s0, s1, -half_t, half_t, z0, z1)
 }
 
-/// Emit detailed 3D furniture & multi-step staircase meshes for a `Fixture`.
+/// Check if a structural column lies embedded inside any structural wall of story `d`.
+priv fn is_col_in_wall(d: ortho_core.PlanDoc, col: ortho_core.Column) -> bool {
+    let cx = col.pos.x.to_f64()
+    let cy = col.pos.y.to_f64()
+    for w in d.walls {
+        if !w.kind.is_structural() { continue }
+        let .Some((pa, pb)) = ortho_geom.wall_endpoints(d, w) else { continue }
+        let ax = pa.x.to_f64(); let ay = pa.y.to_f64()
+        let bx = pb.x.to_f64(); let by = pb.y.to_f64()
+        let dx = bx - ax; let dy = by - ay
+        let len2 = dx * dx + dy * dy
+        if len2 < 100.0 { continue }
+        let t = std.num.max<f64>(0.0, std.num.min<f64>(1.0, ((cx - ax) * dx + (cy - ay) * dy) / len2))
+        let px = ax + dx * t; let py = ay + dy * t
+        let dist = std.f64.sqrt((cx - px) * (cx - px) + (cy - py) * (cy - py))
+        if dist <= 160.0 { return true }
+    }
+    false
+}
+
+/// Emit detailed 3D furniture, multi-step stairs, tropical facade elements, and contoured car.
 priv fn push_fixture_3d(
     mut m_wood: MeshPart,
     mut m_frames: MeshPart,
@@ -144,12 +333,9 @@ priv fn push_fixture_3d(
 
     match f.kind {
         .BedSingle | .BedQueen | .BedKing => {
-            // Wooden bed platform + tall headboard
             push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, -hd, hw, hd, 40.0, 260.0)
             push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, hd - 90.0, hw, hd, 260.0, 980.0)
-            // Plush mattress
             push_local_box(mut m_fabric, fx, fy, c, s, z0, -hw + 40.0, -hd + 40.0, hw - 40.0, hd - 100.0, 260.0, 520.0)
-            // Pillows
             if f.width_mm >= 1300 {
                 push_local_box(mut m_ceramic, fx, fy, c, s, z0, -hw + 120.0, hd - 460.0, -60.0, hd - 140.0, 520.0, 650.0)
                 push_local_box(mut m_ceramic, fx, fy, c, s, z0, 60.0, hd - 460.0, hw - 120.0, hd - 140.0, 520.0, 650.0)
@@ -158,7 +344,6 @@ priv fn push_fixture_3d(
             }
         }
         .Sofa3Seat => {
-            // Plinth + seat cushions + backrest + armrests
             push_local_box(mut m_wood, fx, fy, c, s, z0, -hw + 30.0, -hd + 30.0, hw - 30.0, hd - 30.0, 0.0, 120.0)
             push_local_box(mut m_fabric, fx, fy, c, s, z0, -hw + 160.0, -hd, hw - 160.0, hd - 180.0, 120.0, 440.0)
             push_local_box(mut m_fabric, fx, fy, c, s, z0, -hw, hd - 200.0, hw, hd, 120.0, 820.0)
@@ -166,13 +351,11 @@ priv fn push_fixture_3d(
             push_local_box(mut m_fabric, fx, fy, c, s, z0, hw - 160.0, -hd, hw, hd, 120.0, 640.0)
         }
         .DiningTable4 => {
-            // Tabletop + 4 wooden legs + 4 side chairs
             push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, -hd, hw, hd, 710.0, 760.0)
             push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + 50.0, -hd + 50.0, -hw + 110.0, -hd + 110.0, 0.0, 710.0)
             push_local_box(mut m_frames, fx, fy, c, s, z0, hw - 110.0, -hd + 50.0, hw - 50.0, -hd + 110.0, 0.0, 710.0)
             push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + 50.0, hd - 110.0, -hw + 110.0, hd - 50.0, 0.0, 710.0)
             push_local_box(mut m_frames, fx, fy, c, s, z0, hw - 110.0, hd - 110.0, hw - 50.0, hd - 50.0, 0.0, 710.0)
-            // 2 chairs along each side
             for cx in [-hw * 0.45, hw * 0.45] {
                 push_local_box(mut m_fabric, fx, fy, c, s, z0, cx - 180.0, -hd - 240.0, cx + 180.0, -hd + 60.0, 420.0, 465.0)
                 push_local_box(mut m_wood, fx, fy, c, s, z0, cx - 180.0, -hd - 250.0, cx + 180.0, -hd - 200.0, 0.0, 840.0)
@@ -192,7 +375,6 @@ priv fn push_fixture_3d(
             push_local_box(mut m_frames, fx, fy, c, s, z0, -20.0, hd - 110.0, 20.0, hd - 60.0, 855.0, 1080.0)
         }
         .ToiletSeated => {
-            // Cistern + bowl
             push_local_box(mut m_ceramic, fx, fy, c, s, z0, -hw + 20.0, hd - 210.0, hw - 20.0, hd, 360.0, 790.0)
             push_local_box(mut m_ceramic, fx, fy, c, s, z0, -hw + 40.0, -hd + 40.0, hw - 40.0, hd - 160.0, 0.0, 410.0)
         }
@@ -206,7 +388,6 @@ priv fn push_fixture_3d(
             push_local_box(mut m_ceramic, fx, fy, c, s, z0, -hw, -hd, hw, hd, 740.0, 840.0)
         }
         .StairsStraight => {
-            // 13 real ascending wooden steps + steel side stringer & handrail!
             let steps: i64 = 13
             let step_d = (hd * 2.0) / steps.to_f64()
             let step_h = 3000.0 / steps.to_f64()
@@ -215,16 +396,13 @@ priv fn push_fixture_3d(
                 let sy1 = sy0 + step_d + 25.0
                 let sz_top = (si + 1).to_f64() * step_h
                 push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, sy0, hw, sy1, sz_top - 65.0, sz_top)
-                // Railing post every 3rd step
                 if si % 3 == 0 || si == steps - 1 {
                     push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + 20.0, sy0 + 40.0, -hw + 55.0, sy0 + 75.0, sz_top, sz_top + 900.0)
                 }
             }
-            // Side stringer beam
             push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, -hd, -hw + 55.0, hd, 0.0, 240.0)
         }
         .StairsL => {
-            // L-shaped staircase: 8 vertical steps -> corner landing -> 7 horizontal steps + railing posts
             let leg_w = hw * 0.95
             let land_y = hd - leg_w
             let v_steps: i64 = 8
@@ -239,10 +417,8 @@ priv fn push_fixture_3d(
                     push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + leg_w - 50.0, sy0 + 30.0, -hw + leg_w - 15.0, sy0 + 65.0, sz_top, sz_top + 900.0)
                 }
             }
-            // Corner landing platform
             let land_z = (v_steps + 1).to_f64() * step_h
             push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, land_y, -hw + leg_w, hd, land_z - 90.0, land_z)
-            // Horizontal returning flight
             let h_step_w = (hw - (-hw + leg_w)) / h_steps.to_f64()
             for si in 0..h_steps {
                 let sx0 = -hw + leg_w + si.to_f64() * h_step_w
@@ -254,100 +430,107 @@ priv fn push_fixture_3d(
             }
         }
         .StairsU => {
-            // U-shaped dual-flight staircase with wide back landing & center guardrail
             let land_y = hd - hw * 0.90
             let steps: i64 = 7
             let step_h = 3000.0 / (steps * 2 + 1).to_f64()
             let step_d = (land_y + hd) / steps.to_f64()
-            // Upward flight (left)
             for si in 0..steps {
                 let sy0 = -hd + si.to_f64() * step_d
                 let sz_top = (si + 1).to_f64() * step_h
                 push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, sy0, -25.0, sy0 + step_d + 20.0, sz_top - 65.0, sz_top)
             }
-            // Wide intermediate landing
             let land_z = (steps + 1).to_f64() * step_h
             push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, land_y, hw, hd, land_z - 95.0, land_z)
-            // Returning upward flight (right)
             for si in 0..steps {
                 let sy1 = land_y - si.to_f64() * step_d
                 let sz_top = (steps + 2 + si).to_f64() * step_h
                 push_local_box(mut m_wood, fx, fy, c, s, z0, 25.0, sy1 - step_d - 20.0, hw, sy1, sz_top - 65.0, sz_top)
             }
-            // Center vertical divider rail posts
             for pi in 0..4i64 {
                 let py = -hd + (pi.to_f64() / 3.0) * (land_y + hd)
                 push_local_box(mut m_frames, fx, fy, c, s, z0, -22.0, py - 22.0, 22.0, py + 22.0, 0.0, 3200.0)
             }
         }
         .CanopyCarport => {
-            // Modern Indonesian steel-hollow carport canopy + translucent skylight/alderon deck
-            let h_col = 2680.0
-            let col_w = 100.0
-            // 4 corner hollow steel columns
+            let h_col = 2780.0
+            let col_w = 95.0
             push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + 40.0, -hd + 40.0, -hw + 40.0 + col_w, -hd + 40.0 + col_w, -185.0, h_col)
             push_local_box(mut m_frames, fx, fy, c, s, z0, hw - 40.0 - col_w, -hd + 40.0, hw - 40.0, -hd + 40.0 + col_w, -185.0, h_col)
             push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + 40.0, hd - 40.0 - col_w, -hw + 40.0 + col_w, hd - 40.0, -185.0, h_col)
             push_local_box(mut m_frames, fx, fy, c, s, z0, hw - 40.0 - col_w, hd - 40.0 - col_w, hw - 40.0, hd - 40.0, -185.0, h_col)
-            // Perimeter fascia beams
             push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, -hd, hw, -hd + 85.0, h_col, h_col + 150.0)
             push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, hd - 85.0, hw, hd, h_col, h_col + 150.0)
             push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, -hd, -hw + 85.0, hd, h_col, h_col + 150.0)
             push_local_box(mut m_frames, fx, fy, c, s, z0, hw - 85.0, -hd, hw, hd, h_col, h_col + 150.0)
-            // Transverse steel purlins
-            for pi in 1..6i64 {
-                let py = -hd + (pi.to_f64() / 6.0) * (2.0 * hd)
-                push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + 85.0, py - 25.0, hw - 85.0, py + 25.0, h_col + 20.0, h_col + 100.0)
+            for pi in 1..7i64 {
+                let py = -hd + (pi.to_f64() / 7.0) * (2.0 * hd)
+                push_local_box(mut m_wood, fx, fy, c, s, z0, -hw + 85.0, py - 24.0, hw - 85.0, py + 24.0, h_col + 15.0, h_col + 90.0)
             }
-            // Translucent frosted skylight / Alderon canopy roof panel
-            push_local_box(mut m_glass, fx, fy, c, s, z0, -hw + 40.0, -hd + 40.0, hw - 40.0, hd - 40.0, h_col + 105.0, h_col + 140.0)
+            push_local_box(mut m_glass, fx, fy, c, s, z0, -hw + 40.0, -hd + 40.0, hw - 40.0, hd - 40.0, h_col + 100.0, h_col + 135.0)
         }
         .BalconyRailing => {
-            // Contemporary dark hollow posts + wooden handrail + tempered glass balustrade
             let posts: i64 = 4
             for pi in 0..=posts {
                 let px = -hw + (pi.to_f64() / posts.to_f64()) * (2.0 * hw)
-                push_local_box(mut m_frames, fx, fy, c, s, z0, px - 25.0, -25.0, px + 25.0, 25.0, 0.0, 960.0)
+                push_local_box(mut m_frames, fx, fy, c, s, z0, px - 22.0, -22.0, px + 22.0, 22.0, 0.0, 960.0)
             }
-            // Bottom rail & wooden top handrail
-            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, -22.0, hw, 22.0, 60.0, 100.0)
-            push_local_box(mut m_wood, fx, fy, c, s, z0, -hw - 20.0, -35.0, hw + 20.0, 35.0, 960.0, 1020.0)
-            // Tempered glass balustrade infill
-            push_local_box(mut m_glass, fx, fy, c, s, z0, -hw + 25.0, -8.0, hw - 25.0, 8.0, 100.0, 955.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, -20.0, hw, 20.0, 60.0, 95.0)
+            push_local_box(mut m_wood, fx, fy, c, s, z0, -hw - 18.0, -32.0, hw + 18.0, 32.0, 960.0, 1015.0)
+            push_local_box(mut m_glass, fx, fy, c, s, z0, -hw + 22.0, -8.0, hw - 22.0, 8.0, 95.0, 955.0)
         }
         .RosterWall => {
-            // Perforated tropical concrete roster breeze-block screen (horizontal + vertical ribs!)
             let h_wall = 2800.0
             let rows: i64 = 7
             let cols: i64 = 6
             let row_h = h_wall / rows.to_f64()
             let col_w = (2.0 * hw) / cols.to_f64()
-            // Horizontal courses
             for ri in 0..=rows {
                 let rz = ri.to_f64() * row_h
                 push_local_box(mut m_stone, fx, fy, c, s, z0, -hw, -hd, hw, hd, rz, rz + 45.0)
             }
-            // Vertical mullions creating authentic breeze-block perforations
             for ci in 0..=cols {
                 let cx = -hw + ci.to_f64() * col_w
                 push_local_box(mut m_stone, fx, fy, c, s, z0, cx - 22.0, -hd, cx + 22.0, hd, 0.0, h_wall + 45.0)
             }
         }
         .CarportCar => {
-            // Sleek modern sedan silhouette (body + glazed cabin + 4 wheels)
-            push_local_box(mut m_stone, fx, fy, c, s, z0, -hw + 60.0, -hd + 100.0, hw - 60.0, hd - 100.0, 240.0, 840.0)
-            push_local_box(mut m_glass, fx, fy, c, s, z0, -hw + 180.0, -hd * 0.45, hw - 180.0, hd * 0.42, 840.0, 1440.0)
-            push_local_box(mut m_stone, fx, fy, c, s, z0, -hw + 200.0, -hd * 0.36, hw - 200.0, hd * 0.34, 1420.0, 1480.0)
-            for wy in [-hd + 680.0, hd - 680.0] {
-                push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + 20.0, wy - 300.0, -hw + 240.0, wy + 300.0, 0.0, 540.0)
-                push_local_box(mut m_frames, fx, fy, c, s, z0, hw - 240.0, wy - 300.0, hw - 20.0, wy + 300.0, 0.0, 540.0)
+            // Sleek contoured contemporary SUV/sedan silhouette with sloped hood, raked glass cabin & ROUND alloy wheels!
+            let car_z = -140.0
+            let ys = -120.0 // slight forward clearance so bumper sits neatly inside carport bay
+            // Lower chassis body (sleek pearl-white metallic ceramic finish)
+            push_local_frustum(
+                mut m_ceramic, fx, fy, c, s, z0 + car_z,
+                -hw + 75.0, -hd + 190.0 + ys, hw - 75.0, hd - 190.0 + ys, 230.0,
+                -hw + 100.0, -hd + 250.0 + ys, hw - 100.0, hd - 230.0 + ys, 845.0,
+            )
+            // Contoured sloped glazed cabin (raked windshield + rear hatch)
+            push_local_frustum(
+                mut m_glass, fx, fy, c, s, z0 + car_z,
+                -hw + 145.0, -hd * 0.54 + ys, hw - 145.0, hd * 0.36 + ys, 840.0,
+                -hw + 250.0, -hd * 0.34 + ys, hw - 250.0, hd * 0.14 + ys, 1410.0,
+            )
+            // Sleek body-colored roof cap
+            push_local_frustum(
+                mut m_ceramic, fx, fy, c, s, z0 + car_z,
+                -hw + 245.0, -hd * 0.35 + ys, hw - 245.0, hd * 0.15 + ys, 1390.0,
+                -hw + 265.0, -hd * 0.32 + ys, hw - 265.0, hd * 0.12 + ys, 1455.0,
+            )
+            // Front dark grille & side mirror pods
+            push_local_box(mut m_frames, fx, fy, c, s, z0 + car_z, -hw + 210.0, -hd + 165.0 + ys, hw - 210.0, -hd + 205.0 + ys, 270.0, 540.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0 + car_z, -hw + 210.0, hd - 205.0 + ys, hw - 210.0, hd - 165.0 + ys, 320.0, 520.0)
+            // 4 Real ROUND Rubber Tires + Metallic Alloy Rims!
+            for wy in [-hd + 760.0 + ys, hd - 760.0 + ys] {
+                push_local_wheel(mut m_frames, fx, fy, c, s, z0 + car_z, -hw + 35.0, -hw + 235.0, wy, 305.0, 305.0, 12)
+                push_local_wheel(mut m_frames, fx, fy, c, s, z0 + car_z, hw - 235.0, hw - 35.0, wy, 305.0, 305.0, 12)
+                push_local_wheel(mut m_ceramic, fx, fy, c, s, z0 + car_z, -hw + 25.0, -hw + 55.0, wy, 305.0, 185.0, 10)
+                push_local_wheel(mut m_ceramic, fx, fy, c, s, z0 + car_z, hw - 55.0, hw - 25.0, wy, 305.0, 185.0, 10)
             }
         }
     }
 }
 
-/// Push a stylized low-poly tropical Ketapang Kencana tree (tapered trunk + 3 layered foliage crowns)
-/// with minimal triangle count so .GLB stays ultra-lightweight while casting rich soft shadows.
+/// Push an organic smooth-shaded architectural tropical tree (cylindrical trunk + branching limbs +
+/// 5 layered smooth ellipsoidal foliage clusters — zero blocky Minecraft cubes!).
 priv fn push_tropical_tree(
     mut m_wood: MeshPart,
     mut m_foliage: MeshPart,
@@ -356,29 +539,51 @@ priv fn push_tropical_tree(
     base_z: f64,
     scale: f64,
 ) {
-    let tw = 85.0 * scale
-    let th = 2400.0 * scale
-    // Tapered trunk (2 segments)
-    push_aabb_mm(mut m_wood, tx - tw, ty - tw, tx + tw, ty + tw, base_z, base_z + th * 0.55)
-    push_aabb_mm(mut m_wood, tx - tw * 0.72, ty - tw * 0.72, tx + tw * 0.72, ty + tw * 0.72, base_z + th * 0.55, base_z + th)
-    // Lower wide flat tropical canopy tier
-    let r1 = 880.0 * scale
-    let z1 = base_z + th * 0.76
-    push_aabb_mm(mut m_foliage, tx - r1, ty - r1 * 0.72, tx + r1, ty + r1 * 0.72, z1, z1 + 420.0 * scale)
-    push_aabb_mm(mut m_foliage, tx - r1 * 0.72, ty - r1, tx + r1 * 0.72, ty + r1, z1 + 40.0 * scale, z1 + 400.0 * scale)
-    // Middle canopy tier
-    let r2 = 660.0 * scale
-    let z2 = base_z + th * 0.96
-    push_aabb_mm(mut m_foliage, tx - r2, ty - r2 * 0.75, tx + r2, ty + r2 * 0.75, z2, z2 + 390.0 * scale)
-    push_aabb_mm(mut m_foliage, tx - r2 * 0.75, ty - r2, tx + r2 * 0.75, ty + r2, z2 + 30.0 * scale, z2 + 360.0 * scale)
-    // Crown apex cluster
-    let r3 = 380.0 * scale
-    let z3 = base_z + th * 1.13
-    push_aabb_mm(mut m_foliage, tx - r3, ty - r3, tx + r3, ty + r3, z3, z3 + 310.0 * scale)
+    let th = 2650.0 * scale
+    // Smooth 8-sided slightly curved tapered trunk + 2 upper fork branches
+    push_cylinder_mm(mut m_wood, tx, ty, base_z, base_z + th * 0.72, 95.0 * scale, 62.0 * scale, 45.0 * scale, -30.0 * scale, 8)
+    push_cylinder_mm(mut m_wood, tx + 35.0 * scale, ty - 20.0 * scale, base_z + th * 0.65, base_z + th * 1.05, 52.0 * scale, 26.0 * scale, 340.0 * scale, 210.0 * scale, 6)
+    push_cylinder_mm(mut m_wood, tx + 30.0 * scale, ty - 15.0 * scale, base_z + th * 0.68, base_z + th * 1.02, 48.0 * scale, 24.0 * scale, -310.0 * scale, -180.0 * scale, 6)
+
+    // 5 lush organic smooth-shaded canopy ellipsoids (layered Ketapang/Tabebuya silhouette)
+    let cz = base_z + th * 0.88
+    push_smooth_canopy_mm(mut m_foliage, tx, ty, cz + 260.0 * scale, 1020.0 * scale, 960.0 * scale, 580.0 * scale, 10, 6)
+    push_smooth_canopy_mm(mut m_foliage, tx + 540.0 * scale, ty + 280.0 * scale, cz + 60.0 * scale, 740.0 * scale, 680.0 * scale, 430.0 * scale, 8, 5)
+    push_smooth_canopy_mm(mut m_foliage, tx - 520.0 * scale, ty - 260.0 * scale, cz + 20.0 * scale, 720.0 * scale, 690.0 * scale, 420.0 * scale, 8, 5)
+    push_smooth_canopy_mm(mut m_foliage, tx - 320.0 * scale, ty + 440.0 * scale, cz + 140.0 * scale, 640.0 * scale, 600.0 * scale, 390.0 * scale, 8, 5)
+    push_smooth_canopy_mm(mut m_foliage, tx + 220.0 * scale, ty - 400.0 * scale, cz + 460.0 * scale, 620.0 * scale, 580.0 * scale, 400.0 * scale, 8, 5)
+    push_smooth_canopy_mm(mut m_foliage, tx - 80.0 * scale, ty + 60.0 * scale, cz + 680.0 * scale, 540.0 * scale, 520.0 * scale, 360.0 * scale, 8, 5)
 }
 
-/// Build all semantic 3D mesh groups (architecture, kusen, door leaves, furniture, stairs,
-/// tropical landscape, street curb, lawn & roof).
+/// Push a sleek contemporary glass + dark-steel + teak-handrail balcony balustrade along a horizontal segment.
+priv fn push_balcony_rail_segment(
+    mut m_frames: MeshPart,
+    mut m_wood: MeshPart,
+    mut m_glass: MeshPart,
+    x0: f64, y0: f64, x1: f64, y1: f64,
+    z0: f64,
+) {
+    let dx = x1 - x0; let dy = y1 - y0
+    let len = std.f64.sqrt(dx * dx + dy * dy)
+    if len < 250.0 { return }
+    let ux = dx / len; let uy = dy / len
+    let nx = -uy; let ny = ux
+    // Concrete curb lip at base of balustrade
+    push_wall_slice(mut m_frames, x0, y0, ux, uy, nx, ny, 0.0, len, 22.0, z0, z0 + 75.0)
+    // Tempered architectural glass panel
+    push_wall_slice(mut m_glass, x0, y0, ux, uy, nx, ny, 25.0, len - 25.0, 9.0, z0 + 75.0, z0 + 960.0)
+    // Teak wooden top handrail
+    push_wall_slice(mut m_wood, x0, y0, ux, uy, nx, ny, -15.0, len + 15.0, 32.0, z0 + 960.0, z0 + 1015.0)
+    // Vertical steel stanchions every ~1.2m
+    let segs = std.num.max<i64>(2, (len / 1200.0).to_i64() + 1)
+    for si in 0..=segs {
+        let s = (si.to_f64() / segs.to_f64()) * len
+        push_wall_slice(mut m_frames, x0, y0, ux, uy, nx, ny, s - 20.0, s + 20.0, 24.0, z0, z0 + 960.0)
+    }
+}
+
+/// Build all semantic 3D mesh groups with 100% watertight corners, full-footprint slabs,
+/// automatic setback balcony balustrades, recessed openings, wooden eave soffits, and smooth organic landscaping.
 priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
     let m_walls = MeshPart.new("Walls")
     let m_cols = MeshPart.new("Columns")
@@ -395,23 +600,44 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
     let m_foliage = MeshPart.new("Foliage")
     let m_asphalt = MeshPart.new("Asphalt")
 
-    // Site Lawn / Ground Yard pad covering the full lot
     let lw = doc.lot_width_mm.to_f64()
     let ld = doc.lot_depth_mm.to_f64()
-    push_aabb_mm(mut m_lawn, -600.0, -600.0, lw + 600.0, ld + 600.0, -260.0, -185.0)
 
-    // Neighborhood Concrete Sidewalk, Curb & Asphalt Street in front of lot (y < -600)
-    push_aabb_mm(mut m_slabs, -2400.0, -1650.0, lw + 2400.0, -600.0, -255.0, -170.0)
-    push_aabb_mm(mut m_stone, -2400.0, -1730.0, lw + 2400.0, -1650.0, -260.0, -155.0)
-    push_aabb_mm(mut m_asphalt, -2800.0, -5200.0, lw + 2800.0, -1730.0, -265.0, -220.0)
-    // Crisp white road center lane dashes
-    let dash_x = -2000.0
-    while dash_x < lw + 1800.0 {
-        push_aabb_mm(mut m_walls, dash_x, -3520.0, dash_x + 1100.0, -3400.0, -219.0, -212.0)
-        dash_x += 2300.0
-    }
+    // 1. Lush Lot Lawn & Extended Horizon Neighborhood Context (road markings rendered procedurally in shader so Walls bounds stay strictly tight to the house!)
+    push_aabb_mm(mut m_lawn, -4500.0, -600.0, lw + 4500.0, ld + 4500.0, -250.0, -185.0)
+    // Continuous concrete pedestrian sidewalk & stone curb extending seamlessly into distance haze
+    let street_ext = 48_000.0
+    push_aabb_mm(mut m_slabs, -street_ext, -1800.0, lw + street_ext, -600.0, -255.0, -165.0)
+    push_aabb_mm(mut m_stone, -street_ext, -1900.0, lw + street_ext, -1800.0, -260.0, -148.0)
+    push_aabb_mm(mut m_asphalt, -street_ext, -7200.0, lw + street_ext, -1900.0, -265.0, -215.0)
+    push_aabb_mm(mut m_stone, -street_ext, -7300.0, lw + street_ext, -7200.0, -260.0, -148.0)
+    push_aabb_mm(mut m_slabs, -street_ext, -8500.0, lw + street_ext, -7300.0, -255.0, -165.0)
+    // Subtle trimmed garden hedges on neighboring lots left & right for realistic residential context
+    push_aabb_mm(mut m_foliage, -4200.0, -520.0, -700.0, -240.0, -185.0, 920.0)
+    push_aabb_mm(mut m_foliage, lw + 700.0, -520.0, lw + 4200.0, -240.0, -185.0, 920.0)
 
     let stories = collect_stories(doc)
+    // Pre-compute structural footprint bounds of every story so upper slabs & setback balconies close 100% watertight!
+    let b_has: Vec<bool> = []
+    let b_x0: Vec<f64> = []
+    let b_x1: Vec<f64> = []
+    let b_y0: Vec<f64> = []
+    let b_y1: Vec<f64> = []
+    let b_h: Vec<f64> = []
+    for fi in 0..stories.len() {
+        let st = stories[fi].clone()
+        if story_wall_bounds(st.doc) is .Some((sx0, sx1, sy0, sy1, sh)) {
+            b_has.push(true)
+            b_x0.push(sx0.to_f64()); b_x1.push(sx1.to_f64())
+            b_y0.push(sy0.to_f64()); b_y1.push(sy1.to_f64())
+            let eff_h = std.num.max<f64>(st.height_mm.to_f64(), sh.to_f64())
+            b_h.push(if eff_h > 1000.0 { eff_h } else { 3200.0 })
+        } else {
+            b_has.push(false)
+            b_x0.push(0.0); b_x1.push(lw); b_y0.push(0.0); b_y1.push(ld); b_h.push(3200.0)
+        }
+    }
+
     let top_x0: f64 = 0.0
     let top_x1: f64 = lw
     let top_y0: f64 = 0.0
@@ -423,55 +649,97 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
         let st = stories[fi].clone()
         let d = st.doc
         let z0 = st.z0.to_f64()
+        let story_h = b_h[fi]
+        let cx_b = (b_x0[fi] + b_x1[fi]) * 0.5
+        let cy_b = (b_y0[fi] + b_y1[fi]) * 0.5
 
-        // Floor slab spanning structural wall footprint
-        if story_wall_bounds(d) is .Some((sx0, sx1, sy0, sy1, sh)) {
-            let slab_t: f64 = if fi == 0 { 185.0 } else { 140.0 }
-            let pad: f64 = if fi == 0 { 260.0 } else { 80.0 }
-            push_aabb_mm(
-                mut m_slabs,
-                sx0.to_f64() - pad, sy0.to_f64() - pad,
-                sx1.to_f64() + pad, sy1.to_f64() + pad,
-                z0 - slab_t, z0,
-            )
-            // Ground floor front entrance plinth step + procedural tropical landscaping
-            if fi == 0 && sy0 > 1200 {
-                push_aabb_mm(mut m_stone, sx0.to_f64(), 0.0, sx1.to_f64(), sy0.to_f64() - pad, -185.0, -135.0)
-                // Garden stepping stones from sidewalk to front terrace
-                let step_x = sx1.to_f64() - 1250.0
-                if step_x > sx0.to_f64() + 1800.0 {
-                    let sy_cur = -420.0
-                    while sy_cur < sy0.to_f64() - 500.0 {
-                        push_aabb_mm(mut m_slabs, step_x - 360.0, sy_cur, step_x + 360.0, sy_cur + 380.0, -185.0, -125.0)
-                        sy_cur += 620.0
+        if b_has[fi] {
+            let sx0 = b_x0[fi]; let sx1 = b_x1[fi]
+            let sy0 = b_y0[fi]; let sy1 = b_y1[fi]
+
+            // Ground floor slab + plinth + driveway paving + tropical landscaping
+            let carport_on_left = false
+            if fi == 0 {
+                for f in d.fixtures {
+                    if (f.kind is .CarportCar || f.kind is .CanopyCarport) && f.pos.x.to_f64() < cx_b {
+                        carport_on_left = true
                     }
                 }
-                // Trimmed front tropical garden hedge shrubs
-                if sy0 >= 1800 && lw >= 4500.0 {
-                    push_aabb_mm(mut m_foliage, lw - 2100.0, 220.0, lw - 350.0, 620.0, -185.0, 340.0)
-                    push_aabb_mm(mut m_foliage, lw - 1950.0, 260.0, lw - 500.0, 580.0, 340.0, 480.0)
+                let pad: f64 = 160.0
+                push_aabb_mm(mut m_slabs, sx0 - pad, sy0 - pad, sx1 + pad, sy1 + pad, -185.0, 0.0)
+                // Dark stone perimeter plinth skirt grounding the house cleanly to the earth
+                push_aabb_mm(mut m_stone, sx0 - pad - 20.0, sy0 - pad - 20.0, sx1 + pad + 20.0, sy1 + pad + 20.0, -210.0, -80.0)
+
+                // Front yard carport stone driveway + garden walkway + planter box + organic trees!
+                if sy0 > 1200.0 {
+                    let split_x = if carport_on_left { sx0 + (sx1 - sx0) * 0.54 } else { sx0 + (sx1 - sx0) * 0.48 }
+                    let (drv_x0, drv_x1, grd_x0, grd_x1) = if carport_on_left {
+                        (sx0, split_x, split_x, sx1)
+                    } else {
+                        (split_x, sx1, sx0, split_x)
+                    }
+                    // Paved natural stone carport driveway
+                    push_aabb_mm(mut m_stone, drv_x0, -600.0, drv_x1, sy0 - pad, -185.0, -135.0)
+                    // Front veranda concrete porch terrace + wide welcoming step
+                    push_aabb_mm(mut m_slabs, grd_x0, sy0 - 950.0, grd_x1, sy0 - pad, -185.0, -30.0)
+                    push_aabb_mm(mut m_slabs, grd_x0 + 220.0, sy0 - 1250.0, grd_x1 - 220.0, sy0 - 950.0, -185.0, -105.0)
+                    // Stepping stones across front lawn
+                    let step_x = (grd_x0 + grd_x1) * 0.5
+                    let sy_cur = -420.0
+                    while sy_cur < sy0 - 1350.0 {
+                        push_aabb_mm(mut m_slabs, step_x - 380.0, sy_cur, step_x + 380.0, sy_cur + 360.0, -185.0, -132.0)
+                        sy_cur += 600.0
+                    }
+                    // Built-in architectural stone planter box + lush organic shrubs on garden side
+                    push_aabb_mm(mut m_stone, grd_x0 + 140.0, 220.0, grd_x1 - 160.0, 680.0, -185.0, 260.0)
+                    let pw = grd_x1 - grd_x0
+                    push_smooth_canopy_mm(mut m_foliage, grd_x0 + pw * 0.24, 450.0, 450.0, 410.0, 275.0, 285.0, 8, 5)
+                    push_smooth_canopy_mm(mut m_foliage, grd_x0 + pw * 0.52, 460.0, 495.0, 455.0, 295.0, 325.0, 8, 5)
+                    push_smooth_canopy_mm(mut m_foliage, grd_x0 + pw * 0.78, 440.0, 425.0, 380.0, 265.0, 260.0, 8, 5)
+                }
+
+                // Organic smooth-shaded Ketapang Kencana tropical trees framing the house naturally (clear sightlines to facade!)
+                push_tropical_tree(mut m_wood, mut m_foliage, -2550.0, -1100.0, -165.0, 1.18)
+                push_tropical_tree(mut m_wood, mut m_foliage, lw + 2850.0, 1600.0, -185.0, 1.10)
+                push_tropical_tree(mut m_wood, mut m_foliage, -2400.0, ld * 0.72, -185.0, 1.12)
+                push_tropical_tree(mut m_wood, mut m_foliage, lw + 2450.0, ld * 0.78, -185.0, 1.02)
+            }
+
+            // CRITICAL ANTI-HOLE FIX: EVERY story gets a FULL-FOOTPRINT watertight ceiling/deck slab!
+            // Intermediate stories project +115mm as an architectural concrete slab band with dark drip trim;
+            // the top story stays flush (74mm) under the roof so the upper facade & gable wall are 100% seamless!
+            let deck_z0 = z0 + story_h - 150.0
+            let deck_z1 = z0 + story_h
+            let is_top_story = (fi + 1 >= stories.len())
+            let deck_pad: f64 = if is_top_story { 72.0 } else { 115.0 }
+            push_aabb_mm(mut m_slabs, sx0 - deck_pad, sy0 - deck_pad, sx1 + deck_pad, sy1 + deck_pad, deck_z0, deck_z1)
+            if !is_top_story {
+                push_aabb_mm(mut m_frames, sx0 - deck_pad - 10.0, sy0 - deck_pad - 10.0, sx1 + deck_pad + 10.0, sy0 - deck_pad + 16.0, deck_z0 - 8.0, deck_z1 + 6.0)
+            }
+
+            // Automatic Glass & Teak Balcony Balustrade if the next story above steps back from front edge!
+            if fi + 1 < stories.len() && b_has[fi + 1] {
+                let up_y0 = b_y0[fi + 1]
+                if up_y0 > sy0 + 450.0 {
+                    let bx0 = sx0 - 40.0
+                    let bx1 = sx1 + 40.0
+                    let by_front = sy0 - 40.0
+                    // Front balcony railing + left & right side return railings
+                    push_balcony_rail_segment(mut m_frames, mut m_wood, mut m_glass, bx0, by_front, bx1, by_front, deck_z1)
+                    push_balcony_rail_segment(mut m_frames, mut m_wood, mut m_glass, bx0, by_front, bx0, up_y0, deck_z1)
+                    push_balcony_rail_segment(mut m_frames, mut m_wood, mut m_glass, bx1, by_front, bx1, up_y0, deck_z1)
                 }
             }
-            if fi == 0 {
-                // Procedural Ketapang Kencana tropical trees framing the residence (outside building walls!)
-                if sy0 >= 2200 && lw >= 5000.0 {
-                    push_tropical_tree(mut m_wood, mut m_foliage, lw - 880.0, 1180.0, -185.0, 0.92)
-                } else {
-                    push_tropical_tree(mut m_wood, mut m_foliage, lw + 1250.0, 900.0, -185.0, 1.05)
-                }
-                push_tropical_tree(mut m_wood, mut m_foliage, -1250.0, -1100.0, -170.0, 1.12)
-                push_tropical_tree(mut m_wood, mut m_foliage, -1150.0, ld * 0.72, -185.0, 1.00)
-                push_tropical_tree(mut m_wood, mut m_foliage, lw + 1350.0, ld * 0.65, -185.0, 0.96)
-            }
-            top_x0 = sx0.to_f64()
-            top_x1 = sx1.to_f64()
-            top_y0 = sy0.to_f64()
-            top_y1 = sy1.to_f64()
-            top_z = z0 + (if sh > 1000 { sh } else { st.height_mm }).to_f64()
+
+            top_x0 = sx0
+            top_x1 = sx1
+            top_y0 = sy0
+            top_y1 = sy1
+            top_z = deck_z1
             has_top = true
         }
 
-        // Walls with pierced 3D openings + 3D kusen frames + door leaves + window mullions!
+        // Walls with AIRTIGHT extended corners (+ht), full story height, recessed openings, outward-only topi-topi!
         for w in d.walls {
             let .Some((pa, pb)) = ortho_geom.wall_endpoints(d, w) else { continue }
             let dx = (pb.x - pa.x).to_f64()
@@ -482,16 +750,61 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
             let nx = -uy; let ny = ux
             let pax = pa.x.to_f64(); let pay = pa.y.to_f64()
 
-            // Low architectural perimeter garden wall along SiteBoundary
+            // Modern Minimalist Plastered Garden Fence + Wood Slats along SiteBoundary (leaving driveway entrance open!)
             if !w.kind.is_structural() {
                 if fi == 0 {
-                    push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, 0.0, wlen, 65.0, -185.0, 820.0)
+                    let mid_y = (pa.y + pb.y).to_f64() * 0.5
+                    let is_front_fence = (pa.y - pb.y).abs() < 150 && mid_y < 400.0
+                    if is_front_fence {
+                        let fx0 = std.num.min<f64>(pa.x.to_f64(), pb.x.to_f64())
+                        let fx1 = std.num.max<f64>(pa.x.to_f64(), pb.x.to_f64())
+                        let fspan = fx1 - fx0
+                        let has_left_car = false
+                        for fx_item in d.fixtures {
+                            if (fx_item.kind is .CarportCar || fx_item.kind is .CanopyCarport) && fx_item.pos.x.to_f64() < (fx0 + fx1) * 0.5 {
+                                has_left_car = true
+                            }
+                        }
+                        let (wall_x0, wall_x1, p1_x, p2_x) = if has_left_car {
+                            let gx = fx0 + fspan * 0.54
+                            (gx, fx1, fx0 + 120.0, gx)
+                        } else {
+                            let gx = fx0 + fspan * 0.48
+                            (fx0, gx, gx, fx1 - 120.0)
+                        }
+                        // Plastered garden fence + teak horizontal wood-slat top (leaving carport entrance wide open!)
+                        push_aabb_mm(mut m_walls, wall_x0, mid_y - 65.0, wall_x1, mid_y + 65.0, -185.0, 720.0)
+                        push_aabb_mm(mut m_stone, wall_x0 - 20.0, mid_y - 82.0, wall_x1 + 20.0, mid_y + 82.0, 720.0, 780.0)
+                        for sl_i in 0..4i64 {
+                            let sz = 840.0 + sl_i.to_f64() * 145.0
+                            push_aabb_mm(mut m_wood, wall_x0 + 40.0, mid_y - 22.0, wall_x1 - 40.0, mid_y + 22.0, sz, sz + 95.0)
+                        }
+                        // Two architectural concrete gate piers framing the driveway entrance
+                        push_aabb_mm(mut m_cols, p1_x - 120.0, mid_y - 120.0, p1_x + 120.0, mid_y + 120.0, -185.0, 1480.0)
+                        push_aabb_mm(mut m_cols, p2_x - 120.0, mid_y - 120.0, p2_x + 120.0, mid_y + 120.0, -185.0, 1480.0)
+                        push_aabb_mm(mut m_stone, p1_x - 138.0, mid_y - 138.0, p1_x + 138.0, mid_y + 138.0, 1480.0, 1545.0)
+                        push_aabb_mm(mut m_stone, p2_x - 138.0, mid_y - 138.0, p2_x + 138.0, mid_y + 138.0, 1480.0, 1545.0)
+                    } else {
+                        // Clean plastered side/rear boundary wall with stone coping cap
+                        push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, -65.0, wlen + 65.0, 65.0, -185.0, 1180.0)
+                        push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, -75.0, wlen + 75.0, 80.0, 1180.0, 1245.0)
+                    }
                 }
                 continue
             }
 
             let ht = (if w.thickness_mm >= 50 { w.thickness_mm } else { 150 }).to_f64() * 0.5
-            let wh = (if w.height_mm >= 1000 { w.height_mm } else { 3200 }).to_f64()
+            // CRITICAL ANTI-GAP FIX: every structural wall reaches the exact full story height (`story_h`)!
+            let wh = story_h
+
+            // Compute outward-pointing unit normal relative to building center `(cx_b, cy_b)`
+            let mid_wx = (pa.x + pb.x).to_f64() * 0.5
+            let mid_wy = (pa.y + pb.y).to_f64() * 0.5
+            let dot_out = (mid_wx - cx_b) * nx + (mid_wy - cy_b) * ny
+            let out_sign: f64 = if dot_out >= 0.0 { 1.0 } else { -1.0 }
+            let is_ext_wall =
+                (mid_wx - b_x0[fi]).abs() < 450.0 || (mid_wx - b_x1[fi]).abs() < 450.0 ||
+                (mid_wy - b_y0[fi]).abs() < 450.0 || (mid_wy - b_y1[fi]).abs() < 450.0
 
             let ops: Vec<ortho_core.Opening> = []
             for o in d.openings {
@@ -503,11 +816,11 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
                 else { .Equal }
             }
 
-            let cur: f64 = 0.0
+            // CRITICAL ANTI-CORNER-CRACK FIX: extend wall ends by -ht .. wlen+ht so all 90-deg corners lock airtight!
+            let cur: f64 = -ht
             for o in ops {
                 let s0 = std.num.max<f64>(cur, o.offset_mm.to_f64())
                 let s1 = std.num.min<f64>(wlen, (o.offset_mm + o.width_mm).to_f64())
-                // Route wall slice to matching architectural finish group
                 match w.finish {
                     .WoodSlats => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
                     .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
@@ -522,8 +835,8 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
                     .DoorSliding => (0.0, true, false, true)
                     _ => (0.0, false, false, false)
                 }
-                let op_top = std.num.min<f64>(wh, sill + o.height_mm.to_f64())
-                if sill > 20.0 {
+                let op_top = std.num.min<f64>(wh - 120.0, sill + o.height_mm.to_f64())
+                if sill > 15.0 {
                     match w.finish {
                         .WoodSlats => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
                         .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
@@ -531,7 +844,7 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
                         _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
                     }
                 }
-                if op_top < wh - 20.0 {
+                if op_top < wh - 15.0 {
                     match w.finish {
                         .WoodSlats => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
                         .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
@@ -540,160 +853,220 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
                     }
                 }
 
-                // 3D Kusen Frames (protruding 12mm beyond wall for crisp shadows!)
-                let f_ht = ht + 14.0
-                let f_bar: f64 = 45.0
+                // Refined Recessed Architectural Kusen Frames (slim 38mm bronze/charcoal aluminium, recessed neatly!)
+                let f_ht = ht + 6.0
+                let f_bar: f64 = 38.0
                 if s1 > s0 + 120.0 && op_top > sill + 120.0 {
-                    // Left jamb, Right jamb, Top header
                     push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s0, s0 + f_bar, f_ht, z0 + sill, z0 + op_top)
                     push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s1 - f_bar, s1, f_ht, z0 + sill, z0 + op_top)
                     push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s0, s1, f_ht, z0 + op_top - f_bar, z0 + op_top)
                     if is_glass {
-                        // Bottom sill frame + center vertical mullion for wide windows
-                        push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s0, s1, f_ht + 10.0, z0 + sill, z0 + sill + f_bar)
-                        // Tropical window sun-shading canopy ("topi-topi" concrete brow ledge above windows)
-                        if (op_top - sill) >= 750.0 && !is_sliding {
-                            push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, s0 - 110.0, s1 + 110.0, ht + 220.0, z0 + op_top + 10.0, z0 + op_top + 95.0)
+                        // Bottom aluminium sill + outward concrete water-drip sill ledge
+                        push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s0, s1, f_ht, z0 + sill, z0 + sill + f_bar)
+                        if is_ext_wall && !is_sliding {
+                            let (lo_s, hi_s) = if out_sign > 0.0 { (-ht, ht + 55.0) } else { (-ht - 55.0, ht) }
+                            push_wall_slice_asym(mut m_stone, pax, pay, ux, uy, nx, ny, s0 - 30.0, s1 + 30.0, lo_s, hi_s, z0 + sill - 35.0, z0 + sill + 5.0)
+                            // Sleek outward-only architectural sun-canopy ("topi-topi") above exterior windows!
+                            if (op_top - sill) >= 750.0 {
+                                let (lo_c, hi_c) = if out_sign > 0.0 { (ht - 10.0, ht + 280.0) } else { (-ht - 280.0, -ht + 10.0) }
+                                push_wall_slice_asym(mut m_walls, pax, pay, ux, uy, nx, ny, s0 - 120.0, s1 + 120.0, lo_c, hi_c, z0 + op_top + 25.0, z0 + op_top + 105.0)
+                                push_wall_slice_asym(mut m_frames, pax, pay, ux, uy, nx, ny, s0 - 125.0, s1 + 125.0, lo_c, hi_c + 8.0, z0 + op_top + 95.0, z0 + op_top + 112.0)
+                            }
                         }
+                        // Crisp thin vertical mullion + transom for wide windows
                         let ow = s1 - s0
-                        if ow >= 900.0 {
+                        if ow >= 850.0 {
                             let mid_s = (s0 + s1) * 0.5
-                            push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_s - 20.0, mid_s + 20.0, 28.0, z0 + sill + f_bar, z0 + op_top - f_bar)
+                            push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_s - 14.0, mid_s + 14.0, 26.0, z0 + sill + f_bar, z0 + op_top - f_bar)
                         }
-                        push_wall_slice(mut m_glass, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 12.0, z0 + sill + f_bar, z0 + op_top - f_bar)
+                        if (op_top - sill) >= 1200.0 {
+                            let tr_z = z0 + op_top - 360.0
+                            push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 24.0, tr_z - 12.0, tr_z + 12.0)
+                        }
+                        // Recessed reflective architectural glass pane
+                        push_wall_slice(mut m_glass, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 10.0, z0 + sill + f_bar, z0 + op_top - f_bar)
                     } else if is_door {
-                        // Artistic 3D wooden door leaf opened ~22 degrees inward so interior stays visible!
+                        // Sleek recessed contemporary teak panel door + modern long vertical pull handle!
                         let leaf_w = (s1 - s0) - 2.0 * f_bar
                         if leaf_w > 200.0 {
-                            let hx = pax + ux * (s0 + f_bar)
-                            let hy = pay + uy * (s0 + f_bar)
-                            let open_ang = 0.38 // ~22 deg
-                            let lx = ux * std.f64.cos(open_ang) + nx * std.f64.sin(open_ang)
-                            let ly = uy * std.f64.cos(open_ang) + ny * std.f64.sin(open_ang)
-                            let lnx = -ly; let lny = lx
-                            push_wall_slice(mut m_wood, hx, hy, lx, ly, lnx, lny, 0.0, leaf_w, 22.0, z0 + 8.0, z0 + op_top - f_bar)
-                            // Door handle
-                            push_wall_slice(mut m_frames, hx, hy, lx, ly, lnx, lny, leaf_w - 110.0, leaf_w - 60.0, 48.0, z0 + 960.0, z0 + 1020.0)
+                            push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 24.0, z0 + 6.0, z0 + op_top - f_bar)
+                            // Modern 60cm stainless/dark vertical pull handle on both sides
+                            let h_pos = s1 - f_bar - 105.0
+                            push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, h_pos, h_pos + 24.0, 56.0, z0 + 780.0, z0 + 1380.0)
+                            // Subtle stone threshold strip
+                            push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, s0, s1, ht + 25.0, z0 - 4.0, z0 + 14.0)
+                            // Sleek cantilevered architectural entrance awning ("kanopi pintu utama") with warm wood soffit!
+                            if is_ext_wall {
+                                let (lo_a, hi_a) = if out_sign > 0.0 { (ht - 10.0, ht + 580.0) } else { (-ht - 580.0, -ht + 10.0) }
+                                push_wall_slice_asym(mut m_wood, pax, pay, ux, uy, nx, ny, s0 - 190.0, s1 + 190.0, lo_a, hi_a - 25.0, z0 + op_top + 40.0, z0 + op_top + 80.0)
+                                push_wall_slice_asym(mut m_frames, pax, pay, ux, uy, nx, ny, s0 - 210.0, s1 + 210.0, lo_a, hi_a, z0 + op_top + 78.0, z0 + op_top + 165.0)
+                            }
                         }
                     }
                     if is_sliding {
                         let mid_s = (s0 + s1) * 0.5
-                        push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_s - 25.0, mid_s + 25.0, 32.0, z0, z0 + op_top - f_bar)
+                        push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_s - 18.0, mid_s + 18.0, 28.0, z0, z0 + op_top - f_bar)
                     }
                 }
                 cur = s1
             }
             match w.finish {
-                .WoodSlats => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, cur, wlen, ht, z0, z0 + wh)
-                .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, cur, wlen, ht, z0, z0 + wh)
-                .AndesiteStone => push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, cur, wlen, ht, z0, z0 + wh)
-                _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, cur, wlen, ht, z0, z0 + wh)
+                .WoodSlats => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
+                .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
+                .AndesiteStone => push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
+                _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
             }
         }
 
-        // Structural & practical columns
+        // Architectural Columns: ONLY render freestanding pillars (porch/carport) — embedded practical columns
+        // stay cleanly plastered inside the walls with zero zebra black stripes!
         for col in d.columns {
+            if is_col_in_wall(d, col) { continue }
             let hw = col.width_mm.to_f64() * 0.5
             let hd = col.depth_mm.to_f64() * 0.5
-            let ch = col.height_mm.to_f64()
-            push_aabb_mm(
-                mut m_cols,
-                col.pos.x.to_f64() - hw, col.pos.y.to_f64() - hd,
-                col.pos.x.to_f64() + hw, col.pos.y.to_f64() + hd,
-                z0, z0 + ch,
-            )
+            push_aabb_mm(mut m_cols, col.pos.x.to_f64() - hw, col.pos.y.to_f64() - hd, col.pos.x.to_f64() + hw, col.pos.y.to_f64() + hd, z0, z0 + story_h)
+            push_aabb_mm(mut m_stone, col.pos.x.to_f64() - hw - 22.0, col.pos.y.to_f64() - hd - 22.0, col.pos.x.to_f64() + hw + 22.0, col.pos.y.to_f64() + hd + 22.0, z0, z0 + 180.0)
         }
 
-        // 3D Interior Furniture & Real Multi-Step Staircases
+        // 3D Interior Furniture, Stairs & Tropical Facade Fixtures
         for f in d.fixtures {
             push_fixture_3d(mut m_wood, mut m_frames, mut m_fabric, mut m_ceramic, mut m_glass, mut m_stone, f, z0)
         }
     }
 
-    // 3D Roof Mesh + Architectural Fascia / Listplank on top story
+    // 3D Solid Architectural Roof with Warm Wooden Tritisan Soffit, Double Fascia & 3D Ridge Cap (Nok)!
     if has_top && top_x1 > top_x0 + 200.0 && top_y1 > top_y0 + 200.0 {
         let rstyle = if doc.roof_style.is_empty() { "pelana" } else { doc.roof_style.clone() }
         if rstyle == "datar" {
-            let ov: f64 = 450.0
-            push_aabb_mm(mut m_roof, top_x0 - ov, top_y0 - ov, top_x1 + ov, top_y1 + ov, top_z, top_z + 180.0)
-            push_aabb_mm(mut m_walls, top_x0, top_y0, top_x1, top_y0 + 150.0, top_z + 180.0, top_z + 580.0)
-            push_aabb_mm(mut m_walls, top_x0, top_y1 - 150.0, top_x1, top_y1, top_z + 180.0, top_z + 580.0)
-            push_aabb_mm(mut m_walls, top_x0, top_y0, top_x0 + 150.0, top_y1, top_z + 180.0, top_z + 580.0)
-            push_aabb_mm(mut m_walls, top_x1 - 150.0, top_y0, top_x1, top_y1, top_z + 180.0, top_z + 580.0)
-            push_aabb_mm(mut m_frames, top_x0 - 30.0, top_y0 - 30.0, top_x1 + 30.0, top_y0 + 180.0, top_z + 580.0, top_z + 625.0)
+            let ov: f64 = 520.0
+            push_aabb_mm(mut m_wood, top_x0 - ov, top_y0 - ov, top_x1 + ov, top_y1 + ov, top_z - 25.0, top_z + 10.0)
+            push_aabb_mm(mut m_walls, top_x0 - ov, top_y0 - ov, top_x1 + ov, top_y1 + ov, top_z + 10.0, top_z + 185.0)
+            push_aabb_mm(mut m_walls, top_x0 - 80.0, top_y0 - 80.0, top_x1 + 80.0, top_y0 + 90.0, top_z + 185.0, top_z + 640.0)
+            push_aabb_mm(mut m_walls, top_x0 - 80.0, top_y1 - 90.0, top_x1 + 80.0, top_y1 + 80.0, top_z + 185.0, top_z + 640.0)
+            push_aabb_mm(mut m_walls, top_x0 - 80.0, top_y0 - 80.0, top_x0 + 90.0, top_y1 + 80.0, top_z + 185.0, top_z + 640.0)
+            push_aabb_mm(mut m_walls, top_x1 - 90.0, top_y0 - 80.0, top_x1 + 80.0, top_y1 + 80.0, top_z + 185.0, top_z + 640.0)
+            // Dark architectural metal coping rim on parapet
+            push_aabb_mm(mut m_frames, top_x0 - 105.0, top_y0 - 105.0, top_x1 + 105.0, top_y0 + 110.0, top_z + 640.0, top_z + 685.0)
+            push_aabb_mm(mut m_frames, top_x0 - 105.0, top_y1 - 110.0, top_x1 + 105.0, top_y1 + 105.0, top_z + 640.0, top_z + 685.0)
+            push_aabb_mm(mut m_frames, top_x0 - 105.0, top_y0 - 105.0, top_x0 + 110.0, top_y1 + 105.0, top_z + 640.0, top_z + 685.0)
+            push_aabb_mm(mut m_frames, top_x1 - 110.0, top_y0 - 105.0, top_x1 + 105.0, top_y1 + 105.0, top_z + 640.0, top_z + 685.0)
         } else {
-            let ov: f64 = 750.0
+            let ov: f64 = 850.0
             let rx0 = top_x0 - ov; let rx1 = top_x1 + ov
             let ry0 = top_y0 - ov; let ry1 = top_y1 + ov
             let span = top_x1 - top_x0
-            let ridge_h = std.num.max<f64>(1250.0, std.num.min<f64>(2650.0, span * 0.28))
+            let ridge_h = std.num.max<f64>(1350.0, std.num.min<f64>(2450.0, span * 0.27))
             let mid_x = (rx0 + rx1) * 0.5
             let z_eave = top_z
             let z_peak = top_z + ridge_h
 
-            // Fascia / Listplank perimeter rim
-            push_aabb_mm(mut m_frames, rx0, ry0, rx1, ry0 + 40.0, z_eave - 140.0, z_eave + 40.0)
-            push_aabb_mm(mut m_frames, rx0, ry1 - 40.0, rx1, ry1, z_eave - 140.0, z_eave + 40.0)
-            push_aabb_mm(mut m_frames, rx0, ry0, rx0 + 40.0, ry1, z_eave - 140.0, z_eave + 40.0)
-            push_aabb_mm(mut m_frames, rx1 - 40.0, ry0, rx1, ry1, z_eave - 140.0, z_eave + 40.0)
-
-            let c0 = mm_to_gltf(rx0, ry0, z_eave)
-            let c1 = mm_to_gltf(rx1, ry0, z_eave)
-            let c2 = mm_to_gltf(rx1, ry1, z_eave)
-            let c3 = mm_to_gltf(rx0, ry1, z_eave)
-            // White soffit underside
-            push_quad(mut m_walls, c3, c2, c1, c0)
-
             if rstyle == "miring" {
-                // Modern Tropical Mono-Pitch Roof: high dramatic front cantilever sloping down to rear
                 let z_front = top_z + 1320.0
-                let z_back = top_z + 200.0
-                let tf0 = mm_to_gltf(rx0, ry0, z_front)
-                let tf1 = mm_to_gltf(rx1, ry0, z_front)
-                let tb1 = mm_to_gltf(rx1, ry1, z_back)
-                let tb0 = mm_to_gltf(rx0, ry1, z_back)
-                let bf0 = mm_to_gltf(rx0, ry0, z_front - 160.0)
-                let bf1 = mm_to_gltf(rx1, ry0, z_front - 160.0)
-                let bb1 = mm_to_gltf(rx1, ry1, z_back - 160.0)
-                let bb0 = mm_to_gltf(rx0, ry1, z_back - 160.0)
-                // Sloped roof deck + underside soffit + 4 fascia edges
+                let z_back = top_z + 180.0
+                let tf0 = mm_to_gltf(rx0, ry0, z_front); let tf1 = mm_to_gltf(rx1, ry0, z_front)
+                let tb1 = mm_to_gltf(rx1, ry1, z_back);  let tb0 = mm_to_gltf(rx0, ry1, z_back)
+                let bf0 = mm_to_gltf(rx0, ry0, z_front - 170.0); let bf1 = mm_to_gltf(rx1, ry0, z_front - 170.0)
+                let bb1 = mm_to_gltf(rx1, ry1, z_back - 170.0);  let bb0 = mm_to_gltf(rx0, ry1, z_back - 170.0)
                 push_quad(mut m_roof, tf0, tf1, tb1, tb0)
-                push_quad(mut m_walls, bb0, bb1, bf1, bf0)
+                push_quad(mut m_wood, bb0, bb1, bf1, bf0) // Warm teak overhang soffit!
                 push_quad(mut m_frames, bf0, bf1, tf1, tf0)
                 push_quad(mut m_frames, bb1, bb0, tb0, tb1)
                 push_quad(mut m_frames, bb0, bf0, tf0, tb0)
                 push_quad(mut m_frames, bf1, bb1, tb1, tf1)
-                // Clerestory wall triangles enclosing the sloped gable gap
-                let wf0 = mm_to_gltf(top_x0, top_y0, top_z)
-                let wf1 = mm_to_gltf(top_x1, top_y0, top_z)
-                let wb1 = mm_to_gltf(top_x1, top_y1, top_z)
-                let wb0 = mm_to_gltf(top_x0, top_y1, top_z)
-                let wtf0 = mm_to_gltf(top_x0, top_y0, z_front - 170.0)
-                let wtf1 = mm_to_gltf(top_x1, top_y0, z_front - 170.0)
-                let wtb1 = mm_to_gltf(top_x1, top_y1, z_back - 150.0)
-                let wtb0 = mm_to_gltf(top_x0, top_y1, z_back - 150.0)
+                // Flush watertight clerestory gable walls closing under the sloped roof
+                let wf0 = mm_to_gltf(top_x0 - 80.0, top_y0 - 80.0, top_z - 40.0)
+                let wf1 = mm_to_gltf(top_x1 + 80.0, top_y0 - 80.0, top_z - 40.0)
+                let wb1 = mm_to_gltf(top_x1 + 80.0, top_y1 + 80.0, top_z - 40.0)
+                let wb0 = mm_to_gltf(top_x0 - 80.0, top_y1 + 80.0, top_z - 40.0)
+                let wtf0 = mm_to_gltf(top_x0 - 80.0, top_y0 - 80.0, z_front - 165.0)
+                let wtf1 = mm_to_gltf(top_x1 + 80.0, top_y0 - 80.0, z_front - 165.0)
+                let wtb1 = mm_to_gltf(top_x1 + 80.0, top_y1 + 80.0, z_back - 155.0)
+                let wtb0 = mm_to_gltf(top_x0 - 80.0, top_y1 + 80.0, z_back - 155.0)
                 push_quad(mut m_walls, wf0, wf1, wtf1, wtf0)
                 push_quad(mut m_walls, wb0, wf0, wtf0, wtb0)
                 push_quad(mut m_walls, wf1, wb1, wtb1, wtf1)
-            } else if rstyle == "limasan" {
-                let ins_x = (rx1 - rx0) * 0.25
-                let ins_y = (ry1 - ry0) * 0.25
-                let r0 = mm_to_gltf(rx0 + ins_x, ry0 + ins_y, z_peak)
-                let r1 = mm_to_gltf(rx1 - ins_x, ry0 + ins_y, z_peak)
-                let r2 = mm_to_gltf(rx1 - ins_x, ry1 - ins_y, z_peak)
-                let r3 = mm_to_gltf(rx0 + ins_x, ry1 - ins_y, z_peak)
-                push_quad(mut m_roof, c0, c1, r1, r0)
-                push_quad(mut m_roof, c1, c2, r2, r1)
-                push_quad(mut m_roof, c2, c3, r3, r2)
-                push_quad(mut m_roof, c3, c0, r0, r3)
-                push_quad(mut m_roof, r0, r1, r2, r3)
             } else {
-                let rf = mm_to_gltf(mid_x, ry0, z_peak)
-                let rb = mm_to_gltf(mid_x, ry1, z_peak)
-                push_quad(mut m_roof, c0, rf, rb, c3)
-                push_quad(mut m_roof, rf, c1, c2, rb)
-                push_tri(mut m_walls, c0, c1, rf)
-                push_tri(mut m_walls, c2, c3, rb)
+                if rstyle == "limasan" {
+                    // Warm horizontal wooden tritisan eave soffit + crisp perimeter fascia under hipped roof!
+                    push_aabb_mm(mut m_wood, rx0 + 25.0, ry0 + 25.0, rx1 - 25.0, ry1 - 25.0, z_eave - 120.0, z_eave + 15.0)
+                    push_aabb_mm(mut m_frames, rx0, ry0, rx1, ry0 + 55.0, z_eave - 145.0, z_eave + 55.0)
+                    push_aabb_mm(mut m_frames, rx0, ry1 - 55.0, rx1, ry1, z_eave - 145.0, z_eave + 55.0)
+                    push_aabb_mm(mut m_frames, rx0, ry0, rx0 + 55.0, ry1, z_eave - 145.0, z_eave + 55.0)
+                    push_aabb_mm(mut m_frames, rx1 - 55.0, ry0, rx1, ry1, z_eave - 145.0, z_eave + 55.0)
+                    let c0 = mm_to_gltf(rx0, ry0, z_eave + 30.0)
+                    let c1 = mm_to_gltf(rx1, ry0, z_eave + 30.0)
+                    let c2 = mm_to_gltf(rx1, ry1, z_eave + 30.0)
+                    let c3 = mm_to_gltf(rx0, ry1, z_eave + 30.0)
+                    let ins_x = (rx1 - rx0) * 0.24
+                    let ins_y = (ry1 - ry0) * 0.24
+                    let r0 = mm_to_gltf(rx0 + ins_x, ry0 + ins_y, z_peak)
+                    let r1 = mm_to_gltf(rx1 - ins_x, ry0 + ins_y, z_peak)
+                    let r2 = mm_to_gltf(rx1 - ins_x, ry1 - ins_y, z_peak)
+                    let r3 = mm_to_gltf(rx0 + ins_x, ry1 - ins_y, z_peak)
+                    push_quad(mut m_roof, c0, c1, r1, r0)
+                    push_quad(mut m_roof, c1, c2, r2, r1)
+                    push_quad(mut m_roof, c2, c3, r3, r2)
+                    push_quad(mut m_roof, c3, c0, r0, r3)
+                    push_quad(mut m_roof, r0, r1, r2, r3)
+                    push_aabb_mm(mut m_frames, rx0 + ins_x - 45.0, ry0 + ins_y - 45.0, rx1 - ins_x + 45.0, ry1 - ins_y + 45.0, z_peak - 20.0, z_peak + 70.0)
+                } else {
+                    // Pelana (Gable): TRUE 160mm SOLID pitched roof slabs with warm wooden sloped ceiling soffit underneath,
+                    // crisp side fascia, front+rear sloped bargeboards, flush thick gable walls, and 3D ridge cap!
+                    // ZERO triangular overhang cavities!
+                    let rth: f64 = 160.0
+                    let z_et = z_eave + 45.0
+                    let z_eb = z_et - rth
+                    let z_pt = z_peak + 45.0
+                    let z_pb = z_pt - rth
+
+                    let lt0 = mm_to_gltf(rx0, ry0, z_et); let lt1 = mm_to_gltf(mid_x, ry0, z_pt)
+                    let lt2 = mm_to_gltf(mid_x, ry1, z_pt); let lt3 = mm_to_gltf(rx0, ry1, z_et)
+                    let lb0 = mm_to_gltf(rx0, ry0, z_eb); let lb1 = mm_to_gltf(mid_x, ry0, z_pb)
+                    let lb2 = mm_to_gltf(mid_x, ry1, z_pb); let lb3 = mm_to_gltf(rx0, ry1, z_eb)
+
+                    let rt0 = mm_to_gltf(mid_x, ry0, z_pt); let rt1 = mm_to_gltf(rx1, ry0, z_et)
+                    let rt2 = mm_to_gltf(rx1, ry1, z_et); let rt3 = mm_to_gltf(mid_x, ry1, z_pt)
+                    let rb0 = mm_to_gltf(mid_x, ry0, z_pb); let rb1 = mm_to_gltf(rx1, ry0, z_eb)
+                    let rb2 = mm_to_gltf(rx1, ry1, z_eb); let rb3 = mm_to_gltf(mid_x, ry1, z_pb)
+
+                    // Top pitched tile roof surfaces
+                    push_quad(mut m_roof, lt0, lt1, lt2, lt3)
+                    push_quad(mut m_roof, rt0, rt1, rt2, rt3)
+                    // Solid warm teak wooden sloped underside soffits (visible when looking up under overhang!)
+                    push_quad(mut m_wood, lb3, lb2, lb1, lb0)
+                    push_quad(mut m_wood, rb3, rb2, rb1, rb0)
+                    // Solid dark-metal sloped front & rear gable bargeboard fascia edges
+                    push_quad(mut m_frames, lb0, lb1, lt1, lt0)
+                    push_quad(mut m_frames, rb0, rb1, rt1, rt0)
+                    push_quad(mut m_frames, lb2, lb3, lt3, lt2)
+                    push_quad(mut m_frames, rb2, rb3, rt3, rt2)
+                    // Solid side eave listplank edges (left & right eaves)
+                    push_quad(mut m_frames, lb3, lb0, lt0, lt3)
+                    push_quad(mut m_frames, rb1, rb2, rt2, rt1)
+                    // 3D Roof Ridge Cap ("Nok / Wuwungan") flush with gable bargeboard ends
+                    push_aabb_mm(mut m_frames, mid_x - 72.0, ry0 - 10.0, mid_x + 72.0, ry1 + 10.0, z_pt - 35.0, z_pt + 42.0)
+
+                    // Watertight solid front & rear gable infill walls ("Gunungan") seated tightly up to roof underside!
+                    let gw_z = z_eave - 20.0
+                    let g_peak = z_pb + 40.0
+                    let gx0 = top_x0 - 75.0; let gx1 = top_x1 + 75.0
+                    let gy_f = top_y0 - 75.0; let gy_fi = top_y0 + 75.0
+                    let gy_b = top_y1 + 75.0; let gy_bi = top_y1 - 75.0
+                    // Compute exact roof height at top_x0/top_x1 so gable corners seal completely under the slope!
+                    let slope_t = (gx0 - rx0) / (mid_x - rx0)
+                    let g_side_z = z_eb + slope_t * (z_pb - z_eb) + 40.0
+                    // Front gable wall (trapezoid base + triangular peak, double-sided with 160mm thickness)
+                    push_aabb_mm(mut m_walls, gx0, gy_f, gx1, gy_fi, gw_z, g_side_z)
+                    push_tri(mut m_walls, mm_to_gltf(gx0, gy_f, g_side_z), mm_to_gltf(gx1, gy_f, g_side_z), mm_to_gltf(mid_x, gy_f, g_peak))
+                    push_tri(mut m_walls, mm_to_gltf(gx1, gy_fi, g_side_z), mm_to_gltf(gx0, gy_fi, g_side_z), mm_to_gltf(mid_x, gy_fi, g_peak))
+                    // Rear gable wall
+                    push_aabb_mm(mut m_walls, gx0, gy_bi, gx1, gy_b, gw_z, g_side_z)
+                    push_tri(mut m_walls, mm_to_gltf(gx1, gy_b, g_side_z), mm_to_gltf(gx0, gy_b, g_side_z), mm_to_gltf(mid_x, gy_b, g_peak))
+                    push_tri(mut m_walls, mm_to_gltf(gx0, gy_bi, g_side_z), mm_to_gltf(gx1, gy_bi, g_side_z), mm_to_gltf(mid_x, gy_bi, g_peak))
+                    // Side gable-wall eave closure strips (sealing top of left & right side walls up to sloped roof underside!)
+                    push_aabb_mm(mut m_walls, gx0, gy_f, gx0 + 160.0, gy_b, gw_z, g_side_z)
+                    push_aabb_mm(mut m_walls, gx1 - 160.0, gy_f, gx1, gy_b, gw_z, g_side_z)
+                }
             }
         }
     }
@@ -778,11 +1151,11 @@ priv fn mat_index_for_name(name: str) -> u64 {
 }
 
 /// Export a standards-compliant Binary glTF 2.0 (`.GLB`) 3D architectural model with
-/// 12 PBR materials (plaster, concrete, polished granit, glass, roof, wood, aluminium frames,
-/// linen fabric, porcelain ceramic, terracotta brick, andesite stone, and tropical grass lawn).
+/// 14 photorealistic PBR materials, watertight corners, full slabs, setback balconies,
+/// wooden eave soffits, recessed openings, and smooth organic tropical landscaping.
 pub fn export_glb(doc: ortho_core.PlanDoc) -> Vec<u8> {
     let parts = build_scene_meshes(doc)
-    let bin = std.bytes.Bytes.with_capacity(98_304)
+    let bin = std.bytes.Bytes.with_capacity(131_072)
     let bv_json = std.bytes.Bytes.with_capacity(4096)
     let acc_json = std.bytes.Bytes.with_capacity(8192)
     let prim_json = std.bytes.Bytes.with_capacity(4096)
@@ -854,31 +1227,31 @@ pub fn export_glb(doc: ortho_core.PlanDoc) -> Vec<u8> {
     let bin_len = bin.len()
 
     let roof_rgba = if doc.roof_finish == "charcoal" {
-        "[0.20,0.22,0.25,1.0]"
+        "[0.18,0.20,0.23,1.0]"
     } else if doc.roof_finish == "slate" {
-        "[0.34,0.38,0.42,1.0]"
+        "[0.30,0.34,0.39,1.0]"
     } else {
-        "[0.66,0.38,0.28,1.0]"
+        "[0.58,0.31,0.22,1.0]"
     }
 
     let json = std.bytes.Bytes.with_capacity(12_288)
-    json.push_str("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Ortho CAD v0.5 (Blood)\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"name\":\"OrthoBuilding\",\"mesh\":0}],\"materials\":[")
-    json.push_str("{\"name\":\"Walls\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.94,0.93,0.90,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.84}},")
-    json.push_str("{\"name\":\"Columns\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.24,0.26,0.29,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.78}},")
-    json.push_str("{\"name\":\"Slabs\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.86,0.85,0.82,1.0],\"metallicFactor\":0.02,\"roughnessFactor\":0.24}},")
-    json.push_str("{\"name\":\"Glass\",\"alphaMode\":\"BLEND\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.48,0.72,0.88,0.34],\"metallicFactor\":0.15,\"roughnessFactor\":0.08}},")
+    json.push_str("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Ortho CAD v1.3 ArchViz (Blood)\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"name\":\"OrthoBuilding\",\"mesh\":0}],\"materials\":[")
+    json.push_str("{\"name\":\"Walls\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.94,0.92,0.89,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.86}},")
+    json.push_str("{\"name\":\"Columns\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.86,0.84,0.80,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.82}},")
+    json.push_str("{\"name\":\"Slabs\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.82,0.81,0.78,1.0],\"metallicFactor\":0.02,\"roughnessFactor\":0.42}},")
+    json.push_str("{\"name\":\"Glass\",\"alphaMode\":\"BLEND\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.14,0.24,0.32,0.52],\"metallicFactor\":0.12,\"roughnessFactor\":0.06}},")
     json.push_str("{\"name\":\"Roof\",\"pbrMetallicRoughness\":{\"baseColorFactor\":")
     json.push_str(roof_rgba)
-    json.push_str(",\"metallicFactor\":0.08,\"roughnessFactor\":0.58}},")
-    json.push_str("{\"name\":\"Wood\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.58,0.39,0.25,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.56}},")
-    json.push_str("{\"name\":\"Frames\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.14,0.16,0.19,1.0],\"metallicFactor\":0.65,\"roughnessFactor\":0.32}},")
-    json.push_str("{\"name\":\"Fabric\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.85,0.82,0.77,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.92}},")
-    json.push_str("{\"name\":\"Ceramic\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.96,0.97,0.98,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.16}},")
-    json.push_str("{\"name\":\"BrickWall\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.68,0.36,0.26,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.88}},")
-    json.push_str("{\"name\":\"StoneWall\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.38,0.40,0.43,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.82}},")
-    json.push_str("{\"name\":\"Lawn\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.38,0.52,0.32,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.94}},")
-    json.push_str("{\"name\":\"Foliage\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.21,0.44,0.20,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.86}},")
-    json.push_str("{\"name\":\"Asphalt\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.24,0.25,0.28,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.88}}")
+    json.push_str(",\"metallicFactor\":0.05,\"roughnessFactor\":0.56}},")
+    json.push_str("{\"name\":\"Wood\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.50,0.31,0.18,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.54}},")
+    json.push_str("{\"name\":\"Frames\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.15,0.16,0.18,1.0],\"metallicFactor\":0.55,\"roughnessFactor\":0.34}},")
+    json.push_str("{\"name\":\"Fabric\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.82,0.79,0.74,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.92}},")
+    json.push_str("{\"name\":\"Ceramic\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.92,0.93,0.94,1.0],\"metallicFactor\":0.08,\"roughnessFactor\":0.18}},")
+    json.push_str("{\"name\":\"BrickWall\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.60,0.31,0.22,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.88}},")
+    json.push_str("{\"name\":\"StoneWall\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.34,0.36,0.39,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.84}},")
+    json.push_str("{\"name\":\"Lawn\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.28,0.44,0.22,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.94}},")
+    json.push_str("{\"name\":\"Foliage\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.19,0.40,0.17,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.84}},")
+    json.push_str("{\"name\":\"Asphalt\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.21,0.22,0.25,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.86}}")
     json.push_str("],\"meshes\":[{\"name\":\"Building\",\"primitives\":[")
     json.push_bytes(prim_json.view_of())
     json.push_str("]}],\"accessors\":[")

@@ -134,6 +134,21 @@ const SKY_FS = `
     return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
   }
 
+  float shash(vec2 p) {
+    p = fract(p * vec2(127.1, 311.7));
+    p += dot(p, p + 34.5);
+    return fract(p.x * p.y);
+  }
+  float snoise(vec2 p) {
+    vec2 i = floor(p); vec2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(shash(i), shash(i + vec2(1.0, 0.0)), f.x),
+               mix(shash(i + vec2(0.0, 1.0)), shash(i + vec2(1.0, 1.0)), f.x), f.y);
+  }
+  float cloudFbm(vec2 p) {
+    return snoise(p) * 0.55 + snoise(p * 2.13 + vec2(3.7, 1.4)) * 0.30 + snoise(p * 4.41 - vec2(1.2, 5.1)) * 0.15;
+  }
+
   void main() {
     vec3 rd = normalize(uCamFwd + vUv.x * uAspect * uTanHalfFov * uCamRight + vUv.y * uTanHalfFov * uCamUp);
     float up = clamp(rd.y, 0.0, 1.0);
@@ -141,34 +156,40 @@ const SKY_FS = `
     float sunElev = clamp(sunD.y, -0.2, 1.0);
     float golden = clamp(1.0 - abs(sunElev - 0.16) * 3.4, 0.0, 1.0) * (1.0 - uNightMix);
 
-    // Day sky palette
-    vec3 dayZenith = vec3(0.16, 0.42, 0.82);
-    vec3 dayHorizon = vec3(0.76, 0.86, 0.95);
-    // Golden hour tint
-    vec3 goldHorizon = vec3(0.98, 0.66, 0.40);
-    // Night sky palette
-    vec3 nightZenith = vec3(0.015, 0.025, 0.055);
+    vec3 dayZenith = vec3(0.10, 0.36, 0.82);
+    vec3 dayHorizon = vec3(0.68, 0.83, 0.96);
+    vec3 goldHorizon = vec3(1.00, 0.65, 0.38);
+    vec3 nightZenith = vec3(0.014, 0.024, 0.055);
     vec3 nightHorizon = vec3(0.05, 0.075, 0.13);
 
     vec3 zenith = mix(dayZenith, nightZenith, uNightMix);
     vec3 horizon = mix(mix(dayHorizon, goldHorizon, golden * 0.72), nightHorizon, uNightMix);
     if (uDarkMode > 0.5 && uNightMix < 0.5) {
-      zenith *= 0.45;
-      horizon *= 0.42;
+      zenith *= 0.48;
+      horizon *= 0.46;
     }
 
-    vec3 sky = mix(horizon, zenith, pow(up, 0.55));
-    // Soft sun halo & disc above horizon
+    vec3 sky = mix(horizon, zenith, pow(up, 0.52));
+
+    // Soft realistic high-altitude tropical sky clouds (zero downloads!)
+    if (rd.y > 0.03) {
+      vec2 cuv = rd.xz / (rd.y + 0.18) * 0.62 + vec2(0.45, -0.25);
+      float c = smoothstep(0.46, 0.80, cloudFbm(cuv)) * smoothstep(0.03, 0.24, rd.y);
+      vec3 cDay = mix(vec3(0.97, 0.98, 1.0), vec3(1.0, 0.82, 0.62), golden * 0.75);
+      vec3 cCol = mix(cDay, vec3(0.08, 0.11, 0.18), uNightMix);
+      if (uDarkMode > 0.5 && uNightMix < 0.5) cCol *= 0.52;
+      sky = mix(sky, cCol, c * (0.48 * (1.0 - uNightMix * 0.65)));
+    }
+
     float sdot = max(dot(rd, sunD), 0.0);
     float dayVis = clamp(1.0 - uNightMix * 1.4, 0.0, 1.0);
     vec3 sunTint = mix(vec3(1.0, 0.96, 0.88), vec3(1.0, 0.64, 0.30), golden);
-    sky += sunTint * pow(sdot, 16.0) * 0.28 * dayVis;
-    sky += sunTint * smoothstep(0.9988, 0.9996, sdot) * 4.5 * dayVis;
+    sky += sunTint * pow(sdot, 14.0) * 0.26 * dayVis;
+    sky += sunTint * smoothstep(0.9988, 0.9996, sdot) * 4.2 * dayVis;
 
-    // Below horizon subtle architectural studio fade
     if (rd.y < 0.0) {
-      vec3 gCol = mix(vec3(0.68, 0.70, 0.68), vec3(0.03, 0.04, 0.06), max(uNightMix, uDarkMode * 0.75));
-      sky = mix(horizon, gCol, clamp(-rd.y * 5.0, 0.0, 1.0));
+      vec3 gCol = mix(vec3(0.42, 0.50, 0.36), vec3(0.03, 0.04, 0.06), max(uNightMix, uDarkMode * 0.75));
+      sky = mix(horizon, gCol, clamp(-rd.y * 6.0, 0.0, 1.0));
     }
 
     vec3 mapped = pow(aces(sky), vec3(1.0 / 2.2));
@@ -304,111 +325,144 @@ const PBR_FS = `
     int mid = int(uMatId + 0.5);
 
     if (mid == 0) {
-      // Walls: fine architectural stucco plaster grain + subtle plinth & slab-ceiling contact AO
-      float grain = vnoise(triUv * 18.0) * 0.055 + vnoise(triUv * 6.0) * 0.035;
-      albedo *= (0.955 + grain);
+      // Walls: fine tactile stucco plaster micro-bump + soft story floor/soffit contact AO
+      float g0 = vnoise(triUv * 22.0);
+      float gx = vnoise(triUv * 22.0 + vec2(0.08, 0.0)) - g0;
+      float gy = vnoise(triUv * 22.0 + vec2(0.0, 0.08)) - g0;
+      N = normalize(N + vec3(gx, gy, gx) * 0.14);
+      float grain = g0 * 0.04 + vnoise(triUv * 5.5) * 0.03;
+      albedo *= (0.96 + grain);
       float storyY = fract(max(wp.y, 0.0) / 3.2);
-      float floorAo = mix(0.82, 1.0, smoothstep(0.0, 0.14, storyY));
-      float ceilAo = mix(0.88, 1.0, smoothstep(1.0, 0.90, storyY));
+      float floorAo = mix(0.84, 1.0, smoothstep(0.0, 0.12, storyY));
+      float ceilAo = mix(0.89, 1.0, smoothstep(1.0, 0.91, storyY));
       albedo *= floorAo * ceilAo;
     } else if (mid == 1) {
-      // Columns: smooth architectural dark concrete
-      float c = vnoise(triUv * 12.0) * 0.09;
-      albedo *= (0.92 + c);
+      // Architectural Concrete Piers: board-formed concrete micro-grain
+      float c = vnoise(triUv * 14.0) * 0.07 + vnoise(triUv * 3.5) * 0.04;
+      albedo *= (0.93 + c);
     } else if (mid == 2) {
-      // Slabs: 60x60cm polished Granit Tile grid with subtle marble veining & glossy finish
+      // Slabs: 60x60cm polished Granit Tile grid with tactile grout recess & glossy sheen
       vec2 tileUv = fract(wp.xz / 0.60);
-      float groutX = smoothstep(0.0, 0.016, tileUv.x) * smoothstep(0.0, 0.016, 1.0 - tileUv.x);
-      float groutZ = smoothstep(0.0, 0.016, tileUv.y) * smoothstep(0.0, 0.016, 1.0 - tileUv.y);
+      float groutX = smoothstep(0.0, 0.018, tileUv.x) * smoothstep(0.0, 0.018, 1.0 - tileUv.x);
+      float groutZ = smoothstep(0.0, 0.018, tileUv.y) * smoothstep(0.0, 0.018, 1.0 - tileUv.y);
       float grout = groutX * groutZ;
       float vein = vnoise(wp.xz * 4.5 + vnoise(wp.xz * 2.2) * 1.4);
-      albedo *= mix(0.68, 0.94 + vein * 0.11, grout);
-      rough = mix(0.75, 0.22, grout);
+      albedo *= mix(0.72, 0.94 + vein * 0.10, grout);
+      rough = mix(0.78, 0.24, grout);
     } else if (mid == 4) {
-      // Roof: corrugated genteng / standing-seam tile courses + wave normal perturbation
-      float rib = sin(wp.x * 32.0);
-      float course = fract(wp.z * 3.2);
-      float stepShade = smoothstep(0.0, 0.12, course) * 0.14 + 0.86;
-      albedo *= stepShade * (0.94 + rib * 0.06);
-      N = normalize(N + vec3(rib * 0.14, 0.0, (course - 0.5) * 0.12));
-      rough = 0.46;
+      // Roof: sculpted ceramic/metal genteng tile courses with realistic 3D normal bump!
+      float rib = sin(wp.x * 28.0);
+      float ribSlope = cos(wp.x * 28.0);
+      float course = fract(wp.z * 3.0);
+      float stepShade = smoothstep(0.0, 0.14, course) * 0.18 + 0.82;
+      float tileVar = hash21(vec2(floor(wp.x * 4.45), floor(wp.z * 3.0))) * 0.10;
+      albedo *= stepShade * (0.91 + tileVar + rib * 0.05);
+      N = normalize(N + vec3(ribSlope * 0.22, 0.0, (course - 0.5) * 0.18));
+      rough = 0.44;
     } else if (mid == 5) {
-      // Wood: warm teak wood grain + vertical slat shading
-      float g = sin(triUv.x * 28.0 + vnoise(triUv * 7.0) * 4.5) * 0.5 + 0.5;
-      float plank = smoothstep(0.0, 0.06, fract(triUv.x * 8.0));
-      albedo *= mix(0.78, 1.06, g * 0.65 + 0.35) * mix(0.80, 1.0, plank);
-      rough = mix(0.68, 0.42, g);
+      // Wood: tactile teak wood grain + deep plank seam bump
+      float g = sin(triUv.x * 32.0 + vnoise(triUv * 8.0) * 4.2) * 0.5 + 0.5;
+      float pf = fract(triUv.x * 7.5);
+      float plank = smoothstep(0.0, 0.06, pf) * smoothstep(0.0, 0.06, 1.0 - pf);
+      albedo *= mix(0.76, 1.08, g * 0.6 + 0.4) * mix(0.70, 1.0, plank);
+      N = normalize(N + vec3((pf - 0.5) * (1.0 - plank) * 0.45, 0.0, (g - 0.5) * 0.08));
+      rough = mix(0.66, 0.38, g);
     } else if (mid == 7) {
-      // Fabric: woven linen cushion weave
       float wv = (sin(triUv.x * 90.0) * sin(triUv.y * 90.0)) * 0.035;
       albedo *= (0.96 + wv + vnoise(triUv * 8.0) * 0.05);
     } else if (mid == 9) {
-      // BrickWall: running-bond terracotta bricks (24x7.5cm) with pale mortar
-      float row = floor(wp.y / 0.075);
+      // BrickWall: deeply recessed mortar running-bond terracotta brickwork
+      float row = floor(wp.y / 0.072);
       float bx = fract((triUv.x + mod(row, 2.0) * 0.12) / 0.24);
-      float by = fract(wp.y / 0.075);
-      float mortar = smoothstep(0.0, 0.06, bx) * smoothstep(0.0, 0.06, 1.0 - bx)
-                   * smoothstep(0.0, 0.11, by) * smoothstep(0.0, 0.11, 1.0 - by);
+      float by = fract(wp.y / 0.072);
+      float mx = smoothstep(0.0, 0.065, bx) * smoothstep(0.0, 0.065, 1.0 - bx);
+      float my = smoothstep(0.0, 0.12, by) * smoothstep(0.0, 0.12, 1.0 - by);
+      float mortar = mx * my;
       float bvar = hash21(vec2(floor((triUv.x + mod(row, 2.0) * 0.12) / 0.24), row));
-      vec3 brickCol = albedo * (0.80 + bvar * 0.38);
-      vec3 mortarCol = vec3(0.45, 0.43, 0.40);
+      vec3 brickCol = albedo * (0.76 + bvar * 0.42);
+      vec3 mortarCol = vec3(0.42, 0.40, 0.37);
       albedo = mix(mortarCol, brickCol, mortar);
+      N = normalize(N + vec3((bx - 0.5) * (1.0 - mx) * 0.6, (by - 0.5) * (1.0 - my) * 0.6, 0.0));
       rough = mix(0.95, 0.78, mortar);
     } else if (mid == 10) {
-      // StoneWall: stacked dark andesite natural stone blocks
-      float row = floor(wp.y / 0.14);
-      float sx = fract((triUv.x + mod(row, 2.0) * 0.18) / 0.38);
-      float sy = fract(wp.y / 0.14);
-      float seam = smoothstep(0.0, 0.04, sx) * smoothstep(0.0, 0.08, sy);
-      float svar = hash21(vec2(floor(triUv.x / 0.38), row));
-      albedo *= mix(0.55, 0.82 + svar * 0.32, seam) * (0.92 + vnoise(triUv * 24.0) * 0.16);
-      rough = 0.78;
+      // StoneWall & Carport Paving: natural cleft andesite stone blocks with relief normals
+      if (abs(N.y) > 0.75) {
+        vec2 puv = fract(wp.xz / 0.32);
+        float pseam = smoothstep(0.0, 0.04, puv.x) * smoothstep(0.0, 0.04, puv.y);
+        float pvar = hash21(floor(wp.xz / 0.32));
+        albedo *= mix(0.58, 0.85 + pvar * 0.24, pseam) * (0.94 + vnoise(wp.xz * 20.0) * 0.12);
+        rough = 0.76;
+      } else {
+        float row = floor(wp.y / 0.13);
+        float sx = fract((triUv.x + mod(row, 2.0) * 0.19) / 0.38);
+        float sy = fract(wp.y / 0.13);
+        float seam = smoothstep(0.0, 0.045, sx) * smoothstep(0.0, 0.09, sy);
+        float svar = hash21(vec2(floor(triUv.x / 0.38), row));
+        albedo *= mix(0.50, 0.80 + svar * 0.34, seam) * (0.90 + vnoise(triUv * 26.0) * 0.18);
+        N = normalize(N + vec3((sx - 0.5) * (1.0 - seam) * 0.45, (sy - 0.5) * (1.0 - seam) * 0.45, 0.0));
+        rough = 0.80;
+      }
     } else if (mid == 11) {
-      // Lawn: organic tropical grass patches
-      float n1 = vnoise(wp.xz * 1.4);
-      float n2 = vnoise(wp.xz * 7.5);
-      albedo = mix(albedo * 0.78, albedo * 1.20, n1 * 0.65 + n2 * 0.35);
+      // Rich lush tropical St. Augustine lawn grass (deep natural emerald-olive tones)
+      float n1 = vnoise(wp.xz * 0.95);
+      float n2 = vnoise(wp.xz * 5.8);
+      float blades = vnoise(wp.xz * 26.0);
+      vec3 gDark = vec3(0.065, 0.145, 0.038);
+      vec3 gLit  = vec3(0.145, 0.255, 0.065);
+      albedo = mix(gDark, gLit, n1 * 0.50 + n2 * 0.35 + blades * 0.15);
       rough = 0.94;
     } else if (mid == 12) {
-      // Foliage: dappled tropical canopy leaf clusters + sunlit warm subsurface highlight
-      float leaf = vnoise(triUv * 9.5) * 0.6 + vnoise(triUv * 24.0) * 0.4;
-      float sss = pow(max(dot(-V, L), 0.0), 3.0) * (1.0 - uNightMix);
-      albedo = mix(albedo * 0.72, albedo * 1.32, leaf) + vec3(0.18, 0.26, 0.05) * sss;
-      rough = 0.84;
+      // Lush multi-tone tropical tree canopy with subsurface sun translucency
+      float l1 = vnoise(triUv * 5.5);
+      float l2 = vnoise(triUv * 17.0);
+      float topSun = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
+      float sss = pow(max(dot(-V, L), 0.0), 2.5) * (1.0 - uNightMix);
+      vec3 fDark = vec3(0.032, 0.095, 0.028);
+      vec3 fLit  = vec3(0.115, 0.235, 0.055);
+      albedo = mix(fDark, fLit, clamp(l1 * 0.45 + l2 * 0.30 + topSun * 0.35, 0.0, 1.0)) + vec3(0.18, 0.26, 0.04) * sss;
+      N = normalize(N + vec3((l2 - 0.5) * 0.38, (l1 - 0.5) * 0.25, (l2 - 0.5) * 0.38));
+      rough = 0.80;
     } else if (mid == 13) {
-      // Asphalt: realistic neighborhood road aggregate grain + subtle sheen
-      float agg = vnoise(wp.xz * 26.0) * 0.12 + vnoise(wp.xz * 4.0) * 0.06;
-      albedo *= (0.90 + agg);
-      rough = 0.78;
+      // Tactile dark road tarmac + crisp procedural white dashed center lane markings!
+      float agg = vnoise(wp.xz * 34.0) * 0.12 + vnoise(wp.xz * 3.8) * 0.06;
+      albedo = vec3(0.055, 0.058, 0.066) * (0.86 + agg * 1.4);
+      float isLane = smoothstep(0.075, 0.055, abs(wp.z - 4.55)) * step(0.55, fract(wp.x / 3.6));
+      albedo = mix(albedo, vec3(0.76, 0.75, 0.72), isLane);
+      rough = mix(0.78, 0.62, isLane);
     } else if (mid == 99) {
-      // Extended architectural context ground surround
-      float g = vnoise(wp.xz * 0.35);
-      albedo *= (0.94 + g * 0.10);
-      rough = 0.95;
+      // Distant green tropical parkland horizon surround
+      float g1 = vnoise(wp.xz * 0.11);
+      float g2 = vnoise(wp.xz * 0.85);
+      albedo = mix(vec3(0.075, 0.135, 0.052), vec3(0.125, 0.195, 0.078), g1 * 0.65 + g2 * 0.35);
+      rough = 0.96;
     }
 
-    // Physical Glass path: sharp Fresnel sky reflection + sun glint
+    // Physical Architectural Float Glass: luxury smoke-blue interior depth + crisp sky/cloud Fresnel sheen!
     if (mid == 3) {
       float ndv = max(dot(N, V), 0.0);
-      float fresnel = 0.06 + 0.88 * pow(1.0 - ndv, 4.0);
+      float fresnel = 0.14 + 0.82 * pow(1.0 - ndv, 3.2);
       vec3 R = reflect(-V, N);
+      float skyT = clamp(R.y * 1.4 + 0.32, 0.0, 1.0);
       vec3 skyRefl = mix(
-        mix(vec3(0.75, 0.84, 0.94), vec3(0.18, 0.44, 0.80), clamp(R.y, 0.0, 1.0)),
-        vec3(0.05, 0.08, 0.15),
+        mix(vec3(0.58, 0.76, 0.94), vec3(0.12, 0.38, 0.82), skyT),
+        vec3(0.03, 0.06, 0.13),
         uNightMix
       );
+      float cloudStreak = smoothstep(0.42, 0.78, vnoise(R.xz * 2.4 + vec2(0.8, 0.3))) * (1.0 - uNightMix);
+      skyRefl = mix(skyRefl, vec3(0.95, 0.98, 1.0), cloudStreak * 0.38);
       vec3 H = normalize(L + V);
-      float spec = pow(max(dot(N, H), 0.0), 120.0) * (1.0 - uNightMix) * 2.2;
-      vec3 glassCol = mix(albedo * 0.35, skyRefl, fresnel) + vec3(1.0, 0.97, 0.90) * spec;
+      float spec = pow(max(dot(N, H), 0.0), 180.0) * (1.0 - uNightMix) * 3.4;
+      vec3 deepInterior = vec3(0.025, 0.045, 0.075) + vec3(1.0, 0.70, 0.34) * (0.04 + uLightBoost * 1.35);
+      vec3 glassCol = mix(deepInterior, skyRefl, fresnel) + vec3(1.0, 0.98, 0.92) * spec;
       vec3 mappedG = pow(aces(glassCol), vec3(1.0 / 2.2));
-      gl_FragColor = vec4(mappedG, clamp(alpha + fresnel * 0.45, 0.24, 0.88));
+      gl_FragColor = vec4(mappedG, clamp(alpha + fresnel * 0.44, 0.56, 0.94));
       return;
     }
 
-    // Cook-Torrance GGX Direct Sunlight + PCF Soft Shadows
+    // Cook-Torrance GGX Direct Sunlight + PCF Soft Shadows (crisp sunlit ArchViz contrast!)
     float sunElev = clamp(L.y, -0.2, 1.0);
     float golden = clamp(1.0 - abs(sunElev - 0.16) * 3.4, 0.0, 1.0) * (1.0 - uNightMix);
-    vec3 sunColor = mix(vec3(1.0, 0.96, 0.90), vec3(1.0, 0.68, 0.36), golden) * (2.6 * (1.0 - uNightMix * 0.94));
+    vec3 sunColor = mix(vec3(1.0, 0.96, 0.88), vec3(1.0, 0.65, 0.32), golden) * (3.15 * (1.0 - uNightMix * 0.94));
 
     float ndl = max(dot(N, L), 0.0);
     float ndv = max(dot(N, V), 0.001);
@@ -431,15 +485,15 @@ const PBR_FS = `
     float shadow = calcShadow(vLightPos, ndl);
     vec3 direct = (kD * albedo / 3.14159 + specSun) * sunColor * ndl * shadow;
 
-    // Hemisphere Sky/Ground Ambient IBL + Fake Bounce Fill
+    // Hemisphere Sky/Ground Ambient IBL + Crisp Blue-Sky Shadow Fill (eliminates muddy gray shadows!)
     float hemi = 0.5 + 0.5 * N.y;
-    vec3 skyAmb = mix(vec3(0.55, 0.68, 0.88), vec3(0.06, 0.09, 0.16), uNightMix);
-    vec3 gndAmb = mix(vec3(0.38, 0.36, 0.31), vec3(0.03, 0.035, 0.045), uNightMix);
+    vec3 skyAmb = mix(vec3(0.38, 0.54, 0.84), vec3(0.055, 0.085, 0.16), uNightMix);
+    vec3 gndAmb = mix(vec3(0.28, 0.26, 0.22), vec3(0.025, 0.03, 0.04), uNightMix);
     if (uDarkMode > 0.5 && uNightMix < 0.5) {
       skyAmb *= 0.72;
       gndAmb *= 0.68;
     }
-    vec3 amb = albedo * mix(gndAmb, skyAmb, hemi) * 0.72 * (1.0 - metal * 0.55);
+    vec3 amb = albedo * mix(gndAmb, skyAmb, hemi) * 0.68 * (1.0 - metal * 0.55);
 
     // Subtle specular sky reflection on glossy floors & metal frames
     vec3 R = reflect(-V, N);
@@ -466,16 +520,16 @@ const PBR_FS = `
 
     vec3 color = amb + direct + interiorLit;
 
-    // Gentle aerial distance fog fading distant ground into sky horizon
+    // Gentle far-distance atmospheric haze (zero fog washout on the house itself; smooth horizon fade!)
     float camDist = length(uCamPos - wp);
-    float fogT = smoothstep(26.0, 92.0, camDist);
+    float fogT = smoothstep(42.0, 128.0, camDist);
     vec3 fogCol = mix(
-      mix(vec3(0.76, 0.86, 0.95), vec3(0.96, 0.68, 0.44), golden * 0.65),
+      mix(vec3(0.76, 0.85, 0.94), vec3(0.98, 0.68, 0.44), golden * 0.65),
       vec3(0.05, 0.075, 0.13),
       uNightMix
     );
-    if (uDarkMode > 0.5 && uNightMix < 0.5) fogCol *= 0.42;
-    color = mix(color, fogCol, fogT * (mid == 99 ? 0.96 : 0.45));
+    if (uDarkMode > 0.5 && uNightMix < 0.5) fogCol *= 0.46;
+    color = mix(color, fogCol, fogT * (mid == 99 || mid == 13 ? 0.98 : 0.18));
 
     vec3 mapped = pow(aces(color), vec3(1.0 / 2.2));
     gl_FragColor = vec4(mapped, 1.0);
@@ -603,10 +657,10 @@ export class OrthoViewer3D {
   public darkMode = false
   public pointLights: PointLight3D[] = []
 
-  private yaw = 0.56
-  private pitch = 0.36
-  private dist = 14.8
-  private target: [number, number, number] = [3, 1.8, -6]
+  private yaw = 0.44
+  private pitch = 0.17
+  private dist = 16.5
+  private target: [number, number, number] = [3, 2.2, -6]
 
   // First-person walkthrough state
   private walkPos: [number, number, number] = [3.5, 1.65, -2.5]
@@ -686,8 +740,8 @@ export class OrthoViewer3D {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.skyQuadBuf)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW)
 
-    // Wide architectural context ground plane (y = -0.265 m)
-    const S = 85
+    // Expansive architectural context horizon plane (y = -0.265 m, 300x300m seamless earth!)
+    const S = 150
     this.groundPosBuf = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, this.groundPosBuf)
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
@@ -782,7 +836,8 @@ export class OrthoViewer3D {
       const mat = gltf.materials?.[matIdx]
       const isLawn = mat?.name === "Lawn" || mat?.name === "Asphalt" || matIdx === 11 || matIdx === 13
       const isFoliage = mat?.name === "Foliage" || matIdx === 12
-      if (!isLawn && !isFoliage && posAcc.min && posAcc.max) {
+      const isWallOrRoof = mat?.name === "Walls" || mat?.name === "Roof" || matIdx === 0 || matIdx === 4
+      if (isWallOrRoof && posAcc.min && posAcc.max) {
         minX = Math.min(minX, posAcc.min[0]); maxX = Math.max(maxX, posAcc.max[0])
         minY = Math.min(minY, posAcc.min[1]); maxY = Math.max(maxY, posAcc.max[1])
         minZ = Math.min(minZ, posAcc.min[2]); maxZ = Math.max(maxZ, posAcc.max[2])
@@ -822,43 +877,51 @@ export class OrthoViewer3D {
     }
 
     if (Number.isFinite(minX)) {
-      this.center = [(minX + maxX) * 0.5, (minY + maxY) * 0.42, (minZ + maxZ) * 0.5]
-      this.radius = Math.max(4.5, Math.hypot(maxX - minX, maxZ - minZ) * 0.65)
+      this.center = [(minX + maxX) * 0.5, (minY + maxY) * 0.44, (minZ + maxZ) * 0.5]
+      this.radius = Math.max(4.5, Math.hypot(maxX - minX, maxZ - minZ) * 0.56)
       this.maxY = Math.max(3.5, maxY)
-      this.target = [...this.center]
-      this.dist = Math.max(10.5, this.radius * 2.15)
-      this.walkPos = [(minX + maxX) * 0.5, 1.65, maxZ + 2.4]
+      this.target = [this.center[0], this.center[1] * 0.88, this.center[2] + 0.5]
+      this.dist = Math.max(15.6, this.radius * 2.75)
+      this.yaw = 0.42
+      this.pitch = 0.125
+      this.walkPos = [(minX + maxX) * 0.5, 1.65, maxZ + 2.6]
       this.walkYaw = 0
-      this.walkPitch = -0.04
+      this.walkPitch = -0.02
     }
 
     this.shadowDirty = true
     this.render()
   }
 
-  public setCameraPreset(preset: "exterior" | "birdeye" | "living" | "rear") {
+  public setCameraPreset(preset: "exterior" | "angle34" | "birdeye" | "living" | "rear") {
     if (preset === "exterior") {
       this.setMode("orbit")
-      this.target = [...this.center]
-      this.yaw = 0.56
-      this.pitch = 0.34
-      this.dist = Math.max(10.5, this.radius * 2.1)
+      this.target = [this.center[0], this.center[1] * 0.88, this.center[2] + 0.5]
+      this.yaw = 0.42
+      this.pitch = 0.125
+      this.dist = Math.max(15.6, this.radius * 2.75)
+    } else if (preset === "angle34") {
+      this.setMode("orbit")
+      this.target = [this.center[0], this.center[1] * 0.90, this.center[2] + 0.2]
+      this.yaw = -0.56
+      this.pitch = 0.19
+      this.dist = Math.max(15.8, this.radius * 2.78)
     } else if (preset === "birdeye") {
       this.setMode("orbit")
       this.target = [...this.center]
-      this.yaw = 0.72
-      this.pitch = 0.86
-      this.dist = Math.max(13.0, this.radius * 2.45)
+      this.yaw = 0.64
+      this.pitch = 0.72
+      this.dist = Math.max(17.5, this.radius * 3.1)
     } else if (preset === "rear") {
       this.setMode("orbit")
-      this.target = [...this.center]
-      this.yaw = 2.62
-      this.pitch = 0.38
-      this.dist = Math.max(11.0, this.radius * 2.15)
+      this.target = [this.center[0], this.center[1] * 0.90, this.center[2]]
+      this.yaw = 2.68
+      this.pitch = 0.17
+      this.dist = Math.max(15.8, this.radius * 2.78)
     } else if (preset === "living") {
       this.walkPos = [this.center[0] + 1.1, 1.65, this.center[2] + 1.8]
       this.walkYaw = -0.22
-      this.walkPitch = -0.03
+      this.walkPitch = -0.02
       this.setMode("walk")
     }
     this.render()
@@ -930,7 +993,7 @@ export class OrthoViewer3D {
     up: [number, number, number]
     tanHalfFov: number
   } {
-    const fovRad = (45 * Math.PI) / 180
+    const fovRad = (34 * Math.PI) / 180
     let eye: [number, number, number]
     let lookAtPt: [number, number, number]
     if (this.mode === "walk") {
@@ -1178,7 +1241,7 @@ export class OrthoViewer3D {
     }
 
     // 2. Main Camera & Basis Vectors
-    const fovRad = (45 * Math.PI) / 180
+    const fovRad = (34 * Math.PI) / 180
     const aspect = w / Math.max(1, h)
     const proj = mat4Perspective(fovRad, aspect, 0.12, 180)
     let eye: [number, number, number]

@@ -223,6 +223,54 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 
 ---
 
+## Roadmap Fase 10–11 (v1.3 → v2.0 — 3D Arsitektur Fotorealistis Nyata, Analisis Iklim Tropis & Ekosistem v2.0)
+
+### #034 — Milestone 10.0: Overhaul Total Visual & Geometri 3D Arsitektur (Watertight + Non-Mainan)
+- **Status:** Done
+- **Target:**
+  - [x] **Perbaikan Geometri Eksterior Anti-Bolong (`crates/ortho_export/mesh3d.blood`):**
+    - Ekstensi ujung dinding `+ht` agar semua sudut 90°/T **kedap sempurna (zero corner gaps)**.
+    - **Plat Dak/Plafon Penuh di Setiap Lantai** menutup 100% tapak lantai di bawahnya (termasuk teras/balkon *setback* Lantai 2 otomatis mendapat dak beton waterproof + parapet + railing kaca tempered — **nol lubang terbuka ke ruang dalam!**).
+    - **Kolom Tertanam Rapi** (tidak lagi menonjol belang hitam di dinding plester; hanya kolom bebas/teras yang tampil sebagai pilar arsitektur).
+    - **Detail Bukaan & Fasad Arsitektur:** Kusen aluminium ramping recessed, kaca gelap reflektif dengan mullion presisi, *window sill* miring, *topi-topi* eksterior rapi, pintu panel kayu jati + handle panjang modern + kanopi pintu, plafon tritisan kayu miring (*sloped soffit*) di bawah overstek, nok/bubungan atap 3D solid, serta pagar taman + pilar gerbang kayu-beton modern.
+    - **Geometri Organik Halus (Anti-Minecraft):** Pohon tropis dengan batang silinder halus & tajuk mahkota polihedral berlapis (*smooth normals*), mobil SUV/sedan kontur aerodinamis dengan roda silinder bulat, dan jalan lingkungan bermarka prosedural + trotoar yang menyatu mulus ke cakrawala.
+  - [x] **Overhaul Engine Rendering 3D (`web/viewer3d.ts`):**
+    - Kamera **Architectural Eye-Level Lens (`FOV 34°`)** profesional (bukan sudut mainan *dollhouse*), preset kamera arsitektur baru (`Fasad Hero`, `Sudut 3/4`, `Bird-Eye`, `Belakang`, `Interior Walk`).
+    - **Procedural Normal/Bump Mapping Multi-Oktaf** nyata (plester, bata ekspos beralur, serat kayu jati, nat granit 60×60, genteng bergelombang, paving block carport, batu andesit, aspal bertekstur + marka jalan).
+    - **Kaca Arsitektur Fotorealistis** (refleksi langit + awan + glint matahari + kedalaman interior) & pencahayaan matahari tropis + *bounce light* + cakrawala berkabut halus.
+
+### #035 — Milestone 10.1: Simulasi Pencahayaan Alami & Ventilasi Silang Tropis (`IKLIM`)
+- **Status:** Planned
+- **Target:**
+  - [ ] Engine pure-Blood `crates/ortho_lint/climate.blood` (WFR pencahayaan alami SNI ≥ 10%, jalur ventilasi silang antar-bukaan, paparan panas Barat, skor kenyamanan tropis 0–100) + overlay `IKLIM` heatmap & panah aliran angin 2D + kartu `Audit` + MCP `plan_climate`.
+
+### #036 — Milestone 10.2: Pin Komentar Review Klien di Share Link (`#share=...`) Tanpa Server
+- **Status:** Planned
+- **Target:**
+  - [ ] Mode review klien pada URL terkompresi: tempel pin catatan di kanvas 2D, tandai selesai/terbuka, & salin link balasan tanpa backend/login.
+
+### #037 — Milestone 10.3: Preset Arsitektur Indonesia Lengkap (`ruko2lt`, `hook8x14`, `villa`) & Sinkron PDF
+- **Status:** Planned
+- **Target:**
+  - [ ] 3 preset siap pakai baru (`ruko2lt`, `hook8x14`, `villa`) + ringkasan skor iklim tropis di Proposal PDF Lembar 8/8.
+
+### #038 — Milestone 11.1: Native Disk Save (`Ctrl+S` File System Access) & Windows Desktop Launcher
+- **Status:** Planned
+- **Target:**
+  - [ ] Buka/simpan langsung ke file lokal `.ortho.json` via File System Access API (`Ctrl+S` menimpa file proyek langsung) + skrip launcher desktop native Windows (`Ortho.bat` / mode jendela app mandiri).
+
+### #039 — Milestone 11.2: Smart Copilot Command Drawer (Bahasa Alami → Diff & Delta RAB)
+- **Status:** Planned
+- **Target:**
+  - [ ] Panel perintah bahasa alami di Web Studio yang merangkai perintah `EditCmd` deterministik lengkap dengan preview perubahan & selisih RAB sebelum diterapkan.
+
+### #040 — Milestone 11.3: Verifikasi Menyeluruh & Rilis Ortho v2.0.0
+- **Status:** Planned
+- **Target:**
+  - [ ] Uji menyeluruh semua preset, 12 tool MCP, 8-lembar PDF, 3D Fotorealistis, PWA `ortho-v2.0.0`, dan paket rilis portable **Ortho v2.0.0**.
+
+---
+
 ## Backlog Polish Visual
 
 ### #001 — Visual Polish: Swiss International UI Refinement
