@@ -394,9 +394,9 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] **Direct 3D Mouse Drag & Rotate Gizmo** (`+15°`, `+45°`, `+90°`): seret langsung furnitur 1:1 di lantai 3D dengan mouse bersama proteksi anti-menyatu dan auto-snap dinding.
 
 ### #060 — Milestone 20.2: Ekspansi Perpustakaan Aset 1:1 Batch 2 (+12 Model Blender GLB -> 30 Aset Total)
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Produksi dan validasi visual 12 aset 1:1 baru via Blender 4.5.17 LTS (`kitchen_island`, `coffee_table_rug`, `bookshelf_credenza`, `laundry_washer`, `vanity_mirror`, `bathtub_freestanding`, `water_heater`, `outdoor_lounge`, `pergola_wood`, `scooter_motorbike`, `palm_pot`, `floor_lamp`) tanpa Draco + pembaruan `web/assets/catalog.json` (total 30 aset 1:1).
+  - [x] Produksi dan validasi visual round-trip 12 aset 1:1 baru via Blender 4.5.17 LTS (`kitchen_island`, `coffee_table_rug`, `bookshelf_credenza`, `laundry_washer`, `vanity_mirror`, `bathtub_freestanding`, `water_heater`, `outdoor_lounge`, `pergola_wood`, `scooter_motorbike`, `palm_pot`, `floor_lamp`, tanpa Draco; total seluruh 30 aset hanya `1.12 MB`) + pembaruan `web/assets/catalog.json` & SVG plan glyphs di `web/assets_catalog.ts`.
 
 ### #061 — Milestone 20.3: Reflected Ceiling Plan (RCP / Drop Ceiling + LED Cove) & Upgrade Shader PBR
 - **Status:** Planned

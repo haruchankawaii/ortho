@@ -45,18 +45,30 @@ export const DEFAULT_ASSET_CATALOG: AssetCatalogItem[] = [
   { id: "bed_single", fixtureKind: "BedSingle", name: "Kasur Single 100x200", category: "Kamar Tidur", width_mm: 1000, depth_mm: 2000, height_mm: 940, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: true, model_url: "/assets/models/bed_single.glb", accent: "#5A6D63" },
   { id: "wardrobe", fixtureKind: "Wardrobe", name: "Lemari Pakaian 3 Pintu", category: "Kamar Tidur", width_mm: 1600, depth_mm: 600, height_mm: 2200, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: true, model_url: "/assets/models/wardrobe.glb", accent: "#8D6A43" },
   { id: "work_desk", fixtureKind: "WorkDesk", name: "Meja Kerja & Kursi", category: "Kamar Tidur", width_mm: 1300, depth_mm: 650, height_mm: 1200, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: false, model_url: "/assets/models/work_desk.glb", accent: "#6B5439" },
+  { id: "vanity_mirror", fixtureKind: "WorkDesk", name: "Meja Rias & Cermin", category: "Kamar Tidur", width_mm: 1100, depth_mm: 550, height_mm: 1620, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: false, model_url: "/assets/models/vanity_mirror.glb", accent: "#A6824A" },
   { id: "sofa_3seat", fixtureKind: "Sofa3Seat", name: "Sofa 3-Seater Tropis", category: "Ruang Tamu", width_mm: 2100, depth_mm: 850, height_mm: 820, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: true, model_url: "/assets/models/sofa_3seat.glb", accent: "#B36A4C" },
+  { id: "coffee_table_rug", fixtureKind: "DiningTable4", name: "Meja Kopi & Karpet", category: "Ruang Tamu", width_mm: 1400, depth_mm: 900, height_mm: 580, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: false, model_url: "/assets/models/coffee_table_rug.glb", accent: "#8B6948" },
   { id: "tv_console", fixtureKind: "TvConsole", name: "Credenza & TV 55\"", category: "Ruang Tamu", width_mm: 1800, depth_mm: 450, height_mm: 1350, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: true, model_url: "/assets/models/tv_console.glb", accent: "#3B281B" },
+  { id: "bookshelf_credenza", fixtureKind: "Wardrobe", name: "Rak Buku Arsitektural", category: "Ruang Tamu", width_mm: 1600, depth_mm: 400, height_mm: 1850, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: true, model_url: "/assets/models/bookshelf_credenza.glb", accent: "#6E5236" },
   { id: "dining_table_4", fixtureKind: "DiningTable4", name: "Meja Makan + 4 Kursi", category: "Ruang Tamu", width_mm: 1200, depth_mm: 800, height_mm: 930, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: false, model_url: "/assets/models/dining_table_4.glb", accent: "#9A7448" },
+  { id: "floor_lamp", fixtureKind: "IndoorPlant", name: "Lampu Lantai Brass", category: "Ruang Tamu", width_mm: 420, depth_mm: 440, height_mm: 1600, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: false, model_url: "/assets/models/floor_lamp.glb", accent: "#B88C3A" },
   { id: "indoor_plant", fixtureKind: "IndoorPlant", name: "Tanaman Pot Indoor", category: "Ruang Tamu", width_mm: 500, depth_mm: 500, height_mm: 1370, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: false, model_url: "/assets/models/indoor_plant.glb", accent: "#2E6A30" },
+  { id: "palm_pot", fixtureKind: "IndoorPlant", name: "Palem Tropis Pot Bali", category: "Ruang Tamu", width_mm: 750, depth_mm: 750, height_mm: 1610, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: false, model_url: "/assets/models/palm_pot.glb", accent: "#246B2E" },
   { id: "kitchen_stove", fixtureKind: "KitchenStove", name: "Kitchen Set Kompor", category: "Dapur", width_mm: 750, depth_mm: 550, height_mm: 2260, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: true, model_url: "/assets/models/kitchen_stove.glb", accent: "#493322" },
   { id: "kitchen_sink", fixtureKind: "KitchenSink", name: "Kitchen Set Sink", category: "Dapur", width_mm: 800, depth_mm: 550, height_mm: 2260, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: true, model_url: "/assets/models/kitchen_sink.glb", accent: "#5A4230" },
+  { id: "kitchen_island", fixtureKind: "DiningTable4", name: "Kitchen Island + 2 Bar", category: "Dapur", width_mm: 1800, depth_mm: 860, height_mm: 970, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: true, model_url: "/assets/models/kitchen_island.glb", accent: "#6E4B2E" },
   { id: "fridge_double", fixtureKind: "FridgeDouble", name: "Kulkas 2 Pintu", category: "Dapur", width_mm: 780, depth_mm: 700, height_mm: 1800, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: false, model_url: "/assets/models/fridge_double.glb", accent: "#6E767E" },
+  { id: "laundry_washer", fixtureKind: "FridgeDouble", name: "Mesin Cuci Front-Load", category: "Dapur", width_mm: 640, depth_mm: 640, height_mm: 870, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: false, model_url: "/assets/models/laundry_washer.glb", accent: "#5B6470" },
   { id: "toilet_seated", fixtureKind: "ToiletSeated", name: "Kloset Duduk Modern", category: "Kamar Mandi", width_mm: 450, depth_mm: 700, height_mm: 800, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: false, model_url: "/assets/models/toilet_seated.glb", accent: "#5E7B8C" },
   { id: "washbasin", fixtureKind: "Washbasin", name: "Wastafel & Cermin", category: "Kamar Mandi", width_mm: 550, depth_mm: 450, height_mm: 1800, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: false, model_url: "/assets/models/washbasin.glb", accent: "#745434" },
   { id: "shower_tray", fixtureKind: "ShowerTray", name: "Shower Kaca Rainfall", category: "Kamar Mandi", width_mm: 900, depth_mm: 900, height_mm: 2100, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: false, model_url: "/assets/models/shower_tray.glb", accent: "#436B78" },
+  { id: "bathtub_freestanding", fixtureKind: "ShowerTray", name: "Bathtub Oval + Keran", category: "Kamar Mandi", width_mm: 1700, depth_mm: 800, height_mm: 880, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: false, model_url: "/assets/models/bathtub_freestanding.glb", accent: "#4D6D7A" },
+  { id: "water_heater", fixtureKind: "AcSplit", name: "Water Heater (+1.85m)", category: "Elektronik", width_mm: 400, depth_mm: 360, height_mm: 530, mount: "wall", mount_z_mm: 1850, wall_snap: true, stretchable: false, model_url: "/assets/models/water_heater.glb", accent: "#5A6572" },
   { id: "ac_split", fixtureKind: "AcSplit", name: "AC Split (+2.35m)", category: "Elektronik", width_mm: 900, depth_mm: 220, height_mm: 290, mount: "wall", mount_z_mm: 2350, wall_snap: true, stretchable: false, model_url: "/assets/models/ac_split.glb", accent: "#3A4958" },
   { id: "pendant_lamp", fixtureKind: "PendantLamp", name: "Lampu Gantung Plafon", category: "Elektronik", width_mm: 420, depth_mm: 420, height_mm: 620, mount: "ceiling", mount_z_mm: 2380, wall_snap: false, stretchable: false, model_url: "/assets/models/pendant_lamp.glb", accent: "#C99846" },
+  { id: "outdoor_lounge", fixtureKind: "Sofa3Seat", name: "Sofa Teras Kayu Jati", category: "Eksterior", width_mm: 1500, depth_mm: 780, height_mm: 780, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: false, model_url: "/assets/models/outdoor_lounge.glb", accent: "#7A5534" },
+  { id: "pergola_wood", fixtureKind: "CanopyCarport", name: "Pergola Kayu Teras", category: "Eksterior", width_mm: 3000, depth_mm: 2600, height_mm: 2610, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: true, nonBlocking: true, model_url: "/assets/models/pergola_wood.glb", accent: "#6E4A2A" },
+  { id: "scooter_motorbike", fixtureKind: "CarportCar", name: "Skuter Motor (1:1)", category: "Eksterior", width_mm: 750, depth_mm: 1850, height_mm: 1180, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: false, model_url: "/assets/models/scooter_motorbike.glb", accent: "#476B60" },
   { id: "carport_car", fixtureKind: "CarportCar", name: "Mobil SUV (1:1)", category: "Eksterior", width_mm: 1800, depth_mm: 4200, height_mm: 1480, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: false, model_url: "/assets/models/carport_car.glb", accent: "#5A6572" },
 ]
 
@@ -107,6 +119,76 @@ export function inspectGlbDimensionsMm(glb: Uint8Array): { width_mm: number; dep
 /** Crisp Swiss architectural isometric-style SVG glyph for each catalog asset card. */
 export function assetSvgPreview(item: AssetCatalogItem): string {
   const c = item.accent || "#4A4A46"
+  const id = item.id
+  if (id === "kitchen_island") {
+    return `<svg viewBox="0 0 64 42" fill="none" aria-hidden="true">
+      <rect x="10" y="9" width="44" height="17" stroke="currentColor" stroke-width="1.5" fill="${c}" fill-opacity="0.18"/>
+      <circle cx="22" cy="32" r="4.5" stroke="currentColor" stroke-width="1.3" fill="${c}" fill-opacity="0.24"/>
+      <circle cx="42" cy="32" r="4.5" stroke="currentColor" stroke-width="1.3" fill="${c}" fill-opacity="0.24"/>
+    </svg>`
+  }
+  if (id === "coffee_table_rug") {
+    return `<svg viewBox="0 0 64 42" fill="none" aria-hidden="true">
+      <rect x="8" y="6" width="48" height="30" stroke="${c}" stroke-dasharray="3 2" stroke-width="1.2" fill="${c}" fill-opacity="0.10"/>
+      <rect x="16" y="12" width="32" height="18" stroke="currentColor" stroke-width="1.5" fill="${c}" fill-opacity="0.24"/>
+      <circle cx="40" cy="21" r="2.5" fill="currentColor"/>
+    </svg>`
+  }
+  if (id === "bookshelf_credenza") {
+    return `<svg viewBox="0 0 64 42" fill="none" aria-hidden="true">
+      <rect x="10" y="6" width="44" height="30" stroke="currentColor" stroke-width="1.5" fill="${c}" fill-opacity="0.12"/>
+      <line x1="10" y1="14" x2="54" y2="14" stroke="currentColor" stroke-width="1.2"/>
+      <line x1="10" y1="22" x2="54" y2="22" stroke="currentColor" stroke-width="1.2"/>
+      <rect x="10" y="26" width="44" height="10" fill="${c}" fill-opacity="0.32"/>
+    </svg>`
+  }
+  if (id === "laundry_washer") {
+    return `<svg viewBox="0 0 64 42" fill="none" aria-hidden="true">
+      <rect x="18" y="6" width="28" height="30" stroke="currentColor" stroke-width="1.5" fill="${c}" fill-opacity="0.14"/>
+      <line x1="18" y1="12" x2="46" y2="12" stroke="currentColor" stroke-width="1.2"/>
+      <circle cx="32" cy="24" r="8" stroke="currentColor" stroke-width="1.5" fill="${c}" fill-opacity="0.28"/>
+    </svg>`
+  }
+  if (id === "vanity_mirror") {
+    return `<svg viewBox="0 0 64 42" fill="none" aria-hidden="true">
+      <circle cx="32" cy="14" r="8" stroke="${c}" stroke-width="1.6" fill="${c}" fill-opacity="0.14"/>
+      <rect x="14" y="23" width="36" height="9" stroke="currentColor" stroke-width="1.4" fill="${c}" fill-opacity="0.2"/>
+      <circle cx="32" cy="36" r="3.5" stroke="currentColor" stroke-width="1.2"/>
+    </svg>`
+  }
+  if (id === "bathtub_freestanding") {
+    return `<svg viewBox="0 0 64 42" fill="none" aria-hidden="true">
+      <rect x="9" y="10" width="46" height="22" rx="11" stroke="currentColor" stroke-width="1.6" fill="${c}" fill-opacity="0.14"/>
+      <rect x="13" y="13" width="38" height="16" rx="8" stroke="currentColor" stroke-width="1.1"/>
+      <circle cx="44" cy="21" r="2" fill="currentColor"/>
+    </svg>`
+  }
+  if (id === "water_heater") {
+    return `<svg viewBox="0 0 64 42" fill="none" aria-hidden="true">
+      <rect x="20" y="8" width="24" height="24" rx="5" stroke="currentColor" stroke-width="1.5" fill="${c}" fill-opacity="0.16"/>
+      <circle cx="32" cy="20" r="3.5" stroke="${c}" stroke-width="1.4"/>
+      <line x1="27" y1="32" x2="27" y2="37" stroke="currentColor" stroke-width="1.5"/>
+      <line x1="37" y1="32" x2="37" y2="37" stroke="currentColor" stroke-width="1.5"/>
+    </svg>`
+  }
+  if (id === "pergola_wood") {
+    return `<svg viewBox="0 0 64 42" fill="none" aria-hidden="true">
+      <rect x="10" y="7" width="44" height="28" stroke="currentColor" stroke-width="1.6" fill="${c}" fill-opacity="0.10"/>
+      <path d="M18 7v28M26 7v28M34 7v28M42 7v28M50 7v28" stroke="${c}" stroke-width="1.4"/>
+    </svg>`
+  }
+  if (id === "scooter_motorbike") {
+    return `<svg viewBox="0 0 64 42" fill="none" aria-hidden="true">
+      <rect x="24" y="6" width="16" height="30" rx="6" stroke="currentColor" stroke-width="1.5" fill="${c}" fill-opacity="0.22"/>
+      <line x1="16" y1="12" x2="48" y2="12" stroke="currentColor" stroke-width="1.8"/>
+    </svg>`
+  }
+  if (id === "floor_lamp") {
+    return `<svg viewBox="0 0 64 42" fill="none" aria-hidden="true">
+      <circle cx="32" cy="21" r="10" stroke="${c}" stroke-width="1.6" fill="${c}" fill-opacity="0.20"/>
+      <circle cx="32" cy="21" r="3.5" fill="${c}"/>
+    </svg>`
+  }
   const k = item.fixtureKind
   if (k === "BedKing" || k === "BedQueen" || k === "BedSingle") {
     return `<svg viewBox="0 0 64 42" fill="none" aria-hidden="true">

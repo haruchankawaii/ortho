@@ -75,6 +75,21 @@
     "accent": "#6B5439"
   },
   {
+    "id": "vanity_mirror",
+    "fixtureKind": "WorkDesk",
+    "name": "Meja Rias & Cermin",
+    "category": "Kamar Tidur",
+    "width_mm": 1100,
+    "depth_mm": 550,
+    "height_mm": 1620,
+    "mount": "floor",
+    "mount_z_mm": 0,
+    "wall_snap": true,
+    "stretchable": false,
+    "model_url": "/assets/models/vanity_mirror.glb",
+    "accent": "#A6824A"
+  },
+  {
     "id": "sofa_3seat",
     "fixtureKind": "Sofa3Seat",
     "name": "Sofa 3-Seater Tropis",
@@ -88,6 +103,21 @@
     "stretchable": true,
     "model_url": "/assets/models/sofa_3seat.glb",
     "accent": "#B36A4C"
+  },
+  {
+    "id": "coffee_table_rug",
+    "fixtureKind": "DiningTable4",
+    "name": "Meja Kopi & Karpet",
+    "category": "Ruang Tamu",
+    "width_mm": 1400,
+    "depth_mm": 900,
+    "height_mm": 580,
+    "mount": "floor",
+    "mount_z_mm": 0,
+    "wall_snap": false,
+    "stretchable": false,
+    "model_url": "/assets/models/coffee_table_rug.glb",
+    "accent": "#8B6948"
   },
   {
     "id": "tv_console",
@@ -105,6 +135,21 @@
     "accent": "#3B281B"
   },
   {
+    "id": "bookshelf_credenza",
+    "fixtureKind": "Wardrobe",
+    "name": "Rak Buku Arsitektural",
+    "category": "Ruang Tamu",
+    "width_mm": 1600,
+    "depth_mm": 400,
+    "height_mm": 1850,
+    "mount": "floor",
+    "mount_z_mm": 0,
+    "wall_snap": true,
+    "stretchable": true,
+    "model_url": "/assets/models/bookshelf_credenza.glb",
+    "accent": "#6E5236"
+  },
+  {
     "id": "dining_table_4",
     "fixtureKind": "DiningTable4",
     "name": "Meja Makan + 4 Kursi",
@@ -118,6 +163,21 @@
     "stretchable": false,
     "model_url": "/assets/models/dining_table_4.glb",
     "accent": "#9A7448"
+  },
+  {
+    "id": "floor_lamp",
+    "fixtureKind": "IndoorPlant",
+    "name": "Lampu Lantai Brass",
+    "category": "Ruang Tamu",
+    "width_mm": 420,
+    "depth_mm": 440,
+    "height_mm": 1600,
+    "mount": "floor",
+    "mount_z_mm": 0,
+    "wall_snap": false,
+    "stretchable": false,
+    "model_url": "/assets/models/floor_lamp.glb",
+    "accent": "#B88C3A"
   },
   {
     "id": "indoor_plant",
@@ -135,9 +195,24 @@
     "accent": "#2E6A30"
   },
   {
+    "id": "palm_pot",
+    "fixtureKind": "IndoorPlant",
+    "name": "Palem Tropis Pot Bali",
+    "category": "Ruang Tamu",
+    "width_mm": 750,
+    "depth_mm": 750,
+    "height_mm": 1610,
+    "mount": "floor",
+    "mount_z_mm": 0,
+    "wall_snap": false,
+    "stretchable": false,
+    "model_url": "/assets/models/palm_pot.glb",
+    "accent": "#246B2E"
+  },
+  {
     "id": "kitchen_stove",
     "fixtureKind": "KitchenStove",
-    "name": "Kitchen Set Kompor + Hood",
+    "name": "Kitchen Set Kompor",
     "category": "Dapur",
     "width_mm": 750,
     "depth_mm": 550,
@@ -152,7 +227,7 @@
   {
     "id": "kitchen_sink",
     "fixtureKind": "KitchenSink",
-    "name": "Kitchen Set Sink + Kran",
+    "name": "Kitchen Set Sink",
     "category": "Dapur",
     "width_mm": 800,
     "depth_mm": 550,
@@ -165,9 +240,24 @@
     "accent": "#5A4230"
   },
   {
+    "id": "kitchen_island",
+    "fixtureKind": "DiningTable4",
+    "name": "Kitchen Island + 2 Bar",
+    "category": "Dapur",
+    "width_mm": 1800,
+    "depth_mm": 860,
+    "height_mm": 970,
+    "mount": "floor",
+    "mount_z_mm": 0,
+    "wall_snap": false,
+    "stretchable": true,
+    "model_url": "/assets/models/kitchen_island.glb",
+    "accent": "#6E4B2E"
+  },
+  {
     "id": "fridge_double",
     "fixtureKind": "FridgeDouble",
-    "name": "Kulkas 2 Pintu Stainless",
+    "name": "Kulkas 2 Pintu",
     "category": "Dapur",
     "width_mm": 780,
     "depth_mm": 700,
@@ -178,6 +268,21 @@
     "stretchable": false,
     "model_url": "/assets/models/fridge_double.glb",
     "accent": "#6E767E"
+  },
+  {
+    "id": "laundry_washer",
+    "fixtureKind": "FridgeDouble",
+    "name": "Mesin Cuci Front-Load",
+    "category": "Dapur",
+    "width_mm": 640,
+    "depth_mm": 640,
+    "height_mm": 870,
+    "mount": "floor",
+    "mount_z_mm": 0,
+    "wall_snap": true,
+    "stretchable": false,
+    "model_url": "/assets/models/laundry_washer.glb",
+    "accent": "#5B6470"
   },
   {
     "id": "toilet_seated",
@@ -197,7 +302,7 @@
   {
     "id": "washbasin",
     "fixtureKind": "Washbasin",
-    "name": "Wastafel Vanity & Cermin",
+    "name": "Wastafel & Cermin",
     "category": "Kamar Mandi",
     "width_mm": 550,
     "depth_mm": 450,
@@ -212,7 +317,7 @@
   {
     "id": "shower_tray",
     "fixtureKind": "ShowerTray",
-    "name": "Shower Kaca + Rainfall",
+    "name": "Shower Kaca Rainfall",
     "category": "Kamar Mandi",
     "width_mm": 900,
     "depth_mm": 900,
@@ -225,9 +330,39 @@
     "accent": "#436B78"
   },
   {
+    "id": "bathtub_freestanding",
+    "fixtureKind": "ShowerTray",
+    "name": "Bathtub Oval + Keran",
+    "category": "Kamar Mandi",
+    "width_mm": 1700,
+    "depth_mm": 800,
+    "height_mm": 880,
+    "mount": "floor",
+    "mount_z_mm": 0,
+    "wall_snap": true,
+    "stretchable": false,
+    "model_url": "/assets/models/bathtub_freestanding.glb",
+    "accent": "#4D6D7A"
+  },
+  {
+    "id": "water_heater",
+    "fixtureKind": "AcSplit",
+    "name": "Water Heater (+1.85m)",
+    "category": "Elektronik",
+    "width_mm": 400,
+    "depth_mm": 360,
+    "height_mm": 530,
+    "mount": "wall",
+    "mount_z_mm": 1850,
+    "wall_snap": true,
+    "stretchable": false,
+    "model_url": "/assets/models/water_heater.glb",
+    "accent": "#5A6572"
+  },
+  {
     "id": "ac_split",
     "fixtureKind": "AcSplit",
-    "name": "AC Split Dinding (+2.35m)",
+    "name": "AC Split (+2.35m)",
     "category": "Elektronik",
     "width_mm": 900,
     "depth_mm": 220,
@@ -255,9 +390,55 @@
     "accent": "#C99846"
   },
   {
+    "id": "outdoor_lounge",
+    "fixtureKind": "Sofa3Seat",
+    "name": "Sofa Teras Kayu Jati",
+    "category": "Eksterior",
+    "width_mm": 1500,
+    "depth_mm": 780,
+    "height_mm": 780,
+    "mount": "floor",
+    "mount_z_mm": 0,
+    "wall_snap": true,
+    "stretchable": false,
+    "model_url": "/assets/models/outdoor_lounge.glb",
+    "accent": "#7A5534"
+  },
+  {
+    "id": "pergola_wood",
+    "fixtureKind": "CanopyCarport",
+    "name": "Pergola Kayu Teras",
+    "category": "Eksterior",
+    "width_mm": 3000,
+    "depth_mm": 2600,
+    "height_mm": 2610,
+    "mount": "floor",
+    "mount_z_mm": 0,
+    "wall_snap": false,
+    "stretchable": true,
+    "nonBlocking": true,
+    "model_url": "/assets/models/pergola_wood.glb",
+    "accent": "#6E4A2A"
+  },
+  {
+    "id": "scooter_motorbike",
+    "fixtureKind": "CarportCar",
+    "name": "Skuter Motor (1:1)",
+    "category": "Eksterior",
+    "width_mm": 750,
+    "depth_mm": 1850,
+    "height_mm": 1180,
+    "mount": "floor",
+    "mount_z_mm": 0,
+    "wall_snap": false,
+    "stretchable": false,
+    "model_url": "/assets/models/scooter_motorbike.glb",
+    "accent": "#476B60"
+  },
+  {
     "id": "carport_car",
     "fixtureKind": "CarportCar",
-    "name": "Mobil SUV Carport (1:1)",
+    "name": "Mobil SUV (1:1)",
     "category": "Eksterior",
     "width_mm": 1800,
     "depth_mm": 4200,
