@@ -7,6 +7,7 @@ export type WallFinish =
   | "ExposedConcrete"
   | "TerracottaBrick"
   | "WoodSlats"
+  | "FlutedPanel"
   | "AndesiteStone"
 
 export interface Wall {
@@ -17,6 +18,7 @@ export interface Wall {
   height_mm: number
   kind: string
   finish?: WallFinish
+  paint_rgb?: number
 }
 export interface Opening {
   id: number
@@ -113,6 +115,10 @@ export interface PlanDoc {
   north_deg: number
   roof_style: string
   roof_finish?: string
+  gable_style?: string
+  gable_color_hex?: string
+  frame_color?: string
+  ceiling_style?: string
   section_cut_y_mm?: number
   section_cut_x_mm?: number
   lot_width_mm: number

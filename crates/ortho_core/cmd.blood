@@ -48,6 +48,8 @@ pub enum EditCmd {
     SetRoofStyle { style: str }
     SetRoofFinish { finish: str }
     SetWallFinish { wall_id: u64, finish: WallFinish }
+    SetWallPaint { wall_id: u64, paint_rgb: u32 }
+    SetArchStyle { gable_style: str, gable_color_hex: str, frame_color: str, ceiling_style: str }
     SetSectionCuts { cut_y_mm: i64, cut_x_mm: i64 }
     PlaceRoomModule { origin: PtMm, module: str }
     MoveWall { wall_id: u64, dx: i64, dy: i64 }

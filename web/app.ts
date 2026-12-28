@@ -109,6 +109,38 @@ function hexToRgb01(hex: string): [number, number, number] {
     parseInt(h.slice(4, 6), 16) / 255,
   ]
 }
+const FRAME_PAL_3D: Record<string, [number, number, number] | null> = {
+  charcoal: null,
+  white: [0.92, 0.92, 0.90],
+  teak: [0.46, 0.28, 0.16],
+  bronze: [0.28, 0.22, 0.18],
+}
+function rgbU32ToHex(rgb?: number): string {
+  if (!rgb || rgb <= 0) return "#EFECE6"
+  return `#${(rgb & 0xFFFFFF).toString(16).padStart(6, "0").toUpperCase()}`
+}
+function hexToRgbU32(hex: string): number {
+  const h = hex.replace("#", "")
+  if (h.length !== 6) return 0
+  return (0x01000000 | (parseInt(h, 16) & 0xFFFFFF)) >>> 0
+}
+function applyDocArchStylesToViewer() {
+  if (!viewer3d || !doc) return
+  gablePresetKey = doc.gable_style || "white"
+  gableCustomHex = doc.gable_color_hex || GABLE_PRESETS[gablePresetKey]?.hex || "#EFECE6"
+  if (gablePresetKey === "custom") {
+    viewer3d.gableStyle = "paint"
+    viewer3d.gableColor = hexToRgb01(gableCustomHex)
+  } else {
+    const p = GABLE_PRESETS[gablePresetKey] || GABLE_PRESETS.white
+    viewer3d.gableStyle = p.style
+    viewer3d.gableColor = p.color
+  }
+  const fKey = doc.frame_color || "charcoal"
+  viewer3d.frameColor = FRAME_PAL_3D[fKey] ?? null
+  const cSty = doc.ceiling_style || "drop_cove"
+  viewer3d.ceilingStyle = (cSty === "wood" || cSty === "flat") ? cSty : "drop_cove"
+}
 function applyGableStyleToViewer() {
   if (!viewer3d) return
   if (gablePresetKey === "custom") {
@@ -1405,6 +1437,12 @@ function render3DMatBar() {
   }
   if (picked3DTarget.kind === "wall") {
     const target = picked3DTarget
+    const flWalls = doc.floors && doc.floors.length > 1 && target.floorIdx !== doc.active_floor
+      ? doc.floors[target.floorIdx].walls
+      : doc.walls
+    const wObj = flWalls.find(x => x.id === target.wallId)
+    const curPaintHex = rgbU32ToHex(wObj?.paint_rgb)
+    const hasCustomPaint = Boolean(wObj?.paint_rgb && wObj.paint_rgb > 0)
     const finishes: [string, string][] = [
       ["PlasterWhite", "Putih"],
       ["WarmCream", "Cream"],
@@ -1420,31 +1458,53 @@ function render3DMatBar() {
         <button id="v3d-mat-close" type="button" class="btn-flat mono" style="padding:1px 5px">x</button>
       </div>
       <div class="v3d-mat-row mono">
-        ${finishes.map(([k, lbl]) => `<button type="button" class="v3d-fin-btn ${target.finish === k ? "active" : ""}" data-fin="${k}">${lbl}</button>`).join("")}
+        ${finishes.map(([k, lbl]) => `<button type="button" class="v3d-fin-btn ${!hasCustomPaint && target.finish === k ? "active" : ""}" data-fin="${k}">${lbl}</button>`).join("")}
+        <label class="v3d-fin-btn ${hasCustomPaint ? "active" : ""}" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer" title="Pilih warna cat kustom apa saja untuk dinding ini (tersimpan di file proyek)">
+          <span>Cat</span>
+          <input id="v3d-wall-paint" type="color" value="${curPaintHex}" style="width:18px;height:14px;border:0;padding:0;background:none;cursor:pointer" aria-label="Pilih warna cat dinding" />
+        </label>
       </div>
     `
+    const applyWallCmdOnFloor = (cmd: any, msg: string, nextFin?: string) => {
+      const prevFloor = doc.active_floor
+      let cur = structuredClone(doc)
+      if (target.floorIdx !== prevFloor && cur.floors.length > target.floorIdx) {
+        const sw1 = engine.apply(cur, { SwitchFloor: { floor_index: target.floorIdx } })
+        if (sw1.ok) cur = normalizeDoc(sw1.doc)
+      }
+      const res = engine.apply(cur, cmd)
+      if (res.ok) {
+        cur = normalizeDoc(res.doc)
+        if (target.floorIdx !== prevFloor && cur.floors.length > prevFloor) {
+          const sw2 = engine.apply(cur, { SwitchFloor: { floor_index: prevFloor } })
+          if (sw2.ok) cur = normalizeDoc(sw2.doc)
+        }
+        if (nextFin) picked3DTarget = { ...target, finish: nextFin }
+        commitDoc(cur, msg)
+        render3DMatBar()
+      }
+    }
     bar.querySelectorAll<HTMLButtonElement>(".v3d-fin-btn").forEach(btn => {
       btn.onclick = () => {
         const fin = btn.dataset.fin!
-        const prevFloor = doc.active_floor
-        let cur = structuredClone(doc)
-        if (target.floorIdx !== prevFloor && cur.floors.length > target.floorIdx) {
-          const sw1 = engine.apply(cur, { SwitchFloor: { floor_index: target.floorIdx } })
-          if (sw1.ok) cur = normalizeDoc(sw1.doc)
-        }
-        const res = engine.apply(cur, { SetWallFinish: { wall_id: target.wallId, finish: fin } })
-        if (res.ok) {
-          cur = normalizeDoc(res.doc)
-          if (target.floorIdx !== prevFloor && cur.floors.length > prevFloor) {
-            const sw2 = engine.apply(cur, { SwitchFloor: { floor_index: prevFloor } })
-            if (sw2.ok) cur = normalizeDoc(sw2.doc)
-          }
-          picked3DTarget = { ...target, finish: fin }
-          commitDoc(cur, `Material Dinding #${target.wallId} diubah ke ${btn.textContent} (3D + RAB sinkron).`)
-          render3DMatBar()
-        }
+        applyWallCmdOnFloor(
+          { SetWallFinish: { wall_id: target.wallId, finish: fin } },
+          `Material Dinding #${target.wallId} diubah ke ${btn.textContent} (3D + RAB sinkron).`,
+          fin,
+        )
       }
     })
+    const wallPaintInp = document.getElementById("v3d-wall-paint") as HTMLInputElement | null
+    if (wallPaintInp) {
+      wallPaintInp.onchange = () => {
+        const hex = wallPaintInp.value.toUpperCase()
+        applyWallCmdOnFloor(
+          { SetWallPaint: { wall_id: target.wallId, paint_rgb: hexToRgbU32(hex) } },
+          `Cat Dinding #${target.wallId} diubah ke ${hex} (tersimpan di dokumen & 3D).`,
+          "PlasterWhite",
+        )
+      }
+    }
   } else {
     const rFin = doc.roof_finish || "terracotta"
     const rSty = doc.roof_style || "pelana"
@@ -1480,7 +1540,8 @@ function render3DMatBar() {
         gablePresetKey = btn.dataset.gbl!
         gableCustomHex = GABLE_PRESETS[gablePresetKey]?.hex || gableCustomHex
         applyGableStyleToViewer()
-        setFeedback(`Sopie-sopie (segitiga atap) diubah ke ${btn.textContent} tanpa mengubah genteng.`)
+        runCmd({ SetArchStyle: { gable_style: gablePresetKey, gable_color_hex: gableCustomHex, frame_color: "", ceiling_style: "" } })
+        setFeedback(`Sopie-sopie (segitiga atap) diubah ke ${btn.textContent} dan tersimpan di proyek.`)
         render3DMatBar()
       }
     })
@@ -1488,11 +1549,14 @@ function render3DMatBar() {
     if (gblColorInp) {
       gblColorInp.oninput = () => {
         gablePresetKey = "custom"
-        gableCustomHex = gblColorInp.value
+        gableCustomHex = gblColorInp.value.toUpperCase()
         applyGableStyleToViewer()
       }
       gblColorInp.onchange = () => {
-        setFeedback(`Warna sopie-sopie (segitiga atap) diubah ke ${gableCustomHex} tanpa mengubah genteng.`)
+        gablePresetKey = "custom"
+        gableCustomHex = gblColorInp.value.toUpperCase()
+        runCmd({ SetArchStyle: { gable_style: "custom", gable_color_hex: gableCustomHex, frame_color: "", ceiling_style: "" } })
+        setFeedback(`Warna sopie-sopie (segitiga atap) ${gableCustomHex} tersimpan di proyek.`)
         render3DMatBar()
       }
     }
@@ -1573,7 +1637,7 @@ function ensureViewer3dSynced(force = false) {
   viewer3d.darkMode = themeMode === "dark"
   viewer3d.sunHour = isoSunHour
   viewer3d.northDeg = isoNorthDeg
-  applyGableStyleToViewer()
+  applyDocArchStylesToViewer()
   // Collect all MEP LightPoints across all floors as real 3D warm interior lamps!
   const lamps: { x: number; y: number; z: number }[] = []
   if (doc.floors && doc.floors.length > 1) {
@@ -1937,23 +2001,21 @@ function renderToolOptions() {
         if (!viewer3d) return
         const mode = (btn.dataset["3dCeil"] || "drop_cove") as "drop_cove" | "wood" | "flat"
         viewer3d.ceilingStyle = mode
+        runCmd({ SetArchStyle: { gable_style: "", gable_color_hex: "", frame_color: "", ceiling_style: mode } })
         viewer3d.render()
         renderToolOptions()
         const lbl = mode === "wood" ? "Plafon Kayu Jati" : mode === "flat" ? "Plafon Minimalis" : "Drop Ceiling Gypsum + LED Cove 3000K"
-        setFeedback(`Gaya plafon 3D: ${lbl}.`)
+        setFeedback(`Gaya plafon 3D: ${lbl} (tersimpan di proyek).`)
       }
     })
-    const FRAME_PAL: Record<string, [number, number, number] | null> = {
-      charcoal: null,
-      white: [0.92, 0.92, 0.90],
-      teak: [0.46, 0.28, 0.16],
-      bronze: [0.28, 0.22, 0.18],
-    }
     document.querySelectorAll<HTMLButtonElement>("[data-3d-frame]").forEach(btn => {
       btn.onclick = () => {
         if (!viewer3d) return
-        viewer3d.frameColor = FRAME_PAL[btn.dataset["3dFrame"] || "charcoal"] ?? null
+        const fk = btn.dataset["3dFrame"] || "charcoal"
+        viewer3d.frameColor = FRAME_PAL_3D[fk] ?? null
+        runCmd({ SetArchStyle: { gable_style: "", gable_color_hex: "", frame_color: fk, ceiling_style: "" } })
         viewer3d.render()
+        setFeedback(`Warna kusen & listplank: ${btn.textContent} (tersimpan di proyek).`)
       }
     })
     $<HTMLInputElement>("v3d-clipy").oninput = e => {
@@ -2465,9 +2527,12 @@ function syncEntityEditors() {
       $<HTMLInputElement>("wall-edit-thick").value = String(w.thickness_mm)
       $<HTMLInputElement>("wall-edit-height").value = String(w.height_mm)
       const curFin = w.finish || "PlasterWhite"
+      const hasPaint = Boolean(w.paint_rgb && w.paint_rgb > 0)
       document.querySelectorAll<HTMLButtonElement>("#wall-finish-swatches .swatch-btn").forEach(b => {
-        b.classList.toggle("active", b.dataset.finish === curFin)
+        b.classList.toggle("active", !hasPaint && b.dataset.finish === curFin)
       })
+      const wpInp = document.getElementById("wall-edit-paint") as HTMLInputElement | null
+      if (wpInp) wpInp.value = rgbU32ToHex(w.paint_rgb)
     }
   } else if (selectedOpeningId != null) {
     const o = doc.openings.find(x => x.id === selectedOpeningId)
@@ -3692,6 +3757,8 @@ function renderCanvas() {
       }
       ctx.fillStyle = isSel
         ? "rgba(230, 51, 18, 0.24)"
+        : wDoc?.paint_rgb && wDoc.paint_rgb > 0
+        ? rgbU32ToHex(wDoc.paint_rgb)
         : wDoc?.finish && finTint[wDoc.finish]
         ? finTint[wDoc.finish]
         : showHatch
@@ -7236,6 +7303,14 @@ function bindEvents() {
       runCmd({ SetWallFinish: { wall_id: selectedWallId, finish: btn.dataset.finish } })
     }
   })
+  const wallPaintEditorInp = document.getElementById("wall-edit-paint") as HTMLInputElement | null
+  if (wallPaintEditorInp) {
+    wallPaintEditorInp.onchange = () => {
+      if (selectedWallId == null) return
+      const hex = wallPaintEditorInp.value.toUpperCase()
+      runCmd({ SetWallPaint: { wall_id: selectedWallId, paint_rgb: hexToRgbU32(hex) } })
+    }
+  }
   $<HTMLSelectElement>("prop-roof-finish").onchange = e => {
     runCmd({ SetRoofFinish: { finish: (e.target as HTMLSelectElement).value } })
   }

@@ -9,13 +9,71 @@ priv struct Vec3 {
 
 priv struct MeshPart {
     priv name: str
+    priv custom_rgb: u32
     priv positions: Vec<Vec3>
     priv normals: Vec<Vec3>
     priv indices: Vec<u32>
 }
 
 priv fn MeshPart.new(name: str) -> MeshPart {
-    MeshPart { name: name.clone(), positions: [], normals: [], indices: [] }
+    MeshPart { name: name.clone(), custom_rgb: 0u32, positions: [], normals: [], indices: [] }
+}
+
+priv fn MeshPart.new_painted(rgb: u32) -> MeshPart {
+    MeshPart { name: "WallPaint", custom_rgb: rgb, positions: [], normals: [], indices: [] }
+}
+
+priv fn hex_nibble(b: u8) -> u32 {
+    if b >= 48u8 && b <= 57u8 { (b - 48u8).to_u32() }
+    else if b >= 65u8 && b <= 70u8 { (b - 55u8).to_u32() }
+    else if b >= 97u8 && b <= 102u8 { (b - 87u8).to_u32() }
+    else { 0u32 }
+}
+
+priv fn parse_hex_rgba_json(hex: str, fallback: str) -> str {
+    let raw: [u8] = hex
+    let off: u64 = if raw.len() == 7 && raw[0] == 35u8 { 1 } else { 0 }
+    if raw.len() < off + 6 { return fallback.clone() }
+    let r = (hex_nibble(raw[off]) << 4u32) | hex_nibble(raw[off + 1])
+    let g = (hex_nibble(raw[off + 2]) << 4u32) | hex_nibble(raw[off + 3])
+    let b = (hex_nibble(raw[off + 4]) << 4u32) | hex_nibble(raw[off + 5])
+    let out = std.bytes.Bytes.with_capacity(32)
+    out.push_byte('[')
+    push_f64_2(mut out, r.to_f64() / 255.0); out.push_byte(',')
+    push_f64_2(mut out, g.to_f64() / 255.0); out.push_byte(',')
+    push_f64_2(mut out, b.to_f64() / 255.0); out.push_str(",1.0]")
+    out.to_str() ?? fallback.clone()
+}
+
+priv fn rgb_u32_to_rgba_json(rgb: u32) -> str {
+    let r = ((rgb >> 16u32) & 0xFFu32).to_f64() / 255.0
+    let g = ((rgb >> 8u32) & 0xFFu32).to_f64() / 255.0
+    let b = (rgb & 0xFFu32).to_f64() / 255.0
+    let out = std.bytes.Bytes.with_capacity(32)
+    out.push_byte('[')
+    push_f64_2(mut out, r); out.push_byte(',')
+    push_f64_2(mut out, g); out.push_byte(',')
+    push_f64_2(mut out, b); out.push_str(",1.0]")
+    out.to_str() ?? "[0.94,0.92,0.89,1.0]"
+}
+
+priv fn push_painted_wall_slice(
+    mut painted: Vec<MeshPart>,
+    rgb: u32,
+    pax: f64, pay: f64, ux: f64, uy: f64, nx: f64, ny: f64,
+    s0: f64, s1: f64, ht: f64, z0: f64, z1: f64,
+) {
+    let found_idx: u64 = painted.len()
+    for i in 0..painted.len() {
+        if painted[i].custom_rgb == rgb {
+            found_idx = i
+            break
+        }
+    }
+    if found_idx == painted.len() {
+        painted.push(MeshPart.new_painted(rgb))
+    }
+    push_wall_slice(mut painted[found_idx], pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z1)
 }
 
 priv fn push_u32_le(mut out: std.bytes.Bytes, v: u32) {
@@ -702,6 +760,7 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
     let m_gable = MeshPart.new("Gable")
     let m_cream = MeshPart.new("WallCream")
     let m_concrete = MeshPart.new("WallConcrete")
+    let m_painted: Vec<MeshPart> = []
 
     let lw = doc.lot_width_mm.to_f64()
     let ld = doc.lot_depth_mm.to_f64()
@@ -915,7 +974,11 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                             (fx0, gx, gx, fx1 - 120.0)
                         }
                         // Plastered garden fence + teak horizontal wood-slat top (leaving carport entrance wide open!)
-                        push_aabb_mm(mut m_walls, wall_x0, mid_y - 65.0, wall_x1, mid_y + 65.0, -185.0, 720.0)
+                        if w.paint_rgb > 0u32 {
+                            push_painted_wall_slice(mut m_painted, w.paint_rgb, wall_x0, mid_y, 1.0, 0.0, 0.0, 1.0, 0.0, wall_x1 - wall_x0, 65.0, -185.0, 720.0)
+                        } else {
+                            push_aabb_mm(mut m_walls, wall_x0, mid_y - 65.0, wall_x1, mid_y + 65.0, -185.0, 720.0)
+                        }
                         push_aabb_mm(mut m_stone, wall_x0 - 20.0, mid_y - 82.0, wall_x1 + 20.0, mid_y + 82.0, 720.0, 780.0)
                         for sl_i in 0..4i64 {
                             let sz = 840.0 + sl_i.to_f64() * 145.0
@@ -928,7 +991,11 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                         push_aabb_mm(mut m_stone, p2_x - 138.0, mid_y - 138.0, p2_x + 138.0, mid_y + 138.0, 1480.0, 1545.0)
                     } else {
                         // Clean plastered side/rear boundary wall with stone coping cap
-                        push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, -65.0, wlen + 65.0, 65.0, -185.0, 1180.0)
+                        if w.paint_rgb > 0u32 {
+                            push_painted_wall_slice(mut m_painted, w.paint_rgb, pax, pay, ux, uy, nx, ny, -65.0, wlen + 65.0, 65.0, -185.0, 1180.0)
+                        } else {
+                            push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, -65.0, wlen + 65.0, 65.0, -185.0, 1180.0)
+                        }
                         push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, -75.0, wlen + 75.0, 80.0, 1180.0, 1245.0)
                     }
                 }
@@ -963,13 +1030,17 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
             for o in ops {
                 let s0 = std.num.max<f64>(cur, o.offset_mm.to_f64())
                 let s1 = std.num.min<f64>(wlen, (o.offset_mm + o.width_mm).to_f64())
-                match w.finish {
-                    .WoodSlats | .FlutedPanel => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
-                    .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
-                    .AndesiteStone => push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
-                    .WarmCream => push_wall_slice(mut m_cream, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
-                    .ExposedConcrete => push_wall_slice(mut m_concrete, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
-                    _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
+                if w.paint_rgb > 0u32 {
+                    push_painted_wall_slice(mut m_painted, w.paint_rgb, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
+                } else {
+                    match w.finish {
+                        .WoodSlats | .FlutedPanel => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
+                        .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
+                        .AndesiteStone => push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
+                        .WarmCream => push_wall_slice(mut m_cream, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
+                        .ExposedConcrete => push_wall_slice(mut m_concrete, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
+                        _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
+                    }
                 }
 
                 let (sill, is_glass, is_door, is_sliding): (f64, bool, bool, bool) = match o.kind {
@@ -981,23 +1052,31 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                 }
                 let op_top = std.num.min<f64>(wh - 120.0, sill + o.height_mm.to_f64())
                 if sill > 15.0 {
-                    match w.finish {
-                        .WoodSlats | .FlutedPanel => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
-                        .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
-                        .AndesiteStone => push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
-                        .WarmCream => push_wall_slice(mut m_cream, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
-                        .ExposedConcrete => push_wall_slice(mut m_concrete, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
-                        _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
+                    if w.paint_rgb > 0u32 {
+                        push_painted_wall_slice(mut m_painted, w.paint_rgb, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
+                    } else {
+                        match w.finish {
+                            .WoodSlats | .FlutedPanel => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
+                            .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
+                            .AndesiteStone => push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
+                            .WarmCream => push_wall_slice(mut m_cream, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
+                            .ExposedConcrete => push_wall_slice(mut m_concrete, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
+                            _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
+                        }
                     }
                 }
                 if op_top < wh - 15.0 {
-                    match w.finish {
-                        .WoodSlats | .FlutedPanel => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
-                        .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
-                        .AndesiteStone => push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
-                        .WarmCream => push_wall_slice(mut m_cream, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
-                        .ExposedConcrete => push_wall_slice(mut m_concrete, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
-                        _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
+                    if w.paint_rgb > 0u32 {
+                        push_painted_wall_slice(mut m_painted, w.paint_rgb, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
+                    } else {
+                        match w.finish {
+                            .WoodSlats | .FlutedPanel => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
+                            .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
+                            .AndesiteStone => push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
+                            .WarmCream => push_wall_slice(mut m_cream, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
+                            .ExposedConcrete => push_wall_slice(mut m_concrete, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
+                            _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
+                        }
                     }
                 }
 
@@ -1069,13 +1148,17 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                 }
                 cur = s1
             }
-            match w.finish {
-                .WoodSlats | .FlutedPanel => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
-                .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
-                .AndesiteStone => push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
-                .WarmCream => push_wall_slice(mut m_cream, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
-                .ExposedConcrete => push_wall_slice(mut m_concrete, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
-                _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
+            if w.paint_rgb > 0u32 {
+                push_painted_wall_slice(mut m_painted, w.paint_rgb, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
+            } else {
+                match w.finish {
+                    .WoodSlats | .FlutedPanel => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
+                    .TerracottaBrick => push_wall_slice(mut m_brick, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
+                    .AndesiteStone => push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
+                    .WarmCream => push_wall_slice(mut m_cream, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
+                    .ExposedConcrete => push_wall_slice(mut m_concrete, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
+                    _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
+                }
             }
         }
 
@@ -1361,6 +1444,9 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
     if !m_gable.indices.is_empty() { parts.push(move m_gable) }
     if !m_cream.indices.is_empty() { parts.push(move m_cream) }
     if !m_concrete.indices.is_empty() { parts.push(move m_concrete) }
+    for mp in m_painted {
+        if !mp.indices.is_empty() { parts.push(mp.clone()) }
+    }
     parts
 }
 
@@ -1375,6 +1461,9 @@ pub fn export_obj(doc: ortho_core.PlanDoc) -> str {
     out.push_str("\n\n")
 
     let v_offset: u64 = 1
+    let extra_mats_json = std.bytes.Bytes.with_capacity(512)
+    let next_extra_mat: u64 = 19
+
     for part in parts {
         out.push_str("o ")
         out.push_str(part.name)
@@ -1451,9 +1540,11 @@ priv fn encode_glb_parts(doc: ortho_core.PlanDoc, parts: Vec<MeshPart>) -> Vec<u
     let bv_json = std.bytes.Bytes.with_capacity(4096)
     let acc_json = std.bytes.Bytes.with_capacity(8192)
     let prim_json = std.bytes.Bytes.with_capacity(4096)
+    let extra_mats_json = std.bytes.Bytes.with_capacity(1024)
 
     let bv_idx: u64 = 0
     let acc_idx: u64 = 0
+    let next_extra_mat: u64 = 19
 
     for pi in 0..parts.len() {
         let part = parts[pi].clone()
@@ -1510,7 +1601,17 @@ priv fn encode_glb_parts(doc: ortho_core.PlanDoc, parts: Vec<MeshPart>) -> Vec<u
         acc_json.push_str("{\"bufferView\":${norm_bv},\"componentType\":5126,\"count\":${vcount},\"type\":\"VEC3\"},")
         acc_json.push_str("{\"bufferView\":${idx_bv},\"componentType\":5125,\"count\":${icount},\"type\":\"SCALAR\"}")
 
-        let mat_i = mat_index_for_name(part.name)
+        let mat_i = if part.custom_rgb > 0u32 {
+            let mi = next_extra_mat
+            next_extra_mat += 1
+            let rgba_s = rgb_u32_to_rgba_json(part.custom_rgb)
+            extra_mats_json.push_str(",{\"name\":\"WallPaint\",\"pbrMetallicRoughness\":{\"baseColorFactor\":")
+            extra_mats_json.push_str(rgba_s)
+            extra_mats_json.push_str(",\"metallicFactor\":0.0,\"roughnessFactor\":0.86}}")
+            mi
+        } else {
+            mat_index_for_name(part.name)
+        }
         if prim_json.len() > 0 { prim_json.push_byte(',') }
         prim_json.push_str("{\"attributes\":{\"POSITION\":${pos_acc},\"NORMAL\":${norm_acc}},\"indices\":${idx_acc},\"material\":${mat_i}}")
     }
@@ -1525,9 +1626,19 @@ priv fn encode_glb_parts(doc: ortho_core.PlanDoc, parts: Vec<MeshPart>) -> Vec<u
     } else {
         "[0.58,0.31,0.22,1.0]"
     }
+    let frame_rgba = if doc.frame_color == "white" {
+        "[0.92,0.92,0.90,1.0]"
+    } else if doc.frame_color == "teak" {
+        "[0.46,0.28,0.16,1.0]"
+    } else if doc.frame_color == "bronze" {
+        "[0.28,0.22,0.18,1.0]"
+    } else {
+        "[0.15,0.16,0.18,1.0]"
+    }
+    let gable_rgba = parse_hex_rgba_json(doc.gable_color_hex, "[0.94,0.92,0.89,1.0]")
 
-    let json = std.bytes.Bytes.with_capacity(12_288)
-    json.push_str("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Ortho v4.2.0 Studio Pro (Blood)\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"name\":\"OrthoBuilding\",\"mesh\":0}],\"materials\":[")
+    let json = std.bytes.Bytes.with_capacity(14_336)
+    json.push_str("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Ortho v4.3.0 Studio Pro (Blood)\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"name\":\"OrthoBuilding\",\"mesh\":0}],\"materials\":[")
     json.push_str("{\"name\":\"Walls\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.94,0.92,0.89,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.86}},")
     json.push_str("{\"name\":\"Columns\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.86,0.84,0.80,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.82}},")
     json.push_str("{\"name\":\"Slabs\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.82,0.81,0.78,1.0],\"metallicFactor\":0.02,\"roughnessFactor\":0.42}},")
@@ -1536,7 +1647,9 @@ priv fn encode_glb_parts(doc: ortho_core.PlanDoc, parts: Vec<MeshPart>) -> Vec<u
     json.push_str(roof_rgba)
     json.push_str(",\"metallicFactor\":0.05,\"roughnessFactor\":0.56}},")
     json.push_str("{\"name\":\"Wood\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.50,0.31,0.18,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.54}},")
-    json.push_str("{\"name\":\"Frames\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.15,0.16,0.18,1.0],\"metallicFactor\":0.55,\"roughnessFactor\":0.34}},")
+    json.push_str("{\"name\":\"Frames\",\"pbrMetallicRoughness\":{\"baseColorFactor\":")
+    json.push_str(frame_rgba)
+    json.push_str(",\"metallicFactor\":0.55,\"roughnessFactor\":0.34}},")
     json.push_str("{\"name\":\"Fabric\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.82,0.79,0.74,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.92}},")
     json.push_str("{\"name\":\"Ceramic\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.92,0.93,0.94,1.0],\"metallicFactor\":0.08,\"roughnessFactor\":0.18}},")
     json.push_str("{\"name\":\"BrickWall\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.60,0.31,0.22,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.88}},")
@@ -1546,9 +1659,12 @@ priv fn encode_glb_parts(doc: ortho_core.PlanDoc, parts: Vec<MeshPart>) -> Vec<u
     json.push_str("{\"name\":\"Asphalt\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.21,0.22,0.25,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.86}},")
     json.push_str("{\"name\":\"Water\",\"alphaMode\":\"BLEND\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.08,0.58,0.70,0.82],\"metallicFactor\":0.05,\"roughnessFactor\":0.07}},")
     json.push_str("{\"name\":\"Lamp\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[1.0,0.93,0.76,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.25}},")
-    json.push_str("{\"name\":\"Gable\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.94,0.92,0.89,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.86}},")
+    json.push_str("{\"name\":\"Gable\",\"pbrMetallicRoughness\":{\"baseColorFactor\":")
+    json.push_str(gable_rgba)
+    json.push_str(",\"metallicFactor\":0.0,\"roughnessFactor\":0.86}},")
     json.push_str("{\"name\":\"WallCream\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.91,0.85,0.76,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.86}},")
     json.push_str("{\"name\":\"WallConcrete\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.56,0.58,0.60,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.84}}")
+    json.push_bytes(extra_mats_json.view_of())
     json.push_str("],\"meshes\":[{\"name\":\"Building\",\"primitives\":[")
     json.push_bytes(prim_json.view_of())
     json.push_str("]}],\"accessors\":[")

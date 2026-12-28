@@ -438,6 +438,34 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 
 ---
 
+## Roadmap Fase 22 (v4.3 - Warna Kustom Persisten, Auto-Furnish 1-Klik, Excel 6-Sheet & Mode Presentasi)
+
+### #067 - Milestone 22.1: Warna Kustom Dinding, Sopie-Sopie & Kusen Tersimpan Permanen di Kernel & GLB
+- **Status:** Done
+- **Target:**
+  - [x] Field persisten `Wall.paint_rgb`, `PlanDoc.gable_style`, `gable_color_hex`, `frame_color`, `ceiling_style` beserta `EditCmd.SetWallPaint` & `EditCmd.SetArchStyle` (tersimpan di `.ortho.json`, Share Link, Undo/Redo, & ekspor `.GLB`).
+  - [x] Pemilih **Cat Bebas (`<input type="color">`)** per dinding di 3D (`#v3d-wall-paint`) maupun tab `Info` (`#wall-edit-paint`), dengan rendering PBR stucco warna kustom tanpa batas jumlah warna.
+
+### #068 - Milestone 22.2: Auto-Furnish Ruang 1-Klik (Anti-Tabrakan) & Klik Dimensi 2D untuk Ubah Panjang Dinding
+- **Status:** Planned
+- **Target:**
+  - [ ] Tombol **`Isi Ruang Otomatis (Auto-Furnish)`** pada editor ruang yang memilih paket furnitur 1:1 sesuai fungsi ruangan (Kamar Tidur, Ruang Keluarga, Dapur, Kamar Mandi, Teras) dan menempatkannya secara otomatis memakai SAT OBB Area Merah/Hijau + Zona Ayun Pintu.
+  - [ ] Klik langsung angka panjang dinding di kanvas 2D untuk mengetik panjang presisi baru (mis. `350` cm).
+
+### #069 - Milestone 22.3: Upgrade Excel `.XLSX` ke 6-Sheet Berumus (+ BOQ Interior) & Sinkron Proposal PDF
+- **Status:** Planned
+- **Target:**
+  - [ ] Sheet ke-6 **`BOQ Interior 1:1`** pada `xlsx_writer.blood` dengan rumus hidup `=C5*D5` dan `=SUM(...)`.
+  - [ ] Ringkasan opsi **Bangunan Saja vs Bangunan + Interior 1:1** pada Proposal PDF Lembar 8.
+
+### #070 - Milestone 22.4: Mode Presentasi Klien Full-Screen (Tur Kamera Otomatis) & Rilis Ortho v4.3.0
+- **Status:** Planned
+- **Target:**
+  - [ ] Mode **Presentasi Layar Penuh** di Viewport 3D (kartu info Swiss minimal, lompat ruang cepat, switch Pagi/Sore/Malam, dan **Tur Kamera Otomatis Smooth Fly-Through**).
+  - [ ] Uji menyeluruh (`blood test`, build rilis, audit Antislop) & paket rilis **Ortho v4.3.0**.
+
+---
+
 ## Backlog Polish Visual
 
 ### #001 — Visual Polish: Swiss International UI Refinement

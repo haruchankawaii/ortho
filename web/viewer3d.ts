@@ -391,8 +391,8 @@ const PBR_FS = `
       else if (gs == 3) mid = 5;
       else if (gs == 4) mid = 10;
       else mid = 0;
-    } else if (mid == 17) {
-      mid = 0; // WarmCream wall plaster uses stucco plaster shading with cream baseColor
+    } else if (mid == 17 || (mid >= 19 && mid < 89)) {
+      mid = 0; // WarmCream & custom-painted walls (WallPaint #19+) use stucco plaster shading with exact uColor!
     }
 
     if (mid == 0) {

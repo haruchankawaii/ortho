@@ -892,8 +892,28 @@ pub fn apply_command(
                 fail .NotFound { what: "wall", id: wall_id }
             }
             doc.walls[wi].finish = finish
+            doc.walls[wi].paint_rgb = 0u32
             doc.rev += 1
             "Finishing dinding #${wall_id} diperbarui"
+        }
+        .SetWallPaint { wall_id, paint_rgb } => {
+            let .Some(wi) = doc.find_wall_idx(wall_id) else {
+                fail .NotFound { what: "wall", id: wall_id }
+            }
+            doc.walls[wi].paint_rgb = paint_rgb
+            if paint_rgb > 0u32 {
+                doc.walls[wi].finish = .PlasterWhite
+            }
+            doc.rev += 1
+            "Warna cat kustom dinding #${wall_id} diperbarui"
+        }
+        .SetArchStyle { gable_style, gable_color_hex, frame_color, ceiling_style } => {
+            if !gable_style.is_empty() { doc.gable_style = gable_style.clone() }
+            if !gable_color_hex.is_empty() { doc.gable_color_hex = gable_color_hex.clone() }
+            if !frame_color.is_empty() { doc.frame_color = frame_color.clone() }
+            if !ceiling_style.is_empty() { doc.ceiling_style = ceiling_style.clone() }
+            doc.rev += 1
+            "Gaya arsitektur (sopie-sopie/kusen/plafon) disimpan ke dokumen"
         }
         .SetSectionCuts { cut_y_mm, cut_x_mm } => {
             if cut_y_mm >= 0 { doc.section_cut_y_mm = cut_y_mm }

@@ -341,3 +341,27 @@ test "Open-BIM IFC4 round-trip: export_ifc -> import_ifc recovers planar walls, 
     let rooms = ortho_geom.detect_rooms(reimported)
     assert rooms.len() >= 4
 }
+
+test "M22.1 persistent gable/frame/ceiling styles and per-wall custom paint RGB export to GLB" {
+    let doc = ortho_core.preset_tipe45()
+    let wid = doc.walls[6].id
+    let _ = ortho_geom.apply_command(mut doc, .SetWallPaint { wall_id: wid, paint_rgb: 0x01C86446u32 })?
+    let _ = ortho_geom.apply_command(mut doc, .SetArchStyle {
+        gable_style: "custom",
+        gable_color_hex: "#4a5d4e",
+        frame_color: "teak",
+        ceiling_style: "wood",
+    })?
+    assert doc.walls[6].paint_rgb == 0x01C86446u32
+    assert doc.gable_style == "custom"
+    assert doc.gable_color_hex == "#4a5d4e"
+    assert doc.frame_color == "teak"
+    assert doc.ceiling_style == "wood"
+
+    let glb = export_glb_shell(doc)
+    let glb_txt = std.text.from_utf8_lossy(glb.view_of())
+    assert glb_txt.contains("\"name\":\"WallPaint\"")
+    assert glb_txt.contains("\"name\":\"Gable\"")
+    assert glb_txt.contains("\"name\":\"Frames\"")
+    assert glb_txt.contains("[0.46,0.28,0.16,1.0]")
+}
