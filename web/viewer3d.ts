@@ -15,6 +15,7 @@ interface GlbPrim {
   normBuf: WebGLBuffer
   idxBuf: WebGLBuffer
   idxCount: number
+  idxType: number
   matIndex: number
   color: [number, number, number, number]
   metallic: number
@@ -23,6 +24,19 @@ interface GlbPrim {
   isRoof: boolean
   isLawn: boolean
   isEnvContext: boolean
+}
+
+export interface AssetInstance3D {
+  fixtureId: number
+  assetId: string
+  url: string
+  x_m: number
+  y_m: number
+  z_m: number
+  rot_rad: number
+  sx: number
+  sy: number
+  sz: number
 }
 
 export interface PointLight3D {
@@ -208,11 +222,13 @@ const SKY_FS = `
 
 const SHADOW_VS = `
   attribute vec3 aPos;
+  uniform mat4 uModel;
   uniform mat4 uLightMvp;
   varying vec3 vWorldPos;
   void main() {
-    vWorldPos = aPos;
-    gl_Position = uLightMvp * vec4(aPos, 1.0);
+    vec4 wp = uModel * vec4(aPos, 1.0);
+    vWorldPos = wp.xyz;
+    gl_Position = uLightMvp * wp;
   }
 `
 
@@ -238,16 +254,19 @@ const SHADOW_FS = `
 const PBR_VS = `
   attribute vec3 aPos;
   attribute vec3 aNorm;
+  uniform mat4 uModel;
+  uniform mat3 uNormalMat;
   uniform mat4 uMvp;
   uniform mat4 uLightMvp;
   varying vec3 vWorldPos;
   varying vec3 vNorm;
   varying vec4 vLightPos;
   void main() {
-    vWorldPos = aPos;
-    vNorm = aNorm;
-    vLightPos = uLightMvp * vec4(aPos, 1.0);
-    gl_Position = uMvp * vec4(aPos, 1.0);
+    vec4 wp = uModel * vec4(aPos, 1.0);
+    vWorldPos = wp.xyz;
+    vNorm = normalize(uNormalMat * aNorm);
+    vLightPos = uLightMvp * wp;
+    gl_Position = uMvp * wp;
   }
 `
 
@@ -471,6 +490,16 @@ const PBR_FS = `
       vec3 ledCol = vec3(1.0, 0.90, 0.70) * (1.35 + uLightBoost * 3.8);
       gl_FragColor = vec4(pow(aces(ledCol), vec3(1.0 / 2.2)), 1.0);
       return;
+    } else if (mid == 90) {
+      // Curated 1:1 Blender PBR Asset: glTF baseColorFactor is already linear RGB!
+      albedo = uColor.rgb;
+      float micro = vnoise(triUv * 18.0) * 0.04;
+      albedo *= (0.98 + micro);
+    } else if (mid == 91) {
+      // Emissive Blender Asset Material (pendant lamp bulb / vehicle headlights)
+      vec3 emCol = max(uColor.rgb, vec3(1.0, 0.90, 0.72)) * (1.2 + uLightBoost * 2.6);
+      gl_FragColor = vec4(pow(aces(emCol), vec3(1.0 / 2.2)), 1.0);
+      return;
     } else if (mid == 99) {
       // Distant ground surround (lush parkland OR clean Studio White gallery sweep!)
       if (uStudioMode > 0.5) {
@@ -689,6 +718,9 @@ export class OrthoViewer3D {
   private cachedLightMvp: Float32Array = new Float32Array(16)
 
   private prims: GlbPrim[] = []
+  private assetCache = new Map<string, GlbPrim[]>()
+  private assetLoading = new Set<string>()
+  private assetInstances: AssetInstance3D[] = []
   private supportsUint32 = false
 
   // Bounding box of current GLB in meters (Y-up)
@@ -849,16 +881,10 @@ export class OrthoViewer3D {
     this.pointLights = lights.slice(0, 12)
   }
 
-  public loadGlb(glb: Uint8Array, _lotWidthM: number, _lotDepthM: number) {
-    const gl = this.gl
-    if (!gl || glb.length < 28) return
-
-    for (const p of this.prims) {
-      gl.deleteBuffer(p.posBuf)
-      gl.deleteBuffer(p.normBuf)
-      gl.deleteBuffer(p.idxBuf)
-    }
-    this.prims = []
+  private parseGlbToPrims(glb: Uint8Array, isAsset: boolean): { prims: GlbPrim[]; bounds: [number, number, number, number, number, number] | null } {
+    const gl = this.gl!
+    const out: GlbPrim[] = []
+    if (glb.length < 28) return { prims: out, bounds: null }
 
     const dv = new DataView(glb.buffer, glb.byteOffset, glb.byteLength)
     const jsonLen = dv.getUint32(12, true)
@@ -871,71 +897,177 @@ export class OrthoViewer3D {
     let minY = Infinity, maxY = -Infinity
     let minZ = Infinity, maxZ = -Infinity
 
-    const meshPrims = gltf.meshes?.[0]?.primitives ?? []
-    for (const pr of meshPrims) {
-      const posAcc = gltf.accessors[pr.attributes.POSITION]
-      const normAcc = gltf.accessors[pr.attributes.NORMAL]
-      const idxAcc = gltf.accessors[pr.indices]
-      const posBv = gltf.bufferViews[posAcc.bufferView]
-      const normBv = gltf.bufferViews[normAcc.bufferView]
-      const idxBv = gltf.bufferViews[idxAcc.bufferView]
+    const meshes = gltf.meshes ?? []
+    for (const mesh of meshes) {
+      for (const pr of mesh.primitives ?? []) {
+        if (pr.attributes?.POSITION === undefined || pr.attributes?.NORMAL === undefined || pr.indices === undefined) continue
+        const posAcc = gltf.accessors[pr.attributes.POSITION]
+        const normAcc = gltf.accessors[pr.attributes.NORMAL]
+        const idxAcc = gltf.accessors[pr.indices]
+        if (posAcc.bufferView === undefined || normAcc.bufferView === undefined || idxAcc.bufferView === undefined) continue
 
-      const posData = binBytes.slice(posBv.byteOffset, posBv.byteOffset + posBv.byteLength)
-      const normData = binBytes.slice(normBv.byteOffset, normBv.byteOffset + normBv.byteLength)
-      const rawIdx32 = new Uint32Array(
-        binBytes.buffer,
-        binBytes.byteOffset + idxBv.byteOffset,
-        idxAcc.count
-      )
+        const posBv = gltf.bufferViews[posAcc.bufferView]
+        const normBv = gltf.bufferViews[normAcc.bufferView]
+        const idxBv = gltf.bufferViews[idxAcc.bufferView]
 
-      const matIdx = pr.material ?? 0
-      const mat = gltf.materials?.[matIdx]
-      const isLawn = mat?.name === "Lawn" || mat?.name === "Asphalt" || matIdx === 11 || matIdx === 13
-      const isFoliage = mat?.name === "Foliage" || matIdx === 12
-      const isEnvContext = isLawn || isFoliage
-      if (mat?.name === "Water" || matIdx === 14) this.hasWater = true
-      const isWallOrRoof = mat?.name === "Walls" || mat?.name === "Roof" || matIdx === 0 || matIdx === 4
-      if (isWallOrRoof && posAcc.min && posAcc.max) {
-        minX = Math.min(minX, posAcc.min[0]); maxX = Math.max(maxX, posAcc.max[0])
-        minY = Math.min(minY, posAcc.min[1]); maxY = Math.max(maxY, posAcc.max[1])
-        minZ = Math.min(minZ, posAcc.min[2]); maxZ = Math.max(maxZ, posAcc.max[2])
+        const posOff = (posBv.byteOffset ?? 0) + (posAcc.byteOffset ?? 0)
+        const normOff = (normBv.byteOffset ?? 0) + (normAcc.byteOffset ?? 0)
+        const idxOff = (idxBv.byteOffset ?? 0) + (idxAcc.byteOffset ?? 0)
+
+        const posData = binBytes.slice(posOff, posOff + posAcc.count * 12)
+        const normData = binBytes.slice(normOff, normOff + normAcc.count * 12)
+
+        const idxBuf = gl.createBuffer()!
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf)
+        let idxType: number = gl.UNSIGNED_SHORT
+        if (idxAcc.componentType === 5123) {
+          const raw16 = binBytes.slice(idxOff, idxOff + idxAcc.count * 2)
+          gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, raw16, gl.STATIC_DRAW)
+          idxType = gl.UNSIGNED_SHORT
+        } else if (idxAcc.componentType === 5125) {
+          const raw32 = new Uint32Array(binBytes.buffer, binBytes.byteOffset + idxOff, idxAcc.count)
+          if (this.supportsUint32) {
+            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, raw32.slice(), gl.STATIC_DRAW)
+            idxType = gl.UNSIGNED_INT
+          } else {
+            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(raw32), gl.STATIC_DRAW)
+            idxType = gl.UNSIGNED_SHORT
+          }
+        } else {
+          // UNSIGNED_BYTE (5121) -> promote to Uint16Array
+          const raw8 = binBytes.subarray(idxOff, idxOff + idxAcc.count)
+          const u16 = new Uint16Array(idxAcc.count)
+          for (let k = 0; k < idxAcc.count; k++) u16[k] = raw8[k]
+          gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, u16, gl.STATIC_DRAW)
+          idxType = gl.UNSIGNED_SHORT
+        }
+
+        const rawMatIdx = pr.material ?? 0
+        const mat = gltf.materials?.[rawMatIdx]
+        const pbr = mat?.pbrMetallicRoughness ?? {}
+        const cf = pbr.baseColorFactor ?? [0.85, 0.85, 0.85, 1.0]
+        const emissive = mat?.emissiveFactor ?? [0, 0, 0]
+        const isEmissive = isAsset && (emissive[0] + emissive[1] + emissive[2] > 0.4)
+        const isGlassAsset = isAsset && (mat?.alphaMode === "BLEND" || cf[3] < 0.96)
+        const matIdx = isAsset ? (isEmissive ? 91 : isGlassAsset ? 3 : 90) : rawMatIdx
+
+        const isLawn = !isAsset && (mat?.name === "Lawn" || mat?.name === "Asphalt" || rawMatIdx === 11 || rawMatIdx === 13)
+        const isFoliage = !isAsset && (mat?.name === "Foliage" || rawMatIdx === 12)
+        const isEnvContext = isLawn || isFoliage
+        if (!isAsset && (mat?.name === "Water" || rawMatIdx === 14)) this.hasWater = true
+        const isWallOrRoof = !isAsset && (mat?.name === "Walls" || mat?.name === "Roof" || rawMatIdx === 0 || rawMatIdx === 4)
+        if (isWallOrRoof && posAcc.min && posAcc.max) {
+          minX = Math.min(minX, posAcc.min[0]); maxX = Math.max(maxX, posAcc.max[0])
+          minY = Math.min(minY, posAcc.min[1]); maxY = Math.max(maxY, posAcc.max[1])
+          minZ = Math.min(minZ, posAcc.min[2]); maxZ = Math.max(maxZ, posAcc.max[2])
+        }
+
+        const posBuf = gl.createBuffer()!
+        gl.bindBuffer(gl.ARRAY_BUFFER, posBuf)
+        gl.bufferData(gl.ARRAY_BUFFER, posData, gl.STATIC_DRAW)
+
+        const normBuf = gl.createBuffer()!
+        gl.bindBuffer(gl.ARRAY_BUFFER, normBuf)
+        gl.bufferData(gl.ARRAY_BUFFER, normData, gl.STATIC_DRAW)
+
+        out.push({
+          posBuf,
+          normBuf,
+          idxBuf,
+          idxCount: idxAcc.count,
+          idxType,
+          matIndex: matIdx,
+          color: [cf[0], cf[1], cf[2], cf[3]],
+          metallic: pbr.metallicFactor ?? 0.0,
+          roughness: pbr.roughnessFactor ?? (isAsset ? 0.55 : 0.78),
+          isTransparent: mat?.alphaMode === "BLEND" || cf[3] < 0.99 || (!isAsset && rawMatIdx === 14),
+          isRoof: !isAsset && (mat?.name === "Roof" || rawMatIdx === 4),
+          isLawn,
+          isEnvContext,
+        })
       }
-
-      const posBuf = gl.createBuffer()!
-      gl.bindBuffer(gl.ARRAY_BUFFER, posBuf)
-      gl.bufferData(gl.ARRAY_BUFFER, posData, gl.STATIC_DRAW)
-
-      const normBuf = gl.createBuffer()!
-      gl.bindBuffer(gl.ARRAY_BUFFER, normBuf)
-      gl.bufferData(gl.ARRAY_BUFFER, normData, gl.STATIC_DRAW)
-
-      const idxBuf = gl.createBuffer()!
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf)
-      if (this.supportsUint32) {
-        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, rawIdx32.slice(), gl.STATIC_DRAW)
-      } else {
-        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(rawIdx32), gl.STATIC_DRAW)
-      }
-
-      const pbr = mat?.pbrMetallicRoughness ?? {}
-      const cf = pbr.baseColorFactor ?? [0.85, 0.85, 0.85, 1.0]
-      this.prims.push({
-        posBuf,
-        normBuf,
-        idxBuf,
-        idxCount: idxAcc.count,
-        matIndex: matIdx,
-        color: [cf[0], cf[1], cf[2], cf[3]],
-        metallic: pbr.metallicFactor ?? 0.0,
-        roughness: pbr.roughnessFactor ?? 0.78,
-        isTransparent: mat?.alphaMode === "BLEND" || cf[3] < 0.99 || matIdx === 14,
-        isRoof: mat?.name === "Roof" || matIdx === 4,
-        isLawn,
-        isEnvContext,
-      })
     }
+    return { prims: out, bounds: Number.isFinite(minX) ? [minX, maxX, minY, maxY, minZ, maxZ] : null }
+  }
 
-    if (Number.isFinite(minX)) {
+  public registerAssetGlb(assetId: string, glb: Uint8Array) {
+    if (!this.gl) return
+    const prev = this.assetCache.get(assetId)
+    if (prev) {
+      for (const p of prev) {
+        this.gl.deleteBuffer(p.posBuf)
+        this.gl.deleteBuffer(p.normBuf)
+        this.gl.deleteBuffer(p.idxBuf)
+      }
+    }
+    const { prims } = this.parseGlbToPrims(glb, true)
+    this.assetCache.set(assetId, prims)
+    this.shadowDirty = true
+    this.render()
+  }
+
+  public async ensureAssetLoaded(assetId: string, url: string) {
+    if (!this.gl || this.assetCache.has(assetId) || this.assetLoading.has(assetId)) return
+    this.assetLoading.add(assetId)
+    try {
+      const resp = await fetch(url)
+      if (resp.ok) {
+        const buf = new Uint8Array(await resp.arrayBuffer())
+        this.registerAssetGlb(assetId, buf)
+      }
+    } catch {
+      // Offline / missing optional asset silently ignored
+    } finally {
+      this.assetLoading.delete(assetId)
+    }
+  }
+
+  public setAssetInstances(instances: AssetInstance3D[]) {
+    this.assetInstances = instances
+    for (const inst of instances) {
+      if (inst.url && !this.assetCache.has(inst.assetId)) {
+        void this.ensureAssetLoaded(inst.assetId, inst.url)
+      }
+    }
+    this.shadowDirty = true
+    this.render()
+  }
+
+  /** Project a browser client coordinate (e.g. Drag & Drop over 3D canvas) onto the horizontal floor plane Y = floorY_m. */
+  public screenToWorldFloor(clientX: number, clientY: number, floorY_m = 0): { x_mm: number; y_mm: number } | null {
+    const rect = this.canvas.getBoundingClientRect()
+    if (rect.width < 10 || rect.height < 10) return null
+    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1
+    const ndcY = 1 - ((clientY - rect.top) / rect.height) * 2
+    const aspect = rect.width / Math.max(1, rect.height)
+    const cam = this.getCameraBasis(aspect)
+    const dx = cam.fwd[0] + ndcX * aspect * cam.tanHalfFov * cam.right[0] + ndcY * cam.tanHalfFov * cam.up[0]
+    const dy = cam.fwd[1] + ndcX * aspect * cam.tanHalfFov * cam.right[1] + ndcY * cam.tanHalfFov * cam.up[1]
+    const dz = cam.fwd[2] + ndcX * aspect * cam.tanHalfFov * cam.right[2] + ndcY * cam.tanHalfFov * cam.up[2]
+    if (Math.abs(dy) < 1e-4) return null
+    const t = (floorY_m - cam.eye[1]) / dy
+    if (t <= 0.1 || t > 140) return null
+    const wx_m = cam.eye[0] + dx * t
+    const wz_m = cam.eye[2] + dz * t
+    // Inverse of mm_to_gltf: wx_mm = X * 1000, wy_mm = -Z * 1000
+    return { x_mm: Math.round(wx_m * 1000), y_mm: Math.round(-wz_m * 1000) }
+  }
+
+  public loadGlb(glb: Uint8Array, _lotWidthM: number, _lotDepthM: number) {
+    const gl = this.gl
+    if (!gl || glb.length < 28) return
+
+    for (const p of this.prims) {
+      gl.deleteBuffer(p.posBuf)
+      gl.deleteBuffer(p.normBuf)
+      gl.deleteBuffer(p.idxBuf)
+    }
+    this.hasWater = false
+    const parsed = this.parseGlbToPrims(glb, false)
+    this.prims = parsed.prims
+
+    if (parsed.bounds) {
+      const [minX, maxX, minY, maxY, minZ, maxZ] = parsed.bounds
       this.center = [(minX + maxX) * 0.5, (minY + maxY) * 0.44, (minZ + maxZ) * 0.5]
       this.radius = Math.max(4.5, Math.hypot(maxX - minX, maxZ - minZ) * 0.56)
       this.maxY = Math.max(3.5, maxY)
@@ -1246,10 +1378,12 @@ export class OrthoViewer3D {
     gl.disable(gl.BLEND)
 
     gl.useProgram(this.shadowProg)
+    const uModelS = gl.getUniformLocation(this.shadowProg, "uModel")
+    const idMat4 = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+    gl.uniformMatrix4fv(uModelS, false, idMat4)
     gl.uniformMatrix4fv(gl.getUniformLocation(this.shadowProg, "uLightMvp"), false, this.cachedLightMvp)
     gl.uniform3f(gl.getUniformLocation(this.shadowProg, "uClipBox"), clipBox[0], clipBox[1], clipBox[2])
     const locPos = gl.getAttribLocation(this.shadowProg, "aPos")
-    const idxType = this.supportsUint32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT
 
     for (const p of this.prims) {
       if (p.isTransparent || p.isLawn) continue
@@ -1259,7 +1393,29 @@ export class OrthoViewer3D {
       gl.enableVertexAttribArray(locPos)
       gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0)
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.idxBuf)
-      gl.drawElements(gl.TRIANGLES, p.idxCount, idxType, 0)
+      gl.drawElements(gl.TRIANGLES, p.idxCount, p.idxType, 0)
+    }
+
+    // Cast real 2048px soft shadows from every curated 1:1 3D Asset Instance!
+    for (const inst of this.assetInstances) {
+      const aPrims = this.assetCache.get(inst.assetId)
+      if (!aPrims || aPrims.length === 0) continue
+      const c = Math.cos(inst.rot_rad), s = Math.sin(inst.rot_rad)
+      const m4 = new Float32Array([
+        c * inst.sx, 0, -s * inst.sx, 0,
+        0, inst.sy, 0, 0,
+        s * inst.sz, 0, c * inst.sz, 0,
+        inst.x_m, inst.y_m, inst.z_m, 1,
+      ])
+      gl.uniformMatrix4fv(uModelS, false, m4)
+      for (const p of aPrims) {
+        if (p.isTransparent) continue
+        gl.bindBuffer(gl.ARRAY_BUFFER, p.posBuf)
+        gl.enableVertexAttribArray(locPos)
+        gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0)
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.idxBuf)
+        gl.drawElements(gl.TRIANGLES, p.idxCount, p.idxType, 0)
+      }
     }
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
@@ -1400,10 +1556,17 @@ export class OrthoViewer3D {
 
     const locPos = gl.getAttribLocation(this.pbrProg, "aPos")
     const locNorm = gl.getAttribLocation(this.pbrProg, "aNorm")
+    const uModel = gl.getUniformLocation(this.pbrProg, "uModel")
+    const uNormalMat = gl.getUniformLocation(this.pbrProg, "uNormalMat")
     const uColor = gl.getUniformLocation(this.pbrProg, "uColor")
     const uMetal = gl.getUniformLocation(this.pbrProg, "uMetallic")
     const uRough = gl.getUniformLocation(this.pbrProg, "uRoughness")
     const uMatId = gl.getUniformLocation(this.pbrProg, "uMatId")
+
+    const idMat4 = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+    const idMat3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1])
+    gl.uniformMatrix4fv(uModel, false, idMat4)
+    gl.uniformMatrix3fv(uNormalMat, false, idMat3)
 
     // Extended studio/ground horizon plane (matId = 99)
     gl.uniform4f(uColor, 0.72, 0.73, 0.70, 1.0)
@@ -1419,7 +1582,6 @@ export class OrthoViewer3D {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.groundIdxBuf)
     gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0)
 
-    const idxType = this.supportsUint32 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT
     const drawPrim = (p: GlbPrim) => {
       if (this.envPreset === "studio" && p.isEnvContext) return
       if (p.isRoof && (!this.showRoof || this.cutawayLevel > 0 || effClipY < this.maxY - 0.1)) return
@@ -1440,23 +1602,54 @@ export class OrthoViewer3D {
       gl.vertexAttribPointer(locNorm, 3, gl.FLOAT, false, 0, 0)
 
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.idxBuf)
-      gl.drawElements(gl.TRIANGLES, p.idxCount, idxType, 0)
+      gl.drawElements(gl.TRIANGLES, p.idxCount, p.idxType, 0)
     }
 
-    // Pass A: Opaque PBR geometry
+    const drawAssets = (transparentPass: boolean) => {
+      for (const inst of this.assetInstances) {
+        const aPrims = this.assetCache.get(inst.assetId)
+        if (!aPrims || aPrims.length === 0) continue
+        const c = Math.cos(inst.rot_rad), s = Math.sin(inst.rot_rad)
+        const m4 = new Float32Array([
+          c * inst.sx, 0, -s * inst.sx, 0,
+          0, inst.sy, 0, 0,
+          s * inst.sz, 0, c * inst.sz, 0,
+          inst.x_m, inst.y_m, inst.z_m, 1,
+        ])
+        // Inverse-transpose upper 3x3 for non-uniform scale normals
+        const isx = 1.0 / (inst.sx || 1), isy = 1.0 / (inst.sy || 1), isz = 1.0 / (inst.sz || 1)
+        const n3 = new Float32Array([
+          c * isx, 0, -s * isx,
+          0, isy, 0,
+          s * isz, 0, c * isz,
+        ])
+        gl.uniformMatrix4fv(uModel, false, m4)
+        gl.uniformMatrix3fv(uNormalMat, false, n3)
+        for (const p of aPrims) {
+          if (p.isTransparent !== transparentPass) continue
+          drawPrim(p)
+        }
+      }
+      gl.uniformMatrix4fv(uModel, false, idMat4)
+      gl.uniformMatrix3fv(uNormalMat, false, idMat3)
+    }
+
+    // Pass A: Opaque PBR geometry (Parametric Building Shell + Curated 1:1 Blender Assets)
     gl.disable(gl.BLEND)
     gl.depthMask(true)
     for (const p of this.prims) {
       if (!p.isTransparent) drawPrim(p)
     }
+    drawAssets(false)
 
-    // Pass B: Physical Fresnel reflective Glass
+    // Pass B: Physical Fresnel reflective Glass (Shell + Curated Assets)
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
     gl.depthMask(false)
     for (const p of this.prims) {
       if (p.isTransparent) drawPrim(p)
     }
+    drawAssets(true)
     gl.depthMask(true)
     gl.disable(gl.BLEND)
 

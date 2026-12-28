@@ -13,6 +13,7 @@ const MIME: Record<string, string> = {
   ".webmanifest": "application/manifest+json; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
+  ".glb": "model/gltf-binary",
 }
 
 // Bundle app.ts cleanly on startup (and on demand) via Bun.build

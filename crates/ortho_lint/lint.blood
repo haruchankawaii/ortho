@@ -140,7 +140,7 @@ pub fn check_plan(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> Lint
 
         // Check door leaf tip & sweep mid against fixtures (skip cars, overhead canopies & exterior pools/gates)
         for f in doc.fixtures {
-            if f.kind is .CarportCar | .CanopyCarport | .BalconyRailing | .SwimmingPool | .SlidingGate { continue }
+            if f.kind is .CarportCar | .CanopyCarport | .BalconyRailing | .SwimmingPool | .SlidingGate | .AcSplit | .PendantLamp { continue }
             if fixture_contains(f, a.leaf_tip, 0) || fixture_contains(f, mid_a, 0) {
                 diags.push(LintDiag {
                     code: "ARCH001"

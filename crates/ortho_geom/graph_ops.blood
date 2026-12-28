@@ -487,6 +487,14 @@ pub fn apply_command(
             doc.rev += 1
             "Moved fixture #${fixture_id}"
         }
+        .SetFixtureAsset { fixture_id, asset_id } => {
+            let .Some(fi) = doc.find_fixture_idx(fixture_id) else {
+                fail .NotFound { what: "fixture", id: fixture_id }
+            }
+            doc.fixtures[fi].asset_id = asset_id.clone()
+            doc.rev += 1
+            "Assigned 3D asset '${asset_id}' to fixture #${fixture_id}"
+        }
         .DeleteFixture { fixture_id } => {
             let .Some(_) = doc.find_fixture_idx(fixture_id) else {
                 fail .NotFound { what: "fixture", id: fixture_id }

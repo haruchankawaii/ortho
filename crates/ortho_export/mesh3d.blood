@@ -594,6 +594,22 @@ priv fn push_fixture_3d(
             push_local_box(mut m_fabric, fx, fy, c, s, z0, -210.0, -hd - 280.0, 210.0, -hd - 220.0, 485.0, 900.0)
             push_local_box(mut m_frames, fx, fy, c, s, z0, -35.0, -hd - 125.0, 35.0, -hd - 55.0, 0.0, 430.0)
         }
+        .FridgeDouble => {
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, -hd, hw, hd, 0.0, 1800.0)
+            push_local_box(mut m_ceramic, fx, fy, c, s, z0, -hw + 20.0, -hd - 15.0, hw - 20.0, -hd + 10.0, 60.0, 1760.0)
+        }
+        .AcSplit => {
+            push_local_box(mut m_ceramic, fx, fy, c, s, z0, -hw, -hd, hw, hd, 2350.0, 2640.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + 50.0, -hd - 5.0, hw - 50.0, -hd + 10.0, 2390.0, 2430.0)
+        }
+        .PendantLamp => {
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -14.0, -14.0, 14.0, 14.0, 2560.0, 3000.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, -hd, hw, hd, 2400.0, 2560.0)
+        }
+        .IndoorPlant => {
+            push_local_box(mut m_ceramic, fx, fy, c, s, z0, -150.0, -150.0, 150.0, 150.0, 140.0, 480.0)
+            push_local_box(mut m_wood, fx, fy, c, s, z0, -170.0, -170.0, 170.0, 170.0, 0.0, 160.0)
+        }
     }
 }
 
@@ -653,6 +669,10 @@ priv fn push_balcony_rail_segment(
 /// Build all semantic 3D mesh groups with 100% watertight corners, full-footprint slabs,
 /// automatic setback balcony balustrades, recessed openings, wooden eave soffits, and smooth organic landscaping.
 priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
+    build_scene_meshes_opt(doc, false)
+}
+
+priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: bool) -> Vec<MeshPart> {
     let m_walls = MeshPart.new("Walls")
     let m_cols = MeshPart.new("Columns")
     let m_slabs = MeshPart.new("Slabs")
@@ -982,9 +1002,14 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
                                 push_wall_slice_asym(mut m_frames, pax, pay, ux, uy, nx, ny, s0 - 125.0, s1 + 125.0, lo_c, hi_c + 8.0, z0 + op_top + 95.0, z0 + op_top + 112.0)
                             }
                         }
-                        // Crisp thin vertical mullion + transom for wide windows
+                        // 9-slice proportional vertical mullions (constant 28mm aluminum bar, auto-divides wide windows!)
                         let ow = s1 - s0
-                        if ow >= 850.0 {
+                        if ow >= 1800.0 {
+                            let m1 = s0 + ow / 3.0
+                            let m2 = s0 + (ow * 2.0) / 3.0
+                            push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, m1 - 14.0, m1 + 14.0, 26.0, z0 + sill + f_bar, z0 + op_top - f_bar)
+                            push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, m2 - 14.0, m2 + 14.0, 26.0, z0 + sill + f_bar, z0 + op_top - f_bar)
+                        } else if ow >= 850.0 {
                             let mid_s = (s0 + s1) * 0.5
                             push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_s - 14.0, mid_s + 14.0, 26.0, z0 + sill + f_bar, z0 + op_top - f_bar)
                         }
@@ -995,13 +1020,19 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
                         // Recessed reflective architectural glass pane
                         push_wall_slice(mut m_glass, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 10.0, z0 + sill + f_bar, z0 + op_top - f_bar)
                     } else if is_door {
-                        // Sleek recessed contemporary teak panel door + modern long vertical pull handle!
+                        // Sleek recessed contemporary teak panel door + 9-slice constant-size pull handles!
                         let leaf_w = (s1 - s0) - 2.0 * f_bar
                         if leaf_w > 200.0 {
                             push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 24.0, z0 + 6.0, z0 + op_top - f_bar)
-                            // Modern 60cm stainless/dark vertical pull handle on both sides
-                            let h_pos = s1 - f_bar - 105.0
-                            push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, h_pos, h_pos + 24.0, 56.0, z0 + 780.0, z0 + 1380.0)
+                            if (o.kind is .DoorDouble { .. }) || leaf_w >= 1250.0 {
+                                let mid_d = (s0 + s1) * 0.5
+                                push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_d - 6.0, mid_d + 6.0, 28.0, z0 + 6.0, z0 + op_top - f_bar)
+                                push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_d - 95.0, mid_d - 71.0, 56.0, z0 + 780.0, z0 + 1380.0)
+                                push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_d + 71.0, mid_d + 95.0, 56.0, z0 + 780.0, z0 + 1380.0)
+                            } else {
+                                let h_pos = s1 - f_bar - 105.0
+                                push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, h_pos, h_pos + 24.0, 56.0, z0 + 780.0, z0 + 1380.0)
+                            }
                             // Subtle stone threshold strip
                             push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, s0, s1, ht + 25.0, z0 - 4.0, z0 + 14.0)
                             // Sleek cantilevered architectural entrance awning ("kanopi pintu utama") with warm wood soffit!
@@ -1038,7 +1069,10 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
         }
 
         // 3D Interior Furniture, Stairs, Swimming Pool & Tropical Facade Fixtures
+        // When `skip_catalog_fixtures` is true (Web Studio 3D shell mode), curated 1:1 Blender `.GLB` assets
+        // render via Multi-GLB Instancing while dynamic structural/architectural elements stay parametric here!
         for f in d.fixtures {
+            if skip_catalog_fixtures && (f.kind.has_curated_glb() || !f.asset_id.is_empty()) { continue }
             push_fixture_3d(mut m_wood, mut m_frames, mut m_fabric, mut m_ceramic, mut m_glass, mut m_stone, mut m_water, f, z0)
         }
 
@@ -1294,10 +1328,22 @@ priv fn mat_index_for_name(name: str) -> u64 {
 }
 
 /// Export a standards-compliant Binary glTF 2.0 (`.GLB`) 3D architectural model with
-/// 14 photorealistic PBR materials, watertight corners, full slabs, setback balconies,
+/// 16 photorealistic PBR materials, watertight corners, full slabs, setback balconies,
 /// wooden eave soffits, recessed openings, and smooth organic tropical landscaping.
 pub fn export_glb(doc: ortho_core.PlanDoc) -> Vec<u8> {
-    let parts = build_scene_meshes(doc)
+    let parts = build_scene_meshes_opt(doc.clone(), false)
+    encode_glb_parts(doc, parts)
+}
+
+/// Export the parametric architectural shell `.GLB` (walls, slabs, plafon, roof, stairs, pool,
+/// canopy, railing, openings & site) without proxy furniture boxes, designed to pair 1:1
+/// with Ortho's curated Blender `.GLB` Multi-GLB Instancing asset library in Web Studio.
+pub fn export_glb_shell(doc: ortho_core.PlanDoc) -> Vec<u8> {
+    let parts = build_scene_meshes_opt(doc.clone(), true)
+    encode_glb_parts(doc, parts)
+}
+
+priv fn encode_glb_parts(doc: ortho_core.PlanDoc, parts: Vec<MeshPart>) -> Vec<u8> {
     let bin = std.bytes.Bytes.with_capacity(131_072)
     let bv_json = std.bytes.Bytes.with_capacity(4096)
     let acc_json = std.bytes.Bytes.with_capacity(8192)

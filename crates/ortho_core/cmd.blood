@@ -17,6 +17,7 @@ pub enum EditCmd {
     PlaceFixture { pos: PtMm, width_mm: i64, depth_mm: i64, rot_deg: i32, label: str, kind: FixtureKind }
     UpdateFixture { fixture_id: u64, pos: PtMm, width_mm: i64, depth_mm: i64, rot_deg: i32, label: str, kind: FixtureKind }
     MoveFixture { fixture_id: u64, to: PtMm, rot_deg: i32 }
+    SetFixtureAsset { fixture_id: u64, asset_id: str }
     DeleteFixture { fixture_id: u64 }
     PlaceColumn { pos: PtMm, width_mm: i64, depth_mm: i64, height_mm: i64, kind: ColumnKind }
     DeleteColumn { column_id: u64 }

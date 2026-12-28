@@ -320,6 +320,17 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 
 ---
 
+## Roadmap Fase 16+ (v3.1 — Perpustakaan Aset 3D Skala 1:1 Dunia Nyata & Multi-GLB Instancing)
+
+### #049 — Milestone 16.0: Perpustakaan 18 Aset 3D Skala 1:1 (Blender GLB), Multi-GLB Instancing & Drag-Drop 2D/3D
+- **Status:** Done
+- **Target:**
+  - [x] Produksi dan validasi visual 18 aset 3D skala `1:1` dunia nyata via **Blender 4.5.17 LTS** (`web/assets/models/*.glb`, total `797 KB`, murni glTF 2.0 tanpa Draco): `bed_king`, `bed_queen`, `bed_single`, `sofa_3seat`, `dining_table_4`, `wardrobe`, `tv_console`, `work_desk`, `kitchen_stove`, `kitchen_sink`, `fridge_double`, `toilet_seated`, `washbasin`, `shower_tray`, `carport_car` (lofted SUV), `ac_split`, `pendant_lamp`, `indoor_plant` + manifest `web/assets/catalog.json`.
+  - [x] Engine **Multi-GLB Instancing WebGL2** (`viewer3d.ts` + `export_glb_shell` di `mesh3d.blood`): bangunan parametrik (dinding, plat, atap, tangga, kolam, bukaan 9-slice) tetap dinamis mengikuti ukuran real-time, sementara seluruh furnitur & aset interior dirender dari `.GLB` 1:1 dengan casting bayangan `2048px` PCF & pencahayaan PBR penuh.
+  - [x] Tab Katalog Visual **`Aset`** dengan filter kategori, **Drag & Drop langsung ke kanvas 2D & viewport 3D**, **Auto-Align ke Dinding/Lantai/Plafon**, serta **Impor Aset `.GLB` Kustom (1:1)**.
+
+---
+
 ## Backlog Polish Visual
 
 ### #001 — Visual Polish: Swiss International UI Refinement

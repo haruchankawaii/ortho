@@ -258,6 +258,12 @@ test "3D interior pro: SwimmingPool Water material, Lamp LEDs, SlidingGate & Vil
         if l.sku == "fixture_gate" { has_gate = true }
     }
     assert has_pool && has_gate
+
+    // Verify parametric shell GLB omits proxy furniture boxes for 1:1 Multi-GLB instancing
+    let shell_glb = export_glb_shell(villa)
+    assert shell_glb.len() > 5000
+    assert shell_glb.len() < glb.len()
+    assert shell_glb[0] == 0x67u8 && shell_glb[1] == 0x6Cu8 && shell_glb[2] == 0x54u8 && shell_glb[3] == 0x46u8
 }
 
 test "pure-Blood XLSX workbook packs 4 live-formula sheets into valid ZIP and PDF renders custom studio badge" {

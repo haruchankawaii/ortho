@@ -166,6 +166,10 @@ pub enum FixtureKind {
     Wardrobe
     TvConsole
     WorkDesk
+    FridgeDouble
+    AcSplit
+    PendantLamp
+    IndoorPlant
 }
 
 pub fn FixtureKind.default_size_mm(k: FixtureKind) -> (i64, i64) {
@@ -192,6 +196,18 @@ pub fn FixtureKind.default_size_mm(k: FixtureKind) -> (i64, i64) {
         .Wardrobe => (1600, 600)
         .TvConsole => (1800, 450)
         .WorkDesk => (1300, 650)
+        .FridgeDouble => (780, 700)
+        .AcSplit => (900, 220)
+        .PendantLamp => (420, 420)
+        .IndoorPlant => (500, 500)
+    }
+}
+
+/// True when this fixture has a dedicated 1:1 curated Blender `.GLB` asset in `web/assets/models/`.
+pub fn FixtureKind.has_curated_glb(k: FixtureKind) -> bool {
+    match k {
+        .StairsStraight | .StairsL | .StairsU | .CanopyCarport | .BalconyRailing | .RosterWall | .SwimmingPool | .SlidingGate => false
+        _ => true
     }
 }
 
@@ -204,6 +220,7 @@ pub struct Fixture {
     pub rot_deg: i32
     pub label: str
     pub kind: FixtureKind
+    pub asset_id: str = ""
 }
 
 /// User-assigned room metadata anchored to an interior point so room names

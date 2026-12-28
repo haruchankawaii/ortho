@@ -78,6 +78,9 @@ foreach ($wf in @("index.html", "styles.css", "server.ts", "manifest.webmanifest
 }
 Copy-Item "web\public\ortho.wasm" (Join-Path $StageRoot "web\public\ortho.wasm")
 Copy-Item "web\public\app.js" (Join-Path $StageRoot "web\public\app.js")
+if (Test-Path "web\assets") {
+    Copy-Item "web\assets" (Join-Path $StageRoot "web\assets") -Recurse -Force
+}
 Copy-Item "samples\*" (Join-Path $StageRoot "samples\") -Force
 
 Compress-Archive -Path $StageRoot -DestinationPath $ZipPath -Force

@@ -355,8 +355,9 @@
         <div class="tabs" role="tablist">
           <button type="button" role="tab" aria-selected="true" class="tab-btn active" data-tab="rab">RAB</button>
           <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="sched">Jadwal</button>
+          <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="assets">Aset</button>
           <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="lint">Audit <span id="lint-badge" class="tab-count mono">0</span></button>
-          <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="props">Properti</button>
+          <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="props">Info</button>
         </div>
 
         <!-- TAB 1: Live Parametric RAB -->
@@ -448,6 +449,20 @@
 
           <div class="section-hdr mono">03 / TIMELINE &amp; GANTT PELAKSANAAN</div>
           <div id="sched-tasks" class="ledger-list"></div>
+        </div>
+
+        <!-- TAB 1c: Curated 1:1 Modular 3D Asset Catalog (Drag & Drop 2D/3D) -->
+        <div id="tab-assets" class="tab-pane" role="tabpanel">
+          <div class="asset-intro">
+            <div class="micro-label mono">KATALOG ASET 3D SKALA 1:1 (BLENDER GLB)</div>
+            <p class="asset-hint">Tarik (drag &amp; drop) kartu aset langsung ke kanvas 2D atau viewport 3D (auto-snap ke dinding, lantai &amp; plafon), atau klik untuk memasang.</p>
+            <div class="asset-import-row">
+              <button id="btn-import-custom-glb" type="button" class="btn-outline full mono" title="Impor file model 3D .glb milik Anda sendiri dalam skala 1:1">+ Impor Aset .GLB Kustom (1:1)</button>
+              <input id="custom-glb-input" type="file" accept=".glb" hidden />
+            </div>
+          </div>
+          <div id="asset-cat-strip" class="asset-cat-strip mono" role="group" aria-label="Filter kategori aset"></div>
+          <div id="asset-catalog-grid" class="asset-grid"></div>
         </div>
 
         <!-- TAB 2: Architectural Linter, Climate & PBG Compliance -->

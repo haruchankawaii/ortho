@@ -1,6 +1,15 @@
 import { OrthoEngine, PlanDoc, EvalSnapshot, PtMm, SnapResult, GeneratedVariantOut } from "./wasm_bridge"
 import { OrthoViewer3D } from "./viewer3d"
 import { CopilotPlanResult, formatCopilotDelta, simulateCopilotPrompt } from "./copilot"
+import {
+  AssetCatalogItem,
+  DEFAULT_ASSET_CATALOG,
+  assetSvgPreview,
+  buildAssetInstances3D,
+  fetchAssetCatalog,
+  inspectGlbDimensionsMm,
+  snapAssetToArchitecture,
+} from "./assets_catalog"
 
 type Tool =
   | "select"
@@ -46,6 +55,10 @@ const FIXTURE_DEFAULTS: Record<string, [number, number]> = {
   Wardrobe: [1600, 600],
   TvConsole: [1800, 450],
   WorkDesk: [1300, 650],
+  FridgeDouble: [780, 700],
+  AcSplit: [900, 220],
+  PendantLamp: [420, 420],
+  IndoorPlant: [500, 500],
 }
 
 let engine: OrthoEngine
@@ -106,6 +119,10 @@ let winWidthMm = 1200
 let ventWidthMm = 600
 let fixtureKind = "BedQueen"
 let fixtureRotDeg = 0
+let assetCatalog: AssetCatalogItem[] = [...DEFAULT_ASSET_CATALOG]
+let activeAssetCategory = "Semua"
+let armedAssetId: string | null = null
+const customGlbBuffers = new Map<string, Uint8Array>()
 let columnKind: "Praktis150" | "Struktur200" | "Struktur250" = "Praktis150"
 let mepToolItem = "LightPoint" // MepNodeKind OR "run:Wire" | "run:CleanWater" | "run:WasteWater"
 let mepRunStart: PtMm | null = null
@@ -961,13 +978,126 @@ function ensureViewer3dSynced(force = false) {
     }
   }
   viewer3d.setPointLights(lamps)
-  if (force || glbDirtyRev !== doc.rev) {
-    const glb = engine.exportGlb(doc)
-    viewer3d.loadGlb(glb, doc.lot_width_mm / 1000, doc.lot_depth_mm / 1000)
-    glbDirtyRev = doc.rev
-  } else {
-    viewer3d.render()
+  // Register any user-uploaded custom 1:1 GLB assets into this WebGL context
+  for (const [aid, buf] of customGlbBuffers.entries()) {
+    viewer3d.registerAssetGlb(aid, buf)
   }
+  if (force || glbDirtyRev !== doc.rev) {
+    // Load watertight dynamic parametric shell (walls, slabs, plafon, roof, stairs, pool, 9-slice openings)
+    const glbShell = engine.exportGlbShell(doc)
+    viewer3d.loadGlb(glbShell, doc.lot_width_mm / 1000, doc.lot_depth_mm / 1000)
+    glbDirtyRev = doc.rev
+  }
+  // Sync curated 1:1 Blender Multi-GLB asset instances across all floors!
+  viewer3d.setAssetInstances(buildAssetInstances3D(doc, snap.rooms, assetCatalog))
+}
+
+function renderAssetCatalog() {
+  const catEl = document.getElementById("asset-cat-strip")
+  const gridEl = document.getElementById("asset-catalog-grid")
+  if (!catEl || !gridEl) return
+
+  const cats = ["Semua", ...Array.from(new Set(assetCatalog.map(a => a.category)))]
+  catEl.innerHTML = cats.map(c =>
+    `<button type="button" class="asset-cat-btn ${c === activeAssetCategory ? "active" : ""}" data-acat="${c}">${c}</button>`
+  ).join("")
+  catEl.querySelectorAll<HTMLButtonElement>(".asset-cat-btn").forEach(btn => {
+    btn.onclick = () => {
+      activeAssetCategory = btn.dataset.acat || "Semua"
+      renderAssetCatalog()
+    }
+  })
+
+  const filtered = activeAssetCategory === "Semua"
+    ? assetCatalog
+    : assetCatalog.filter(a => a.category === activeAssetCategory)
+
+  gridEl.innerHTML = filtered.map(item => {
+    const dimTxt = `${Math.round(item.width_mm / 10)}x${Math.round(item.depth_mm / 10)} cm`
+    const mountTxt = item.mount === "wall" ? "DINDING" : item.mount === "ceiling" ? "PLAFON" : "LANTAI"
+    const isArmed = tool === "fixture" && (armedAssetId === item.id || (!armedAssetId && fixtureKind === item.fixtureKind))
+    return `
+      <button type="button" class="asset-card ${isArmed ? "armed" : ""}" draggable="true" data-asset-id="${item.id}" title="${item.name} (${dimTxt}, tinggi ${Math.round(item.height_mm / 10)} cm). Drag ke 2D/3D atau klik.">
+        <div class="asset-glyph">${assetSvgPreview(item)}</div>
+        <div class="asset-name">${item.name}</div>
+        <div class="asset-meta mono">
+          <span>${dimTxt}</span>
+          <span class="asset-mount">${mountTxt}</span>
+        </div>
+      </button>
+    `
+  }).join("")
+
+  gridEl.querySelectorAll<HTMLButtonElement>(".asset-card").forEach(card => {
+    const aid = card.dataset.assetId!
+    const item = assetCatalog.find(x => x.id === aid)
+    if (!item) return
+    card.ondragstart = e => {
+      e.dataTransfer?.setData("text/ortho-asset", aid)
+      if (e.dataTransfer) e.dataTransfer.effectAllowed = "copy"
+      setFeedback(`Tarik '${item.name}' dan lepas di kanvas 2D atau viewport 3D (auto-snap aktif).`)
+    }
+    card.onclick = () => {
+      armedAssetId = item.id
+      fixtureKind = item.fixtureKind
+      setTool("fixture")
+      renderAssetCatalog()
+      setFeedback(`Aset 1:1 '${item.name}' siap dipasang (klik kanvas 2D atau tarik langsung ke 3D, R putar).`)
+    }
+  })
+}
+
+function dropCatalogAssetAt(assetId: string, clientX: number, clientY: number, is3D: boolean) {
+  if (readOnlyShareMode) {
+    setFeedback("Mode Pratinjau Klien (Read-Only): klik Duplikat & Edit terlebih dahulu.")
+    return
+  }
+  const item = assetCatalog.find(x => x.id === assetId)
+  if (!item) return
+
+  let rawPt: PtMm | null = null
+  if (is3D) {
+    if (!viewer3d) return
+    const floorY_m = (doc.floor_elevation_mm || 0) * 0.001
+    const hit = viewer3d.screenToWorldFloor(clientX, clientY, floorY_m)
+    if (!hit) {
+      setFeedback("Arahkan kursor tepat ke area lantai 3D saat melepas aset.", true)
+      return
+    }
+    rawPt = { x: hit.x_mm, y: hit.y_mm }
+  } else {
+    const rect = canvas.getBoundingClientRect()
+    rawPt = screenToWorld(clientX - rect.left, clientY - rect.top)
+  }
+
+  const placed = snapAssetToArchitecture(doc, rawPt, item, fixtureRotDeg)
+  const prevMaxId = doc.fixtures.reduce((m, f) => Math.max(m, f.id), 0)
+  const res = engine.apply(doc, {
+    PlaceFixture: {
+      pos: placed.pos,
+      width_mm: item.width_mm,
+      depth_mm: item.depth_mm,
+      rot_deg: placed.rot_deg,
+      label: item.name,
+      kind: item.fixtureKind,
+    },
+  })
+  if (!res.ok) {
+    setFeedback(res.message, true)
+    return
+  }
+  let nextDoc = normalizeDoc(res.doc)
+  if (item.isCustom) {
+    const added = nextDoc.fixtures.find(f => f.id > prevMaxId)
+    if (added) {
+      const aRes = engine.apply(nextDoc, { SetFixtureAsset: { fixture_id: added.id, asset_id: item.id } })
+      if (aRes.ok) nextDoc = normalizeDoc(aRes.doc)
+    }
+  }
+  commitDoc(
+    nextDoc,
+    `${item.name} (${Math.round(item.width_mm / 10)}x${Math.round(item.depth_mm / 10)} cm) terpasang 1:1${placed.snappedWall ? " (auto-align dinding)" : ""}.`,
+  )
 }
 
 function renderToolOptions() {
@@ -1434,9 +1564,13 @@ function renderToolOptions() {
           <option value="DiningTable4" ${fixtureKind === "DiningTable4" ? "selected" : ""}>Meja Makan 4 Kursi</option>
           <option value="KitchenStove" ${fixtureKind === "KitchenStove" ? "selected" : ""}>Kompor 2 Tungku</option>
           <option value="KitchenSink" ${fixtureKind === "KitchenSink" ? "selected" : ""}>Kitchen Sink</option>
+          <option value="FridgeDouble" ${fixtureKind === "FridgeDouble" ? "selected" : ""}>Kulkas 2 Pintu (78x70)</option>
           <option value="ToiletSeated" ${fixtureKind === "ToiletSeated" ? "selected" : ""}>Kloset Duduk</option>
           <option value="ShowerTray" ${fixtureKind === "ShowerTray" ? "selected" : ""}>Shower 90x90</option>
           <option value="Washbasin" ${fixtureKind === "Washbasin" ? "selected" : ""}>Wastafel</option>
+          <option value="AcSplit" ${fixtureKind === "AcSplit" ? "selected" : ""}>AC Split Dinding (+2.35m)</option>
+          <option value="PendantLamp" ${fixtureKind === "PendantLamp" ? "selected" : ""}>Lampu Gantung Plafon</option>
+          <option value="IndoorPlant" ${fixtureKind === "IndoorPlant" ? "selected" : ""}>Tanaman Pot Indoor</option>
           <option value="StairsStraight" ${fixtureKind === "StairsStraight" ? "selected" : ""}>Tangga Lurus</option>
           <option value="CarportCar" ${fixtureKind === "CarportCar" ? "selected" : ""}>Carport Mobil</option>
         </optgroup>
@@ -4524,7 +4658,36 @@ function bindEvents() {
         const blk = customBlocks.find(b => b.id === fixtureKind.slice(7))
         if (blk) stampCustomBlock(blk, worldPt)
       } else {
-        runCmd({ PlaceFixture: { pos: worldPt, width_mm: 0, depth_mm: 0, rot_deg: fixtureRotDeg, label: fixtureKind, kind: fixtureKind } })
+        const catItem = (armedAssetId && assetCatalog.find(a => a.id === armedAssetId)) || assetCatalog.find(a => a.fixtureKind === fixtureKind)
+        if (catItem) {
+          const placed = snapAssetToArchitecture(doc, worldPt, catItem, fixtureRotDeg)
+          const prevMaxId = doc.fixtures.reduce((m, f) => Math.max(m, f.id), 0)
+          const res = engine.apply(doc, {
+            PlaceFixture: {
+              pos: placed.pos,
+              width_mm: catItem.width_mm,
+              depth_mm: catItem.depth_mm,
+              rot_deg: placed.rot_deg,
+              label: catItem.name,
+              kind: catItem.fixtureKind,
+            },
+          })
+          if (res.ok) {
+            let nextDoc = normalizeDoc(res.doc)
+            if (catItem.isCustom) {
+              const added = nextDoc.fixtures.find(f => f.id > prevMaxId)
+              if (added) {
+                const aRes = engine.apply(nextDoc, { SetFixtureAsset: { fixture_id: added.id, asset_id: catItem.id } })
+                if (aRes.ok) nextDoc = normalizeDoc(aRes.doc)
+              }
+            }
+            commitDoc(nextDoc, `${catItem.name} terpasang 1:1${placed.snappedWall ? " (auto-align dinding)" : ""}.`)
+          } else {
+            setFeedback(res.message, true)
+          }
+        } else {
+          runCmd({ PlaceFixture: { pos: worldPt, width_mm: 0, depth_mm: 0, rot_deg: fixtureRotDeg, label: fixtureKind, kind: fixtureKind } })
+        }
       }
       return
     }
@@ -5765,6 +5928,66 @@ function bindEvents() {
   $("toggle-osnap").onclick = () => { osnapEnabled = !osnapEnabled; syncStatusChips() }
   $("toggle-grid").onclick = () => { showGrid = !showGrid; syncStatusChips(); renderCanvas() }
 
+  // Drag & Drop 1:1 Modular 3D Assets directly onto 2D Canvas AND 3D WebGL Viewport!
+  const vpWrap = document.querySelector<HTMLElement>(".viewport-wrap")
+  const bindDropTarget = (el: HTMLElement, is3D: boolean) => {
+    el.addEventListener("dragover", e => {
+      if (e.dataTransfer?.types.includes("text/ortho-asset")) {
+        e.preventDefault()
+        e.dataTransfer.dropEffect = "copy"
+        vpWrap?.classList.add("drop-active")
+      }
+    })
+    el.addEventListener("dragleave", () => vpWrap?.classList.remove("drop-active"))
+    el.addEventListener("drop", e => {
+      vpWrap?.classList.remove("drop-active")
+      const aid = e.dataTransfer?.getData("text/ortho-asset")
+      if (!aid) return
+      e.preventDefault()
+      dropCatalogAssetAt(aid, e.clientX, e.clientY, is3D)
+    })
+  }
+  bindDropTarget(canvas, false)
+  bindDropTarget($("cad-canvas-3d"), true)
+
+  // Custom 1:1 .GLB Asset Importer
+  const customGlbInput = $<HTMLInputElement>("custom-glb-input")
+  $("btn-import-custom-glb").onclick = () => customGlbInput.click()
+  customGlbInput.onchange = async () => {
+    const file = customGlbInput.files?.[0]
+    customGlbInput.value = ""
+    if (!file) return
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    if (bytes.length < 28 || bytes[0] !== 0x67 || bytes[1] !== 0x6c || bytes[2] !== 0x54 || bytes[3] !== 0x46) {
+      setFeedback("File bukan Binary glTF 2.0 (.glb) yang valid.", true)
+      return
+    }
+    const dims = inspectGlbDimensionsMm(bytes)
+    const id = `custom_${Date.now().toString(36)}`
+    const cleanName = file.name.replace(/\.glb$/i, "").slice(0, 26)
+    customGlbBuffers.set(id, bytes)
+    if (viewer3d) viewer3d.registerAssetGlb(id, bytes)
+    assetCatalog.unshift({
+      id,
+      fixtureKind: "IndoorPlant",
+      name: cleanName,
+      category: "Kustom",
+      width_mm: dims.width_mm,
+      depth_mm: dims.depth_mm,
+      height_mm: dims.height_mm,
+      mount: "floor",
+      mount_z_mm: 0,
+      wall_snap: true,
+      stretchable: false,
+      model_url: "",
+      accent: "#C92A0E",
+      isCustom: true,
+    })
+    activeAssetCategory = "Kustom"
+    renderAssetCatalog()
+    setFeedback(`Aset kustom '${cleanName}' dimuat 1:1 (${Math.round(dims.width_mm / 10)}x${Math.round(dims.depth_mm / 10)}x${Math.round(dims.height_mm / 10)} cm). Drag ke 2D atau 3D!`)
+  }
+
   // 1-Click Material Quality Spec Presets (#045)
   document.querySelectorAll<HTMLButtonElement>("#rab-spec-strip button[data-spec]").forEach(btn => {
     btn.onclick = () => {
@@ -5886,6 +6109,13 @@ async function boot() {
     } catch {}
     customBlocks = loadCustomBlocks()
     renderCustomBlocksPanel()
+    renderAssetCatalog()
+    void fetchAssetCatalog().then(list => {
+      const customs = assetCatalog.filter(a => a.isCustom)
+      assetCatalog = [...customs, ...list]
+      renderAssetCatalog()
+      if (viewMode === "3d") ensureViewer3dSynced(false)
+    })
     bindEvents()
     syncStatusChips()
     renderToolOptions()

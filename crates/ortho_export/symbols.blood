@@ -309,6 +309,35 @@ pub fn fixture_symbol_lines(f: ortho_core.Fixture) -> Vec<SegMm> {
             push_rect(mut out, xf, -280.0, hd - 160.0, 280.0, hd - 70.0)
             push_rect(mut out, xf, -220.0, -hd - 280.0, 220.0, -hd + 40.0)
         }
+        .FridgeDouble => {
+            // 2-door refrigerator box + center door seam + front swing notches
+            push_rect(mut out, xf, -hw, -hd, hw, hd)
+            push_seg(mut out, xf, -hw, -hd + 70.0, hw, -hd + 70.0)
+            push_seg(mut out, xf, 0.0, -hd, 0.0, -hd + 70.0)
+            push_seg(mut out, xf, -hw * 0.6, hd * 0.4, hw * 0.6, -hd * 0.4)
+        }
+        .AcSplit => {
+            // Wall-mounted slim AC unit + directional airflow arrows
+            push_rect(mut out, xf, -hw, -hd, hw, hd)
+            push_seg(mut out, xf, -hw * 0.75, -hd - 40.0, -hw * 0.75, -hd - 140.0)
+            push_seg(mut out, xf, 0.0, -hd - 40.0, 0.0, -hd - 160.0)
+            push_seg(mut out, xf, hw * 0.75, -hd - 40.0, hw * 0.75, -hd - 140.0)
+        }
+        .PendantLamp => {
+            // Ceiling dome light circle + crosshairs
+            push_oval(mut out, xf, 0.0, 0.0, hw, hd, 16)
+            push_oval(mut out, xf, 0.0, 0.0, hw * 0.35, hd * 0.35, 10)
+            push_seg(mut out, xf, -hw, 0.0, hw, 0.0)
+            push_seg(mut out, xf, 0.0, -hd, 0.0, hd)
+        }
+        .IndoorPlant => {
+            // Pot circle + radial tropical leaf star
+            push_oval(mut out, xf, 0.0, 0.0, hw * 0.65, hd * 0.65, 12)
+            push_seg(mut out, xf, -hw, 0.0, hw, 0.0)
+            push_seg(mut out, xf, 0.0, -hd, 0.0, hd)
+            push_seg(mut out, xf, -hw * 0.72, -hd * 0.72, hw * 0.72, hd * 0.72)
+            push_seg(mut out, xf, -hw * 0.72, hd * 0.72, hw * 0.72, -hd * 0.72)
+        }
     }
     out
 }

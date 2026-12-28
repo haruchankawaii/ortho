@@ -35,6 +35,7 @@ export interface Fixture {
   rot_deg: number
   label: string
   kind: string
+  asset_id?: string
 }
 export interface RoomMeta { anchor: PtMm; name: string; floor_sku: string; elevation_mm?: number }
 export interface Column {
@@ -481,6 +482,7 @@ interface OrthoExports {
   ortho_wasm_export_shopping_csv: WasmFn
   ortho_wasm_export_obj: WasmFn
   ortho_wasm_export_glb: WasmFn
+  ortho_wasm_export_glb_shell: WasmFn
   ortho_wasm_export_ifc: WasmFn
   ortho_wasm_import_dxf: WasmFn
   ortho_wasm_generate: WasmFn
@@ -591,6 +593,10 @@ export class OrthoEngine {
 
   exportGlb(doc: PlanDoc): Uint8Array {
     return this.callRaw(this.api.ortho_wasm_export_glb, JSON.stringify(doc))
+  }
+
+  exportGlbShell(doc: PlanDoc): Uint8Array {
+    return this.callRaw(this.api.ortho_wasm_export_glb_shell, JSON.stringify(doc))
   }
 
   exportIfc(doc: PlanDoc): string {

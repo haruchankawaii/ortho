@@ -668,15 +668,16 @@ button:active { transform: translateY(0.5px); }
 
 .tabs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   border-bottom: 1px solid var(--rule-strong);
 }
 .tab-btn {
-  padding: 11px 4px;
-  font-size: 10.5px;
+  padding: 11px 2px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
+  white-space: nowrap;
   color: var(--muted);
   background: var(--surface-alt);
   border: none;
@@ -1183,6 +1184,123 @@ button:active { transform: translateY(0.5px); }
   background: var(--ink);
   color: #FFFFFF;
   border-color: var(--ink);
+}
+
+/* Curated 1:1 Modular 3D Asset Catalog & Drag-Drop */
+.viewport-wrap.drop-active::after {
+  content: "LEPAS ASET 1:1 DI SINI (AUTO-SNAP DINDING / LANTAI)";
+  position: absolute;
+  inset: 44px 12px 12px 12px;
+  border: 2px dashed var(--accent);
+  background: var(--accent-tint);
+  color: var(--accent-fg);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12px;
+  pointer-events: none;
+  z-index: 40;
+}
+.asset-intro {
+  padding-bottom: var(--sp-2);
+  border-bottom: 1px solid var(--rule);
+}
+.asset-hint {
+  margin-top: var(--sp-1);
+  font-size: var(--text-sm);
+  line-height: 1.45;
+  color: var(--muted);
+}
+.asset-import-row {
+  margin-top: var(--sp-2);
+}
+.asset-cat-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  margin-top: var(--sp-2);
+}
+.asset-cat-btn {
+  padding: 4px 8px;
+  font-size: 10px;
+  font-weight: 700;
+  border: 1px solid var(--rule);
+  background: var(--surface-alt);
+  color: var(--muted);
+  cursor: pointer;
+}
+.asset-cat-btn:hover { color: var(--ink); border-color: var(--rule-strong); }
+.asset-cat-btn.active {
+  background: var(--ink);
+  color: var(--surface);
+  border-color: var(--ink);
+}
+:root[data-theme="dark"] .asset-cat-btn.active {
+  background: #F2F2EE;
+  color: #111214;
+}
+.asset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--sp-2);
+  margin-top: var(--sp-2);
+}
+.asset-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: var(--sp-2);
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  cursor: grab;
+  transition: border-color 120ms ease;
+}
+.asset-card:hover {
+  border-color: var(--rule-strong);
+  background: var(--surface-alt);
+}
+.asset-card:active { cursor: grabbing; }
+.asset-card.armed {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.asset-glyph {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-alt);
+  border: 1px solid var(--rule);
+  color: var(--ink);
+  padding: 3px;
+}
+.asset-glyph svg { width: 100%; height: 100%; }
+.asset-name {
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ink);
+}
+.asset-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  font-size: 9.5px;
+  color: var(--muted);
+}
+.asset-mount {
+  padding: 1px 4px;
+  border: 1px solid var(--rule);
+  background: var(--surface-alt);
+  color: var(--ink-soft);
+  font-weight: 700;
 }
 
 /* RAB Sub-Toggle & SNI Hardware Shopping List */

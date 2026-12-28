@@ -356,6 +356,14 @@ pub fn wasm_export_glb(mut out: [u8], doc_bytes: [u8]) -> u32 {
     write_bytes(mut out, glb_bytes.view_of())
 }
 
+@export("ortho_wasm_export_glb_shell")
+pub fn wasm_export_glb_shell(mut out: [u8], doc_bytes: [u8]) -> u32 {
+    let src = std.text.from_utf8_lossy(doc_bytes)
+    let doc = ortho_core.PlanDoc.from_json(src) catch { _ => return 0u32 }
+    let glb_bytes = ortho_export.export_glb_shell(doc)
+    write_bytes(mut out, glb_bytes.view_of())
+}
+
 @export("ortho_wasm_export_ifc")
 pub fn wasm_export_ifc(mut out: [u8], doc_bytes: [u8]) -> u32 {
     let src = std.text.from_utf8_lossy(doc_bytes)
