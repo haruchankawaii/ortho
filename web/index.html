@@ -317,6 +317,17 @@
         <canvas id="cad-canvas" aria-label="Kanvas interaktif denah rumah"></canvas>
         <canvas id="cad-canvas-3d" class="hidden" aria-label="Viewport 3D WebGL interaktif"></canvas>
 
+        <!-- 3D Before/After Split-Screen Comparison Curtain (#053) -->
+        <div id="v3d-split-overlay" class="v3d-split-overlay hidden" aria-label="Perbandingan 3D Opsi A vs B">
+          <div id="v3d-split-clip" class="v3d-split-clip">
+            <img id="v3d-split-img-a" alt="Snapshot 3D Opsi A" />
+            <span class="v3d-split-tag left mono">OPSI A (SNAPSHOT)</span>
+          </div>
+          <span class="v3d-split-tag right mono">OPSI B (LIVE 3D)</span>
+          <div id="v3d-split-divider" class="v3d-split-divider"></div>
+          <input id="v3d-split-range" class="v3d-split-range" type="range" min="5" max="95" value="50" aria-label="Geser pembanding 3D Opsi A dan B" />
+        </div>
+
         <!-- Flat Swiss Spec Data Strip (No blur, no shadows, 90deg corners) -->
         <div class="viewport-hud">
           <div class="hud-cell">

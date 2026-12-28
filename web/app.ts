@@ -78,6 +78,8 @@ let themeMode: "light" | "dark" = "light"
 let viewMode: "2d" | "elev" | "iso" | "3d" = "2d"
 let viewer3d: OrthoViewer3D | null = null
 let glbDirtyRev = -1
+let splitCompare3DSnapA: string | null = null
+let splitCompare3DActive = false
 let elevSubMode: "both" | "4sides" | "sections" | "front" | "back" | "left" | "right" | "section" | "section_bb" = "both"
 let isoYawDeg = -38
 let isoPitchDeg = 32
@@ -767,8 +769,26 @@ function setViewMode(next: "2d" | "elev" | "iso" | "3d") {
     isoPanX = 0
     isoPanY = 0
   }
+  syncSplitCompareOverlay()
   renderToolOptions()
   renderCanvas()
+}
+
+function syncSplitCompareOverlay() {
+  const ov = document.getElementById("v3d-split-overlay")
+  const clip = document.getElementById("v3d-split-clip")
+  const imgA = document.getElementById("v3d-split-img-a") as HTMLImageElement | null
+  const divider = document.getElementById("v3d-split-divider")
+  const range = document.getElementById("v3d-split-range") as HTMLInputElement | null
+  if (!ov || !clip || !imgA || !divider || !range) return
+  const show = viewMode === "3d" && splitCompare3DActive && !!splitCompare3DSnapA
+  ov.classList.toggle("hidden", !show)
+  if (!show) return
+  if (imgA.src !== splitCompare3DSnapA) imgA.src = splitCompare3DSnapA!
+  const pct = Math.max(5, Math.min(95, Number(range.value) || 50))
+  clip.style.width = `${pct}%`
+  imgA.style.width = `${(10000 / pct).toFixed(2)}%`
+  divider.style.left = `${pct}%`
 }
 
 let picked3DTarget:
@@ -1075,6 +1095,12 @@ function ensureViewer3dSynced(force = false) {
       }
     }
   }
+  // Add warm exterior garden/facade accent lights at dusk/night (#052)
+  if (lamps.length < 11) {
+    const lotWm = (doc.lot_width_mm || 6000) * 0.001
+    lamps.push({ x: lotWm * 0.25, y: 1.95, z: -Math.max(0.8, (snap.bounds.min_y || 2500) * 0.001 - 0.55) })
+    lamps.push({ x: lotWm * 0.78, y: 1.95, z: -Math.max(0.8, (snap.bounds.min_y || 2500) * 0.001 - 0.55) })
+  }
   viewer3d.setPointLights(lamps)
   // Register any user-uploaded custom 1:1 GLB assets into this WebGL context
   for (const [aid, buf] of customGlbBuffers.entries()) {
@@ -1244,21 +1270,35 @@ function renderToolOptions() {
     const cutLvl = v3?.cutawayLevel ?? 0
     const cutTxt = cutLvl === 0 ? (v3?.showRoof === false ? "Tanpa Atap" : "Atap Penuh") : cutLvl === 1 ? "Potong Lt.1" : "Potong Lt.2"
     const envTxt = v3?.envPreset === "studio" ? "Studio" : "Taman"
-    hint.textContent = v3 ? `${v3.getStatusText()} · Klik dinding/atap ganti material` : "3D PBR: drag orbit 360 derajat"
+    const roomCamOpts = (snap?.rooms || [])
+      .filter(r => r.floor_sku !== "floor_void" && r.area_mm2 >= 1_500_000)
+      .map(r => `<option value="room:${r.id}">Ruang: ${r.name}</option>`)
+      .join("")
+    const hasPool = doc.fixtures.some(f => f.kind === "SwimmingPool")
+    hint.textContent = v3 ? `${v3.getStatusText()} · Klik dinding/aset edit langsung` : "3D PBR: drag orbit 360 derajat"
     extra.innerHTML = `
-      <select id="v3d-cam-preset" title="Kamera preset arsitektur">
-        <option value="exterior">Fasad Hero</option>
-        <option value="angle34">Sudut 3/4</option>
-        <option value="birdeye">Bird-Eye</option>
-        <option value="rear">Belakang</option>
-        <option value="living">Interior Walk</option>
+      <select id="v3d-cam-preset" title="Kamera eksterior &amp; kamera interior otomatis per ruang">
+        <optgroup label="Eksterior &amp; Umum">
+          <option value="exterior">Fasad Hero</option>
+          <option value="angle34">Sudut 3/4</option>
+          <option value="birdeye">Bird-Eye</option>
+          <option value="rear">Belakang</option>
+          <option value="living">Interior Walk</option>
+          ${hasPool ? `<option value="pool">Area Kolam Renang</option>` : ""}
+        </optgroup>
+        ${roomCamOpts ? `<optgroup label="Kamera Interior Ruang (1-Klik)">${roomCamOpts}</optgroup>` : ""}
       </select>
       <button id="btn-3d-walk" type="button" class="${isWalk ? "btn-vermilion" : "btn-outline"} mono">${isWalk ? "Orbit" : "Walk"}</button>
       <button id="btn-3d-cut" type="button" class="btn-outline mono" title="Ganti potongan: Atap Penuh, Tanpa Atap, Potong Lt.1">${cutTxt}</button>
       <div class="popover-anchor">
-        <button id="btn-3d-studio" type="button" class="btn-outline mono" aria-expanded="false" title="Section Box 3D, warna kusen & tema lingkungan">Studio: ${envTxt}</button>
+        <button id="btn-3d-studio" type="button" class="btn-outline mono" aria-expanded="false" title="Mode Clay, Section Box 3D, warna kusen &amp; lingkungan">Studio: ${v3?.clayMode ? "Clay" : envTxt}</button>
         <div id="v3d-studio-pop" class="swiss-popover hidden" role="dialog" aria-label="Pengaturan Studio 3D">
-          <div class="pop-section-lbl mono">LINGKUNGAN 3D</div>
+          <div class="pop-section-lbl mono">MODE PRESENTASI</div>
+          <div class="pop-btn-row">
+            <button type="button" class="pop-opt ${!v3?.clayMode ? "active" : ""}" data-3d-clay="0">PBR Realistis</button>
+            <button type="button" class="pop-opt ${v3?.clayMode ? "active" : ""}" data-3d-clay="1">Maket Clay</button>
+          </div>
+          <div class="pop-section-lbl mono" style="margin-top:10px">LINGKUNGAN 3D</div>
           <div class="pop-btn-row">
             <button type="button" class="pop-opt ${v3?.envPreset !== "studio" ? "active" : ""}" data-3d-env="garden">Taman Tropis</button>
             <button type="button" class="pop-opt ${v3?.envPreset === "studio" ? "active" : ""}" data-3d-env="studio">Studio Putih</button>
@@ -1278,6 +1318,12 @@ function renderToolOptions() {
             <input id="v3d-clipx" type="range" min="1.5" max="15.0" step="0.25" value="${Math.min(15, v3?.sectionClipX ?? 15)}" />
           </label>
           <button id="btn-3d-clip-reset" type="button" class="btn-outline full mono" style="margin-top:8px">Reset Section Box</button>
+          <div class="pop-section-lbl mono" style="margin-top:10px">PRESENTASI &amp; KOMPARASI A/B</div>
+          <div class="pop-btn-row">
+            <button id="btn-3d-snap-a" type="button" class="pop-opt">Simpan A</button>
+            <button id="btn-3d-split-toggle" type="button" class="pop-opt ${splitCompare3DActive ? "active" : ""}">${splitCompare3DActive ? "Tutup Split" : "Split A/B"}</button>
+          </div>
+          <button id="btn-3d-pano360" type="button" class="btn-ink full mono" style="margin-top:6px">Ekspor Panorama 360° VR (PNG)</button>
         </div>
       </div>
       <label style="display:flex;align-items:center;gap:4px" class="mono" title="Simulasi waktu 06:00-22:00 (Malam otomatis menyalakan Lampu MEP)">
@@ -1289,10 +1335,47 @@ function renderToolOptions() {
       <button id="btn-export-glb-3d" type="button" class="btn-ink mono" title="Unduh Model 3D PBR (.glb)">GLB</button>
     `
     $<HTMLSelectElement>("v3d-cam-preset").onchange = e => {
-      const val = (e.target as HTMLSelectElement).value as any
-      viewer3d?.setCameraPreset(val)
+      const val = (e.target as HTMLSelectElement).value
+      if (!viewer3d) return
+      if (val.startsWith("room:")) {
+        const rid = Number(val.slice(5))
+        const rm = snap.rooms.find(r => r.id === rid)
+        if (rm && rm.polygon.length >= 3) {
+          let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
+          for (const p of rm.polygon) {
+            if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x
+            if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y
+          }
+          const baseZ = ((doc.floor_elevation_mm || 0) + (rm.elevation_mm || 0)) * 0.001
+          // Stand in the front-left corner inset 42cm inside the room looking diagonally across the centroid
+          const ex = (x0 + Math.min(420, (x1 - x0) * 0.22)) * 0.001
+          const ez = -(y0 + Math.min(420, (y1 - y0) * 0.22)) * 0.001
+          const lx = rm.centroid.x * 0.001
+          const lz = -rm.centroid.y * 0.001
+          viewer3d.focusRoomInterior(ex, baseZ + 1.55, ez, lx, baseZ + 1.25, lz)
+          setFeedback(`Kamera interior: ${rm.name} (WASD jalan, drag lihat sekeliling).`)
+        }
+      } else if (val === "pool") {
+        const pf = doc.fixtures.find(f => f.kind === "SwimmingPool")
+        if (pf) {
+          const px = pf.pos.x * 0.001, pz = -pf.pos.y * 0.001
+          viewer3d.focusRoomInterior(px - 2.8, 1.72, pz + 2.6, px, 0.85, pz)
+          setFeedback("Kamera 3D: Area Kolam Renang.")
+        }
+      } else {
+        viewer3d.setCameraPreset(val as any)
+      }
       renderToolOptions()
     }
+    document.querySelectorAll<HTMLButtonElement>("[data-3d-clay]").forEach(btn => {
+      btn.onclick = () => {
+        if (!viewer3d) return
+        viewer3d.clayMode = btn.dataset["3dClay"] === "1"
+        viewer3d.render()
+        renderToolOptions()
+        setFeedback(viewer3d.clayMode ? "Mode Maket Putih (Architectural Clay) aktif." : "Mode PBR Realistis aktif.")
+      }
+    })
     $("btn-3d-studio").onclick = ev => {
       ev.stopPropagation()
       const pop = $("v3d-studio-pop")
@@ -1346,6 +1429,35 @@ function renderToolOptions() {
       viewer3d.invalidateShadows()
       viewer3d.render()
       renderToolOptions()
+    }
+    $("btn-3d-snap-a").onclick = () => {
+      if (!viewer3d) return
+      const c3 = $<HTMLCanvasElement>("cad-canvas-3d")
+      viewer3d.render()
+      splitCompare3DSnapA = c3.toDataURL("image/png")
+      setFeedback("Snapshot 3D Opsi A disimpan. Ubah material/desain lalu klik 'Split A/B' untuk membandingkan!")
+    }
+    $("btn-3d-split-toggle").onclick = () => {
+      if (!splitCompare3DSnapA) {
+        setFeedback("Klik 'Simpan A' terlebih dahulu untuk menyimpan snapshot 3D Opsi A.", true)
+        return
+      }
+      splitCompare3DActive = !splitCompare3DActive
+      syncSplitCompareOverlay()
+      renderToolOptions()
+    }
+    $("btn-3d-pano360").onclick = () => {
+      if (!viewer3d) return
+      closeAllPopovers()
+      setFeedback("Merender Panorama 360° Equirectangular VR (6-face cubemap)...")
+      setTimeout(() => {
+        const dataUrl = viewer3d?.capturePanorama360Png(1600, 800)
+        if (!dataUrl) return
+        const binStr = atob(dataUrl.split(",")[1] || "")
+        const bytes = new Uint8Array(binStr.length)
+        for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i)
+        downloadBlob(bytes, "ortho-panorama-360-vr.png", "image/png")
+      }, 20)
     }
     $("btn-3d-walk").onclick = () => {
       if (!viewer3d) return
@@ -6249,6 +6361,8 @@ function bindEvents() {
   $("toggle-polar").onclick = () => { polarLock = !polarLock; if (polarLock) orthoLock = false; syncStatusChips() }
   $("toggle-osnap").onclick = () => { osnapEnabled = !osnapEnabled; syncStatusChips() }
   $("toggle-grid").onclick = () => { showGrid = !showGrid; syncStatusChips(); renderCanvas() }
+  const splitRange = document.getElementById("v3d-split-range") as HTMLInputElement | null
+  if (splitRange) splitRange.oninput = () => syncSplitCompareOverlay()
 
   // Drag & Drop 1:1 Modular 3D Assets directly onto 2D Canvas AND 3D WebGL Viewport!
   const vpWrap = document.querySelector<HTMLElement>(".viewport-wrap")

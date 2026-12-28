@@ -282,6 +282,7 @@ const PBR_FS = `
   uniform vec3 uClipBox;
   uniform float uDarkMode;
   uniform float uStudioMode;
+  uniform float uClayMode;
   uniform float uTime;
   uniform sampler2D uShadowMap;
   uniform float uShadowEnabled;
@@ -502,7 +503,7 @@ const PBR_FS = `
       return;
     } else if (mid == 99) {
       // Distant ground surround (lush parkland OR clean Studio White gallery sweep!)
-      if (uStudioMode > 0.5) {
+      if (uStudioMode > 0.5 || uClayMode > 0.5) {
         albedo = uDarkMode > 0.5 ? vec3(0.08, 0.085, 0.095) : vec3(0.86, 0.86, 0.83);
         rough = 0.92;
       } else {
@@ -511,6 +512,13 @@ const PBR_FS = `
         albedo = mix(vec3(0.075, 0.135, 0.052), vec3(0.125, 0.195, 0.078), g1 * 0.65 + g2 * 0.35);
         rough = 0.96;
       }
+    }
+
+    // Architectural Clay / White Foamboard Presentation Mode (#052)
+    if (uClayMode > 0.5 && mid != 3 && mid != 14 && mid != 99) {
+      albedo = mid == 4 ? vec3(0.74, 0.74, 0.72) : mid == 90 ? vec3(0.79, 0.78, 0.75) : vec3(0.86, 0.85, 0.82);
+      rough = 0.88;
+      metal = 0.0;
     }
 
     // Physical Architectural Float Glass: luxury smoke-blue interior depth + crisp sky/cloud Fresnel sheen!
@@ -737,6 +745,7 @@ export class OrthoViewer3D {
   public northDeg = 0
   public darkMode = false
   public envPreset: "garden" | "studio" = "garden"
+  public clayMode = false
   public frameColor: [number, number, number] | null = null
   public sectionClipY = 99.0  // Live 3D Section Box height clip (m)
   public sectionClipX = 99.0  // Live 3D Section Box X clip (m)
@@ -1134,6 +1143,99 @@ export class OrthoViewer3D {
     return dataUrl
   }
 
+  /** Jump camera straight inside an architectural room looking across its interior (1-Click Room Camera). */
+  public focusRoomInterior(eyeX: number, eyeY: number, eyeZ: number, lookX: number, lookY: number, lookZ: number) {
+    this.walkPos = [eyeX, eyeY, eyeZ]
+    const dx = lookX - eyeX
+    const dy = lookY - eyeY
+    const dz = lookZ - eyeZ
+    const horiz = Math.hypot(dx, dz) || 1
+    this.walkYaw = Math.atan2(dx, -dz)
+    this.walkPitch = Math.max(-0.55, Math.min(0.45, Math.atan2(dy, horiz)))
+    this.setMode("walk")
+  }
+
+  /**
+   * Render a true 360-degree Equirectangular VR Panorama PNG (`widthPx x heightPx`, 2:1 aspect)
+   * by rendering 6 exact 90-degree cubemap faces from the active viewpoint and projecting them cleanly.
+   */
+  public capturePanorama360Png(widthPx = 1600, heightPx = 800): string {
+    const gl = this.gl
+    if (!gl) return ""
+    const faceSz = 512
+    const prevW = this.canvas.width
+    const prevH = this.canvas.height
+    this.canvas.width = faceSz
+    this.canvas.height = faceSz
+    this.shadowDirty = true
+
+    const cam = this.getCameraBasis(1)
+    const eye = cam.eye
+    const faceSpecs: { dir: [number, number, number]; up: [number, number, number] }[] = [
+      { dir: [1, 0, 0], up: [0, 1, 0] },   // 0: +X
+      { dir: [-1, 0, 0], up: [0, 1, 0] },  // 1: -X
+      { dir: [0, 1, 0], up: [0, 0, 1] },   // 2: +Y
+      { dir: [0, -1, 0], up: [0, 0, -1] }, // 3: -Y
+      { dir: [0, 0, 1], up: [0, 1, 0] },   // 4: +Z
+      { dir: [0, 0, -1], up: [0, 1, 0] },  // 5: -Z
+    ]
+    const faces: Uint8Array[] = []
+    for (const fs of faceSpecs) {
+      this.render(faceSz, faceSz, 90, eye, [eye[0] + fs.dir[0], eye[1] + fs.dir[1], eye[2] + fs.dir[2]], fs.up)
+      const px = new Uint8Array(faceSz * faceSz * 4)
+      gl.readPixels(0, 0, faceSz, faceSz, gl.RGBA, gl.UNSIGNED_BYTE, px)
+      faces.push(px)
+    }
+
+    this.canvas.width = prevW
+    this.canvas.height = prevH
+    this.render()
+
+    const outCanvas = document.createElement("canvas")
+    outCanvas.width = widthPx
+    outCanvas.height = heightPx
+    const octx = outCanvas.getContext("2d")
+    if (!octx) return ""
+    const img = octx.createImageData(widthPx, heightPx)
+    const dst = img.data
+
+    const sampleFace = (fi: number, u: number, v: number, dstIdx: number) => {
+      const fx = Math.max(0, Math.min(faceSz - 1, Math.round((u * 0.5 + 0.5) * (faceSz - 1))))
+      const fy = Math.max(0, Math.min(faceSz - 1, Math.round((v * 0.5 + 0.5) * (faceSz - 1))))
+      const si = (fy * faceSz + fx) * 4
+      const src = faces[fi]
+      dst[dstIdx] = src[si]
+      dst[dstIdx + 1] = src[si + 1]
+      dst[dstIdx + 2] = src[si + 2]
+      dst[dstIdx + 3] = 255
+    }
+
+    for (let y = 0; y < heightPx; y++) {
+      const lat = (0.5 - (y + 0.5) / heightPx) * Math.PI
+      const cl = Math.cos(lat), sl = Math.sin(lat)
+      for (let x = 0; x < widthPx; x++) {
+        const lon = ((x + 0.5) / widthPx - 0.5) * Math.PI * 2
+        const dx = cl * Math.sin(lon)
+        const dy = sl
+        const dz = -cl * Math.cos(lon)
+        const ax = Math.abs(dx), ay = Math.abs(dy), az = Math.abs(dz)
+        const di = (y * widthPx + x) * 4
+        if (ax >= ay && ax >= az) {
+          if (dx > 0) sampleFace(0, dz / ax, dy / ax, di)
+          else sampleFace(1, -dz / ax, dy / ax, di)
+        } else if (ay >= ax && ay >= az) {
+          if (dy > 0) sampleFace(2, dx / ay, dz / ay, di)
+          else sampleFace(3, dx / ay, -dz / ay, di)
+        } else {
+          if (dz > 0) sampleFace(4, -dx / az, dy / az, di)
+          else sampleFace(5, dx / az, dy / az, di)
+        }
+      }
+    }
+    octx.putImageData(img, 0, 0)
+    return outCanvas.toDataURL("image/png")
+  }
+
   public recordTurntable360(durationMs = 6500, onProgress?: (pct: number) => void): Promise<Blob | null> {
     if (this.recording || typeof MediaRecorder === "undefined" || typeof this.canvas.captureStream !== "function") {
       return Promise.resolve(null)
@@ -1431,7 +1533,14 @@ export class OrthoViewer3D {
     return `3D PBR (${cutLbl}${nightLbl}) · Drag orbit · Scroll zoom`
   }
 
-  public render(overrideW?: number, overrideH?: number) {
+  public render(
+    overrideW?: number,
+    overrideH?: number,
+    overrideFovDeg?: number,
+    overrideEye?: [number, number, number],
+    overrideLookAt?: [number, number, number],
+    overrideUp?: [number, number, number],
+  ) {
     const gl = this.gl
     if (!gl || !this.pbrProg || !this.skyProg) return
     let w = overrideW ?? 0
@@ -1460,12 +1569,15 @@ export class OrthoViewer3D {
     }
 
     // 2. Main Camera & Basis Vectors
-    const fovRad = (34 * Math.PI) / 180
+    const fovRad = ((overrideFovDeg ?? 34) * Math.PI) / 180
     const aspect = w / Math.max(1, h)
     const proj = mat4Perspective(fovRad, aspect, 0.12, 180)
     let eye: [number, number, number]
     let lookAtPt: [number, number, number]
-    if (this.mode === "walk") {
+    if (overrideEye && overrideLookAt) {
+      eye = overrideEye
+      lookAtPt = overrideLookAt
+    } else if (this.mode === "walk") {
       eye = [...this.walkPos]
       lookAtPt = [
         eye[0] + Math.sin(this.walkYaw) * Math.cos(this.walkPitch),
@@ -1480,16 +1592,17 @@ export class OrthoViewer3D {
       ]
       lookAtPt = [...this.target]
     }
-    const view = mat4LookAt(eye, lookAtPt, [0, 1, 0])
+    const upRef = overrideUp ?? [0, 1, 0]
+    const view = mat4LookAt(eye, lookAtPt, upRef)
     const mvp = mat4Mul(proj, view)
 
     // Camera orthonormal basis for physical Sky Dome ray reconstruction
     let fx = lookAtPt[0] - eye[0], fy = lookAtPt[1] - eye[1], fz = lookAtPt[2] - eye[2]
     let fl = Math.hypot(fx, fy, fz) || 1
     fx /= fl; fy /= fl; fz /= fl
-    let rx = -fz, ry = 0, rz = fx
+    let rx = fy * upRef[2] - fz * upRef[1], ry = fz * upRef[0] - fx * upRef[2], rz = fx * upRef[1] - fy * upRef[0]
     let rl = Math.hypot(rx, ry, rz) || 1
-    rx /= rl; rz /= rl
+    rx /= rl; ry /= rl; rz /= rl
     const ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx
 
     const usePost = Boolean(this.fxEnabled && this.postProg && this.ensureSceneFbo(w, h))
@@ -1530,6 +1643,7 @@ export class OrthoViewer3D {
     gl.uniform3f(gl.getUniformLocation(this.pbrProg, "uClipBox"), clipBox[0], clipBox[1], clipBox[2])
     gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uDarkMode"), this.darkMode ? 1.0 : 0.0)
     gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uStudioMode"), studioF)
+    gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uClayMode"), this.clayMode ? 1.0 : 0.0)
     gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uTime"), (performance.now() * 0.001) % 628.0)
 
     if (this.shadowTex) {

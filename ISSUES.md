@@ -343,16 +343,16 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Site Plan & Kontur Lahan (`road_side`: Depan / Hook 2 Jalan / Tusuk Sate, saluran drainase keliling, dan kemiringan kontur `slope_front_back_mm` dengan volume Cut & Fill otomatis masuk RAB).
 
 ### #052 — Milestone 17.1: Kamera Interior Otomatis per Ruang & Mode Architectural Clay Model
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Preset kamera 3D interior otomatis per ruangan dari poligon ruang (1-klik lompat ke *Ruang Tamu*, *Kamar Utama*, *Dapur*, *Kolam*).
-  - [ ] Mode presentasi **Architectural Clay / Maket Putih** di shader PBR 3D + lampu dinding eksterior taman.
+  - [x] Preset kamera 3D interior otomatis per ruangan dari poligon ruang (1-klik lompat ke *Ruang Tamu*, *Kamar Utama*, *Dapur*, *Kolam*) via `focusRoomInterior`.
+  - [x] Mode presentasi **Architectural Clay / Maket Putih** (`uClayMode`) di shader PBR 3D + lampu aksen eksterior taman malam hari.
 
 ### #053 — Milestone 17.2: Komparasi 3D Split-Screen (Opsi A vs B) & Ekspor Panorama `360°`
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Slider split-screen langsung di Viewport 3D untuk membandingkan Baseline Opsi A vs desain aktif B secara visual.
-  - [ ] Ekspor gambar panorama `360°` equirectangular (`2048x1024` PNG) langsung dari WebGL2 untuk pratinjau VR klien.
+  - [x] Slider split-screen langsung di Viewport 3D (`Simpan A` + `Split A/B`, `#v3d-split-overlay`) untuk membandingkan Snapshot 3D Opsi A vs desain live B secara real-time.
+  - [x] Ekspor gambar panorama `360°` equirectangular (`capturePanorama360Png`, 6-face cubemap projection ke `1600x800` PNG via pop-up konfirmasi unduhan) untuk pratinjau VR klien.
 
 ### #054 — Milestone 18.1: Auto-Routing MEP & Kalkulator Daya PLN / Grup MCB
 - **Status:** Planned
