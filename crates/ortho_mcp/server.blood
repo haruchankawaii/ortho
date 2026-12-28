@@ -32,6 +32,17 @@ priv struct ExportArgs {
 }
 
 @derive(std.Json)
+priv struct GenArgs {
+    pub out_path: str
+    pub lot_width_mm: i64 = 6000
+    pub lot_depth_mm: i64 = 12000
+    pub bedrooms: u64 = 2
+    pub floors: u64 = 1
+    pub has_carport: bool = true
+    pub zone: str = "jabodetabek"
+}
+
+@derive(std.Json)
 priv struct InspectOut {
     pub title: str
     pub floor_name: str
@@ -68,9 +79,11 @@ pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
     let s_apply = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"cmd":{"type":"object"}},"required":["path","cmd"]}"#)?
     let s_rab = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"zone":{"type":"string"}},"required":["path"]}"#)?
     let s_export = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"format":{"type":"string"},"out_path":{"type":"string"},"paper":{"type":"string"}},"required":["path","format","out_path"]}"#)?
+    let s_gen = mcp.Schema.parse(r#"{"type":"object","properties":{"lot_width_mm":{"type":"integer"},"lot_depth_mm":{"type":"integer"},"bedrooms":{"type":"integer"},"floors":{"type":"integer"},"has_carport":{"type":"boolean"},"zone":{"type":"string"},"out_path":{"type":"string"}},"required":["out_path"]}"#)?
 
     mcp.Catalog.new(tools: [
         mcp.Tool.new("plan_preset", "Create a new Ortho floor plan file from a residential preset (tipe45, tipe70, tipe36, studio, empty).", move s_preset),
+        mcp.Tool.new("plan_generate", "Generate a valid 0-error parametric residential floor plan from lot size, bedrooms, and story count.", move s_gen),
         mcp.Tool.new("plan_inspect", "Inspect an Ortho floor plan: returns active floor info, detected rooms with m2 areas, architectural/MEP lint report, and exact Rupiah RAB.", move s_path),
         mcp.Tool.new("plan_apply", "Apply any EditCmd (AddWall, AddWallRect, FilletWalls, MirrorPlan, PlaceOpening, UpdateOpening, PlaceFixture, AutoPlaceColumns, PlaceMepNode, AddMepRun, SetPriceOverride, AddFloor, SwitchFloor, SetRoomMeta, etc.) to an Ortho plan file.", move s_apply),
         mcp.Tool.new("plan_lint", "Run Ortho's real-time architectural & MEP linter (ARCH001-ARCH008: door collisions, room/stair reachability, ventilation, lighting/outlets, bathroom floor drain).", move s_path_lint),
@@ -92,6 +105,27 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
             } catch {
                 std.json.Bad { .. } => mcp.Tool.Result.error("Invalid JSON arguments for plan_preset.")
                 std.sys.IoError { .. } => mcp.Tool.Result.error("Failed to write plan file.")
+            }
+        }
+        "plan_generate" => {
+            try {
+                let a = std.json.decode<GenArgs>(args_json)?
+                let spec = ortho_core.LayoutSpec {
+                    lot_width_mm: a.lot_width_mm
+                    lot_depth_mm: a.lot_depth_mm
+                    bedrooms: a.bedrooms
+                    floors: a.floors
+                    has_carport: a.has_carport
+                    zone: a.zone
+                }
+                let vars = ortho_core.generate_layout_variants(spec)
+                let doc = vars[0].clone()
+                save_plan(a.out_path, doc.clone())?
+                let rooms = ortho_geom.detect_rooms(doc)
+                let rab = ortho_rab.estimate(doc, rooms.view_of())
+                mcp.Tool.Result.text("Generated '${doc.title}' at ${a.out_path} (${rooms.len()} rooms, RAB ${rab.total_formatted}).")
+            } catch {
+                _ => mcp.Tool.Result.error("Failed to generate parametric plan.")
             }
         }
         "plan_inspect" => {

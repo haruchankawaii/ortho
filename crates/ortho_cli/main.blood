@@ -11,6 +11,7 @@ priv fn print_usage() needs { std.sys.Stdio } {
     let _ = try std.sys.Stdio.write_out("  ortho rab <file.ortho.json> [region]\n")
     let _ = try std.sys.Stdio.write_out("  ortho export <file.ortho.json> <pdf|svg|png|dxf|csv|obj|glb> <out_file> [A4|A3]\n")
     let _ = try std.sys.Stdio.write_out("  ortho import-dxf <in.dxf> <out.ortho.json>\n")
+    let _ = try std.sys.Stdio.write_out("  ortho generate <lot_w_m> <lot_d_m> <bedrooms> <floors> <out.ortho.json>\n")
     let _ = try std.sys.Stdio.write_out("  ortho mcp\n")
 }
 
@@ -24,6 +25,34 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
     let sub = args[0]
     match sub {
         "mcp" => ortho_mcp.run_stdio()
+        "generate" => {
+            if args.len() < 6 {
+                std.sys.Stdio.eprintln("usage: ortho generate <lot_w_m> <lot_d_m> <bedrooms> <floors> <out.ortho.json>")
+                return 2u8
+            }
+            try {
+                let lw = (std.num.parse_f64(args[1])? * 1000.0).to_i64()
+                let ld = (std.num.parse_f64(args[2])? * 1000.0).to_i64()
+                let beds = std.num.parse_u64(args[3])?
+                let fls = std.num.parse_u64(args[4])?
+                let spec = ortho_core.LayoutSpec {
+                    lot_width_mm: lw
+                    lot_depth_mm: ld
+                    bedrooms: beds
+                    floors: fls
+                }
+                let vars = ortho_core.generate_layout_variants(spec)
+                let doc = vars[0].clone()
+                let pretty = std.json.format_pretty(doc.to_json()) ?? doc.to_json()
+                std.sys.write_text(args[5], pretty)?
+                let rooms = ortho_geom.detect_rooms(doc)
+                let rab = ortho_rab.estimate(doc, rooms.view_of())
+                std.sys.Stdio.write_out("Generated '${doc.title}' -> ${args[5]} (${rooms.len()} rooms, RAB ${rab.total_formatted})\n")?
+                0u8
+            } catch {
+                _ => { std.sys.Stdio.eprintln("ortho: failed generating parametric layout"); 1u8 }
+            }
+        }
         "import-dxf" => {
             if args.len() < 3 {
                 std.sys.Stdio.eprintln("usage: ortho import-dxf <in.dxf> <out.ortho.json>")

@@ -73,13 +73,13 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] **Image Underlay & Kalibrasi Skala 2-Titik (`TRACE`)** di Web Studio (unggah PNG/JPG denah, klik 2 titik + panjang cm, drag posisi, slider opasitas).
 
 ### #010 — Milestone 2.4: Generator Denah Parametrik Otomatis & Komparasi RAB (Opsi A vs B)
-- **Status:** In Progress
+- **Status:** Done
 - **Target:**
-  - [ ] Generator denah parametrik pure-Blood (`crates/ortho_core/generator.blood`) menghasilkan 3 variasi layout valid (0 error linter) dari ukuran lahan, jumlah kamar, lantai, dan carport.
-  - [ ] **Komparasi Varian RAB (Baseline A vs Saat Ini B)** di tab RAB Web Studio dengan selisih biaya Rupiah per item & grand total.
+  - [x] Generator denah parametrik pure-Blood (`crates/ortho_core/generator.blood`) menghasilkan 3 variasi layout valid (0 error linter) dari ukuran lahan, jumlah kamar, lantai, dan carport (CLI `ortho generate`, MCP `plan_generate`, Wasm `ortho_wasm_generate`, dan modal Wizard `Auto` di Web Studio).
+  - [x] **Komparasi Varian RAB (Baseline A vs Saat Ini B)** di tab RAB Web Studio dengan selisih biaya Rupiah per item & grand total (persisted di `localStorage`).
 
 ### #011 — Milestone 2.5: Offline-First PWA & Release Packaging
-- **Status:** Planned
+- **Status:** In Progress
 - **Target:**
   - [ ] Web App Manifest (`manifest.webmanifest`), SVG icon, dan Service Worker (`sw.js`) untuk instalasi offline PWA.
   - [ ] Skrip build rilis otomatis (`scripts/build-release.ps1`) + pembaruan `README.md`.

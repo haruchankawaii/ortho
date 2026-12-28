@@ -260,6 +260,27 @@ export interface SnapResult {
   offset_on_wall_mm: number | null
 }
 
+export interface LayoutSpec {
+  lot_width_mm: number
+  lot_depth_mm: number
+  bedrooms: number
+  floors: number
+  has_carport: boolean
+  zone: string
+  roof_style: string
+}
+
+export interface GeneratedVariantOut {
+  doc: PlanDoc
+  room_count: number
+  floor_m2_x100: number
+  lint_errors: number
+  lint_warnings: number
+  rab_total_idr: number
+  rab_total_formatted: string
+  cost_per_m2_formatted: string
+}
+
 type WasmFn = (outPtr: number, outCap: number, inPtr: number, inLen: number) => number
 
 interface OrthoExports {
@@ -278,6 +299,7 @@ interface OrthoExports {
   ortho_wasm_export_obj: WasmFn
   ortho_wasm_export_glb: WasmFn
   ortho_wasm_import_dxf: WasmFn
+  ortho_wasm_generate: WasmFn
 }
 
 const OUT_CAP = 6 * 1024 * 1024  // 6 MiB output buffer (fits high-DPI PNG & multi-page PDF)
@@ -377,5 +399,9 @@ export class OrthoEngine {
 
   importDxf(dxfText: string): PlanDoc {
     return this.callJson<PlanDoc>(this.api.ortho_wasm_import_dxf, dxfText)
+  }
+
+  generate(spec: LayoutSpec): GeneratedVariantOut[] {
+    return this.callJson<GeneratedVariantOut[]>(this.api.ortho_wasm_generate, JSON.stringify(spec))
   }
 }

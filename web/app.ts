@@ -1,4 +1,4 @@
-import { OrthoEngine, PlanDoc, EvalSnapshot, PtMm, SnapResult } from "./wasm_bridge"
+import { OrthoEngine, PlanDoc, EvalSnapshot, PtMm, SnapResult, GeneratedVariantOut } from "./wasm_bridge"
 
 type Tool =
   | "select"
@@ -119,6 +119,15 @@ let traceDragLastWorld: PtMm = { x: 0, y: 0 }
 
 // Selection state (mutually exclusive entity focus)
 let selectedWallId: number | null = null
+
+// RAB A/B Comparison Baseline (persisted in localStorage)
+interface RabBaseline {
+  label: string
+  total_idr: number
+  lines: Record<string, number>
+}
+let rabBaseline: RabBaseline | null = null
+let lastGeneratedVariants: GeneratedVariantOut[] = []
 let selectedOpeningId: number | null = null
 let selectedFixtureId: number | null = null
 let selectedColumnId: number | null = null
@@ -659,12 +668,43 @@ function updatePanels() {
   const resetBtn = $("btn-reset-prices")
   resetBtn.classList.toggle("hidden", !doc.price_overrides || doc.price_overrides.length === 0)
 
+  // RAB A/B Comparison Banner vs saved Baseline A
+  const clearBaseBtn = $("btn-clear-baseline")
+  const deltaBanner = $("rab-delta-banner")
+  if (rabBaseline) {
+    clearBaseBtn.classList.remove("hidden")
+    deltaBanner.classList.remove("hidden", "up", "down", "same")
+    const diff = snap.rab.total_idr - rabBaseline.total_idr
+    const pct = rabBaseline.total_idr > 0 ? ((diff / rabBaseline.total_idr) * 100).toFixed(1) : "0.0"
+    if (diff > 0) {
+      deltaBanner.classList.add("up")
+      deltaBanner.textContent = `VS A (${rabBaseline.label}): +Rp ${diff.toLocaleString("id-ID")} (+${pct}%)`
+    } else if (diff < 0) {
+      deltaBanner.classList.add("down")
+      deltaBanner.textContent = `VS A (${rabBaseline.label}): -Rp ${Math.abs(diff).toLocaleString("id-ID")} (${pct}%)`
+    } else {
+      deltaBanner.classList.add("same")
+      deltaBanner.textContent = `VS A (${rabBaseline.label}): SAMA (Rp 0)`
+    }
+  } else {
+    clearBaseBtn.classList.add("hidden")
+    deltaBanner.classList.add("hidden")
+  }
+
   const linesEl = $("rab-lines")
-  linesEl.innerHTML = snap.rab.lines.map(l => `
+  linesEl.innerHTML = snap.rab.lines.map(l => {
+    let deltaHtml = ""
+    if (rabBaseline) {
+      const baseVal = rabBaseline.lines[l.sku] ?? 0
+      const d = l.subtotal_idr - baseVal
+      if (d > 0) deltaHtml = `<span class="rab-line-delta up mono">+Rp ${d.toLocaleString("id-ID")}</span>`
+      else if (d < 0) deltaHtml = `<span class="rab-line-delta down mono">-Rp ${Math.abs(d).toLocaleString("id-ID")}</span>`
+    }
+    return `
     <div class="rab-row">
       <div class="rab-row-top">
         <span class="rab-cat">${l.category}${l.is_overridden ? ' <span class="rab-tag-custom mono">KUSTOM</span>' : ""}</span>
-        <span class="rab-sub-amt mono">${l.subtotal_formatted}</span>
+        <span class="rab-sub-amt mono">${l.subtotal_formatted}${deltaHtml}</span>
       </div>
       <div class="rab-lbl">${l.label}</div>
       <div class="rab-price-edit mono">
@@ -673,7 +713,8 @@ function updatePanels() {
         ${l.is_overridden ? `<button type="button" class="rab-reset-one mono" data-reset-sku="${l.sku}" title="Kembalikan ke Rp ${l.default_unit_price_idr.toLocaleString("id-ID")}">x</button>` : ""}
       </div>
     </div>
-  `).join("")
+  `
+  }).join("")
 
   linesEl.querySelectorAll<HTMLInputElement>(".rab-price-inp").forEach(inp => {
     const commitPrice = () => {
@@ -2843,6 +2884,10 @@ function bindEvents() {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); doUndo(); return }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); doRedo(); return }
 
+    if (e.key === "Escape" && !$("gen-modal").classList.contains("hidden")) {
+      $("gen-modal").classList.add("hidden")
+      return
+    }
     if (document.activeElement?.tagName === "INPUT" || document.activeElement?.tagName === "SELECT") {
       if (e.key === "Escape") (document.activeElement as HTMLElement).blur()
       return
@@ -3013,6 +3058,93 @@ function bindEvents() {
   $("btn-export-dxf").onclick = triggerExportDxf
   $("btn-export-csv").onclick = triggerExportCsv
   $("btn-reset-prices").onclick = () => runCmd("ClearPriceOverrides")
+
+  // RAB A/B Comparison Baseline controls
+  $("btn-save-baseline").onclick = () => {
+    const lineMap: Record<string, number> = {}
+    for (const l of snap.rab.lines) lineMap[l.sku] = l.subtotal_idr
+    rabBaseline = {
+      label: doc.title.slice(0, 22),
+      total_idr: snap.rab.total_idr,
+      lines: lineMap,
+    }
+    try { localStorage.setItem("ortho_rab_baseline_v1", JSON.stringify(rabBaseline)) } catch {}
+    updatePanels()
+    setFeedback(`Baseline A disimpan: ${snap.rab.total_formatted} (${rabBaseline.label}).`)
+  }
+  $("btn-clear-baseline").onclick = () => {
+    rabBaseline = null
+    try { localStorage.removeItem("ortho_rab_baseline_v1") } catch {}
+    updatePanels()
+    setFeedback("Baseline A dihapus.")
+  }
+
+  // Parametric Auto-Layout Generator Modal
+  const openGenModal = () => {
+    $<HTMLInputElement>("gen-w").value = String(Math.max(5, Math.min(14, Math.round(doc.lot_width_mm / 100) / 10)))
+    $<HTMLInputElement>("gen-d").value = String(Math.max(8, Math.min(22, Math.round(doc.lot_depth_mm / 100) / 10)))
+    $("gen-modal").classList.remove("hidden")
+    runGeneratorPreview()
+  }
+  const closeGenModal = () => $("gen-modal").classList.add("hidden")
+  const runGeneratorPreview = () => {
+    const lwM = Math.max(5, Math.min(14, Number($<HTMLInputElement>("gen-w").value) || 7))
+    const ldM = Math.max(8, Math.min(22, Number($<HTMLInputElement>("gen-d").value) || 13))
+    const beds = Number($<HTMLSelectElement>("gen-beds").value) || 2
+    const floors = Number($<HTMLSelectElement>("gen-floors").value) || 1
+    const hasCarport = $<HTMLInputElement>("gen-carport").checked
+    lastGeneratedVariants = engine.generate({
+      lot_width_mm: Math.round(lwM * 1000),
+      lot_depth_mm: Math.round(ldM * 1000),
+      bedrooms: beds,
+      floors,
+      has_carport: hasCarport,
+      zone: doc.zone || "jabodetabek",
+      roof_style: "pelana",
+    })
+    const resEl = $("gen-results")
+    resEl.innerHTML = lastGeneratedVariants.map((v, idx) => {
+      const m2 = (v.floor_m2_x100 / 100).toFixed(2)
+      const diffTxt = rabBaseline
+        ? (() => {
+            const d = v.rab_total_idr - rabBaseline.total_idr
+            return d === 0 ? "Sama dg A" : d > 0 ? `+Rp ${d.toLocaleString("id-ID")} vs A` : `-Rp ${Math.abs(d).toLocaleString("id-ID")} vs A`
+          })()
+        : `${v.cost_per_m2_formatted}/m2`
+      return `
+        <div class="gen-card">
+          <div>
+            <div class="gen-card-title">${v.doc.title}</div>
+            <div class="gen-card-spec mono">${m2} m2 · ${v.room_count} Ruang · Atap ${v.doc.roof_style.toUpperCase()}</div>
+          </div>
+          <div>
+            <div class="gen-card-rab mono">${v.rab_total_formatted}</div>
+            <div class="gen-card-meta mono">
+              <span>${diffTxt}</span>
+              <span class="gen-badge-ok">${v.lint_errors} ERR / ${v.lint_warnings} W</span>
+            </div>
+          </div>
+          <button type="button" class="btn-ink full mono gen-apply-btn" data-gen-idx="${idx}">Terapkan Opsi ${String.fromCharCode(65 + idx)}</button>
+        </div>
+      `
+    }).join("")
+    resEl.querySelectorAll<HTMLButtonElement>(".gen-apply-btn").forEach(btn => {
+      btn.onclick = () => {
+        const v = lastGeneratedVariants[Number(btn.dataset.genIdx)]
+        if (!v) return
+        clearSelection()
+        commitDoc(normalizeDoc(structuredClone(v.doc)), `Menerapkan ${v.doc.title} (${v.rab_total_formatted}).`)
+        closeGenModal()
+        fitToView()
+      }
+    })
+  }
+  $("btn-generator").onclick = openGenModal
+  $("btn-gen-close").onclick = closeGenModal
+  $("btn-gen-run").onclick = runGeneratorPreview
+  $("gen-modal").addEventListener("click", e => {
+    if (e.target === $("gen-modal")) closeGenModal()
+  })
 
   $("btn-save-json").onclick = () => {
     downloadBlob(JSON.stringify(doc, null, 2), "proyek.ortho.json", "application/json")
@@ -3186,6 +3318,10 @@ async function boot() {
     try {
       const savedTheme = localStorage.getItem("ortho_theme_v1")
       if (savedTheme === "dark" || savedTheme === "light") applyTheme(savedTheme)
+    } catch {}
+    try {
+      const savedBase = localStorage.getItem("ortho_rab_baseline_v1")
+      if (savedBase) rabBaseline = JSON.parse(savedBase) as RabBaseline
     } catch {}
     bindEvents()
     syncStatusChips()

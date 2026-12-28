@@ -20,6 +20,18 @@ pub struct FloorIsoData {
 
 /// Full evaluated snapshot returned to the browser UI on every document update.
 @derive(std.Json)
+pub struct GeneratedVariantOut {
+    pub doc: ortho_core.PlanDoc
+    pub room_count: u64
+    pub floor_m2_x100: i64
+    pub lint_errors: u64
+    pub lint_warnings: u64
+    pub rab_total_idr: i64
+    pub rab_total_formatted: str
+    pub cost_per_m2_formatted: str
+}
+
+@derive(std.Json)
 pub struct EvalSnapshot {
     pub rev: u64
     pub bounds: ortho_geom.BoundsMm
@@ -300,4 +312,28 @@ pub fn wasm_import_dxf(mut out: [u8], dxf_bytes: [u8]) -> u32 {
     let src = std.text.from_utf8_lossy(dxf_bytes)
     let doc = ortho_geom.import_dxf(src, "Denah Impor DXF") catch { _ => return 0u32 }
     write_str(mut out, doc.to_json())
+}
+
+@export("ortho_wasm_generate")
+pub fn wasm_generate(mut out: [u8], spec_bytes: [u8]) -> u32 {
+    let src = std.text.from_utf8_lossy(spec_bytes)
+    let spec = std.json.decode<ortho_core.LayoutSpec>(src) catch { _ => return 0u32 }
+    let variants = ortho_core.generate_layout_variants(spec)
+    let results: Vec<GeneratedVariantOut> = []
+    for d in variants {
+        let rooms = ortho_geom.detect_rooms(d)
+        let lint = ortho_lint.check_plan(d, rooms.view_of())
+        let rab = ortho_rab.estimate(d, rooms.view_of())
+        results.push(GeneratedVariantOut {
+            doc: d.clone()
+            room_count: rooms.len()
+            floor_m2_x100: rab.total_floor_m2_x100
+            lint_errors: lint.error_count
+            lint_warnings: lint.warning_count
+            rab_total_idr: rab.total_idr
+            rab_total_formatted: rab.total_formatted
+            cost_per_m2_formatted: rab.cost_per_m2_formatted
+        })
+    }
+    write_str(mut out, std.json.encode<Vec<GeneratedVariantOut>>(results))
 }
