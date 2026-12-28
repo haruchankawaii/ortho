@@ -786,6 +786,7 @@ export class OrthoViewer3D {
   private center: [number, number, number] = [3, 1.8, -6]
   private radius = 9
   private maxY = 5
+  private hasCameraInitialized = false
 
   // Camera & lighting state
   public mode: "orbit" | "walk" = "orbit"
@@ -1156,7 +1157,24 @@ export class OrthoViewer3D {
     return { x_mm: Math.round(wx_m * 1000), y_mm: Math.round(-wz_m * 1000) }
   }
 
-  public loadGlb(glb: Uint8Array, _lotWidthM: number, _lotDepthM: number) {
+  public markCameraNeedsFrame() {
+    this.hasCameraInitialized = false
+  }
+
+  public getCameraState() {
+    return {
+      mode: this.mode,
+      yaw: this.yaw,
+      pitch: this.pitch,
+      dist: this.dist,
+      target: [...this.target],
+      walkPos: [...this.walkPos],
+      walkYaw: this.walkYaw,
+      walkPitch: this.walkPitch,
+    }
+  }
+
+  public loadGlb(glb: Uint8Array, _lotWidthM: number, _lotDepthM: number, resetCamera = false) {
     const gl = this.gl
     if (!gl || glb.length < 28) return
 
@@ -1174,13 +1192,16 @@ export class OrthoViewer3D {
       this.center = [(minX + maxX) * 0.5, (minY + maxY) * 0.44, (minZ + maxZ) * 0.5]
       this.radius = Math.max(4.5, Math.hypot(maxX - minX, maxZ - minZ) * 0.56)
       this.maxY = Math.max(3.5, maxY)
-      this.target = [this.center[0], this.center[1] * 0.88, this.center[2] + 0.5]
-      this.dist = Math.max(15.6, this.radius * 2.75)
-      this.yaw = 0.42
-      this.pitch = 0.125
-      this.walkPos = [(minX + maxX) * 0.5, 1.65, maxZ + 2.6]
-      this.walkYaw = 0
-      this.walkPitch = -0.02
+      if (!this.hasCameraInitialized || resetCamera) {
+        this.target = [this.center[0], this.center[1] * 0.88, this.center[2] + 0.5]
+        this.dist = Math.max(15.6, this.radius * 2.75)
+        this.yaw = 0.42
+        this.pitch = 0.125
+        this.walkPos = [(minX + maxX) * 0.5, 1.65, maxZ + 2.6]
+        this.walkYaw = 0
+        this.walkPitch = -0.02
+        this.hasCameraInitialized = true
+      }
     }
 
     this.shadowDirty = true

@@ -85,6 +85,7 @@ let themeMode: "light" | "dark" = "light"
 let viewMode: "2d" | "elev" | "iso" | "3d" = "2d"
 let viewer3d: OrthoViewer3D | null = null
 let glbDirtyRev = -1
+let active3DCamPreset = "exterior"
 let splitCompare3DSnapA: string | null = null
 let splitCompare3DActive = false
 let draggingCatalogAssetId: string | null = null
@@ -1611,19 +1612,19 @@ function renderToolOptions() {
     const envTxt = v3?.envPreset === "studio" ? "Studio" : "Taman"
     const roomCamOpts = (snap?.rooms || [])
       .filter(r => r.floor_sku !== "floor_void" && r.area_mm2 >= 1_500_000)
-      .map(r => `<option value="room:${r.id}">Ruang: ${r.name}</option>`)
+      .map(r => `<option value="room:${r.id}" ${active3DCamPreset === `room:${r.id}` ? "selected" : ""}>Ruang: ${r.name}</option>`)
       .join("")
     const hasPool = doc.fixtures.some(f => f.kind === "SwimmingPool")
     hint.textContent = v3 ? `${v3.getStatusText()} · Klik dinding/aset edit langsung` : "3D PBR: drag orbit 360 derajat"
     extra.innerHTML = `
       <select id="v3d-cam-preset" title="Kamera eksterior &amp; kamera interior otomatis per ruang">
         <optgroup label="Eksterior &amp; Umum">
-          <option value="exterior">Fasad Hero</option>
-          <option value="angle34">Sudut 3/4</option>
-          <option value="birdeye">Bird-Eye</option>
-          <option value="rear">Belakang</option>
-          <option value="living">Interior Walk</option>
-          ${hasPool ? `<option value="pool">Area Kolam Renang</option>` : ""}
+          <option value="exterior" ${active3DCamPreset === "exterior" ? "selected" : ""}>Fasad Hero</option>
+          <option value="angle34" ${active3DCamPreset === "angle34" ? "selected" : ""}>Sudut 3/4</option>
+          <option value="birdeye" ${active3DCamPreset === "birdeye" ? "selected" : ""}>Bird-Eye</option>
+          <option value="rear" ${active3DCamPreset === "rear" ? "selected" : ""}>Belakang</option>
+          <option value="living" ${active3DCamPreset === "living" ? "selected" : ""}>Interior Walk</option>
+          ${hasPool ? `<option value="pool" ${active3DCamPreset === "pool" ? "selected" : ""}>Area Kolam Renang</option>` : ""}
         </optgroup>
         ${roomCamOpts ? `<optgroup label="Kamera Interior Ruang (1-Klik)">${roomCamOpts}</optgroup>` : ""}
       </select>
@@ -1683,6 +1684,7 @@ function renderToolOptions() {
     `
     $<HTMLSelectElement>("v3d-cam-preset").onchange = e => {
       const val = (e.target as HTMLSelectElement).value
+      active3DCamPreset = val
       if (!viewer3d) return
       if (val.startsWith("room:")) {
         const rid = Number(val.slice(5))
@@ -6285,6 +6287,8 @@ function bindEvents() {
   $<HTMLSelectElement>("preset-select").onchange = e => {
     const name = (e.target as HTMLSelectElement).value
     clearSelection()
+    active3DCamPreset = "exterior"
+    viewer3d?.markCameraNeedsFrame()
     commitDoc(engine.preset(name), `Memuat preset '${name}'.`)
     fitToView()
   }
