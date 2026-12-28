@@ -419,10 +419,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Putar furnitur sambil menyeret (`R` +90° / `Shift+R` +15°) pada drag 3D, drag 2D, dan drag katalog aset, disertai *magnetic alignment guide* antar-furnitur (`snapAlignWithFurniture`) dan pratinjau **Zona Ayun Pintu** (`computeDoorSwingZones`) guna mencegah `ARCH001`.
 
 ### #064 — Milestone 21.2: Upgrade Paket Gambar Kerja PBG/IMB PDF ke 12 Lembar (RCP Plafon + Pola Lantai & Inventaris Interior)
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Lembar 11/12: **Denah Plafon (Reflected Ceiling Plan)** dengan garis *drop ceiling* 38cm, jalur *LED Cove* 3000K, elevasi plafon, dan titik *downlight*.
-  - [ ] Lembar 12/12: **Denah Pola & Finishing Lantai + Daftar Inventaris Aset Interior 1:1** per ruangan lintas lantai.
+  - [x] Lembar 11/12: **Denah Plafon (Reflected Ceiling Plan)** dengan garis *drop ceiling* 38cm, jalur *LED Cove* 3000K, elevasi plafon, dan titik *downlight* (`build_sheet11_rcp_stream`).
+  - [x] Lembar 12/12: **Denah Pola & Finishing Lantai + Daftar Inventaris Aset Interior 1:1** per ruangan lintas lantai (`build_sheet12_floor_interior_stream`), lulus uji ekstraksi `pkg/pdf` 12 halaman.
 
 ### #065 — Milestone 21.3: Estimasi RAB Paket Interior (BOQ Furnitur) & Material Finishing Baru (Vinyl SPC, Terrazzo, Travertine, Fluted)
 - **Status:** Planned

@@ -435,7 +435,7 @@ priv fn build_sheet1_stream(
     let head_title = if doc.studio_badge.is_empty() { "ORTHO BLUEPRINT" } else { doc.studio_badge.clone() }
     pdf_text(mut s, "F2", 10.5, sb_x + 36.0, top_y - 17.0, head_title)
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 6.8, sb_x + 36.0, top_y - 29.0, "ORTHO BLUEPRINT - LEMBAR 1/10")
+    pdf_text(mut s, "F1", 6.8, sb_x + 36.0, top_y - 29.0, "ORTHO BLUEPRINT - LEMBAR 1/12")
 
     // Project fields
     let cur_y = top_y - 54.0
@@ -504,7 +504,7 @@ priv fn build_sheet2_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 13.0, margin + 16.0, top_y - 20.0, "ORTHO - JADWAL PINTU/JENDELA & ESTIMASI RAB")
     s.push_str("0.72 0.78 0.86 rg\n")
-    pdf_text(mut s, "F1", 8.5, margin + 16.0, top_y - 34.0, "Proyek: ${doc.title}  |  Wilayah Harga: ${rab.zone_label}  |  Lembar 2/10")
+    pdf_text(mut s, "F1", 8.5, margin + 16.0, top_y - 34.0, "Proyek: ${doc.title}  |  Wilayah Harga: ${rab.zone_label}  |  Lembar 2/12")
 
     // Section 1: Jadwal Pintu & Jendela
     let y = top_y - 68.0
@@ -741,7 +741,7 @@ priv fn build_sheet3_mep_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 11.0, sb_x + 10.0, top_y - 17.0, "ORTHO MEP PLAN")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 6.8, sb_x + 10.0, top_y - 30.0, "LEMBAR 3/10 - DENAH KELISTRIKAN & PLUMBING")
+    pdf_text(mut s, "F1", 6.8, sb_x + 10.0, top_y - 30.0, "LEMBAR 3/12 - DENAH KELISTRIKAN & PLUMBING")
 
     let cy = top_y - 56.0
     s.push_str("0.06 0.08 0.12 rg\n")
@@ -915,7 +915,7 @@ priv fn build_sheet4_elevation_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 10.5, sb_x + 10.0, top_y - 17.0, "ORTHO ELEVATION")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 6.8, sb_x + 10.0, top_y - 30.0, "LEMBAR 4/10 - TAMPAK DEPAN & POT. A-A")
+    pdf_text(mut s, "F1", 6.8, sb_x + 10.0, top_y - 30.0, "LEMBAR 4/12 - TAMPAK DEPAN & POT. A-A")
 
     let cy = top_y - 58.0
     s.push_str("0.06 0.08 0.12 rg\n")
@@ -1093,7 +1093,7 @@ priv fn build_sheet5_foundation_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 10.5, sb_x + 10.0, top_y - 17.0, "ORTHO FOUNDATION")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 6.5, sb_x + 10.0, top_y - 30.0, "LEMBAR 6/10 - DENAH FONDASI, SLOOF & GRID AS")
+    pdf_text(mut s, "F1", 6.5, sb_x + 10.0, top_y - 30.0, "LEMBAR 6/12 - DENAH FONDASI, SLOOF & GRID AS")
 
     let cy = top_y - 58.0
     s.push_str("0.06 0.08 0.12 rg\n")
@@ -1166,7 +1166,7 @@ priv fn build_sheet5_elev4_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 10.0, sb_x + 9.0, top_y - 17.0, "ORTHO 4-SIDE ELEV")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 6.2, sb_x + 9.0, top_y - 30.0, "LEMBAR 5/10 - TAMPAK BELAKANG, SAMPING & B-B")
+    pdf_text(mut s, "F1", 6.2, sb_x + 9.0, top_y - 30.0, "LEMBAR 5/12 - TAMPAK BELAKANG, SAMPING & B-B")
 
     let cy = top_y - 58.0
     s.push_str("0.06 0.08 0.12 rg\n")
@@ -1335,7 +1335,7 @@ priv fn build_sheet7_roof_rebar_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 10.0, sb_x + 10.0, top_y - 17.0, "ORTHO ROOF & REBAR")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 6.2, sb_x + 10.0, top_y - 30.0, "LEMBAR 7/10 - RENCANA ATAP & PENULANGAN")
+    pdf_text(mut s, "F1", 6.2, sb_x + 10.0, top_y - 30.0, "LEMBAR 7/12 - RENCANA ATAP & PENULANGAN")
 
     let cy = top_y - 58.0
     s.push_str("0.06 0.08 0.12 rg\n")
@@ -1401,7 +1401,7 @@ priv fn build_sheet6_proposal_stream(
     let client = if doc.client_name.is_empty() { "-" } else { doc.client_name.clone() }
     let arch = if doc.architect_name.is_empty() { "Ortho Studio" } else { doc.architect_name.clone() }
     s.push_str("0.72 0.78 0.86 rg\n")
-    pdf_text(mut s, "F1", 8.0, margin + 42.0, top_y - 34.0, "Proyek: ${doc.title}  |  Klien: ${client}  |  Wilayah: ${rab.zone_label}  |  Lembar 8/10")
+    pdf_text(mut s, "F1", 8.0, margin + 42.0, top_y - 34.0, "Proyek: ${doc.title}  |  Klien: ${client}  |  Wilayah: ${rab.zone_label}  |  Lembar 8/12")
 
     // Row 1: 4 Executive KPI Cards
     let kpi_y = top_y - 106.0
@@ -1637,7 +1637,7 @@ priv fn build_sheet6_proposal_stream(
     pdf_text(mut s, "F2", 7.4, right_x + 10.0, sig_y + 9.0, "Nama: ${arch}   |   Tanggal: ____/____/20__")
 
     s.push_str("0.42 0.47 0.54 rg\n")
-    pdf_text(mut s, "F1", 6.4, left_x, margin + 8.0, "Dokumen proposal & paket gambar kerja PBG/IMB 10 lembar dihasilkan otomatis dari model Wall-Graph Ortho (Exact Decimal RAB).")
+    pdf_text(mut s, "F1", 6.4, left_x, margin + 8.0, "Dokumen proposal & paket gambar kerja PBG/IMB 12 lembar dihasilkan otomatis dari model Wall-Graph Ortho (Exact Decimal RAB).")
 
     std.bytes.Bytes.into_vec(move s)
 }
@@ -1785,7 +1785,7 @@ priv fn build_sheet9_siteplan_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 10.5, sb_x + 10.0, top_y - 17.0, "ORTHO SITE PLAN")
     s.push_str("0.65 0.72 0.80 rg\n")
-    pdf_text(mut s, "F1", 6.2, sb_x + 10.0, top_y - 30.0, "LEMBAR 9/10 - SITE PLAN, JALAN, GSB & DRAINASE")
+    pdf_text(mut s, "F1", 6.2, sb_x + 10.0, top_y - 30.0, "LEMBAR 9/12 - SITE PLAN, JALAN, GSB & DRAINASE")
 
     let cy = top_y - 58.0
     s.push_str("0.06 0.08 0.12 rg\n")
@@ -1851,7 +1851,7 @@ priv fn build_sheet10_details_bbs_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 11.8, margin + 16.0, top_y - 20.0, "ORTHO DETAIL & BBS - DETAIL KUSEN 1:20 & DAFTAR POTONG BESI 12M")
     s.push_str("0.72 0.78 0.86 rg\n")
-    pdf_text(mut s, "F1", 7.8, margin + 16.0, top_y - 33.0, "Proyek: ${doc.title}  |  Standar SNI 2847 / SNI 2052  |  Lembar 10/10")
+    pdf_text(mut s, "F1", 7.8, margin + 16.0, top_y - 33.0, "Proyek: ${doc.title}  |  Standar SNI 2847 / SNI 2052  |  Lembar 10/12")
 
     // Section 1: Top Half — 1:20 Door & Window Elevation Details (up to 5 types)
     let det_top = top_y - 58.0
@@ -1963,7 +1963,337 @@ priv fn build_sheet10_details_bbs_stream(
     std.bytes.Bytes.into_vec(move s)
 }
 
-/// Emit a complete 10-page PDF 1.7 PBG/IMB architectural blueprint & client proposal suite ("Paket Tukang")
+/// Helper for human-readable Indonesian floor SKU label in Sheet 12.
+priv fn floor_sku_label(sku: str) -> str {
+    if sku == "floor_parket_oak" { "Parket Kayu Oak" }
+    else if sku == "floor_keramik_km_30" || sku == "floor_keramik_30" { "Keramik 30x30 Anti-Slip" }
+    else if sku == "floor_keramik_40" { "Keramik 40x40" }
+    else if sku == "floor_teras_batu" { "Batu Alam Teras" }
+    else if sku == "floor_paving" { "Paving Block Carport" }
+    else if sku == "floor_rumput" { "Rumput Taman" }
+    else if sku == "floor_vinyl_spc" { "Vinyl SPC 5mm" }
+    else if sku == "floor_terrazzo" { "Terrazzo Cor" }
+    else if sku == "floor_travertine" { "Marmer Travertine" }
+    else if sku == "floor_void" { "Void / Bukaan Tangga" }
+    else { "Granit 60x60 Polished" }
+}
+
+/// Build Sheet 11 content stream: Reflected Ceiling Plan (RCP / Drop Ceiling 38cm + LED Cove 3000K + Downlights).
+priv fn build_sheet11_rcp_stream(
+    doc: ortho_core.PlanDoc,
+    rooms: [ortho_core.RoomFace],
+    pw_pt: f64,
+    ph_pt: f64,
+) -> Vec<u8> {
+    let s = std.bytes.Bytes.with_capacity(16_384)
+    let margin = 10.0 * MM_TO_PT
+    let sidebar_w = 68.0 * MM_TO_PT
+
+    s.push_str("0.07 0.09 0.15 RG 1.4 w\n")
+    pdf_rect(mut s, margin, margin, pw_pt - 2.0 * margin, ph_pt - 2.0 * margin, "S")
+    s.push_str("0.5 w\n")
+    pdf_rect(mut s, margin + 2.5, margin + 2.5, pw_pt - 2.0 * margin - 5.0, ph_pt - 2.0 * margin - 5.0, "S")
+
+    let vp_x0 = margin + 12.0
+    let vp_y0 = margin + 14.0
+    let vp_w = pw_pt - 2.0 * margin - sidebar_w - 22.0
+    let vp_h = ph_pt - 2.0 * margin - 28.0
+
+    let pad_mm = 900.0
+    let w_min_x = -pad_mm
+    let w_min_y = -pad_mm
+    let w_span_x = doc.lot_width_mm.to_f64() + 2.0 * pad_mm
+    let w_span_y = doc.lot_depth_mm.to_f64() + 2.0 * pad_mm
+    let pt_per_mm = std.num.min<f64>((vp_w - 16.0) / w_span_x, (vp_h - 24.0) / w_span_y)
+    let ox = vp_x0 + 8.0 + ((vp_w - 16.0) - w_span_x * pt_per_mm) * 0.5
+    let oy = vp_y0 + 6.0 + ((vp_h - 24.0) - w_span_y * pt_per_mm) * 0.5
+    let xf = PdfXform { ox, oy, w_min_x, w_min_y, pt_per_mm }
+
+    // 1. Interior ceiling fills, 38cm Drop Ceiling recessed trays, & 3000K LED Cove strips
+    let drop_rooms: u64 = 0
+    for r in rooms {
+        if r.is_exterior || r.floor_sku == "floor_void" || r.floor_sku == "floor_paving" || r.floor_sku == "floor_rumput" { continue }
+        if r.polygon.len() < 3 || r.area_mm2 < 2_500_000 { continue }
+        s.push_str("0.99 0.98 0.94 rg\n")
+        for i in 0..r.polygon.len() {
+            let p = r.polygon[i]
+            pdf_pt(mut s, xf.x(p.x.to_f64())); s.push_byte(' '); pdf_pt(mut s, xf.y(p.y.to_f64()))
+            if i == 0 { s.push_str(" m ") } else { s.push_str(" l ") }
+        }
+        s.push_str("h f\n")
+
+        let rx0 = r.polygon[0].x.to_f64(); let rx1 = rx0
+        let ry0 = r.polygon[0].y.to_f64(); let ry1 = ry0
+        for p in r.polygon {
+            let px = p.x.to_f64(); let py = p.y.to_f64()
+            if px < rx0 { rx0 = px }; if px > rx1 { rx1 = px }
+            if py < ry0 { ry0 = py }; if py > ry1 { ry1 = py }
+        }
+        let rw = rx1 - rx0
+        let rd = ry1 - ry0
+        let has_drop = r.area_mm2 >= 6_000_000 && rw >= 2200.0 && rd >= 2200.0 && r.area_mm2.to_f64() >= rw * rd * 0.78
+        if has_drop {
+            drop_rooms += 1
+            let ins = 465.0
+            let bx = xf.x(rx0 + ins)
+            let by = xf.y(ry0 + ins)
+            let bw = (rw - 2.0 * ins) * pt_per_mm
+            let bh = (rd - 2.0 * ins) * pt_per_mm
+            if bw > 10.0 && bh > 10.0 {
+                // Gypsum drop ceiling tray outline
+                s.push_str("0.18 0.22 0.28 RG 0.85 w [5 3] 0 d\n")
+                pdf_rect(mut s, bx, by, bw, bh, "S")
+                // Warm 3000K LED Cove strip outline tucked inside
+                s.push_str("0.74 0.36 0.04 RG 1.15 w [2.5 2] 0 d\n")
+                pdf_rect(mut s, bx + 2.5, by + 2.5, std.num.max<f64>(4.0, bw - 5.0), std.num.max<f64>(4.0, bh - 5.0), "S")
+                s.push_str("[] 0 d\n")
+            }
+        }
+        let cx = xf.x(r.centroid.x.to_f64())
+        let cy = xf.y(r.centroid.y.to_f64())
+        s.push_str("0.10 0.13 0.18 rg\n")
+        pdf_text(mut s, "F2", 6.4, cx - 22.0, cy + 3.0, r.name)
+        s.push_str("0.62 0.30 0.04 rg\n")
+        if has_drop {
+            pdf_text(mut s, "F1", 5.6, cx - 26.0, cy - 6.0, "DROP +2.91m / LED")
+        } else {
+            pdf_text(mut s, "F1", 5.6, cx - 18.0, cy - 6.0, "PLAFON +3.05m")
+        }
+    }
+
+    // 2. Structural wall outlines on top
+    let wpolys = ortho_geom.build_wall_polygons(doc)
+    for wp in wpolys {
+        if wp.corners.len() < 4 || wp.kind is .SiteBoundary { continue }
+        s.push_str("0.88 0.90 0.92 rg 0.12 0.15 0.20 RG 0.7 w\n")
+        for i in 0..wp.corners.len() {
+            let p = wp.corners[i]
+            pdf_pt(mut s, xf.x(p.x.to_f64())); s.push_byte(' '); pdf_pt(mut s, xf.y(p.y.to_f64()))
+            if i == 0 { s.push_str(" m ") } else { s.push_str(" l ") }
+        }
+        s.push_str("h B\n")
+    }
+
+    // 3. Recessed ceiling downlight crosshair markers from MEP LightPoints
+    let light_cnt: u64 = 0
+    for mn in doc.mep_nodes {
+        if mn.kind is .LightPoint {
+            light_cnt += 1
+            let lx = xf.x(mn.pos.x.to_f64())
+            let ly = xf.y(mn.pos.y.to_f64())
+            s.push_str("0.99 0.92 0.72 rg 0.76 0.38 0.04 RG 0.9 w\n")
+            pdf_rect(mut s, lx - 3.5, ly - 3.5, 7.0, 7.0, "B")
+            pdf_line(mut s, lx - 6.0, ly, lx + 6.0, ly)
+            pdf_line(mut s, lx, ly - 6.0, lx, ly + 6.0)
+            s.push_str("0.60 0.28 0.02 rg\n")
+            pdf_text(mut s, "F2", 5.4, lx + 5.0, ly + 2.5, "DL-${light_cnt}")
+        }
+    }
+
+    // 4. Right-hand RCP Title Block
+    let sb_x = pw_pt - margin - sidebar_w
+    let sb_y = margin + 2.5
+    let sb_h = ph_pt - 2.0 * margin - 5.0
+    s.push_str("0.97 0.98 0.99 rg 0.10 0.12 0.18 RG 0.9 w\n")
+    pdf_rect(mut s, sb_x, sb_y, sidebar_w - 2.5, sb_h, "B")
+
+    let top_y = sb_y + sb_h
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_rect(mut s, sb_x, top_y - 38.0, sidebar_w - 2.5, 38.0, "f")
+    s.push_str("1 1 1 rg\n")
+    pdf_text(mut s, "F2", 10.2, sb_x + 10.0, top_y - 17.0, "ORTHO RCP CEILING")
+    s.push_str("0.65 0.72 0.80 rg\n")
+    pdf_text(mut s, "F1", 6.1, sb_x + 10.0, top_y - 30.0, "LEMBAR 11/12 - DENAH PLAFON (RCP) & LED COVE")
+
+    let cy = top_y - 58.0
+    s.push_str("0.06 0.08 0.12 rg\n")
+    pdf_text(mut s, "F2", 8.2, sb_x + 10.0, cy, doc.title)
+    s.push_str("0.22 0.27 0.34 rg\n")
+    pdf_text(mut s, "F1", 7.5, sb_x + 10.0, cy - 18.0, "Lantai Aktif: ${doc.floor_name}")
+    pdf_text(mut s, "F1", 7.5, sb_x + 10.0, cy - 32.0, "Elevasi Plafon Utama: +3.05 m")
+    pdf_text(mut s, "F1", 7.5, sb_x + 10.0, cy - 46.0, "Elevasi Drop Ceiling: +2.91 m (Lebar 38cm)")
+    pdf_text(mut s, "F1", 7.5, sb_x + 10.0, cy - 60.0, "Ruang Drop + LED Cove: ${drop_rooms} ruang")
+    pdf_text(mut s, "F1", 7.5, sb_x + 10.0, cy - 74.0, "Titik Downlight LED: ${light_cnt} titik")
+
+    let ly = cy - 104.0
+    s.push_str("0.80 0.84 0.88 RG 0.5 w\n")
+    pdf_line(mut s, sb_x + 8.0, ly + 12.0, pw_pt - margin - 10.0, ly + 12.0)
+    s.push_str("0.06 0.08 0.12 rg\n")
+    pdf_text(mut s, "F2", 7.8, sb_x + 10.0, ly, "SPESIFIKASI PLAFON (RCP)")
+    s.push_str("0.22 0.27 0.34 rg\n")
+    pdf_text(mut s, "F1", 7.1, sb_x + 10.0, ly - 15.0, "- Papan Gypsum 9mm rangka hollow galvalum 2x4/4x4")
+    pdf_text(mut s, "F1", 7.1, sb_x + 10.0, ly - 28.0, "- Garis Putus Abu: Batas Drop Ceiling 38cm")
+    pdf_text(mut s, "F1", 7.1, sb_x + 10.0, ly - 41.0, "- Garis Putus Amber: Jalur LED Strip Cove 3000K")
+    pdf_text(mut s, "F1", 7.1, sb_x + 10.0, ly - 54.0, "- Simbol Silang Amber: Recessed Downlight 9W 3000K")
+    pdf_text(mut s, "F1", 7.1, sb_x + 10.0, ly - 67.0, "- Area Basah/KM: Kalsiboard 4.5mm tahan lembap")
+
+    std.bytes.Bytes.into_vec(move s)
+}
+
+/// Build Sheet 12 content stream: Floor Finishing Pattern Plan + Complete 1:1 Interior Asset Inventory.
+priv fn build_sheet12_floor_interior_stream(
+    doc: ortho_core.PlanDoc,
+    rooms: [ortho_core.RoomFace],
+    pw_pt: f64,
+    ph_pt: f64,
+) -> Vec<u8> {
+    let s = std.bytes.Bytes.with_capacity(18_432)
+    let margin = 10.0 * MM_TO_PT
+    let inner_w = pw_pt - 2.0 * margin
+    let top_y = ph_pt - margin
+
+    s.push_str("0.07 0.09 0.15 RG 1.4 w\n")
+    pdf_rect(mut s, margin, margin, inner_w, ph_pt - 2.0 * margin, "S")
+    s.push_str("0.5 w\n")
+    pdf_rect(mut s, margin + 2.5, margin + 2.5, inner_w - 5.0, ph_pt - 2.0 * margin - 5.0, "S")
+
+    // Top Header Banner
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_rect(mut s, margin + 2.5, top_y - 42.0, inner_w - 5.0, 39.5, "f")
+    s.push_str("1 1 1 rg\n")
+    pdf_text(mut s, "F2", 11.4, margin + 16.0, top_y - 20.0, "ORTHO FLOOR & INTERIOR - POLA FINISHING LANTAI & DAFTAR ASET 1:1")
+    s.push_str("0.72 0.78 0.86 rg\n")
+    pdf_text(mut s, "F1", 7.8, margin + 16.0, top_y - 33.0, "Proyek: ${doc.title}  |  Lantai Aktif: ${doc.floor_name}  |  Lembar 12/12")
+
+    // Left Half: Scaled Floor Finishing Pattern Plan
+    let left_x = margin + 14.0
+    let left_w = (inner_w - 38.0) * 0.50
+    let plan_y0 = margin + 16.0
+    let plan_h = ph_pt - 2.0 * margin - 68.0
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_text(mut s, "F2", 8.4, left_x, plan_y0 + plan_h - 6.0, "1. DENAH POLA & FINISHING LANTAI")
+
+    let pad_mm = 700.0
+    let w_span_x = doc.lot_width_mm.to_f64() + 2.0 * pad_mm
+    let w_span_y = doc.lot_depth_mm.to_f64() + 2.0 * pad_mm
+    let pt_per_mm = std.num.min<f64>((left_w - 12.0) / w_span_x, (plan_h - 24.0) / w_span_y)
+    let ox = left_x + 6.0 + ((left_w - 12.0) - w_span_x * pt_per_mm) * 0.5
+    let oy = plan_y0 + 6.0 + ((plan_h - 24.0) - w_span_y * pt_per_mm) * 0.5
+    let xf = PdfXform { ox, oy, w_min_x: -pad_mm, w_min_y: -pad_mm, pt_per_mm }
+
+    for i in 0..rooms.len() {
+        let r = rooms[i]
+        if r.polygon.len() < 3 { continue }
+        if r.floor_sku == "floor_parket_oak" || r.floor_sku == "floor_vinyl_spc" {
+            s.push_str("0.93 0.86 0.76 rg\n")
+        } else if r.floor_sku == "floor_keramik_km_30" || r.floor_sku == "floor_keramik_30" {
+            s.push_str("0.86 0.93 0.96 rg\n")
+        } else if r.floor_sku == "floor_rumput" {
+            s.push_str("0.86 0.94 0.84 rg\n")
+        } else if r.floor_sku == "floor_paving" || r.floor_sku == "floor_teras_batu" {
+            s.push_str("0.88 0.89 0.90 rg\n")
+        } else if r.floor_sku == "floor_terrazzo" || r.floor_sku == "floor_travertine" {
+            s.push_str("0.95 0.92 0.88 rg\n")
+        } else {
+            s.push_str("0.95 0.95 0.93 rg\n")
+        }
+        for pi in 0..r.polygon.len() {
+            let p = r.polygon[pi]
+            pdf_pt(mut s, xf.x(p.x.to_f64())); s.push_byte(' '); pdf_pt(mut s, xf.y(p.y.to_f64()))
+            if pi == 0 { s.push_str(" m ") } else { s.push_str(" l ") }
+        }
+        s.push_str("h f\n")
+        let cx = xf.x(r.centroid.x.to_f64())
+        let cy = xf.y(r.centroid.y.to_f64())
+        s.push_str("0.08 0.10 0.14 rg\n")
+        pdf_text(mut s, "F2", 6.2, cx - 14.0, cy + 2.0, "FL-${i + 1}")
+        s.push_str("0.28 0.32 0.38 rg\n")
+        pdf_text(mut s, "F1", 5.4, cx - 22.0, cy - 6.0, r.name)
+    }
+
+    let wpolys = ortho_geom.build_wall_polygons(doc)
+    for wp in wpolys {
+        if wp.corners.len() < 4 || wp.kind is .SiteBoundary { continue }
+        s.push_str("0.15 0.18 0.22 rg 0.06 0.08 0.12 RG 0.6 w\n")
+        for i in 0..wp.corners.len() {
+            let p = wp.corners[i]
+            pdf_pt(mut s, xf.x(p.x.to_f64())); s.push_byte(' '); pdf_pt(mut s, xf.y(p.y.to_f64()))
+            if i == 0 { s.push_str(" m ") } else { s.push_str(" l ") }
+        }
+        s.push_str("h B\n")
+    }
+
+    // Right Half: Schedule Tables (Floor Finishing + 1:1 Interior Asset Inventory)
+    let rx = left_x + left_w + 14.0
+    let rw_col = inner_w - left_w - 42.0
+    let y = plan_y0 + plan_h - 6.0
+
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_text(mut s, "F2", 8.4, rx, y, "2. JADWAL FINISHING LANTAI PER RUANG")
+    y -= 15.0
+    s.push_str("0.93 0.95 0.97 rg\n")
+    pdf_rect(mut s, rx, y - 3.5, rw_col, 14.0, "f")
+    s.push_str("0.08 0.10 0.15 rg\n")
+    pdf_text(mut s, "F2", 6.7, rx + 4.0, y + 0.5, "KODE")
+    pdf_text(mut s, "F2", 6.7, rx + 36.0, y + 0.5, "RUANG")
+    pdf_text(mut s, "F2", 6.7, rx + 132.0, y + 0.5, "MATERIAL LANTAI")
+    pdf_text(mut s, "F2", 6.7, rx + 245.0, y + 0.5, "LUAS")
+    pdf_text(mut s, "F2", 6.7, rx + 292.0, y + 0.5, "ELEV")
+    y -= 14.0
+
+    for i in 0..rooms.len() {
+        if i >= 9 || y < plan_y0 + 185.0 { break }
+        let r = rooms[i]
+        let m2_x100 = r.area_mm2 / 10_000
+        s.push_str("0.14 0.18 0.24 rg\n")
+        pdf_text(mut s, "F2", 6.5, rx + 4.0, y, "FL-${i + 1}")
+        pdf_text(mut s, "F1", 6.5, rx + 36.0, y, r.name)
+        pdf_text(mut s, "F1", 6.5, rx + 132.0, y, floor_sku_label(r.floor_sku))
+        pdf_text(mut s, "F1", 6.5, rx + 245.0, y, "${ortho_rab.format_x100(m2_x100)} m2")
+        let elev_sign = if r.elevation_mm >= 0 { "+" } else { "" }
+        pdf_text(mut s, "F1", 6.5, rx + 292.0, y, "${elev_sign}${format_mm_as_m(r.elevation_mm)}m")
+        s.push_str("0.88 0.90 0.92 RG 0.3 w\n")
+        pdf_line(mut s, rx, y - 3.0, rx + rw_col, y - 3.0)
+        y -= 12.5
+    }
+
+    // Section 3: 1:1 Interior Furniture & Asset Inventory across all floors
+    y -= 14.0
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_text(mut s, "F2", 8.4, rx, y, "3. INVENTARIS ASET INTERIOR & EKSTERIOR (SKALA 1:1)")
+    y -= 15.0
+    s.push_str("0.93 0.95 0.97 rg\n")
+    pdf_rect(mut s, rx, y - 3.5, rw_col, 14.0, "f")
+    s.push_str("0.08 0.10 0.15 rg\n")
+    pdf_text(mut s, "F2", 6.7, rx + 4.0, y + 0.5, "NO")
+    pdf_text(mut s, "F2", 6.7, rx + 26.0, y + 0.5, "NAMA ASET / PERABOTAN")
+    pdf_text(mut s, "F2", 6.7, rx + 188.0, y + 0.5, "DIMENSI (CM)")
+    pdf_text(mut s, "F2", 6.7, rx + 268.0, y + 0.5, "LANTAI")
+    y -= 14.0
+
+    let total_assets: u64 = 0
+    let floor_count = if doc.floors.len() > 1 { doc.floors.len() } else { 1 }
+    for fi in 0..floor_count {
+        let fl_doc = if doc.floors.len() > 1 {
+            if fi == doc.active_floor { doc.clone() } else { doc.doc_for_layer(doc.floors[fi]) }
+        } else {
+            doc.clone()
+        }
+        let fl_name = if doc.floors.len() > 1 { doc.floors[fi].name.clone() } else { doc.floor_name.clone() }
+        for f in fl_doc.fixtures {
+            total_assets += 1
+            if y < margin + 38.0 { continue }
+            s.push_str("0.14 0.18 0.24 rg\n")
+            pdf_text(mut s, "F2", 6.5, rx + 4.0, y, "${total_assets}")
+            pdf_text(mut s, "F1", 6.5, rx + 26.0, y, f.label)
+            pdf_text(mut s, "F1", 6.5, rx + 188.0, y, "${f.width_mm / 10} x ${f.depth_mm / 10} cm")
+            pdf_text(mut s, "F1", 6.5, rx + 268.0, y, fl_name)
+            s.push_str("0.88 0.90 0.92 RG 0.3 w\n")
+            pdf_line(mut s, rx, y - 3.0, rx + rw_col, y - 3.0)
+            y -= 11.8
+        }
+    }
+
+    // Bottom Summary Banner on Right Column
+    s.push_str("0.07 0.10 0.16 rg\n")
+    pdf_rect(mut s, rx, margin + 16.0, rw_col, 18.0, "f")
+    s.push_str("1 1 1 rg\n")
+    pdf_text(mut s, "F2", 7.6, rx + 8.0, margin + 22.0, "TOTAL RUANG: ${rooms.len()} RUANG   |   TOTAL ASET 1:1 TERPASANG: ${total_assets} UNIT")
+
+    std.bytes.Bytes.into_vec(move s)
+}
+
+/// Emit a complete 12-page PDF 1.7 PBG/IMB & Interior blueprint suite ("Paket Tukang")
 /// compressed with `FlateDecode` (`std.compress.deflate`).
 pub fn export_pdf(
     doc: ortho_core.PlanDoc,
@@ -1985,6 +2315,8 @@ pub fn export_pdf(
     let raw_s8 = build_sheet6_proposal_stream(doc, rooms, rab, pw, ph)
     let raw_s9 = build_sheet9_siteplan_stream(doc, rooms, pw, ph)
     let raw_s10 = build_sheet10_details_bbs_stream(doc, rab, pw, ph)
+    let raw_s11 = build_sheet11_rcp_stream(doc, rooms, pw, ph)
+    let raw_s12 = build_sheet12_floor_interior_stream(doc, rooms, pw, ph)
     let z1 = std.compress.deflate.deflate_zlib_level(raw_s1.view_of(), 6u8)
     let z2 = std.compress.deflate.deflate_zlib_level(raw_s2.view_of(), 6u8)
     let z3 = std.compress.deflate.deflate_zlib_level(raw_s3.view_of(), 6u8)
@@ -1995,8 +2327,10 @@ pub fn export_pdf(
     let z8 = std.compress.deflate.deflate_zlib_level(raw_s8.view_of(), 6u8)
     let z9 = std.compress.deflate.deflate_zlib_level(raw_s9.view_of(), 6u8)
     let z10 = std.compress.deflate.deflate_zlib_level(raw_s10.view_of(), 6u8)
+    let z11 = std.compress.deflate.deflate_zlib_level(raw_s11.view_of(), 6u8)
+    let z12 = std.compress.deflate.deflate_zlib_level(raw_s12.view_of(), 6u8)
 
-    let out = std.bytes.Bytes.with_capacity(z1.len() + z2.len() + z3.len() + z4.len() + z5.len() + z6.len() + z7.len() + z8.len() + z9.len() + z10.len() + 10240)
+    let out = std.bytes.Bytes.with_capacity(z1.len() + z2.len() + z3.len() + z4.len() + z5.len() + z6.len() + z7.len() + z8.len() + z9.len() + z10.len() + z11.len() + z12.len() + 12288)
     let offsets: Vec<u64> = []
     offsets.push(0) // obj 0 free
 
@@ -2008,9 +2342,9 @@ pub fn export_pdf(
     offsets.push(out.len())
     out.push_str("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
 
-    // Obj 2: Pages (10 sheets — Complete PBG/IMB Blueprint, Site Plan, 1:20 Details, BBS & Proposal)
+    // Obj 2: Pages (12 sheets — Complete PBG/IMB Blueprint, Site Plan, Details, BBS, RCP Ceiling & Floor/Interior)
     offsets.push(out.len())
-    out.push_str("2 0 obj\n<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R 11 0 R 13 0 R 15 0 R 17 0 R 19 0 R 21 0 R 23 0 R] /Count 10 >>\nendobj\n")
+    out.push_str("2 0 obj\n<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R 11 0 R 13 0 R 15 0 R 17 0 R 19 0 R 21 0 R 23 0 R 25 0 R 27 0 R] /Count 12 >>\nendobj\n")
 
     // Obj 3: Font F1 (Helvetica)
     offsets.push(out.len())
@@ -2118,6 +2452,26 @@ pub fn export_pdf(
     offsets.push(out.len())
     out.push_str("24 0 obj\n<< /Length ${z10.len()} /Filter /FlateDecode >>\nstream\n")
     out.push_bytes(z10.view_of())
+    out.push_str("\nendstream\nendobj\n")
+
+    // Obj 25-26: Page 11 (Reflected Ceiling Plan: Drop Ceiling 38cm + LED Cove 3000K + Downlights)
+    offsets.push(out.len())
+    out.push_str("25 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ")
+    pdf_pt(mut out, pw); out.push_byte(' '); pdf_pt(mut out, ph)
+    out.push_str("] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 26 0 R >>\nendobj\n")
+    offsets.push(out.len())
+    out.push_str("26 0 obj\n<< /Length ${z11.len()} /Filter /FlateDecode >>\nstream\n")
+    out.push_bytes(z11.view_of())
+    out.push_str("\nendstream\nendobj\n")
+
+    // Obj 27-28: Page 12 (Floor Finishing Pattern Plan & 1:1 Interior Asset Inventory)
+    offsets.push(out.len())
+    out.push_str("27 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ")
+    pdf_pt(mut out, pw); out.push_byte(' '); pdf_pt(mut out, ph)
+    out.push_str("] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 28 0 R >>\nendobj\n")
+    offsets.push(out.len())
+    out.push_str("28 0 obj\n<< /Length ${z12.len()} /Filter /FlateDecode >>\nstream\n")
+    out.push_bytes(z12.view_of())
     out.push_str("\nendstream\nendobj\n")
 
     // Classic xref table
