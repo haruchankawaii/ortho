@@ -2784,6 +2784,102 @@ body.present-mode #cad-canvas-3d {
   color: #FFFFFF;
 }
 
+/* 2D Contextual Right-Click CAD Menu (#096) */
+.ctx-menu-2d {
+  position: absolute;
+  z-index: 95;
+  min-width: 248px;
+  max-width: 288px;
+  background: var(--surface);
+  border: 1.5px solid var(--rule-strong);
+  padding: 6px;
+  box-shadow: 0 12px 28px rgba(17, 17, 17, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ctx-head {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  padding: 4px 8px 6px;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ctx-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  text-align: left;
+  border: none;
+  background: transparent;
+}
+.ctx-item:hover {
+  background: var(--paper);
+  color: var(--accent);
+}
+.ctx-item.danger {
+  color: var(--accent-fg);
+}
+.ctx-item.danger:hover {
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+.ctx-item-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ctx-item kbd {
+  font-size: 10px;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.ctx-div {
+  height: 1px;
+  background: var(--rule);
+  margin: 4px 0;
+}
+.ctx-pill-row {
+  display: flex;
+  gap: 4px;
+  padding: 3px 4px;
+}
+.ctx-pill {
+  flex: 1;
+  padding: 4px 6px;
+  font-size: 10px;
+  font-weight: 700;
+  border: 1px solid var(--rule);
+  background: var(--surface-alt);
+  color: var(--ink-soft);
+  text-align: center;
+}
+.ctx-pill:hover,
+.ctx-pill.active {
+  background: var(--ink);
+  color: var(--surface);
+  border-color: var(--ink);
+}
+.ctx-pill.demo.active,
+.ctx-pill.demo:hover {
+  background: var(--accent);
+  color: #FFFFFF;
+  border-color: var(--accent);
+}
+
 @media (max-width: 1560px) {
   .brand { padding: 0 10px; gap: 6px; }
   .ctrl-lbl { display: none; }

@@ -85,6 +85,7 @@ let zoom = 0.055
 
 // Drafting state & layers
 let tool: Tool = "select"
+let lastUsedDrawTool: Tool = "wall"
 let themeMode: "light" | "dark" = "light"
 let viewMode: "2d" | "elev" | "iso" | "3d" | "split" = "2d"
 let splitRatioPct = 52
@@ -2101,7 +2102,81 @@ function fitToView() {
   renderCanvas()
 }
 
+function runMultiAlignDistribute(mode: "left" | "centerX" | "right" | "top" | "centerY" | "bottom" | "distX" | "distY") {
+  type Movable = { kind: "fixture" | "column"; id: number; x: number; y: number }
+  const items: Movable[] = []
+  for (const fid of multiFixtures) {
+    const f = doc.fixtures.find(x => x.id === fid)
+    if (f) items.push({ kind: "fixture", id: fid, x: f.pos.x, y: f.pos.y })
+  }
+  for (const cid of multiColumns) {
+    const c = doc.columns.find(x => x.id === cid)
+    if (c) items.push({ kind: "column", id: cid, x: c.pos.x, y: c.pos.y })
+  }
+  if (items.length < 2) {
+    setFeedback("Pilih minimal 2 furnitur/kolom untuk meratakan (Align).", true)
+    return
+  }
+  if ((mode === "distX" || mode === "distY") && items.length < 3) {
+    setFeedback("Pilih minimal 3 furnitur/kolom untuk sebar merata (Distribute).", true)
+    return
+  }
+  const minX = Math.min(...items.map(i => i.x))
+  const maxX = Math.max(...items.map(i => i.x))
+  const minY = Math.min(...items.map(i => i.y))
+  const maxY = Math.max(...items.map(i => i.y))
+  const midX = Math.round((minX + maxX) * 0.5)
+  const midY = Math.round((minY + maxY) * 0.5)
+
+  const targets = new Map<string, { x: number; y: number }>()
+  if (mode === "distX") {
+    const sorted = [...items].sort((a, b) => a.x - b.x)
+    const step = (sorted[sorted.length - 1].x - sorted[0].x) / (sorted.length - 1)
+    sorted.forEach((it, idx) => targets.set(`${it.kind}:${it.id}`, { x: Math.round(sorted[0].x + idx * step), y: it.y }))
+  } else if (mode === "distY") {
+    const sorted = [...items].sort((a, b) => a.y - b.y)
+    const step = (sorted[sorted.length - 1].y - sorted[0].y) / (sorted.length - 1)
+    sorted.forEach((it, idx) => targets.set(`${it.kind}:${it.id}`, { x: it.x, y: Math.round(sorted[0].y + idx * step) }))
+  } else {
+    for (const it of items) {
+      let nx = it.x, ny = it.y
+      if (mode === "left") nx = minX
+      else if (mode === "centerX") nx = midX
+      else if (mode === "right") nx = maxX
+      else if (mode === "top") ny = maxY
+      else if (mode === "centerY") ny = midY
+      else if (mode === "bottom") ny = minY
+      targets.set(`${it.kind}:${it.id}`, { x: nx, y: ny })
+    }
+  }
+
+  let nextDoc = structuredClone(doc)
+  for (const it of items) {
+    const t = targets.get(`${it.kind}:${it.id}`)
+    if (!t) continue
+    if (it.kind === "fixture") {
+      const f = nextDoc.fixtures.find(x => x.id === it.id)
+      if (!f) continue
+      const r = engine.apply(nextDoc, { MoveFixture: { fixture_id: f.id, to: { x: t.x, y: t.y }, rot_deg: f.rot_deg } })
+      if (r.ok) nextDoc = normalizeDoc(r.doc)
+    } else {
+      const c = nextDoc.columns.find(x => x.id === it.id)
+      if (c) {
+        c.pos = { x: t.x, y: t.y }
+        nextDoc.rev += 1
+      }
+    }
+  }
+  const labels: Record<string, string> = {
+    left: "Rata Kiri", centerX: "Rata Tengah X", right: "Rata Kanan",
+    top: "Rata Atas", centerY: "Rata Tengah Y", bottom: "Rata Bawah",
+    distX: "Sebar Merata X", distY: "Sebar Merata Y",
+  }
+  commitDoc(nextDoc, `${labels[mode]} diterapkan ke ${items.length} elemen (bisa Undo Ctrl+Z).`)
+}
+
 function setTool(next: Tool) {
+  if (next !== "select") lastUsedDrawTool = next
   tool = next
   wallAnchor = null
   rectStart = null
@@ -4501,6 +4576,7 @@ function renderToolOptions() {
     const mc = multiCount()
     $("layer-vis-strip").classList.toggle("hidden", !is2DVisible() || mc > 0)
     if (mc > 0) {
+      const alignableCount = multiFixtures.size + multiColumns.size
       hint.textContent = `Multi-Select (${mc} elemen)`
       extra.innerHTML = `
         <span class="mono" style="font-weight:700;color:var(--accent)">${mc} SEL</span>
@@ -4510,6 +4586,16 @@ function renderToolOptions() {
         <button id="btn-multi-copy" type="button" class="btn-outline mono">Salin</button>
         <button id="btn-multi-rot" type="button" class="btn-outline mono">Putar 90°</button>
         <button id="btn-multi-arr" type="button" class="btn-outline mono">Array x3</button>
+        ${alignableCount >= 2 ? `
+          <button id="btn-align-l" type="button" class="btn-outline btn-with-ico mono" title="Ratakan Kiri (X Min)">${ico("alignLeft", 12)}<span>Kiri</span></button>
+          <button id="btn-align-cx" type="button" class="btn-outline btn-with-ico mono" title="Ratakan Tengah Horizontal">${ico("alignCenter", 12)}<span>Tengah</span></button>
+          <button id="btn-align-r" type="button" class="btn-outline btn-with-ico mono" title="Ratakan Kanan (X Maks)">${ico("alignRight", 12)}<span>Kanan</span></button>
+          <button id="btn-align-cy" type="button" class="btn-outline mono" title="Ratakan Sejajar Vertikal (Tengah Y)">Sejajar Y</button>
+          ${alignableCount >= 3 ? `
+            <button id="btn-dist-x" type="button" class="btn-outline btn-with-ico mono" title="Sebar Merata Horizontal">${ico("distribute", 12)}<span>Sebar X</span></button>
+            <button id="btn-dist-y" type="button" class="btn-outline mono" title="Sebar Merata Vertikal">Sebar Y</button>
+          ` : ""}
+        ` : ""}
         <button id="btn-multi-save-block" type="button" class="btn-outline mono" title="Simpan elemen terpilih sebagai Modul Kustom">Simpan Blok</button>
         <button id="btn-multi-del" type="button" class="btn-vermilion mono">Hapus</button>
         <button id="btn-multi-clr" type="button" class="btn-flat mono" title="Batalkan seleksi (Esc)">x</button>
@@ -4520,6 +4606,16 @@ function renderToolOptions() {
       $("btn-multi-copy").onclick = () => runMultiTransform("copy")
       $("btn-multi-rot").onclick = () => runMultiTransform("rotate", 90)
       $("btn-multi-arr").onclick = () => runMultiTransform("array", 0, 3)
+      if (alignableCount >= 2) {
+        $("btn-align-l").onclick = () => runMultiAlignDistribute("left")
+        $("btn-align-cx").onclick = () => runMultiAlignDistribute("centerX")
+        $("btn-align-r").onclick = () => runMultiAlignDistribute("right")
+        $("btn-align-cy").onclick = () => runMultiAlignDistribute("centerY")
+        if (alignableCount >= 3) {
+          $("btn-dist-x").onclick = () => runMultiAlignDistribute("distX")
+          $("btn-dist-y").onclick = () => runMultiAlignDistribute("distY")
+        }
+      }
       $("btn-multi-save-block").onclick = saveSelectionAsCustomBlock
       $("btn-multi-del").onclick = () => runMultiTransform("delete")
       $("btn-multi-clr").onclick = () => { clearSelection(); renderCanvas() }
@@ -8725,9 +8821,275 @@ function syncStatusChips() {
   if (cntEl) cntEl.textContent = `${activeCount}/12`
 }
 
+function closeContextMenu2D() {
+  document.getElementById("ctx-menu-2d")?.classList.add("hidden")
+}
+
 function closeAllPopovers() {
   document.querySelectorAll<HTMLElement>(".swiss-popover").forEach(p => p.classList.add("hidden"))
   document.querySelectorAll<HTMLElement>("[aria-expanded='true']").forEach(b => b.setAttribute("aria-expanded", "false"))
+  closeContextMenu2D()
+}
+
+function focus3DCameraOnRoom(rm: { id: number; name: string; polygon: PtMm[]; centroid: PtMm; elevation_mm?: number }) {
+  if (!is3DVisible()) setViewMode("split")
+  ensureViewer3dSynced(false)
+  if (!viewer3d || rm.polygon.length < 3) return
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
+  for (const p of rm.polygon) {
+    if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x
+    if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y
+  }
+  const baseZ = ((doc.floor_elevation_mm || 0) + (rm.elevation_mm || 0)) * 0.001
+  const ex = (x0 + Math.min(420, (x1 - x0) * 0.22)) * 0.001
+  const ez = -(y0 + Math.min(420, (y1 - y0) * 0.22)) * 0.001
+  const lx = rm.centroid.x * 0.001
+  const lz = -rm.centroid.y * 0.001
+  active3DCamPreset = `room:${rm.id}`
+  viewer3d.focusRoomInterior(ex, baseZ + 1.55, ez, lx, baseZ + 1.25, lz)
+  setFeedback(`Kamera 3D fokus ke '${rm.name}'.`)
+}
+
+function openContextMenu2D(clientX: number, clientY: number, wpt: PtMm) {
+  const menu = document.getElementById("ctx-menu-2d")
+  if (!menu) return
+  closeAllPopovers()
+
+  const hitOpId = hitTestOpening(wpt)
+  const hitCsId = hitOpId == null ? hitTestCustomSolid(wpt) : null
+  const hitFixId = hitOpId == null && hitCsId == null && showFurn ? hitTestFixture(wpt) : null
+  const hitWallId = hitOpId == null && hitCsId == null && hitFixId == null ? hitTestWall(wpt) : null
+  const hitRoom = hitOpId == null && hitCsId == null && hitFixId == null && hitWallId == null
+    ? snap.rooms.find(rm => pointInPoly(wpt, rm.polygon)) ?? null
+    : null
+
+  const actions = new Map<string, () => void>()
+  const item = (id: string, iconName: Parameters<typeof ico>[0], label: string, fn: () => void, kbd = "", danger = false) => {
+    actions.set(id, fn)
+    return `<button type="button" class="ctx-item${danger ? " danger" : ""}" role="menuitem" data-ctx-id="${id}"><span class="ctx-item-left">${ico(iconName, 13)}<span>${label}</span></span>${kbd ? `<kbd class="mono">${kbd}</kbd>` : ""}</button>`
+  }
+  const phaseRow = (targetKind: "wall" | "opening" | "custom_solid", entityId: number, curPhase: string) => {
+    const p = curPhase || "New"
+    actions.set("ph-new", () => runCmd({ SetEntityPhase: { target_kind: targetKind, entity_id: entityId, phase: "New" } }))
+    actions.set("ph-ex", () => runCmd({ SetEntityPhase: { target_kind: targetKind, entity_id: entityId, phase: "Existing" } }))
+    actions.set("ph-dm", () => runCmd({ SetEntityPhase: { target_kind: targetKind, entity_id: entityId, phase: "Demolish" } }))
+    return `<div class="ctx-div"></div><div class="ctx-pill-row mono" aria-label="Fase Renovasi">
+      <button type="button" class="ctx-pill ${p === "New" ? "active" : ""}" data-ctx-id="ph-new">Baru</button>
+      <button type="button" class="ctx-pill ${p === "Existing" ? "active" : ""}" data-ctx-id="ph-ex">Eksisting</button>
+      <button type="button" class="ctx-pill demo ${p === "Demolish" ? "active" : ""}" data-ctx-id="ph-dm">Bongkar</button>
+    </div>`
+  }
+
+  let html = ""
+  if (hitOpId != null) {
+    const op = doc.openings.find(o => o.id === hitOpId)
+    if (!op) return
+    clearMultiSelection()
+    selectEntity("opening", hitOpId, false)
+    const k = op.kind as any
+    const canFlip = Boolean(k && (k.DoorSingle || k.DoorDouble || k.DoorPivot))
+    html += `<div class="ctx-head mono">BUKAAN · ${op.code || `#${op.id}`} (${Math.round(op.width_mm / 10)}x${Math.round(op.height_mm / 10)} cm)</div>`
+    if (canFlip) {
+      html += item("op-flip", "flip", "Balik Arah Ayun (Flip)", () => {
+        let nextKind: any = op.kind
+        if (k.DoorSingle) nextKind = { DoorSingle: { swing_left: !k.DoorSingle.swing_left, swing_out: !k.DoorSingle.swing_out } }
+        else if (k.DoorDouble) nextKind = { DoorDouble: { swing_out: !k.DoorDouble.swing_out } }
+        else if (k.DoorPivot) nextKind = { DoorPivot: { swing_out: !k.DoorPivot.swing_out } }
+        runCmd({ UpdateOpening: { opening_id: op.id, offset_mm: op.offset_mm, width_mm: op.width_mm, height_mm: op.height_mm, kind: nextKind } })
+      }, "R")
+    }
+    html += item("op-arch", "window", op.arch_top ? "Nonaktifkan Arch Top" : "Aktifkan Arch Top (Lengkung)", () => {
+      runCmd({ SetOpeningArchTop: { opening_id: op.id, arch_top: !op.arch_top } })
+    })
+    html += item("op-edit", "info", "Edit Ukuran & Jenis Bukaan", () => {
+      selectEntity("opening", op.id, true)
+    })
+    html += phaseRow("opening", op.id, op.phase || "New")
+    html += `<div class="ctx-div"></div>`
+    html += item("op-del", "trash", "Hapus Bukaan", () => {
+      selectedOpeningId = null
+      runCmd({ DeleteOpening: { opening_id: op.id } })
+    }, "Del", true)
+  } else if (hitCsId != null) {
+    const cs = (doc.custom_solids || []).find(s => s.id === hitCsId)
+    if (!cs) return
+    clearMultiSelection()
+    selectEntity("custom_solid", hitCsId, false)
+    html += `<div class="ctx-head mono">CUSTOM 3D · ${cs.label}</div>`
+    const rotCs = (delta: number) => {
+      const nextRot = ((cs.rot_deg + delta) % 360 + 360) % 360
+      runCmd({ UpdateCustomSolid: { solid_id: cs.id, label: cs.label, kind: cs.kind, pos: cs.pos, z_mm: cs.z_mm, width_mm: cs.width_mm, depth_mm: cs.depth_mm, height_mm: cs.height_mm, rot_deg: nextRot, material: cs.material, color_rgb: cs.color_rgb } })
+    }
+    html += item("cs-rot90", "rotate", "Putar +90°", () => rotCs(90), "R")
+    html += item("cs-rot45", "rotate", "Putar +45°", () => rotCs(45))
+    html += item("cs-dup", "copy", "Duplikat (+60 cm)", () => {
+      runCmd({ PlaceCustomSolid: { label: cs.label, kind: cs.kind, pos: { x: cs.pos.x + 600, y: cs.pos.y }, z_mm: cs.z_mm, width_mm: cs.width_mm, depth_mm: cs.depth_mm, height_mm: cs.height_mm, rot_deg: cs.rot_deg, material: cs.material, color_rgb: cs.color_rgb } })
+    })
+    html += item("cs-edit", "info", "Edit Properti Custom 3D", () => selectEntity("custom_solid", cs.id, true))
+    html += phaseRow("custom_solid", cs.id, cs.phase || "New")
+    html += `<div class="ctx-div"></div>`
+    html += item("cs-del", "trash", "Hapus Objek Custom", () => {
+      selectedCustomSolidId = null
+      runCmd({ DeleteCustomSolid: { solid_id: cs.id } })
+    }, "Del", true)
+  } else if (hitFixId != null) {
+    const f = doc.fixtures.find(x => x.id === hitFixId)
+    if (!f) return
+    clearMultiSelection()
+    selectEntity("fixture", hitFixId, false)
+    const cat = resolveCatalogForFixture(f, assetCatalog)
+    const eff = effectiveFootprintMm(f, cat)
+    const rotFix = (delta: number) => {
+      const nRot = ((f.rot_deg + delta) % 360 + 360) % 360
+      const chk = checkInteriorPlacement(doc, assetCatalog, {
+        x_mm: f.pos.x, y_mm: f.pos.y, width_mm: eff.width_mm, depth_mm: eff.depth_mm,
+        height_mm: cat?.height_mm || 1000, mount_z_mm: cat?.mount_z_mm || 0, rot_deg: nRot,
+        mount: cat?.mount ?? "floor", label: f.label || f.kind, fixtureId: f.id,
+      }, f.id)
+      if (!chk.ok) {
+        setFeedback(`AREA MERAH: Tidak bisa putar, bertabrakan dengan ${chk.collidedLabel}.`, true)
+        return
+      }
+      runCmd({ MoveFixture: { fixture_id: f.id, to: f.pos, rot_deg: nRot } })
+    }
+    html += `<div class="ctx-head mono">ASET 1:1 · ${f.label || f.kind}</div>`
+    html += item("fx-r90", "rotate", "Putar +90°", () => rotFix(90), "R")
+    html += item("fx-r45", "rotate", "Putar +45°", () => rotFix(45))
+    html += item("fx-dup", "copy", "Duplikat di Ruang Kosong", () => {
+      const stepX = Math.max(600, eff.width_mm + 120)
+      const stepY = Math.max(600, eff.depth_mm + 120)
+      const candidates: PtMm[] = [
+        { x: f.pos.x + stepX, y: f.pos.y }, { x: f.pos.x - stepX, y: f.pos.y },
+        { x: f.pos.x, y: f.pos.y + stepY }, { x: f.pos.x, y: f.pos.y - stepY },
+      ]
+      let chosen: PtMm | null = null
+      for (const cPos of candidates) {
+        const chk = checkInteriorPlacement(doc, assetCatalog, {
+          x_mm: cPos.x, y_mm: cPos.y, width_mm: eff.width_mm, depth_mm: eff.depth_mm,
+          height_mm: cat?.height_mm || 1000, mount_z_mm: cat?.mount_z_mm || 0, rot_deg: f.rot_deg,
+          mount: cat?.mount ?? "floor", label: f.label || f.kind,
+        })
+        if (chk.ok) { chosen = cPos; break }
+      }
+      if (!chosen) { setFeedback("AREA MERAH: Tidak ada ruang kosong di sekitar untuk duplikasi.", true); return }
+      const prevMax = doc.fixtures.reduce((m, x) => Math.max(m, x.id), 0)
+      const r = engine.apply(doc, { PlaceFixture: { pos: chosen, width_mm: f.width_mm, depth_mm: f.depth_mm, rot_deg: f.rot_deg, label: f.label, kind: f.kind } })
+      if (!r.ok) return
+      let nd = normalizeDoc(r.doc)
+      if (f.asset_id) {
+        const added = nd.fixtures.find(x => x.id > prevMax)
+        if (added) {
+          const ar = engine.apply(nd, { SetFixtureAsset: { fixture_id: added.id, asset_id: f.asset_id } })
+          if (ar.ok) nd = normalizeDoc(ar.doc)
+        }
+      }
+      commitDoc(nd, `AREA HIJAU: '${f.label || f.kind}' diduplikasi 1:1.`)
+    })
+    html += item("fx-edit", "info", "Edit Properti Aset", () => selectEntity("fixture", f.id, true))
+    html += `<div class="ctx-div"></div>`
+    html += item("fx-del", "trash", "Hapus Objek", () => {
+      selectedFixtureId = null
+      runCmd({ DeleteFixture: { fixture_id: f.id } })
+    }, "Del", true)
+  } else if (hitWallId != null) {
+    const w = doc.walls.find(x => x.id === hitWallId)
+    if (!w) return
+    clearMultiSelection()
+    selectEntity("wall", hitWallId, false)
+    const va = doc.vertices.find(v => v.id === w.a)
+    const vb = doc.vertices.find(v => v.id === w.b)
+    const wLen = va && vb ? Math.hypot(vb.pos.x - va.pos.x, vb.pos.y - va.pos.y) : 1000
+    const placeOnWall = (widthMm: number, heightMm: number, kindObj: any) => {
+      if (!va || !vb || wLen < widthMm + 120) {
+        setFeedback(`Dinding terlalu pendek (${Math.round(wLen / 10)} cm) untuk bukaan ${Math.round(widthMm / 10)} cm.`, true)
+        return
+      }
+      const dx = vb.pos.x - va.pos.x, dy = vb.pos.y - va.pos.y
+      const t = Math.max(0, Math.min(1, ((wpt.x - va.pos.x) * dx + (wpt.y - va.pos.y) * dy) / (wLen * wLen)))
+      const rawOff = Math.round(t * wLen - widthMm * 0.5)
+      const offsetMm = Math.max(80, Math.min(Math.round(wLen - widthMm - 80), Math.round(rawOff / 50) * 50))
+      runCmd({ PlaceOpening: { wall_id: w.id, offset_mm: offsetMm, width_mm: widthMm, height_mm: heightMm, kind: kindObj } })
+    }
+    html += `<div class="ctx-head mono">DINDING #${w.id} · ${(wLen / 1000).toFixed(2)} m</div>`
+    html += item("w-len", "layerDim", "Ubah Panjang Presisi (cm)", () => {
+      const mScreen = va && vb ? worldToScreen({ x: (va.pos.x + vb.pos.x) * 0.5, y: (va.pos.y + vb.pos.y) * 0.5 }) : { x: 300, y: 200 }
+      openDimInlineEditor({ wallId: w.id, lenMm: Math.round(wLen), cx: mScreen.x, cy: mScreen.y, hw: 26, hh: 10 })
+    })
+    html += `<div class="ctx-div"></div>`
+    html += item("w-door", "door", "Pasang Pintu Tunggal (90 cm)", () => placeOnWall(900, 2100, { DoorSingle: { swing_left: false, swing_out: false } }), "D")
+    html += item("w-win", "window", "Pasang Jendela Kaca (120 cm)", () => placeOnWall(1200, 1200, { Window: { sill_mm: 900 } }), "J")
+    html += item("w-bifold", "door", "Pasang Pintu Lipat Taman (240 cm)", () => placeOnWall(2400, 2150, "DoorBifold"))
+    html += item("w-pivot", "door", "Pasang Pintu Pivot Utama (150 cm)", () => placeOnWall(1500, 2200, { DoorPivot: { swing_out: false } }))
+    html += `<div class="ctx-div"></div>`
+    html += item("w-offs", "offset", "Offset Dinding Sejajar", () => {
+      setTool("offset")
+      offsetSourceWallId = w.id
+      renderToolOptions()
+      setFeedback(`Offset Dinding #${w.id}: klik sisi tujuan di kanvas 2D.`)
+    }, "O")
+    html += item("w-edit", "brush3d", "Ganti Material & Cat Dinding", () => selectEntity("wall", w.id, true))
+    html += phaseRow("wall", w.id, w.phase || "New")
+    html += `<div class="ctx-div"></div>`
+    html += item("w-del", "trash", "Hapus Dinding", () => {
+      selectedWallId = null
+      runCmd({ DeleteWall: { wall_id: w.id } })
+    }, "Del", true)
+  } else if (hitRoom) {
+    clearMultiSelection()
+    selectEntity("room", hitRoom.id, false)
+    html += `<div class="ctx-head mono">RUANG · ${hitRoom.name} (${(hitRoom.area_mm2 / 1e6).toFixed(2)} m2)</div>`
+    html += item("rm-edit", "info", "Edit Nama & Material Lantai", () => selectEntity("room", hitRoom.id, true))
+    html += item("rm-furn", "interior", "Isi Ruang Otomatis (Auto-Furnish 1:1)", () => runAutoFurnishForRoom(hitRoom))
+    html += item("rm-3d", "view3d", "Fokus Kamera 3D ke Ruang Ini", () => focus3DCameraOnRoom(hitRoom))
+    html += item("rm-pin", "pin", "Tambah Pin Review di Titik Ini", () => {
+      pendingPinPos = { ...wpt }
+      $("pin-pop-coords").textContent = `PIN REVIEW #${reviewPins.length + 1} · X:${(wpt.x / 10).toFixed(0)} Y:${(wpt.y / 10).toFixed(0)} cm`
+      const authEl = $<HTMLInputElement>("pin-author")
+      if (!authEl.value.trim()) authEl.value = readOnlyShareMode ? "Klien" : "Arsitek"
+      const txtEl = $<HTMLInputElement>("pin-text")
+      txtEl.value = ""
+      $("review-pin-popover").classList.remove("hidden")
+      setTimeout(() => txtEl.focus(), 10)
+    })
+  } else {
+    html += `<div class="ctx-head mono">KANVAS 2D · ${(wpt.x / 1000).toFixed(2)}, ${(wpt.y / 1000).toFixed(2)} m</div>`
+    html += item("cv-fit", "fit", "Pas ke Layar (Fit View)", () => fitToView(), "Z")
+    html += item("cv-rep", "refresh", `Ulangi Alat (${lastUsedDrawTool.toUpperCase()})`, () => setTool(lastUsedDrawTool))
+    html += item("cv-undo", "undo", "Undo", () => doUndo(), "Ctrl+Z")
+    html += item("cv-redo", "redo", "Redo", () => doRedo(), "Ctrl+Y")
+    html += `<div class="ctx-div"></div>`
+    html += item("cv-wall", "housePlan", "Gambar Dinding Berantai", () => setTool("wall"), "W")
+    html += item("cv-rect", "autoGrid", "Buat Ruang Persegi (REC)", () => setTool("rect"), "B")
+    html += item("cv-col", "layerCol", "Auto-Pasang Kolom Struktur", () => runCmd({ AutoPlaceColumns: { kind: columnKind, max_span_mm: 3500 } }))
+    actions.set("tg-grid", () => { showGrid = !showGrid; syncStatusChips(); renderCanvas() })
+    actions.set("tg-ortho", () => { orthoLock = !orthoLock; if (orthoLock) polarLock = false; syncStatusChips() })
+    actions.set("tg-osnap", () => { osnapEnabled = !osnapEnabled; syncStatusChips() })
+    html += `<div class="ctx-div"></div><div class="ctx-pill-row mono" aria-label="Toggle cepat">
+      <button type="button" class="ctx-pill ${showGrid ? "active" : ""}" data-ctx-id="tg-grid">Grid</button>
+      <button type="button" class="ctx-pill ${orthoLock ? "active" : ""}" data-ctx-id="tg-ortho">Ortho</button>
+      <button type="button" class="ctx-pill ${osnapEnabled ? "active" : ""}" data-ctx-id="tg-osnap">Osnap</button>
+    </div>`
+  }
+
+  menu.innerHTML = html
+  menu.classList.remove("hidden")
+  const wrap = menu.parentElement
+  const wr = wrap ? wrap.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }
+  const mw = menu.offsetWidth || 256
+  const mh = menu.offsetHeight || 220
+  const left = Math.max(8, Math.min(wr.width - mw - 8, clientX - wr.left))
+  const top = Math.max(8, Math.min(wr.height - mh - 8, clientY - wr.top))
+  menu.style.left = `${left}px`
+  menu.style.top = `${top}px`
+
+  menu.querySelectorAll<HTMLButtonElement>("[data-ctx-id]").forEach(btn => {
+    btn.onclick = ev => {
+      ev.stopPropagation()
+      const fn = actions.get(btn.dataset.ctxId || "")
+      closeContextMenu2D()
+      fn?.()
+    }
+  })
 }
 
 function bindEvents() {
@@ -8737,7 +9099,7 @@ function bindEvents() {
   })
   document.addEventListener("click", e => {
     const tgt = e.target as HTMLElement | null
-    if (!tgt?.closest(".popover-anchor")) closeAllPopovers()
+    if (!tgt?.closest(".popover-anchor") && !tgt?.closest("#ctx-menu-2d")) closeAllPopovers()
   })
   const wirePopover = (btnId: string, popId: string, autoCloseOnItem = true) => {
     const btn = document.getElementById(btnId)
@@ -8764,19 +9126,30 @@ function bindEvents() {
 
   canvas.addEventListener("contextmenu", e => {
     e.preventDefault()
-    // If the user just dragged with right-click to pan the 2D/ISO camera, do not reset tools!
+    // If the user just dragged with right-click to pan the 2D/ISO camera, do not open menu or reset tools!
     if (performance.now() - lastRightDragPanMs < 260) return
+    if (viewMode === "iso" || viewMode === "elev") return
+    // Fast AutoCAD cancel when mid-chain drawing
     if (tool === "wall" && wallAnchor) {
       wallAnchor = null
       setFeedback("Rantai dinding selesai.")
       renderCanvas()
-    } else if (offsetSourceWallId != null) {
+      return
+    }
+    if (rectStart != null || offsetSourceWallId != null || dimStart != null || measureStart != null || mepRunStart != null) {
+      rectStart = null
       offsetSourceWallId = null
+      dimStart = null
+      measureStart = null
+      mepRunStart = null
       renderToolOptions()
       renderCanvas()
-    } else {
-      setTool("select")
+      setFeedback("Aksi gambar dibatalkan.")
+      return
     }
+    const r = canvas.getBoundingClientRect()
+    const wpt = screenToWorld(e.clientX - r.left, e.clientY - r.top)
+    openContextMenu2D(e.clientX, e.clientY, wpt)
   })
 
   // Block browser middle-click autoscroll on canvas at capture phase (Windows Chrome/Edge/WebView)
@@ -8792,6 +9165,7 @@ function bindEvents() {
   let touchPinchState: { mx: number; my: number; dist: number } | null = null
 
   const startCanvasPan = (clientX: number, clientY: number, button: number, pointerId: number | null = null) => {
+    closeContextMenu2D()
     panning = true
     panButton = button
     panMovedPx = 0
@@ -9873,7 +10247,7 @@ function bindEvents() {
         closeDownloadModal(true)
         return
       }
-      if (document.querySelector(".swiss-popover:not(.hidden)")) {
+      if (document.querySelector(".swiss-popover:not(.hidden)") || document.querySelector("#ctx-menu-2d:not(.hidden)")) {
         closeAllPopovers()
         return
       }

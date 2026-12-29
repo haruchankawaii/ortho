@@ -635,6 +635,35 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 
 ---
 
+## Roadmap Fase 29 (Workflow CAD Pro, Tangga/Balkon 3D Dinamis, Auto-Furnish Pro & Blueprint Pro)
+
+### #096 - Milestone 29.1: Menu Klik Kanan Kontekstual 2D (`#ctx-menu-2d`) + Multi-Select Align & Distribute
+- **Status:** Done
+- **Target:**
+  - [x] Menu Klik Kanan Kontekstual 2D (`#ctx-menu-2d`) berikon *Ortho Drafting Glyphs* yang menyesuaikan target di bawah kursor: **Dinding** (ubah panjang presisi, pasang pintu/jendela/lipat/pivot tepat di titik klik, offset sejajar, ganti material, fase renovasi, hapus), **Bukaan** (balik ayun, toggle Arch Top, fase renovasi, hapus), **Furnitur / Custom 3D** (putar +90°/+45°, duplikat di Area Hijau, properti, hapus), **Ruangan** (edit ruang, Auto-Furnish 1:1, fokus kamera 3D ke ruang ini, tambah Pin Review), dan **Area Kosong** (Fit View, ulangi alat terakhir, Undo/Redo, Auto-Kolom, toggle Grid/Ortho/Osnap), sementara klik kanan tahan tetap menggeser kamera 2D.
+  - [x] Alat **Ratakan (`Align`: Kiri / Tengah-X / Kanan / Atas / Tengah-Y / Bawah)** & **Sebar Merata (`Distribute X / Y`)** saat memilih 2+ furnitur/kolom di `Multi-Select`.
+
+### #097 - Milestone 29.2: Engine Tangga 3D Dinamis (3 Gaya Arsitektur) + Railing Miring & Nomor Anak Tangga 2D/Blueprint
+- **Status:** Planned
+- **Target:**
+  - [ ] Tambah 3 gaya tangga arsitektur pada model (`stair_style`: `concrete` Beton Minimalis, `floating` Kayu Melayang, `industrial` Baja + Kayu Industrial) di kernel Blood (`model.blood`, `cmd.blood`, `graph_ops.blood`) + `mesh3d.blood` lengkap dengan railing kaca/besi menyusuri kemiringan anak tangga secara otomatis.
+  - [ ] Simbol tangga 2D & Blueprint (`BP-01`) dilengkapi garis potong diagonal, nomor anak tangga, dan panah arah **`NAIK`** yang jelas.
+
+### #098 - Milestone 29.3: Auto-Furnish Pro 1-Klik Berbasis Tema (50 Aset 1:1 GLB) + Isi Seluruh Rumah
+- **Status:** Planned
+- **Target:**
+  - [ ] Upgrade `autoFurnishRoom` (`web/assets_catalog.ts`) dengan 4 gaya interior (**Japandi**, **Tropis Modern**, **Industrial**, **Keluarga Lengkap**) memanfaatkan 50 aset 1:1 GLB (termasuk `sofa_l_shape`, `tv_wall_panel`, `kitchen_l_set`, `kitchen_island`, `bunk_bed`, `study_desk_shelf`, `bathtub_freestanding`, `foyer_shoe_bench`, `fish_pond_koi`, `pergola_louvre_alu`, `tree_frangipani`) dengan proteksi Area Hijau & bebas jalur ayun pintu.
+  - [ ] Tambah tombol **Isi Seluruh Rumah (1-Klik)** di tab `Aset` / `Info` beserta pemilih gaya interior.
+
+### #099 - Milestone 29.4: Penyempurnaan Lanjutan Blueprint 2D & 3D (Selesaikan Backlog `#091`) + Verifikasi Penuh
+- **Status:** Planned
+- **Target:**
+  - [ ] **Overlay Label Dimensi, Elevasi (`-0.82`, `±0.00`, `+3.00`), & Gelembung Grid As (`A-B-C` / `1-2-3`) terproyeksi tajam** di atas Viewport 3D Blueprint WebGL2.
+  - [ ] **Pemilih Cetak Multi-Lantai** di `Blueprint Studio` (`Semua Lantai` vs `Lantai Aktif`) + rantai dimensi luar 3-lapis lebih presisi pada `BP-01`.
+  - [ ] Verifikasi penuh (`blood check --all-errors`, `blood lint`, `blood test`, live browser E2E, WCAG AA, & 4-Block Antislop Delivery Gate) + pembaruan `README.md`.
+
+---
+
 ## Backlog Polish & Penyempurnaan Masa Depan
 
 ### #091 - Backlog Masa Depan: Penyempurnaan Lanjutan Blueprint 2D & 3D (ISO 128 / 5456 / DED)
