@@ -40,10 +40,11 @@
   </g>
 
   <!-- Swiss Typographic Masthead -->
-  <text x="248" y="88" font-family="'IBM Plex Mono', 'SFMono-Regular', Consolas, monospace" font-size="13" font-weight="700" letter-spacing="2.4" fill="#E63312">LOCAL-FIRST ARCHITECTURAL CAD &amp; BIM STUDIO</text>
-  <text x="244" y="162" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="78" font-weight="800" letter-spacing="6" fill="#111111">ORTHO</text>
-  <text x="248" y="198" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="17" font-weight="500" fill="#3A3A36">2D Drafting, 3D PBR 60 FPS, Live SNI RAB, Real-Time Audits &amp; 7-Sheet Blueprint DED</text>
-  <text x="248" y="224" font-family="'IBM Plex Mono', 'SFMono-Regular', Consolas, monospace" font-size="12.5" font-weight="600" fill="#5A5A54">100% Blood v0.0.26 Kernel (WebAssembly)  |  WebGL2 PBR  |  50 1:1 GLB Assets  |  MCP v5.0</text>
+  <text x="248" y="80" font-family="'IBM Plex Mono', 'SFMono-Regular', Consolas, monospace" font-size="12" font-weight="700" letter-spacing="2" fill="#E63312">LOCAL-FIRST ARCHITECTURAL CAD &amp; BIM STUDIO</text>
+  <text x="244" y="150" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="76" font-weight="800" letter-spacing="6" fill="#111111">ORTHO</text>
+  <text x="248" y="185" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15.5" font-weight="500" fill="#2A2A27">2D Drafting, 3D PBR 60 FPS &amp; Live SNI RAB</text>
+  <text x="248" y="208" font-family="'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif" font-size="15.5" font-weight="500" fill="#4A4A44">Real-Time Audits, 7-Sheet Blueprint DED &amp; MCP v5.0</text>
+  <text x="248" y="234" font-family="'IBM Plex Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="600" letter-spacing="0.4" fill="#63635C">BLOOD 0.0.26 WASM  |  WEBGL2 PBR  |  50 GLB 1:1</text>
 
   <!-- Bottom Technical Spec Strip -->
   <g font-family="'IBM Plex Mono', 'SFMono-Regular', Consolas, monospace" font-size="11.5" font-weight="700" fill="#111111">
