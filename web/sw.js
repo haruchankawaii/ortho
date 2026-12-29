@@ -1,8 +1,8 @@
-/* Ortho Offline-First Service Worker (v4.6.0)
+/* Ortho Offline-First Service Worker (v5.0.1)
  * Strategy: Network-first with cache fallback & background cache refresh
  * so online sessions always get fresh builds while offline sessions run 100% locally via Blood Wasm.
  */
-const CACHE_NAME = "ortho-v4.6.0"
+const CACHE_NAME = "ortho-v5.0.1"
 const PRECACHE_URLS = [
   "/",
   "/index.html",

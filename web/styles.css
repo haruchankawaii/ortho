@@ -717,6 +717,9 @@ button:active { transform: translateY(0.5px); }
   min-height: 0;
   display: block;
   cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 #cad-canvas-3d { cursor: grab; }
 #cad-canvas-3d:active { cursor: grabbing; }

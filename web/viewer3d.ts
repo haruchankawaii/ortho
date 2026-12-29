@@ -1883,7 +1883,11 @@ export class OrthoViewer3D {
 
   private bindInput() {
     this.canvas.addEventListener("contextmenu", e => e.preventDefault())
+    this.canvas.addEventListener("auxclick", e => {
+      if (e.button === 1) e.preventDefault()
+    })
     this.canvas.addEventListener("mousedown", e => {
+      if (e.button === 1 || e.button === 2) e.preventDefault()
       this.stopFlyTour()
       this.downMouse = { x: e.clientX, y: e.clientY }
       this.lastMouse = { x: e.clientX, y: e.clientY }

@@ -777,6 +777,10 @@ let multiDxCm = 100
 let multiDyCm = 0
 let panning = false
 let panLast = { x: 0, y: 0 }
+let panPointerId: number | null = null
+let panButton = -1
+let panMovedPx = 0
+let lastRightDragPanMs = 0
 let spaceHeld = false
 
 // Image Tracing Reference Underlay (2-point millimeter scale calibration)
@@ -8760,6 +8764,8 @@ function bindEvents() {
 
   canvas.addEventListener("contextmenu", e => {
     e.preventDefault()
+    // If the user just dragged with right-click to pan the 2D/ISO camera, do not reset tools!
+    if (performance.now() - lastRightDragPanMs < 260) return
     if (tool === "wall" && wallAnchor) {
       wallAnchor = null
       setFeedback("Rantai dinding selesai.")
@@ -8773,12 +8779,92 @@ function bindEvents() {
     }
   })
 
+  // Block browser middle-click autoscroll on canvas at capture phase (Windows Chrome/Edge/WebView)
+  window.addEventListener("mousedown", e => {
+    if (e.button === 1 && e.target === canvas) e.preventDefault()
+  }, { capture: true })
+
   canvas.addEventListener("auxclick", e => {
-    if (e.button === 1) e.preventDefault()
+    if (e.button === 1 || e.button === 2) e.preventDefault()
   })
 
   let lastTrackpadPanMs = 0
   let touchPinchState: { mx: number; my: number; dist: number } | null = null
+
+  const startCanvasPan = (clientX: number, clientY: number, button: number, pointerId: number | null = null) => {
+    panning = true
+    panButton = button
+    panMovedPx = 0
+    panLast = { x: clientX, y: clientY }
+    panPointerId = pointerId
+    canvas.style.cursor = "grabbing"
+    if (pointerId != null && typeof canvas.setPointerCapture === "function") {
+      try { canvas.setPointerCapture(pointerId) } catch {}
+    }
+  }
+
+  const moveCanvasPan = (clientX: number, clientY: number) => {
+    if (!panning || viewMode === "elev") return
+    const dx = clientX - panLast.x
+    const dy = clientY - panLast.y
+    if (dx === 0 && dy === 0) return
+    panMovedPx += Math.hypot(dx, dy)
+    if (viewMode === "iso") {
+      isoPanX += dx
+      isoPanY += dy
+    } else {
+      camX += dx
+      camY += dy
+    }
+    panLast = { x: clientX, y: clientY }
+    renderCanvas()
+  }
+
+  const endCanvasPan = () => {
+    if (!panning) return
+    if (panButton === 2 && panMovedPx > 4) {
+      lastRightDragPanMs = performance.now()
+    }
+    if (panPointerId != null && typeof canvas.releasePointerCapture === "function") {
+      try {
+        if (canvas.hasPointerCapture(panPointerId)) canvas.releasePointerCapture(panPointerId)
+      } catch {}
+    }
+    panning = false
+    panPointerId = null
+    panButton = -1
+    canvas.style.cursor = spaceHeld ? "grab" : ""
+  }
+
+  // Pointer-capture pan for middle-click (scroll press), right-click drag, and Space+drag in 2D / Split / ISO
+  canvas.addEventListener("pointerdown", e => {
+    if (viewMode === "elev") return
+    if (e.button === 1 || e.button === 2 || (e.button === 0 && spaceHeld)) {
+      e.preventDefault()
+      startCanvasPan(e.clientX, e.clientY, e.button, e.pointerId)
+    }
+  }, { capture: true })
+
+  canvas.addEventListener("pointermove", e => {
+    if (!panning) return
+    if (panPointerId != null && e.pointerId !== panPointerId) return
+    e.preventDefault()
+    moveCanvasPan(e.clientX, e.clientY)
+  })
+
+  canvas.addEventListener("pointerup", e => {
+    if (panning && (panPointerId == null || e.pointerId === panPointerId)) {
+      endCanvasPan()
+    }
+  })
+
+  canvas.addEventListener("pointercancel", () => {
+    if (panning) endCanvasPan()
+  })
+
+  canvas.addEventListener("lostpointercapture", () => {
+    if (panning) endCanvasPan()
+  })
 
   canvas.addEventListener("wheel", e => {
     e.preventDefault()
@@ -8809,7 +8895,7 @@ function bindEvents() {
     const now = performance.now()
     const isNotchedMouse =
       e.deltaMode !== 0 ||
-      (absX === 0 && absY >= 48 && Number.isInteger(e.deltaY) && (absY % 100 === 0 || absY % 120 === 0 || absY % 125 === 0 || absY % 50 === 0))
+      (absX === 0 && absY >= 96 && Number.isInteger(e.deltaY) && (absY % 100 === 0 || absY % 120 === 0 || absY % 125 === 0 || absY % 150 === 0))
     const isTrackpadPan =
       absX > 0 ||
       (e.deltaMode === 0 && (!isNotchedMouse || now - lastTrackpadPanMs < 260))
@@ -8905,18 +8991,14 @@ function bindEvents() {
         panLast = { x: e.clientX, y: e.clientY }
       } else if (e.button === 1 || e.button === 2) {
         e.preventDefault()
-        panning = true
-        panLast = { x: e.clientX, y: e.clientY }
-        canvas.style.cursor = "grabbing"
+        if (!panning) startCanvasPan(e.clientX, e.clientY, e.button, null)
       }
       return
     }
 
-    if (e.button === 1 || (e.button === 0 && spaceHeld)) {
+    if (e.button === 1 || e.button === 2 || (e.button === 0 && spaceHeld)) {
       e.preventDefault()
-      panning = true
-      panLast = { x: e.clientX, y: e.clientY }
-      canvas.style.cursor = "grabbing"
+      if (!panning) startCanvasPan(e.clientX, e.clientY, e.button, null)
       return
     }
     if (e.button !== 0) return
@@ -9424,16 +9506,7 @@ function bindEvents() {
       return
     }
     if (panning) {
-      if (viewMode === "elev") return
-    if (viewMode === "iso") {
-        isoPanX += e.clientX - panLast.x
-        isoPanY += e.clientY - panLast.y
-      } else {
-        camX += e.clientX - panLast.x
-        camY += e.clientY - panLast.y
-      }
-      panLast = { x: e.clientX, y: e.clientY }
-      renderCanvas()
+      moveCanvasPan(e.clientX, e.clientY)
       return
     }
     if (viewMode === "iso" || viewMode === "elev") return
@@ -9650,10 +9723,7 @@ function bindEvents() {
 
   window.addEventListener("mouseup", () => {
     if (isoOrbiting) isoOrbiting = false
-    if (panning) {
-      panning = false
-      canvas.style.cursor = spaceHeld ? "grab" : ""
-    }
+    if (panning) endCanvasPan()
     if (traceDragging) traceDragging = false
     if (marqueeStartScreen && marqueeCurScreen) {
       const dx = Math.abs(marqueeCurScreen.x - marqueeStartScreen.x)
@@ -10015,7 +10085,7 @@ function bindEvents() {
 
   window.addEventListener("blur", () => {
     if (panning || isoOrbiting || spaceHeld) {
-      panning = false
+      endCanvasPan()
       isoOrbiting = false
       spaceHeld = false
       canvas.style.cursor = ""
