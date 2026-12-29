@@ -664,6 +664,46 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 
 ---
 
+## Roadmap Fase 30 (3D Walk 60 FPS Optimization, Geometri Lanjutan, Walkthrough Pro & DED 100%)
+
+### #100 - Milestone 30.1: Optimasi Performa 3D Walk View & Interior 60 FPS (`web/viewer3d.ts`)
+- **Status:** Planned
+- **Area:** `web/viewer3d.ts`, `web/app.ts`
+- **Target:**
+  - [ ] **Frame Coalescing (`requestAnimationFrame`):** Ganti panggilan sinkron `this.render()` pada `mousemove` / `wheel` menjadi `scheduleRender()` berbasis `rAF` agar pergerakan mouse/touchpad tidak menumpuk antrean GPU.
+  - [ ] **Frustum Culling & Front-to-Back Asset Sorting:** Hitung *bounding sphere* tiap aset 1:1 GLB; lewati aset di belakang/luar frustum kamera (0 draw call) dan urutkan sisanya dari depan ke belakang agar hardware Early-Z GPU membuang overdraw interior.
+  - [ ] **Pre-Cache Uniform/Attrib Locations & Zero Per-Frame Allocation:** Cache seluruh `gl.getUniformLocation` / `gl.getAttribLocation` sekali saat inisialisasi WebGL dan pakai ulang 1 buffer `Float32Array` untuk transform matriks aset (menghilangkan GC micro-stutter).
+  - [ ] **Adaptive Dynamic Resolution Scaling + Fast Motion Pass:** Saat bergerak (`WASD` / drag putar kamera di `Walk` atau orbit cepat), turunkan resolusi render adaptif ke `0.72x`–`0.78x` + shadow PCF 1-tap/4-tap & tunda 32-tap post-process SSAO/Bloom sementara, lalu pulihkan ke resolusi penuh tajam (`1.0x` + SSAO/Bloom penuh) dalam `120ms` saat kamera berhenti.
+  - [ ] **Pemilih Profil Grafis 3D (`Tinggi` / `Seimbang` / `Cepat 60 FPS`)** di menu `Studio 3D` + culling cerdas objek lingkungan luar (`isEnvContext`) saat kamera berada di dalam bangunan tertutup.
+
+### #101 - Milestone 30.2: Kavling Poligon Tak Beraturan & Kontur Tanah Miring (*Site & Terrain Engine*)
+- **Status:** Planned
+- **Target:**
+  - [ ] Dukungan batas lahan poligon bebas (trapesium, ngantong, sudut *hook* miring) di `ortho_core` dengan titik sudut yang bisa digeser langsung di 2D + kalkulasi luas lahan, KDB, KLB, KDH, dan GSB akurat untuk poligon non-persegi.
+  - [ ] Parameter kemiringan kontur tanah (elevasi depan/belakang & kiri/kanan) tersinkron ke permukaan tanah miring & dinding penahan (*retaining wall*) di 3D PBR, garis tanah miring di Tampak/Potongan, serta volume galian/urugan (*Cut & Fill*) di RAB.
+
+### #102 - Milestone 30.3: Dinding Lengkung & Sudut Fillet Radius (*Curved Wall CAD Engine*)
+- **Status:** Planned
+- **Target:**
+  - [ ] Tambah dukungan kelengkungan (`arc_bulge_mm`) pada `Wall` di kernel Blood (`ortho_core` + `ortho_geom`) beserta alat gambar dinding lengkung & `Fillet Radius` di 2D.
+  - [ ] Sinkron penuh ke perhitungan luas ruang & volume bata/plester RAB, ekstrusi lengkung halus di 3D WebGL2, Blueprint 2D/3D, DXF, SVG, dan PDF.
+
+### #103 - Milestone 30.4: 3D Walkthrough Pro (Mini-Map Radar, Pintu/Jendela Interaktif & Rekam Video Tur Interior)
+- **Status:** Planned
+- **Target:**
+  - [ ] **Mini-Map Radar 2D** di sudut viewport saat mode `Walk` (posisi kamera, kerucut pandang live, & klik ruang pada mini-map untuk berpindah ruangan instan).
+  - [ ] **Animasi Buka-Tutup Pintu & Jendela Real-Time di 3D** (klik atau otomatis terbuka saat didekati di mode `Walk`).
+  - [ ] **Perekam Video Tur Sinematik Multi-Ruang (`.webm`)** menyusuri jalur ruang dari fasad hingga lantai 2 secara halus.
+
+### #104 - Milestone 30.5: Penuntasan Penuh Backlog Blueprint DED `#091` + Verifikasi Penuh
+- **Status:** Planned
+- **Target:**
+  - [ ] **True Vector Hidden-Line Clipping di `BP-02` SVG/PDF** (pemisahan garis depan solid vs garis tersembunyi putus-putus secara eksak per segmen).
+  - [ ] **Arsiran Material Potongan Standar SNI pada `BP-03` (Potongan A-A / B-B):** beton bertulang (titik + agregat segitiga), bata merah (diagonal ganda), dan tanah urug/pasir di bawah fondasi.
+  - [ ] **Detail Penulangan Struktur Skala 1:20** (*Footplat, Sloof, Kolom, Ring Balok*) + kontrol margin cetak kustom di `Blueprint Studio`, dilanjutkan verifikasi penuh (`blood check`, `blood lint`, `blood test`, live browser E2E, WCAG AA, & 4-Block Antislop Delivery Gate).
+
+---
+
 ## Backlog Polish & Penyempurnaan Masa Depan
 
 ### #091 - Backlog Masa Depan: Penyempurnaan Lanjutan Blueprint 2D & 3D (ISO 128 / 5456 / DED)
