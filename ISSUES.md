@@ -656,24 +656,24 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Tambah tombol **Isi Seluruh Rumah (1-Klik)** di tab `Aset` / `Info` beserta pemilih gaya interior.
 
 ### #099 - Milestone 29.4: Penyempurnaan Lanjutan Blueprint 2D & 3D (Selesaikan Backlog `#091`) + Verifikasi Penuh
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] **Overlay Label Dimensi, Elevasi (`-0.82`, `±0.00`, `+3.00`), & Gelembung Grid As (`A-B-C` / `1-2-3`) terproyeksi tajam** di atas Viewport 3D Blueprint WebGL2.
-  - [ ] **Pemilih Cetak Multi-Lantai** di `Blueprint Studio` (`Semua Lantai` vs `Lantai Aktif`) + rantai dimensi luar 3-lapis lebih presisi pada `BP-01`.
-  - [ ] Verifikasi penuh (`blood check --all-errors`, `blood lint`, `blood test`, live browser E2E, WCAG AA, & 4-Block Antislop Delivery Gate) + pembaruan `README.md`.
+  - [x] **Overlay Label Dimensi, Elevasi (`-0.82`, `±0.00`, `+3.00`/`+3.20`), & Gelembung Grid As (`A-B-C` / `1-2-3`) terproyeksi tajam** di atas Viewport 3D Blueprint WebGL2 (`#cad-canvas-3d-hud` + `viewer3d.onPostRender` + tag 4 lapis saat *Exploded Axonometric*).
+  - [x] **Pemilih Cetak Multi-Lantai** di `Blueprint Studio` (`#bp-floors-select`: `Semua Lantai (BP-01A..)` vs `Lantai Aktif` vs pratinjau per lantai) + rantai dimensi luar 3-lapis presisi pada `BP-01` (Tier 1 bukaan & pilar dinding -> Tier 2 bay struktur -> Tier 3 total terluar dengan *stagger* anti-tabrakan) + perbaikan argumen `exportBlueprintPdf`.
+  - [x] Verifikasi penuh (`blood check --all-errors`, `blood lint`, `68/68 blood test`, live browser E2E, WCAG AA, & 4-Block Antislop Delivery Gate) + pembaruan `README.md`.
 
 ---
 
 ## Backlog Polish & Penyempurnaan Masa Depan
 
 ### #091 - Backlog Masa Depan: Penyempurnaan Lanjutan Blueprint 2D & 3D (ISO 128 / 5456 / DED)
-- **Status:** Backlog
+- **Status:** In Progress (Sebagian besar diselesaikan di Fase 29 `#097` & `#099`)
 - **Area:** `crates/ortho_export/blueprint.blood`, `web/viewer3d.ts`, `web/app.ts`
 - **Target:**
-  - [ ] **Label Angka Dimensi & Elevasi Langsung di Viewport 3D Blueprint:** Tampilkan teks dimensi panjang/lebar (`6.00 m`, `12.00 m`), angka elevasi (`-0.82`, `±0.00`, `+3.00`), serta gelembung Grid As (`A-B-C` / `1-2-3`) terproyeksi tajam di atas kanvas 3D Blueprint.
+  - [x] **Label Angka Dimensi & Elevasi Langsung di Viewport 3D Blueprint:** Tampilkan teks dimensi panjang/lebar (`6.00 m`, `12.00 m`), angka elevasi (`-0.82`, `±0.00`, `+3.00`), serta gelembung Grid As (`A-B-C` / `1-2-3`) terproyeksi tajam di atas kanvas 3D Blueprint (`#099`).
   - [ ] **True Vector Hidden-Line Clipping di `BP-02` SVG/PDF:** Pisahkan garis depan (solid tegas) vs garis tersembunyi belakang (putus-putus halus) secara eksak per segmen pada proyeksi vektor 3D `BP-02` (saat ini mode tembus pandang menggambar wireframe utuh + struktur di atasnya).
-  - [ ] **Pemilih Lantai Multi-Story di `Blueprint Studio`:** Pilih cetak semua lantai otomatis (`BP-01A Lt.1`, `BP-01B Lt.2`) pada paket PDF Blueprint beserta detail penulangan kolom/sloof/footplat skala 1:20 dan kontrol kustom margin kertas.
-  - [ ] **Rantai Dimensi 3-Lapis Penuh & Simbol Tangga Lengkap:** Pisahkan rantai dimensi luar menjadi 3 tingkat sejajar (bukaan & pilar dinding -> jarak as kolom -> total terluar), tambahkan panah `NAIK / UP` + nomor anak tangga pada `BP-01`, serta arsiran material potongan standar SNI (beton bertulang titik-segitiga, bata merah diagonal ganda, tanah urug) pada `BP-03`.
+  - [x] **Pemilih Lantai Multi-Story di `Blueprint Studio`:** Pilih cetak semua lantai otomatis (`BP-01A Lt.1`, `BP-01B Lt.2`) pada paket PDF Blueprint & pratinjau per lantai (`#099`); sisa backlog minor: detail penulangan skala 1:20 khusus & kontrol margin kertas kustom.
+  - [x] **Rantai Dimensi 3-Lapis Penuh & Simbol Tangga Lengkap:** Pisahkan rantai dimensi luar menjadi 3 tingkat sejajar (bukaan & pilar dinding -> jarak bay struktur -> total terluar) dengan anti-tumpuk (`#099`) serta panah `NAIK` + garis potong diagonal + nomor anak tangga pada `BP-01` (`#097`); sisa backlog minor: arsiran material potongan standar SNI pada `BP-03`.
 
 ### #001 - Visual Polish: Swiss International UI Refinement
 - **Status:** Done (Diselesaikan bersama Milestone 5)

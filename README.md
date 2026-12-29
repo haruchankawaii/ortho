@@ -1,8 +1,23 @@
-# Ortho (Fase 28)
+# Ortho (Fase 29)
 
-Software drafting arsitektur 2D, 2.5D & **3D Studio Pro WebGL2 PBR Watertight Zero-Lag** dengan **Dual-Viewport Layar Belah `2D + 3D` Live Sync**, **4 Bukaan Arsitektur Modern Pro (`DoorBifold`, `DoorPivot`, `WindowCorner`, `LouverVent`)**, **Kuas Material 3D (*Eyedropper + Paint Brush*) & Batch Render Galeri 4 Sudut HD**, **Blueprint Studio ISO 128/5456/5457 DED 6 Lembar (Cyanotype `#0A3678` / Plotter Hitam-Putih + 3D WebGL2 Ortho Translucent Glass & Exploded Axonometric)**, **Direct 3D Wall & Opening Editing + Suasana/Lampu Kelvin (`2700K`/`4000K`/`6000K`) + Kompas Matahari Tropis**, **Mode Renovasi (`BuildPhase`: Baru / Eksisting / Bongkar + RAB Bongkaran Otomatis)**, **3D X-Ray Struktur & MEP**, **Roof & Courtyard Engine**, **50 Aset 3D Skala 1:1 (Blender GLB + Thumbnail Studio Asli)**, **Custom 3D Object & Architectural Massing Builder**, **Alat Ukur Laser 3D & Bookmark Kamera**, **Panorama 360° & Galeri 4 Sudut Offline Client Showcase `.HTML`**, **Paket PBG/IMB & Interior 12 Lembar PDF 1.7**, **Excel `.XLSX` 6-Sheet Berumus Hidup**, **Open-BIM `.IFC` Round-Trip**, dan **AI-Native MCP v5.0 (15 Tools)**, dibangun 100% menggunakan bahasa pemrograman **Blood (`v0.0.26`)**.
+Software drafting arsitektur 2D, 2.5D & **3D Studio Pro WebGL2 PBR Watertight Zero-Lag** dengan **Menu Klik Kanan Kontekstual 2D & Multi-Select Align/Distribute**, **Tangga 3D Dinamis 3 Gaya (`concrete` / `floating` / `industrial`) + Railing Miring & Simbol `NAIK` Bernomor**, **Auto-Furnish Pro 1-Klik Berbasis Tema (4 Gaya x 50 Aset 1:1 GLB) + Isi Seluruh Rumah**, **Blueprint Studio Multi-Lantai (`BP-01A`..`BP-01B`) + Rantai Dimensi 3-Lapis + Label Dimensi/Elevasi/Grid-As Live di 3D Blueprint WebGL2**, **Sistem Ikon Swiss *Ortho Drafting Glyphs***, **Dual-Viewport Layar Belah `2D + 3D` Live Sync**, **4 Bukaan Arsitektur Modern Pro**, **Kuas Material 3D & Galeri 4 Sudut HD**, **Paket PBG/IMB 12 Lembar PDF 1.7**, **Excel `.XLSX` 6-Sheet Berumus Hidup**, **Open-BIM `.IFC` Round-Trip**, dan **AI-Native MCP v5.0 (15 Tools)**, dibangun 100% menggunakan bahasa pemrograman **Blood (`v0.0.26`)**.
 
-## Fitur Terbaru (Fase 28: Dual-Viewport Live 2D+3D, Bukaan Pro, Kuas 3D & MCP v5.0)
+## Fitur Terbaru (Fase 29: CAD Pro Workflow, Tangga 3D Dinamis, Auto-Furnish Pro & Blueprint Pro)
+
+- **Menu Klik Kanan Kontekstual 2D & Multi-Select Align/Distribute (`#096`):**
+  - Klik kanan singkat di kanvas 2D membuka menu kontekstual **`#ctx-menu-2d`** berikon *Ortho Drafting Glyphs* yang menyesuaikan target di bawah kursor (Dinding, Bukaan, Furnitur/Custom 3D, Ruangan, atau Area Kosong), sementara **klik kanan tahan / klik-tengah scroll / 2 jari touchpad** menggeser kamera 2D mulus tanpa mengganggu menu.
+  - Saat memilih 2+ furnitur/kolom di `Multi-Select`, bar **Ratakan (`Align`: Kiri/Tengah-X/Kanan/Atas/Tengah-Y/Bawah)** & **Sebar Merata (`Distribute X/Y`)** muncul instan di baris kontrol 2D.
+  - Baris pemilihan mode tampilan (`2D | Tampak | ISO | 3D | 2D+3D | Blueprint`) dikunci tetap di baris pertama (`.viewport-mode-bar`, pergeseran `0px`) dengan ikon Swiss kustom (`web/icons.ts`).
+- **Tangga 3D Dinamis 3 Gaya & Simbol `NAIK` Bernomor (`#097`):**
+  - Pilihan gaya tangga langsung di kernel Blood (`stair_style`: **`concrete`** Beton Minimalis + railing kaca miring, **`floating`** Kayu Melayang + railing kaca, **`industrial`** Stringer Baja + Kayu + railing besi) tersinkron ke 3D WebGL2, panel `Studio 3D`, & tab `Info`.
+  - Simbol tangga di 2D & Blueprint `BP-01` dilengkapi garis potong diagonal, nomor anak tangga (`1`, `8`, `15`), dan panah arah **`NAIK`**.
+- **Auto-Furnish Pro 1-Klik Berbasis Tema + Isi Seluruh Rumah (`#098`):**
+  - 4 tema interior terkurasi (**Japandi**, **Tropis Modern**, **Industrial**, **Keluarga Lengkap**) yang menyusun 50 aset 1:1 `.GLB` per ruang secara otomatis bebas tabrakan (validasi Area Hijau & jalur ayun pintu), ditambah tombol **`Isi Rumah`** 1-klik untuk mengisi seluruh lantai aktif sekaligus.
+- **Blueprint 3D Live Labels & Multi-Story Blueprint Studio (`#099`):**
+  - Overlay HUD vektor tajam (`#cad-canvas-3d-hud`) terproyeksi 60 FPS di atas Viewport 3D Blueprint WebGL2: menampilkan dimensi luar (`W` x `D` meter), elevasi datum vertikal (`-0.82 FND`, `±0.00 LT.1`, `+3.20 LT.2`, `+ATAP`), gelembung Grid As (`A-B-C` / `1-2-3`), serta label 4 lapis saat *Bedah 3D Exploded Axonometric*.
+  - `Blueprint Studio` (`#blueprint-modal`) mendukung pemilih **`Cakupan Lantai & Pratinjau`** (`Semua Lantai -> BP-01A/BP-01B`, `Lantai Aktif`, atau pratinjau per lantai) serta rantai dimensi 3-lapis bebas tabrakan pada `BP-01` (Bukaan/Pilar -> Bay Struktur -> Total Terluar).
+
+## Fitur Fase 28 & Inti Lainnya
 
 - **Dual-Viewport Layar Belah `2D + 3D` Live Sync (`#092`):**
   - Mode **`2D+3D`** (shortcut `6`) membelah ruang kerja menjadi kanvas drafting 2D di kiri dan Viewport 3D PBR/Blueprint WebGL2 di kanan secara bersamaan, dilengkapi pembatas vertikal Swiss yang dapat digeser bebas (`28%` sampai `72%`, tersimpan di `localStorage`).
@@ -35,7 +50,7 @@ Software drafting arsitektur 2D, 2.5D & **3D Studio Pro WebGL2 PBR Watertight Ze
 # 1. Jalankan Ortho sebagai Aplikasi Desktop Windows mandiri (klik ganda Ortho.bat)
 .\Ortho.bat
 
-# 2. Build & uji seluruh blood test (66/66)
+# 2. Build & uji seluruh blood test (68/68)
 blood check --all-errors
 blood lint
 blood test

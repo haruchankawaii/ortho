@@ -548,14 +548,125 @@ priv fn bp_draw_2d_architecture(
         sh.text(cx + 3.0, ey + 2.8, 7.2, 1u8, 2u8, true, "EL.${elev_s}")
     }
 
-    // 8. ISO 128 Auto-Dimensions with Extension-Line Gap (never touching wall faces) + 45-degree Ticks
+    // 8. ISO 128 3-Tier Exterior Auto-Dimensions (Tier 1: Openings & Piers -> Tier 2: Wall Bays -> Tier 3: Overall Span) (#099)
     if !faint_walls {
+        let has_w = false
+        let min_x: i64 = 0; let max_x: i64 = 0; let min_y: i64 = 0; let max_y: i64 = 0
+        for w in doc.walls {
+            if !w.kind.is_structural() { continue }
+            if ortho_geom.wall_endpoints(doc, w) is .Some((pa, pb)) {
+                if !has_w {
+                    min_x = std.num.min<i64>(pa.x, pb.x); max_x = std.num.max<i64>(pa.x, pb.x)
+                    min_y = std.num.min<i64>(pa.y, pb.y); max_y = std.num.max<i64>(pa.y, pb.y)
+                    has_w = true
+                } else {
+                    min_x = std.num.min<i64>(min_x, std.num.min<i64>(pa.x, pb.x))
+                    max_x = std.num.max<i64>(max_x, std.num.max<i64>(pa.x, pb.x))
+                    min_y = std.num.min<i64>(min_y, std.num.min<i64>(pa.y, pb.y))
+                    max_y = std.num.max<i64>(max_y, std.num.max<i64>(pa.y, pb.y))
+                }
+            }
+        }
+
+        let has_t1_h = false
+        let has_t1_v = false
+        if has_w {
+            // Tier 1 Horizontal (Bottom exterior wall openings & piers at min_y - 500mm)
+            let bot_xs: Vec<i64> = [min_x, max_x]
+            for op in op_renders {
+                if (op.p_start.y - min_y).abs() <= 180 && (op.p_end.y - min_y).abs() <= 180 {
+                    let s_ok = true; let e_ok = true
+                    for ex in bot_xs {
+                        if (ex - op.p_start.x).abs() <= 45 { s_ok = false }
+                        if (ex - op.p_end.x).abs() <= 45 { e_ok = false }
+                    }
+                    if s_ok { bot_xs.push(op.p_start.x) }
+                    if e_ok { bot_xs.push(op.p_end.x) }
+                }
+            }
+            bot_xs.sort()
+            if bot_xs.len() >= 3 {
+                has_t1_h = true
+                let y_t1 = (min_y - 500).to_f64()
+                let y_ext = (min_y - 120).to_f64()
+                let last_lx: f64 = -9999.0
+                let stag = false
+                for i in 0..(bot_xs.len() - 1) {
+                    let span = bot_xs[i + 1] - bot_xs[i]
+                    if span < 150 { continue }
+                    let ax = xf.x(bot_xs[i].to_f64()); let bx = xf.x(bot_xs[i + 1].to_f64())
+                    let ay = xf.y(y_t1); let ey = xf.y(y_ext)
+                    sh.line(ax, ey + 4.0, ax, ay, 0.4, 2u8, false)
+                    sh.line(bx, ey + 4.0, bx, ay, 0.4, 2u8, false)
+                    sh.line(ax, ay, bx, ay, 0.65, 3u8, false)
+                    sh.line(ax - 2.8, ay + 2.8, ax + 2.8, ay - 2.8, 0.95, 1u8, false)
+                    sh.line(bx - 2.8, ay + 2.8, bx + 2.8, ay - 2.8, 0.95, 1u8, false)
+                    let mx = (ax + bx) * 0.5
+                    let dy_lbl = if (mx - last_lx).abs() < 24.0 && !stag { stag = true; 8.5 } else { stag = false; -4.0 }
+                    last_lx = mx
+                    sh.text(mx, ay + dy_lbl, 6.4, 1u8, 2u8, false, format_mm_as_m(span))
+                }
+            }
+
+            // Tier 1 Vertical (Left exterior wall openings & piers at min_x - 500mm)
+            let left_ys: Vec<i64> = [min_y, max_y]
+            for op in op_renders {
+                if (op.p_start.x - min_x).abs() <= 180 && (op.p_end.x - min_x).abs() <= 180 {
+                    let s_ok = true; let e_ok = true
+                    for ey in left_ys {
+                        if (ey - op.p_start.y).abs() <= 45 { s_ok = false }
+                        if (ey - op.p_end.y).abs() <= 45 { e_ok = false }
+                    }
+                    if s_ok { left_ys.push(op.p_start.y) }
+                    if e_ok { left_ys.push(op.p_end.y) }
+                }
+            }
+            left_ys.sort()
+            if left_ys.len() >= 3 {
+                has_t1_v = true
+                let x_t1 = (min_x - 500).to_f64()
+                let x_ext = (min_x - 120).to_f64()
+                let last_ly: f64 = -9999.0
+                let stag_v = false
+                for i in 0..(left_ys.len() - 1) {
+                    let span = left_ys[i + 1] - left_ys[i]
+                    if span < 150 { continue }
+                    let ay = xf.y(left_ys[i].to_f64()); let by = xf.y(left_ys[i + 1].to_f64())
+                    let ax = xf.x(x_t1); let ex = xf.x(x_ext)
+                    sh.line(ex - 4.0, ay, ax, ay, 0.4, 2u8, false)
+                    sh.line(ex - 4.0, by, ax, by, 0.4, 2u8, false)
+                    sh.line(ax, ay, ax, by, 0.65, 3u8, false)
+                    sh.line(ax - 2.8, ay + 2.8, ax + 2.8, ay - 2.8, 0.95, 1u8, false)
+                    sh.line(ax - 2.8, by + 2.8, ax + 2.8, by - 2.8, 0.95, 1u8, false)
+                    let my = (ay + by) * 0.5
+                    let dx_lbl = if (my - last_ly).abs() < 11.0 && !stag_v { stag_v = true; -32.0 } else { stag_v = false; -15.0 }
+                    last_ly = my
+                    sh.text(ax + dx_lbl, my + 2.5, 6.4, 1u8, 2u8, false, format_mm_as_m(span))
+                }
+            }
+        }
+
+        // Tier 2 (Structural Wall Bays) & Tier 3 (Overall Exterior Span) with collision-free spacing
         let dims = build_auto_dimensions(doc)
+        let last_hx: f64 = -9999.0
+        let stag_h = false
+        let last_vy: f64 = -9999.0
+        let stag_vy = false
         for dm in dims {
-            let ax = xf.x(dm.a.x.to_f64()); let ay = xf.y(dm.a.y.to_f64())
-            let bx = xf.x(dm.b.x.to_f64()); let by = xf.y(dm.b.y.to_f64())
-            let eax = xf.x(dm.ext_a.x.to_f64()); let eay = xf.y(dm.ext_a.y.to_f64())
-            let ebx = xf.x(dm.ext_b.x.to_f64()); let eby = xf.y(dm.ext_b.y.to_f64())
+            let y_shift: f64 = if dm.is_horizontal {
+                if dm.is_total { if has_t1_h { -340.0 } else { -120.0 } }
+                else { if has_t1_h { -340.0 } else { -80.0 } }
+            } else { 0.0 }
+            let x_shift: f64 = if !dm.is_horizontal {
+                if dm.is_total { if has_t1_v { -340.0 } else { -120.0 } }
+                else { if has_t1_v { -340.0 } else { -80.0 } }
+            } else { 0.0 }
+            let ax = xf.x(dm.a.x.to_f64() + x_shift); let ay = xf.y(dm.a.y.to_f64() + y_shift)
+            let bx = xf.x(dm.b.x.to_f64() + x_shift); let by = xf.y(dm.b.y.to_f64() + y_shift)
+            let eax = xf.x(dm.ext_a.x.to_f64() + if !dm.is_horizontal && dm.is_total { x_shift } else { 0.0 })
+            let eay = xf.y(dm.ext_a.y.to_f64() + if dm.is_horizontal && dm.is_total { y_shift } else { 0.0 })
+            let ebx = xf.x(dm.ext_b.x.to_f64() + if !dm.is_horizontal && dm.is_total { x_shift } else { 0.0 })
+            let eby = xf.y(dm.ext_b.y.to_f64() + if dm.is_horizontal && dm.is_total { y_shift } else { 0.0 })
             // Leave a clean 5pt ISO extension gap from wall edge
             let dxa = ax - eax; let dya = ay - eay; let la = std.f64.sqrt(dxa * dxa + dya * dya)
             let gap_a = if la > 10.0 { 5.0 / la } else { 0.0 }
@@ -563,14 +674,18 @@ priv fn bp_draw_2d_architecture(
             let gap_b = if lb > 10.0 { 5.0 / lb } else { 0.0 }
             sh.line(eax + dxa * gap_a, eay + dya * gap_a, ax, ay, 0.45, 2u8, false)
             sh.line(ebx + dxb * gap_b, eby + dyb * gap_b, bx, by, 0.45, 2u8, false)
-            sh.line(ax, ay, bx, by, if dm.is_total { 1.0 } else { 0.75 }, 3u8, false)
+            sh.line(ax, ay, bx, by, if dm.is_total { 1.05 } else { 0.78 }, 3u8, false)
             sh.line(ax - 3.5, ay + 3.5, ax + 3.5, ay - 3.5, 1.1, 1u8, false)
             sh.line(bx - 3.5, by + 3.5, bx + 3.5, by - 3.5, 1.1, 1u8, false)
             let mx = (ax + bx) * 0.5
             let my = (ay + by) * 0.5
-            let tx = if dm.is_horizontal { mx } else { mx - 18.0 }
-            let ty = if dm.is_horizontal { my - 5.0 } else { my + 3.0 }
-            sh.text(tx, ty, 7.8, 1u8, 1u8, dm.is_total, dm.label.clone())
+            if dm.is_horizontal {
+                let ty = if !dm.is_total && (mx - last_hx).abs() < 24.0 && !stag_h { stag_h = true; my + 9.0 } else { if !dm.is_total { stag_h = false; last_hx = mx }; my - 5.0 }
+                sh.text(mx, ty, if dm.is_total { 8.2 } else { 7.4 }, 1u8, 1u8, dm.is_total, dm.label)
+            } else {
+                let tx = if !dm.is_total && (my - last_vy).abs() < 12.0 && !stag_vy { stag_vy = true; mx - 35.0 } else { if !dm.is_total { stag_vy = false; last_vy = my }; mx - 18.0 }
+                sh.text(tx, my + 3.0, if dm.is_total { 8.2 } else { 7.4 }, 1u8, 1u8, dm.is_total, dm.label)
+            }
         }
     }
 }
@@ -1106,6 +1221,51 @@ priv fn bp_draw_elev_box(
     }
 }
 
+/// Build one furniture-free Architectural Plan Blueprint sheet (`BP-01` or multi-story `BP-01A` / `BP-01B`) (#099).
+priv fn build_blueprint_plan_sheet(
+    root_doc: ortho_core.PlanDoc,
+    floor_doc: ortho_core.PlanDoc,
+    floor_rooms: [ortho_core.RoomFace],
+    root_rab: ortho_rab.RabReport,
+    floor_rab: ortho_rab.RabReport,
+    sheet_code: str,
+    sheet_title: str,
+) -> BpSheet {
+    let bounds = ortho_geom.doc_bounds(floor_doc)
+    let pad = 2200.0
+    let xf_main = BpXform.fit(
+        bounds.min_x.to_f64() - pad,
+        bounds.min_y.to_f64() - pad,
+        bounds.max_x.to_f64() + pad,
+        bounds.max_y.to_f64() + pad,
+        36.0, 36.0, 868.0, 768.0,
+    )
+    let sh = BpSheet.new(sheet_code, sheet_title)
+    bp_draw_frame_and_kop(mut sh, root_doc, root_rab, sheet_code, sheet_title, "Denah struktur, potongan, overstek & dimensi 3-lapis")
+    bp_draw_2d_architecture(mut sh, floor_doc, floor_rooms, xf_main, false, false)
+
+    // Sidebar Opening Schedule (per floor) + Line Weight Legend
+    let sx = 928.0
+    sh.text(sx, 336.0, 8.5, 0u8, 3u8, true, "JADWAL BUKAAN (${floor_doc.floor_name})")
+    let ry: f64 = 354.0
+    for row in floor_rab.schedule {
+        if ry > 530.0 { break }
+        sh.text(sx, ry, 8.5, 0u8, 1u8, true, row.code)
+        sh.text(sx + 34.0, ry, 8.0, 0u8, 2u8, false, "${row.width_mm / 10}x${row.height_mm / 10} cm")
+        sh.text(sx + 216.0, ry, 8.5, 2u8, 1u8, true, "${row.count} unit")
+        ry += 16.0
+    }
+    sh.line(sx, 540.0, 1158.0, 540.0, 0.7, 2u8, false)
+    sh.text(sx, 555.0, 8.0, 0u8, 3u8, true, "SIMBOL GAMBAR KERJA")
+    sh.line(sx, 569.0, sx + 22.0, 569.0, 2.0, 1u8, false)
+    sh.text(sx + 28.0, 572.0, 7.8, 0u8, 1u8, false, "Dinding Potong & Kolom")
+    sh.line(sx, 584.0, sx + 22.0, 584.0, 0.75, 3u8, true)
+    sh.text(sx + 28.0, 587.0, 7.8, 0u8, 2u8, false, "Proyeksi Overstek Atap")
+    sh.line(sx, 599.0, sx + 22.0, 599.0, 0.9, 7u8, true)
+    sh.text(sx + 28.0, 602.0, 7.8, 0u8, 7u8, false, "Garis Potongan A-A / B-B")
+    sh
+}
+
 /// Build one complete Blueprint sheet (`"plan"` | `"iso3d"` | `"elevations"` | `"structure"` | `"mep"` | `"renovation"`).
 priv fn build_blueprint_sheet(
     doc: ortho_core.PlanDoc,
@@ -1114,7 +1274,7 @@ priv fn build_blueprint_sheet(
     sheet_kind: str,
 ) -> BpSheet {
     let bounds = ortho_geom.doc_bounds(doc)
-    let pad = 1750.0
+    let pad = 2200.0
     let xf_main = BpXform.fit(
         bounds.min_x.to_f64() - pad,
         bounds.min_y.to_f64() - pad,
@@ -1318,30 +1478,8 @@ priv fn build_blueprint_sheet(
     }
 
     // Default: "plan" - Denah Arsitektur Murni Tanpa Perabotan (ISO 128 / DED)
-    let sh = BpSheet.new("BP-01", "DENAH ARSITEKTUR")
-    bp_draw_frame_and_kop(mut sh, doc, rab, "BP-01", "DENAH ARSITEKTUR", "Denah struktur, potongan, overstek & dimensi")
-    bp_draw_2d_architecture(mut sh, doc, rooms, xf_main, false, false)
-
-    // Sidebar Opening Schedule + Line Weight Legend
-    let sx = 928.0
-    sh.text(sx, 336.0, 8.5, 0u8, 3u8, true, "JADWAL BUKAAN (PINTU & JENDELA)")
-    let ry: f64 = 354.0
-    for row in rab.schedule {
-        if ry > 530.0 { break }
-        sh.text(sx, ry, 8.5, 0u8, 1u8, true, row.code.clone())
-        sh.text(sx + 34.0, ry, 8.0, 0u8, 2u8, false, "${row.width_mm / 10}x${row.height_mm / 10} cm")
-        sh.text(sx + 216.0, ry, 8.5, 2u8, 1u8, true, "${row.count} unit")
-        ry += 16.0
-    }
-    sh.line(sx, 540.0, 1158.0, 540.0, 0.7, 2u8, false)
-    sh.text(sx, 555.0, 8.0, 0u8, 3u8, true, "SIMBOL GAMBAR KERJA")
-    sh.line(sx, 569.0, sx + 22.0, 569.0, 2.0, 1u8, false)
-    sh.text(sx + 28.0, 572.0, 7.8, 0u8, 1u8, false, "Dinding Potong & Kolom")
-    sh.line(sx, 584.0, sx + 22.0, 584.0, 0.75, 3u8, true)
-    sh.text(sx + 28.0, 587.0, 7.8, 0u8, 2u8, false, "Proyeksi Overstek Atap")
-    sh.line(sx, 599.0, sx + 22.0, 599.0, 0.9, 7u8, true)
-    sh.text(sx + 28.0, 602.0, 7.8, 0u8, 7u8, false, "Garis Potongan A-A / B-B")
-    sh
+    let plan_title = if doc.floors.len() > 1 { "DENAH (${doc.floor_name})" } else { "DENAH ARSITEKTUR" }
+    build_blueprint_plan_sheet(doc, doc, rooms, rab, rab, "BP-01", plan_title)
 }
 
 /// Render a `BpSheet` to standalone vector SVG 1.1 (`1188 x 840`) in Cyanotype Blue or Mono Plotter style.
@@ -1499,12 +1637,32 @@ pub fn export_blueprint_pdf(
     let rab = ortho_rab.estimate(doc, rooms.view_of())
     let chosen = parse_blueprint_sheets(sheets_csv)
 
+    let all_floors = sheets_csv.contains("all_floors") && doc.floors.len() > 1
+    let suffixes: [str; 8] = ["A", "B", "C", "D", "E", "F", "G", "H"]
     let streams: Vec<Vec<u8>> = []
     for sk in chosen {
-        let sh = build_blueprint_sheet(doc, rooms.view_of(), rab, sk)
-        let raw = render_bp_sheet_pdf_stream(sh, is_cyan, pw, ph)
-        let z = std.compress.deflate.deflate_zlib_level(raw.view_of(), 6u8)
-        streams.push(move z)
+        if sk == "plan" && all_floors {
+            for fi in 0..doc.floors.len() {
+                let code = if fi < 8 { "BP-01${suffixes[fi]}" } else { "BP-01-${fi + 1}" }
+                if fi == doc.active_floor {
+                    let sh = build_blueprint_plan_sheet(doc, doc, rooms.view_of(), rab, rab, code, "DENAH (${doc.floor_name})")
+                    let raw = render_bp_sheet_pdf_stream(sh, is_cyan, pw, ph)
+                    streams.push(std.compress.deflate.deflate_zlib_level(raw.view_of(), 6u8))
+                } else {
+                    let f_doc = doc.doc_for_layer(doc.floors[fi])
+                    let f_rooms = ortho_geom.detect_rooms(f_doc)
+                    let f_rab = ortho_rab.estimate(f_doc, f_rooms.view_of())
+                    let sh = build_blueprint_plan_sheet(doc, f_doc, f_rooms.view_of(), rab, f_rab, code, "DENAH (${f_doc.floor_name})")
+                    let raw = render_bp_sheet_pdf_stream(sh, is_cyan, pw, ph)
+                    streams.push(std.compress.deflate.deflate_zlib_level(raw.view_of(), 6u8))
+                }
+            }
+        } else {
+            let sh = build_blueprint_sheet(doc, rooms.view_of(), rab, sk)
+            let raw = render_bp_sheet_pdf_stream(sh, is_cyan, pw, ph)
+            let z = std.compress.deflate.deflate_zlib_level(raw.view_of(), 6u8)
+            streams.push(move z)
+        }
     }
 
     let n_pages = streams.len()

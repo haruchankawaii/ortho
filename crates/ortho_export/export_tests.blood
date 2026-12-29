@@ -703,3 +703,12 @@ test "M29.2 Dynamic 3-style 3D stairs (concrete, floating, industrial) and numbe
     let bp = export_blueprint_svg(doc, "plan", "cyanotype")
     assert bp.contains("NAIK")
 }
+
+test "M29.4 Multi-story Blueprint PDF (all_floors) emits per-floor plan pages for 2-story tipe70" {
+    let doc = ortho_core.preset_tipe70_2lt()
+    let pdf_single = export_blueprint_pdf(doc, "plan,iso3d", "cyanotype", .A4Landscape)
+    let pdf_multi = export_blueprint_pdf(doc, "plan,iso3d,all_floors", "cyanotype", .A4Landscape)
+    assert pdf_multi.len() > pdf_single.len()
+    let multi_s = std.text.from_utf8_lossy(pdf_multi.view_of())
+    assert multi_s.contains("/Count 3")
+}

@@ -178,6 +178,7 @@ let brush3DFloorSku = "floor_parket_oak"
 let lastGalleryShots: { title: string; slug: string; dataUrl: string }[] = []
 let bpModalSheet = "plan"
 let bpModalStyle: "cyanotype" | "mono" = "cyanotype"
+let bpModalFloorScope = "all"
 
 const BP_SHEET_LABELS: Record<string, string> = {
   plan: "BP-01 Denah Arsitektur 2D",
@@ -196,10 +197,55 @@ function getSelectedBpSheets(): string[] {
   return out
 }
 
+function getBpPreviewDoc(): PlanDoc {
+  if (bpModalFloorScope.startsWith("floor:")) {
+    const idx = Number(bpModalFloorScope.slice(6))
+    if (!Number.isNaN(idx) && doc.floors && idx >= 0 && idx < doc.floors.length && idx !== doc.active_floor) {
+      const sw = engine.apply(doc, { SwitchFloor: { floor_index: idx } })
+      if (sw.ok) return normalizeDoc(sw.doc)
+    }
+  }
+  return doc
+}
+
+function syncBpFloorsSelect() {
+  const sel = document.getElementById("bp-floors-select") as HTMLSelectElement | null
+  if (!sel) return
+  const floors = doc.floors && doc.floors.length > 0 ? doc.floors : []
+  const multi = floors.length > 1
+  const prev = bpModalFloorScope
+  sel.innerHTML = ""
+  if (multi) {
+    const optAll = document.createElement("option")
+    optAll.value = "all"
+    optAll.textContent = `Semua Lantai (${floors.length} Lantai -> BP-01A..)`
+    sel.appendChild(optAll)
+  }
+  const optAct = document.createElement("option")
+  optAct.value = "active"
+  optAct.textContent = `Lantai Aktif (${doc.floor_name || "Lantai 1"})`
+  sel.appendChild(optAct)
+  if (multi) {
+    floors.forEach((fl, i) => {
+      const opt = document.createElement("option")
+      opt.value = `floor:${i}`
+      opt.textContent = `Pratinjau & Cetak: ${fl.name}`
+      sel.appendChild(opt)
+    })
+  }
+  const validVals = Array.from(sel.options).map(o => o.value)
+  if (validVals.includes(prev)) sel.value = prev
+  else {
+    bpModalFloorScope = multi ? "all" : "active"
+    sel.value = bpModalFloorScope
+  }
+}
+
 function renderBlueprintModalPreview() {
   const frame = document.getElementById("bp-preview-frame")
   if (!frame) return
-  const svgStr = engine.exportBlueprintSvg(doc, bpModalSheet, bpModalStyle)
+  const previewDoc = getBpPreviewDoc()
+  const svgStr = engine.exportBlueprintSvg(previewDoc, bpModalSheet, bpModalStyle)
   frame.style.background = bpModalStyle === "cyanotype" ? "#0A3678" : "#FFFFFF"
   frame.innerHTML = svgStr
 
@@ -209,12 +255,19 @@ function renderBlueprintModalPreview() {
     row.classList.toggle("active", row.dataset.bpRow === bpModalSheet)
   })
   const sel = getSelectedBpSheets()
+  const extraFloors = bpModalFloorScope === "all" && sel.includes("plan") && doc.floors.length > 1 ? doc.floors.length - 1 : 0
+  const totalPages = sel.length + extraFloors
   const meta = document.getElementById("bp-selected-meta")
-  if (meta) meta.textContent = `${sel.length}/6 lembar dipilih · 0 perabotan lepas`
+  if (meta) {
+    meta.textContent = extraFloors > 0
+      ? `${sel.length}/6 jenis (${totalPages} halaman multi-lantai) · 0 perabotan lepas`
+      : `${sel.length}/6 lembar dipilih · 0 perabotan lepas`
+  }
   const hintEl = document.getElementById("bp-foot-hint")
   if (hintEl) {
     const styTxt = bpModalStyle === "cyanotype" ? "Biru Cyanotype" : "Hitam-Putih Teknis"
-    hintEl.textContent = `Lembar aktif: ${BP_SHEET_LABELS[bpModalSheet] || bpModalSheet} · ${styTxt}`
+    const flTxt = previewDoc.floor_name ? ` · ${previewDoc.floor_name}` : ""
+    hintEl.textContent = `Lembar aktif: ${BP_SHEET_LABELS[bpModalSheet] || bpModalSheet}${flTxt} · ${styTxt}`
   }
 }
 
@@ -224,6 +277,7 @@ function openBlueprintModal(initialSheet?: string) {
   else if (viewMode === "3d" || viewMode === "iso") bpModalSheet = "iso3d"
   else if (viewMode === "elev") bpModalSheet = "elevations"
   else bpModalSheet = "plan"
+  syncBpFloorsSelect()
   $("blueprint-modal").classList.remove("hidden")
   renderBlueprintModalPreview()
 }
@@ -233,7 +287,8 @@ function closeBlueprintModal() {
 }
 
 async function exportBlueprintCurrentPng() {
-  const svgStr = engine.exportBlueprintSvg(doc, bpModalSheet, bpModalStyle)
+  const previewDoc = getBpPreviewDoc()
+  const svgStr = engine.exportBlueprintSvg(previewDoc, bpModalSheet, bpModalStyle)
   const svgBlob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" })
   const url = URL.createObjectURL(svgBlob)
   try {
@@ -2267,6 +2322,7 @@ function setViewMode(next: "2d" | "elev" | "iso" | "3d" | "split") {
     }
   } else {
     c3d.classList.add("hidden")
+    document.getElementById("cad-canvas-3d-hud")?.classList.add("hidden")
     c2d.classList.remove("hidden")
     $("v3d-mat-bar").classList.add("hidden")
     viewer3d?.stopLoop()
@@ -3674,6 +3730,211 @@ function computeXrayFingerprint(d: PlanDoc): string {
 
 let glbXrayFingerprint = ""
 
+function renderBlueprint3DHud(info: {
+  blueprintMode: boolean
+  showGrid: boolean
+  exploded: boolean
+  bounds: [number, number, number, number, number, number]
+  cssW: number
+  cssH: number
+  project: (wx: number, wy: number, wz: number) => { x: number; y: number; visible: boolean }
+}) {
+  const hud = document.getElementById("cad-canvas-3d-hud") as HTMLCanvasElement | null
+  const c3d = document.getElementById("cad-canvas-3d") as HTMLCanvasElement | null
+  if (!hud || !c3d) return
+  if (!info.blueprintMode || !info.showGrid || !is3DVisible()) {
+    hud.classList.add("hidden")
+    return
+  }
+  const cssW = Math.max(1, c3d.clientWidth)
+  const cssH = Math.max(1, c3d.clientHeight)
+  hud.classList.remove("hidden")
+  hud.style.left = `${c3d.offsetLeft}px`
+  hud.style.top = `${c3d.offsetTop}px`
+  hud.style.width = `${cssW}px`
+  hud.style.height = `${cssH}px`
+
+  const dpr = window.devicePixelRatio || 1
+  const bw = Math.round(cssW * dpr)
+  const bh = Math.round(cssH * dpr)
+  if (hud.width !== bw || hud.height !== bh) {
+    hud.width = bw
+    hud.height = bh
+  }
+  const g = hud.getContext("2d")
+  if (!g) return
+  g.save()
+  g.setTransform(dpr, 0, 0, dpr, 0, 0)
+  g.clearRect(0, 0, cssW, cssH)
+
+  const [bx0, bx1, _by0, by1, bz0, bz1] = info.bounds
+  const spanW = Math.max(0.1, bx1 - bx0)
+  const spanD = Math.max(0.1, bz1 - bz0)
+  const dimOff = 1.15
+  const dimY = -0.16
+  const placed: { x: number; y: number; r: number }[] = []
+
+  const canPlace = (x: number, y: number, r: number) => {
+    if (x < 12 || x > cssW - 12 || y < 12 || y > cssH - 12) return false
+    for (const p of placed) {
+      if (Math.hypot(x - p.x, y - p.y) < r + p.r) return false
+    }
+    placed.push({ x, y, r })
+    return true
+  }
+
+  const drawBadge = (
+    x: number,
+    y: number,
+    text: string,
+    border = "#7DD3FC",
+    fg = "#F4F8FF",
+    bg = "rgba(6, 34, 82, 0.94)",
+    align: "center" | "left" | "right" = "center",
+  ) => {
+    g.font = "600 10.5px 'IBM Plex Mono', monospace"
+    const tw = g.measureText(text).width
+    const pw = tw + 12
+    const ph = 18
+    const rawRx = align === "left" ? x : align === "right" ? x - pw : x - pw * 0.5
+    const rx = Math.max(8, Math.min(cssW - pw - 8, rawRx))
+    const ry = Math.max(8, Math.min(cssH - ph - 8, y - ph * 0.5))
+    g.fillStyle = bg
+    g.fillRect(rx, ry, pw, ph)
+    g.strokeStyle = border
+    g.lineWidth = 1
+    g.strokeRect(rx + 0.5, ry + 0.5, pw - 1, ph - 1)
+    g.fillStyle = fg
+    g.textAlign = "center"
+    g.textBaseline = "middle"
+    g.fillText(text, rx + pw * 0.5, ry + ph * 0.5 + 0.5)
+  }
+
+  // 1. Outer Building Dimension Badges (Width X along front chain & Depth Z along left chain)
+  const pW = info.project((bx0 + bx1) * 0.5, dimY, bz1 + dimOff + 0.35)
+  if (pW.visible && canPlace(pW.x, pW.y, 18)) {
+    drawBadge(pW.x, pW.y, `${spanW.toFixed(2)} m`, "#7DD3FC", "#F4F8FF")
+  }
+  const pD = info.project(bx0 - dimOff - 0.35, dimY, (bz0 + bz1) * 0.5)
+  if (pD.visible && canPlace(pD.x, pD.y, 18)) {
+    drawBadge(pD.x, pD.y, `${spanD.toFixed(2)} m`, "#7DD3FC", "#F4F8FF")
+  }
+
+  // 2. Vertical Elevation Datum Readouts along Front-Left Elevation Pole
+  const poleX = bx0 - dimOff
+  const poleZ = bz1 + dimOff
+  const isMulti = doc.floors && doc.floors.length > 1
+  const lv2M = isMulti ? (doc.floors[1].elevation_mm || 3200) * 0.001 : 3.0
+  const datums: { y: number; label: string; col: string }[] = info.exploded
+    ? [
+        { y: -0.82 - 1.45, label: "-0.82 FND", col: "#7DD3FC" },
+        { y: 0.0, label: "±0.00 LT.1", col: "#F4F8FF" },
+        { y: lv2M, label: `+${lv2M.toFixed(2)} ${isMulti ? "LT.2" : "RB"}`, col: "#F4F8FF" },
+        { y: 3.0 + 1.70, label: "+3.00 C75", col: "#93C5FD" },
+        { y: by1 + 3.15, label: `+${by1.toFixed(2)} ATAP`, col: "#F4F8FF" },
+      ]
+    : [
+        { y: -0.82, label: "-0.82 FND", col: "#7DD3FC" },
+        { y: 0.0, label: "±0.00 LT.1", col: "#F4F8FF" },
+        { y: lv2M, label: `+${lv2M.toFixed(2)} ${isMulti ? "LT.2" : "RB"}`, col: "#F4F8FF" },
+        { y: by1, label: `+${by1.toFixed(2)} ATAP`, col: "#F4F8FF" },
+      ]
+
+  for (const d of datums) {
+    const pt = info.project(poleX, d.y, poleZ)
+    if (!pt.visible) continue
+    const placeRight = pt.x < 112
+    const anchorX = placeRight ? pt.x + 12 : pt.x - 12
+    if (!canPlace(placeRight ? anchorX + 34 : anchorX - 34, pt.y, 11)) continue
+    g.strokeStyle = d.col
+    g.lineWidth = 1
+    g.beginPath()
+    g.moveTo(pt.x, pt.y)
+    g.lineTo(anchorX, pt.y)
+    g.stroke()
+    drawBadge(anchorX, pt.y, d.label, d.col, "#F4F8FF", "rgba(6, 34, 82, 0.94)", placeRight ? "left" : "right")
+  }
+
+  // 3. Structural Grid As Bubbles (A-B-C along back X, 1-2-3 along right Z)
+  const sg = snap?.foundation
+  if (sg) {
+    for (const ax of sg.x_axes) {
+      const wx = ax.coord_mm * 0.001
+      const pt = info.project(wx, dimY, bz0 - 0.95)
+      const ptTick = info.project(wx, dimY, bz0 - 0.15)
+      if (!pt.visible || !canPlace(pt.x, pt.y, 11)) continue
+      if (ptTick.visible) {
+        g.strokeStyle = "rgba(125, 211, 252, 0.60)"
+        g.lineWidth = 1
+        g.setLineDash([3, 3])
+        g.beginPath()
+        g.moveTo(ptTick.x, ptTick.y)
+        g.lineTo(pt.x, pt.y)
+        g.stroke()
+        g.setLineDash([])
+      }
+      g.beginPath()
+      g.arc(pt.x, pt.y, 9.5, 0, Math.PI * 2)
+      g.fillStyle = "#062657"
+      g.fill()
+      g.strokeStyle = "#7DD3FC"
+      g.lineWidth = 1.25
+      g.stroke()
+      g.fillStyle = "#F4F8FF"
+      g.font = "700 10px 'IBM Plex Mono', monospace"
+      g.textAlign = "center"
+      g.textBaseline = "middle"
+      g.fillText(ax.label, pt.x, pt.y + 0.5)
+    }
+    for (const ay of sg.y_axes) {
+      const wz = -ay.coord_mm * 0.001
+      const pt = info.project(bx1 + 0.95, dimY, wz)
+      const ptTick = info.project(bx1 + 0.15, dimY, wz)
+      if (!pt.visible || !canPlace(pt.x, pt.y, 11)) continue
+      if (ptTick.visible) {
+        g.strokeStyle = "rgba(125, 211, 252, 0.60)"
+        g.lineWidth = 1
+        g.setLineDash([3, 3])
+        g.beginPath()
+        g.moveTo(ptTick.x, ptTick.y)
+        g.lineTo(pt.x, pt.y)
+        g.stroke()
+        g.setLineDash([])
+      }
+      g.beginPath()
+      g.arc(pt.x, pt.y, 9.5, 0, Math.PI * 2)
+      g.fillStyle = "#062657"
+      g.fill()
+      g.strokeStyle = "#7DD3FC"
+      g.lineWidth = 1.25
+      g.stroke()
+      g.fillStyle = "#F4F8FF"
+      g.font = "700 10px 'IBM Plex Mono', monospace"
+      g.textAlign = "center"
+      g.textBaseline = "middle"
+      g.fillText(ay.label, pt.x, pt.y + 0.5)
+    }
+  }
+
+  // 4. Tectonic Tier Callouts when 4-Tier Exploded Axonometric is ON
+  if (info.exploded) {
+    const midZ = (bz0 + bz1) * 0.5
+    const tiers: { y: number; text: string; col: string }[] = [
+      { y: -1.9, text: "01 FONDASI & SLOOF", col: "#7DD3FC" },
+      { y: 1.4, text: "02 STRUKTUR & MEP", col: "#38BDF8" },
+      { y: 4.8, text: "03 KUDA-KUDA C75", col: "#BAE6FD" },
+      { y: by1 + 3.0, text: "04 PENUTUP ATAP", col: "#F4F8FF" },
+    ]
+    for (const tr of tiers) {
+      const pt = info.project(bx1 + 0.9, tr.y, midZ)
+      if (pt.visible && canPlace(pt.x + 48, pt.y, 11)) {
+        drawBadge(pt.x + 8, pt.y, tr.text, tr.col, "#F4F8FF", "rgba(6, 34, 82, 0.94)", "left")
+      }
+    }
+  }
+  g.restore()
+}
+
 function ensureViewer3dSynced(force = false) {
   if (!viewer3d) {
     viewer3d = new OrthoViewer3D($<HTMLCanvasElement>("cad-canvas-3d"))
@@ -3681,6 +3942,7 @@ function ensureViewer3dSynced(force = false) {
     viewer3d.onTryStart3DDrag = handleTryStart3DDrag
     viewer3d.onDrag3DMove = handleDrag3DMove
     viewer3d.onDrag3DEnd = handleDrag3DEnd
+    viewer3d.onPostRender = renderBlueprint3DHud
   }
   if (!viewer3d.isAvailable()) {
     setFeedback("WebGL tidak tersedia di browser ini; gunakan mode ISO 2.5D.", true)
@@ -10611,6 +10873,13 @@ function bindEvents() {
   $("blueprint-modal").onclick = e => { if (e.target === $("blueprint-modal")) closeBlueprintModal() }
   $("btn-bp-style-cyan").onclick = () => { bpModalStyle = "cyanotype"; renderBlueprintModalPreview() }
   $("btn-bp-style-mono").onclick = () => { bpModalStyle = "mono"; renderBlueprintModalPreview() }
+  const bpFloorsSel = document.getElementById("bp-floors-select") as HTMLSelectElement | null
+  if (bpFloorsSel) {
+    bpFloorsSel.onchange = () => {
+      bpModalFloorScope = bpFloorsSel.value
+      renderBlueprintModalPreview()
+    }
+  }
   document.querySelectorAll<HTMLButtonElement>("#bp-sheet-list .bp-sheet-btn").forEach(b => {
     b.onclick = () => {
       bpModalSheet = b.dataset.bpSheet || "plan"
@@ -10619,13 +10888,12 @@ function bindEvents() {
   })
   document.querySelectorAll<HTMLInputElement>("#bp-sheet-list .bp-sheet-chk").forEach(chk => {
     chk.onchange = () => {
-      const sel = getSelectedBpSheets()
-      const meta = document.getElementById("bp-selected-meta")
-      if (meta) meta.textContent = `${sel.length}/6 lembar dipilih · 0 perabotan lepas`
+      renderBlueprintModalPreview()
     }
   })
   $("btn-bp-dl-svg").onclick = () => {
-    const svg = engine.exportBlueprintSvg(doc, bpModalSheet, bpModalStyle)
+    const targetDoc = getBpPreviewDoc()
+    const svg = engine.exportBlueprintSvg(targetDoc, bpModalSheet, bpModalStyle)
     downloadBlob(svg, `ortho-blueprint-${bpModalSheet}-${bpModalStyle}.svg`, "image/svg+xml;charset=utf-8")
     setFeedback(`Blueprint SVG (${BP_SHEET_LABELS[bpModalSheet] || bpModalSheet}) siap diunduh.`)
   }
@@ -10637,9 +10905,13 @@ function bindEvents() {
       return
     }
     const paper = $<HTMLSelectElement>("bp-paper-select").value === "A3" ? "A3" : "A4"
-    const pdfBytes = engine.exportBlueprintPdf(doc, bpModalStyle, paper, sheets)
+    const exportDoc = getBpPreviewDoc()
+    const includeAllFloors = bpModalFloorScope === "all" && doc.floors.length > 1
+    const sheetsCsv = includeAllFloors ? `${sheets.join(",")},all_floors` : sheets.join(",")
+    const pdfBytes = engine.exportBlueprintPdf(exportDoc, sheetsCsv, bpModalStyle, paper)
+    const totalPages = sheets.length + (includeAllFloors && sheets.includes("plan") ? doc.floors.length - 1 : 0)
     downloadBlob(pdfBytes, `ortho-blueprint-${bpModalStyle}-${paper.toLowerCase()}.pdf`, "application/pdf")
-    setFeedback(`Paket Blueprint PDF ${sheets.length} lembar (${paper} ${bpModalStyle === "cyanotype" ? "Cyanotype" : "Hitam-Putih"}) siap diunduh (${(pdfBytes.length / 1024).toFixed(1)} KB).`)
+    setFeedback(`Paket Blueprint PDF ${totalPages} halaman (${paper} ${bpModalStyle === "cyanotype" ? "Cyanotype" : "Hitam-Putih"}) siap diunduh (${(pdfBytes.length / 1024).toFixed(1)} KB).`)
   }
 
   $("layer-sgrid").onclick = () => { showStructGrid = !showStructGrid; syncStatusChips(); renderCanvas() }

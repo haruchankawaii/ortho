@@ -358,6 +358,7 @@
           <canvas id="cad-canvas" aria-label="Kanvas interaktif denah rumah"></canvas>
           <div id="split-resizer" class="split-resizer hidden" role="separator" aria-orientation="vertical" aria-label="Geser rasio layar 2D dan 3D" title="Seret kiri/kanan untuk mengatur rasio 2D vs 3D"></div>
           <canvas id="cad-canvas-3d" class="hidden" aria-label="Viewport 3D WebGL interaktif"></canvas>
+          <canvas id="cad-canvas-3d-hud" class="cad-3d-hud hidden" aria-hidden="true"></canvas>
         </div>
 
         <!-- 3D Before/After Split-Screen Comparison Curtain (#053) -->
@@ -1325,6 +1326,15 @@
                 <select id="bp-paper-select" aria-label="Ukuran kertas PDF Blueprint">
                   <option value="A4" selected>A4 Landscape</option>
                   <option value="A3">A3 Landscape</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="bp-ctrl-group">
+              <label class="bp-paper-field">
+                <span class="micro-label mono">CAKUPAN LANTAI &amp; PRATINJAU</span>
+                <select id="bp-floors-select" aria-label="Cakupan lantai Blueprint PDF dan pratinjau">
+                  <option value="active" selected>Lantai Aktif Saja</option>
                 </select>
               </label>
             </div>

@@ -993,6 +993,15 @@ export class OrthoViewer3D {
   public onTryStart3DDrag: ((origin: [number, number, number], dir: [number, number, number]) => boolean) | null = null
   public onDrag3DMove: ((clientX: number, clientY: number) => void) | null = null
   public onDrag3DEnd: ((clientX: number, clientY: number) => void) | null = null
+  public onPostRender: ((ctx: {
+    blueprintMode: boolean
+    showGrid: boolean
+    exploded: boolean
+    bounds: [number, number, number, number, number, number]
+    cssW: number
+    cssH: number
+    project: (wx: number, wy: number, wz: number) => { x: number; y: number; visible: boolean }
+  }) => void) | null = null
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas
@@ -2130,6 +2139,21 @@ export class OrthoViewer3D {
     const upRef = overrideUp ?? [0, 1, 0]
     const view = mat4LookAt(eye, lookAtPt, upRef)
     const mvp = mat4Mul(proj, view)
+    const cssRect = this.canvas.getBoundingClientRect()
+    const cssW = overrideW ? overrideW : Math.max(1, cssRect.width)
+    const cssH = overrideH ? overrideH : Math.max(1, cssRect.height)
+    const projectWorld = (wx: number, wy: number, wz: number) => {
+      const cx = mvp[0] * wx + mvp[4] * wy + mvp[8] * wz + mvp[12]
+      const cy = mvp[1] * wx + mvp[5] * wy + mvp[9] * wz + mvp[13]
+      const cz = mvp[2] * wx + mvp[6] * wy + mvp[10] * wz + mvp[14]
+      const cw = mvp[3] * wx + mvp[7] * wy + mvp[11] * wz + mvp[15]
+      if (Math.abs(cw) < 1e-5 || cw < 0) return { x: 0, y: 0, visible: false }
+      const ndcX = cx / cw
+      const ndcY = cy / cw
+      const ndcZ = cz / cw
+      const visible = ndcX >= -1.12 && ndcX <= 1.12 && ndcY >= -1.12 && ndcY <= 1.12 && ndcZ >= -1.05 && ndcZ <= 1.05
+      return { x: (ndcX * 0.5 + 0.5) * cssW, y: (0.5 - ndcY * 0.5) * cssH, visible }
+    }
 
     // Camera orthonormal basis for physical Sky Dome ray reconstruction
     let fx = lookAtPt[0] - eye[0], fy = lookAtPt[1] - eye[1], fz = lookAtPt[2] - eye[2]
@@ -2222,9 +2246,12 @@ export class OrthoViewer3D {
         // Vertical Elevation Datum Pole at front-left corner
         const px = bx0 - dimOff
         const pz = bz1 + dimOff
-        const topPoleY = by1 + (this.blueprintExploded ? 3.4 : 0.4)
-        dimSegs.push(px, -1.1, pz, px, topPoleY, pz)
-        const datumLevels = [-0.82, 0.0, 3.0, by1]
+        const botPoleY = this.blueprintExploded ? -2.45 : -1.1
+        const topPoleY = by1 + (this.blueprintExploded ? 3.45 : 0.4)
+        dimSegs.push(px, botPoleY, pz, px, topPoleY, pz)
+        const datumLevels = this.blueprintExploded
+          ? [-0.82 - 1.45, 0.0, 3.0, 3.0 + 1.70, by1 + 3.15]
+          : [-0.82, 0.0, 3.0, by1]
         for (const lv of datumLevels) {
           dimSegs.push(px - 0.35, lv, pz, px + 0.45, lv, pz)
           dimSegs.push(px, lv, pz - 0.35, px, lv, pz + 0.35)
@@ -2468,6 +2495,17 @@ export class OrthoViewer3D {
           gl.enable(gl.DEPTH_TEST)
         }
         gl.disable(gl.BLEND)
+      }
+      if (this.onPostRender && !overrideEye) {
+        this.onPostRender({
+          blueprintMode: true,
+          showGrid: this.blueprintShowGrid,
+          exploded: this.blueprintExploded,
+          bounds: [...this.houseBounds] as [number, number, number, number, number, number],
+          cssW,
+          cssH,
+          project: projectWorld,
+        })
       }
       return
     }
@@ -2816,6 +2854,17 @@ export class OrthoViewer3D {
       gl.vertexAttribPointer(locPost, 2, gl.FLOAT, false, 0, 0)
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
       gl.depthMask(true)
+    }
+    if (this.onPostRender && !overrideEye) {
+      this.onPostRender({
+        blueprintMode: false,
+        showGrid: false,
+        exploded: false,
+        bounds: [...this.houseBounds] as [number, number, number, number, number, number],
+        cssW,
+        cssH,
+        project: projectWorld,
+      })
     }
   }
 }
