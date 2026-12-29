@@ -475,10 +475,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Upgrade detail fasad 3D ringan (`< 600 KB` GLB): plint batu bawah eksterior (skirting/plinth), lis tali-air antar lantai atas, trim panel pintu utama 3D, serta lampu dinding fasad (*wall sconce* up-down 3000K) yang menyala otomatis di Mode Malam.
 
 ### #072 - Milestone 23.2: Batch 3 Aset Blender 1:1 (+10 Aset -> 40 Aset) & Cat/Accent Wall 1-Klik per Ruangan
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Produksi 10 aset Blender 3D skala 1:1 baru (`kitchen_l_set`, `sofa_l_shape`, `tv_wall_panel`, `dining_table_6`, `bunk_bed`, `foyer_shoe_bench`, `study_desk_shelf`, `indoor_dry_garden`, `mini_gazebo`, `vertical_garden`) sehingga katalog mencapai **40 aset 1:1**.
-  - [ ] Aksi **Cat Seluruh Ruangan / Pasang Accent Wall 1-Klik** pada editor ruang 2D & bar lantai 3D.
+  - [x] Produksi 10 aset Blender 4.5.17 LTS skala 1:1 baru (`kitchen_l_set`, `sofa_l_shape`, `tv_wall_panel`, `dining_table_6`, `bunk_bed`, `foyer_shoe_bench`, `study_desk_shelf`, `indoor_dry_garden`, `mini_gazebo`, `vertical_garden`) lengkap dengan preview SVG & harga BOQ Excel/RAB sehingga katalog mencapai **40 aset 1:1** (`1.77 MB` total).
+  - [x] Aksi **Cat Seluruh Ruangan / Pasang Accent Wall 1-Klik** (Fluted Panel & Kisi Kayu) pada editor ruang 2D (`#room-editor`) & bar lantai 3D (`#v3d-mat-bar`) dalam 1 Undo atomik.
 
 ### #073 - Milestone 23.3: Tampak Dinding Interior (4 Sisi per Ruang) & Simulator Budget / KPR Bertahap
 - **Status:** Planned

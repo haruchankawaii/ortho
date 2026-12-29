@@ -719,6 +719,86 @@ function findWallMatchingAutoDim(dm: { ext_a: PtMm; ext_b: PtMm; is_horizontal: 
   return bestId != null ? { wallId: bestId, lenMm: bestLen } : null
 }
 
+function findWallsBoundingRoom(
+  d: PlanDoc,
+  room: { polygon: PtMm[] },
+): { wallId: number; lenMm: number }[] {
+  if (!room.polygon || room.polygon.length < 3) return []
+  const vMap = new Map(d.vertices.map(v => [v.id, v.pos]))
+  const hits: { wallId: number; lenMm: number }[] = []
+  for (const w of d.walls) {
+    if (w.kind === "SiteBoundary") continue
+    const a = vMap.get(w.a), b = vMap.get(w.b)
+    if (!a || !b) continue
+    const wdx = b.x - a.x, wdy = b.y - a.y
+    const wLen = Math.hypot(wdx, wdy)
+    if (wLen < 300) continue
+    const wux = wdx / wLen, wuy = wdy / wLen
+    let matched = false
+    for (let i = 0; i < room.polygon.length; i++) {
+      const p0 = room.polygon[i]
+      const p1 = room.polygon[(i + 1) % room.polygon.length]
+      const edx = p1.x - p0.x, edy = p1.y - p0.y
+      const eLen = Math.hypot(edx, edy)
+      if (eLen < 200) continue
+      const eux = edx / eLen, euy = edy / eLen
+      if (Math.abs(wux * eux + wuy * euy) < 0.96) continue
+      // Perpendicular distance from polygon edge midpoint to wall line
+      const mx = (p0.x + p1.x) * 0.5, my = (p0.y + p1.y) * 0.5
+      const perp = Math.abs((mx - a.x) * (-wuy) + (my - a.y) * wux)
+      if (perp > 200) continue
+      // Check longitudinal span overlap
+      const t0 = (p0.x - a.x) * wux + (p0.y - a.y) * wuy
+      const t1 = (p1.x - a.x) * wux + (p1.y - a.y) * wuy
+      const lo = Math.max(0, Math.min(t0, t1))
+      const hi = Math.min(wLen, Math.max(t0, t1))
+      if (hi - lo >= 280) {
+        matched = true
+        break
+      }
+    }
+    if (matched) hits.push({ wallId: w.id, lenMm: wLen })
+  }
+  hits.sort((x, y) => y.lenMm - x.lenMm)
+  return hits
+}
+
+function applyRoomWallsPaintOrAccent(
+  room: { id: number; name: string; polygon: PtMm[] },
+  mode: "paint_all" | "accent_fluted" | "accent_wood",
+  hexColor?: string,
+) {
+  if (readOnlyShareMode) {
+    setFeedback("Mode Read-Only aktif: tidak bisa mengubah dinding ruang.", true)
+    return
+  }
+  const bWalls = findWallsBoundingRoom(doc, room)
+  if (bWalls.length === 0) {
+    setFeedback(`Tidak ditemukan dinding struktural di sekitar '${room.name}'.`, true)
+    return
+  }
+  let cur = structuredClone(doc)
+  if (mode === "paint_all") {
+    const rgb = hexToRgbU32(hexColor || "#e9e2d6")
+    for (const bw of bWalls) {
+      const r = engine.apply(cur, { SetWallPaint: { wall_id: bw.wallId, paint_rgb: rgb } })
+      if (r.ok) cur = normalizeDoc(r.doc)
+    }
+    commitDoc(cur, `Cat ruang '${room.name}' (${hexColor || "#e9e2d6"}) diterapkan ke ${bWalls.length} dinding dalam 1 Undo.`)
+  } else {
+    const targetWall = bWalls[0]
+    const fin = mode === "accent_fluted" ? "FlutedPanel" : "WoodSlats"
+    const r = engine.apply(cur, { SetWallFinish: { wall_id: targetWall.wallId, finish: fin } })
+    if (r.ok) {
+      cur = normalizeDoc(r.doc)
+      commitDoc(
+        cur,
+        `Accent Wall ${mode === "accent_fluted" ? "Fluted Panel" : "Kisi Kayu Jati"} dipasang pada dinding utama '${room.name}' (#${targetWall.wallId}).`,
+      )
+    }
+  }
+}
+
 function runAutoFurnishForRoom(room: { id: number; name: string; polygon: PtMm[]; centroid: PtMm; area_m2_x100: number; floor_sku: string; elevation_mm?: number }) {
   if (readOnlyShareMode) {
     setFeedback("Mode Read-Only aktif: tidak bisa menambahkan furnitur otomatis.", true)
@@ -1726,6 +1806,14 @@ function render3DMatBar() {
       <div class="v3d-mat-row mono" style="margin-top:2px">
         <button id="v3d-room-autofurnish" type="button" class="btn-ink mono" style="font-size:10px;padding:4px 8px;width:100%">Isi Ruang Otomatis (Auto-Furnish 1:1)</button>
       </div>
+      <div class="v3d-mat-row mono" style="margin-top:2px">
+        <label class="v3d-fin-btn" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer" title="Cat semua dinding ruangan ini sekaligus">
+          <span>Cat Ruang</span>
+          <input id="v3d-room-paint-all" type="color" value="#e9e2d6" style="width:18px;height:14px;border:0;padding:0;background:none;cursor:pointer" aria-label="Pilih cat seluruh dinding ruang" />
+        </label>
+        <button id="v3d-room-acc-fluted" type="button" class="v3d-fin-btn">Accent Fluted</button>
+        <button id="v3d-room-acc-wood" type="button" class="v3d-fin-btn">Accent Kayu</button>
+      </div>
     `
     bar.querySelectorAll<HTMLButtonElement>("[data-fl-sku]").forEach(btn => {
       btn.onclick = () => {
@@ -1737,14 +1825,27 @@ function render3DMatBar() {
         }
       }
     })
+    const resolvePickedRoom = () =>
+      snap.rooms.find(r => r.name === target.roomName && Math.hypot(r.centroid.x - target.centroid.x, r.centroid.y - target.centroid.y) < 300)
+      || snap.rooms.find(r => Math.hypot(r.centroid.x - target.centroid.x, r.centroid.y - target.centroid.y) < 500)
     const btnAf = document.getElementById("v3d-room-autofurnish")
     if (btnAf) {
       btnAf.onclick = () => {
-        const rm = snap.rooms.find(r => r.name === target.roomName && Math.hypot(r.centroid.x - target.centroid.x, r.centroid.y - target.centroid.y) < 300)
-          || snap.rooms.find(r => Math.hypot(r.centroid.x - target.centroid.x, r.centroid.y - target.centroid.y) < 500)
+        const rm = resolvePickedRoom()
         if (rm) runAutoFurnishForRoom(rm)
       }
     }
+    const paintAllInp = document.getElementById("v3d-room-paint-all") as HTMLInputElement | null
+    if (paintAllInp) {
+      paintAllInp.onchange = () => {
+        const rm = resolvePickedRoom()
+        if (rm) applyRoomWallsPaintOrAccent(rm, "paint_all", paintAllInp.value)
+      }
+    }
+    const btnAccFl = document.getElementById("v3d-room-acc-fluted")
+    if (btnAccFl) btnAccFl.onclick = () => { const rm = resolvePickedRoom(); if (rm) applyRoomWallsPaintOrAccent(rm, "accent_fluted") }
+    const btnAccWd = document.getElementById("v3d-room-acc-wood")
+    if (btnAccWd) btnAccWd.onclick = () => { const rm = resolvePickedRoom(); if (rm) applyRoomWallsPaintOrAccent(rm, "accent_wood") }
     $("v3d-mat-close").onclick = () => { picked3DTarget = null; render3DMatBar() }
     return
   }
@@ -7932,6 +8033,22 @@ function bindEvents() {
       return
     }
     runAutoFurnishForRoom(r)
+  }
+
+  $("btn-room-paint-all").onclick = () => {
+    const r = snap.rooms.find(x => x.id === selectedRoomId)
+    if (!r) return
+    applyRoomWallsPaintOrAccent(r, "paint_all", $<HTMLInputElement>("room-wall-paint").value)
+  }
+  $("btn-room-accent-fluted").onclick = () => {
+    const r = snap.rooms.find(x => x.id === selectedRoomId)
+    if (!r) return
+    applyRoomWallsPaintOrAccent(r, "accent_fluted")
+  }
+  $("btn-room-accent-wood").onclick = () => {
+    const r = snap.rooms.find(x => x.id === selectedRoomId)
+    if (!r) return
+    applyRoomWallsPaintOrAccent(r, "accent_wood")
   }
 
   $("btn-dim-inline-apply").onclick = applyDimInlineEdit

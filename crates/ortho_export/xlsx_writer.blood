@@ -564,6 +564,16 @@ priv fn interior_asset_meta(asset_id: str, kind: ortho_core.FixtureKind) -> (str
         if asset_id == "pendant_lamp" { return ("pendant_lamp", "Lampu Gantung Plafon", "Elektronik", 1_250_000) }
         if asset_id == "outdoor_lounge" { return ("outdoor_lounge", "Sofa Teras Kayu Jati", "Eksterior", 4_400_000) }
         if asset_id == "pergola_wood" { return ("pergola_wood", "Pergola Kayu Teras", "Eksterior", 9_500_000) }
+        if asset_id == "kitchen_l_set" { return ("kitchen_l_set", "Kitchen Set Sudut L", "Dapur", 16_500_000) }
+        if asset_id == "sofa_l_shape" { return ("sofa_l_shape", "Sofa L-Shape Sudut", "Ruang Tamu", 11_800_000) }
+        if asset_id == "tv_wall_panel" { return ("tv_wall_panel", "Backdrop TV Wall-Panel", "Ruang Tamu", 9_400_000) }
+        if asset_id == "dining_table_6" { return ("dining_table_6", "Meja Makan + 6 Kursi", "Ruang Tamu", 7_600_000) }
+        if asset_id == "bunk_bed" { return ("bunk_bed", "Ranjang Tingkat Anak", "Kamar Tidur", 6_200_000) }
+        if asset_id == "foyer_shoe_bench" { return ("foyer_shoe_bench", "Rak Sepatu & Bangku Foyer", "Ruang Tamu", 4_100_000) }
+        if asset_id == "study_desk_shelf" { return ("study_desk_shelf", "Meja Belajar + Rak Buku", "Kamar Tidur", 3_850_000) }
+        if asset_id == "indoor_dry_garden" { return ("indoor_dry_garden", "Taman Kering Indoor", "Eksterior", 3_200_000) }
+        if asset_id == "mini_gazebo" { return ("mini_gazebo", "Gazebo Mini Belakang", "Eksterior", 14_500_000) }
+        if asset_id == "vertical_garden" { return ("vertical_garden", "Vertical Garden Dinding", "Eksterior", 2_850_000) }
         if asset_id == "scooter_motorbike" || asset_id == "carport_car" {
             return (asset_id.clone(), "Kendaraan Pribadi", "Eksterior", 0)
         }

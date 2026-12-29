@@ -69,6 +69,16 @@ export const DEFAULT_INTERIOR_PRICES_IDR: Record<string, number> = {
   pergola_wood: 9_500_000,
   scooter_motorbike: 0,
   carport_car: 0,
+  kitchen_l_set: 16_500_000,
+  sofa_l_shape: 11_800_000,
+  tv_wall_panel: 9_400_000,
+  dining_table_6: 7_600_000,
+  bunk_bed: 6_200_000,
+  foyer_shoe_bench: 4_100_000,
+  study_desk_shelf: 3_850_000,
+  indoor_dry_garden: 3_200_000,
+  mini_gazebo: 14_500_000,
+  vertical_garden: 2_850_000,
 }
 
 /** Compute grouped 1:1 Interior Furniture BOQ across all floors of a PlanDoc (#065). */
@@ -89,7 +99,7 @@ export function computeInteriorBoq(
 
   const grouped = new Map<string, { assetId: string; name: string; category: string; count: number; defaultPriceIdr: number }>()
   for (const f of allFixtures) {
-    if (f.kind === "StairsStraight" || f.kind === "StairsL" || f.kind === "StairsU" || f.kind === "CanopyCarport" || f.kind === "BalconyRailing" || f.kind === "RosterWall" || f.kind === "SlidingGate" || f.kind === "SwimmingPool") {
+    if (!f.asset_id && (f.kind === "StairsStraight" || f.kind === "StairsL" || f.kind === "StairsU" || f.kind === "CanopyCarport" || f.kind === "BalconyRailing" || f.kind === "RosterWall" || f.kind === "SlidingGate" || f.kind === "SwimmingPool")) {
       continue
     }
     const cat = resolveCatalogForFixture(f, catalog)
@@ -193,6 +203,16 @@ export const DEFAULT_ASSET_CATALOG: AssetCatalogItem[] = [
   { id: "pergola_wood", fixtureKind: "CanopyCarport", name: "Pergola Kayu Teras", category: "Eksterior", width_mm: 3000, depth_mm: 2600, height_mm: 2610, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: true, nonBlocking: true, model_url: "/assets/models/pergola_wood.glb", accent: "#6E4A2A" },
   { id: "scooter_motorbike", fixtureKind: "CarportCar", name: "Skuter Motor (1:1)", category: "Eksterior", width_mm: 750, depth_mm: 1850, height_mm: 1180, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: false, model_url: "/assets/models/scooter_motorbike.glb", accent: "#476B60" },
   { id: "carport_car", fixtureKind: "CarportCar", name: "Mobil SUV (1:1)", category: "Eksterior", width_mm: 1800, depth_mm: 4200, height_mm: 1480, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: true, model_url: "/assets/models/carport_car.glb", accent: "#5A6572" },
+  { id: "kitchen_l_set", fixtureKind: "KitchenStove", name: "Kitchen Set Sudut L", category: "Dapur", width_mm: 2210, depth_mm: 1510, height_mm: 2260, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: false, model_url: "/assets/models/kitchen_l_set.glb", accent: "#5E3B23" },
+  { id: "sofa_l_shape", fixtureKind: "Sofa3Seat", name: "Sofa L-Shape Sudut", category: "Ruang Tamu", width_mm: 2480, depth_mm: 1640, height_mm: 820, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: false, model_url: "/assets/models/sofa_l_shape.glb", accent: "#A66A4A" },
+  { id: "tv_wall_panel", fixtureKind: "TvConsole", name: "Backdrop TV Wall-Panel", category: "Ruang Tamu", width_mm: 2190, depth_mm: 420, height_mm: 2200, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: true, model_url: "/assets/models/tv_wall_panel.glb", accent: "#6E4A2D" },
+  { id: "dining_table_6", fixtureKind: "DiningTable4", name: "Meja Makan + 6 Kursi", category: "Ruang Tamu", width_mm: 1800, depth_mm: 1540, height_mm: 920, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: false, model_url: "/assets/models/dining_table_6.glb", accent: "#8B623B" },
+  { id: "bunk_bed", fixtureKind: "BedSingle", name: "Ranjang Tingkat Anak", category: "Kamar Tidur", width_mm: 2040, depth_mm: 1065, height_mm: 1720, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: false, model_url: "/assets/models/bunk_bed.glb", accent: "#4F6B7A" },
+  { id: "foyer_shoe_bench", fixtureKind: "Wardrobe", name: "Rak Sepatu & Bangku Foyer", category: "Ruang Tamu", width_mm: 1280, depth_mm: 419, height_mm: 1850, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: false, model_url: "/assets/models/foyer_shoe_bench.glb", accent: "#7C5835" },
+  { id: "study_desk_shelf", fixtureKind: "WorkDesk", name: "Meja Belajar + Rak Buku", category: "Kamar Tidur", width_mm: 1400, depth_mm: 720, height_mm: 1778, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: false, model_url: "/assets/models/study_desk_shelf.glb", accent: "#6B5036" },
+  { id: "indoor_dry_garden", fixtureKind: "IndoorPlant", name: "Taman Kering Indoor", category: "Eksterior", width_mm: 1600, depth_mm: 1000, height_mm: 1540, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: false, model_url: "/assets/models/indoor_dry_garden.glb", accent: "#2E6A34" },
+  { id: "mini_gazebo", fixtureKind: "CanopyCarport", name: "Gazebo Mini Belakang", category: "Eksterior", width_mm: 2400, depth_mm: 2400, height_mm: 2550, mount: "floor", mount_z_mm: 0, wall_snap: false, stretchable: false, model_url: "/assets/models/mini_gazebo.glb", accent: "#70482A" },
+  { id: "vertical_garden", fixtureKind: "IndoorPlant", name: "Vertical Garden Dinding", category: "Eksterior", width_mm: 1800, depth_mm: 225, height_mm: 2150, mount: "floor", mount_z_mm: 0, wall_snap: true, stretchable: true, model_url: "/assets/models/vertical_garden.glb", accent: "#27642A" },
 ]
 
 export async function fetchAssetCatalog(): Promise<AssetCatalogItem[]> {
@@ -310,6 +330,94 @@ export function assetSvgPreview(item: AssetCatalogItem): string {
     return `<svg viewBox="0 0 64 42" fill="none" aria-hidden="true">
       <circle cx="32" cy="21" r="10" stroke="${c}" stroke-width="1.6" fill="${c}" fill-opacity="0.20"/>
       <circle cx="32" cy="21" r="3.5" fill="${c}"/>
+    </svg>`
+  }
+  if (id === "kitchen_l_set") {
+    return `<svg viewBox="0 0 64 42" fill="none" aria-hidden="true">
+      <path d="M10 7H54V18H24V35H10Z" stroke="currentColor" stroke-width="1.5" fill="${c}" fill-opacity="0.18"/>
+      <circle cx="36" cy="12.5" r="3" stroke="currentColor" stroke-width="1.2"/>
+      <circle cx="44" cy="12.5" r="3" stroke="currentColor" stroke-width="1.2"/>
+      <rect x="13" y="22" width="8" height="10" stroke="currentColor" stroke-width="1.1"/>
+    </svg>`
+  }
+  if (id === "sofa_l_shape") {
+    return `<svg viewBox="0 0 64 42" fill="none" aria-hidden="true">
+      <path d="M9 8H55V22H26V35H9Z" stroke="currentColor" stroke-width="1.5" fill="${c}" fill-opacity="0.18"/>
+      <rect x="9" y="8" width="46" height="5" fill="${c}" fill-opacity="0.45"/>
+      <line x1="26" y1="13" x2="26" y2="22" stroke="currentColor" stroke-width="1.1"/>
+      <line x1="40" y1="13" x2="40" y2="22" stroke="currentColor" stroke-width="1.1"/>
+    </svg>`
+  }
+  if (id === "tv_wall_panel") {
+    return `<svg viewBox="0 0 64 42" fill="none" aria-hidden="true">
+      <rect x="8" y="6" width="48" height="24" stroke="currentColor" stroke-width="1.4" fill="${c}" fill-opacity="0.14"/>
+      <path d="M12 6v24M16 6v24M20 6v24" stroke="${c}" stroke-width="1.3"/>
+      <rect x="26" y="10" width="24" height="14" fill="currentColor"/>
+      <rect x="10" y="31" width="44" height="6" stroke="currentColor" stroke-width="1.3" fill="${c}" fill-opacity="0.28"/>
+    </svg>`
+  }
+  if (id === "dining_table_6") {
+    return `<svg viewBox="0 0 64 42" fill="none" aria-hidden="true">
+      <rect x="10" y="13" width="44" height="16" stroke="currentColor" stroke-width="1.5" fill="${c}" fill-opacity="0.22"/>
+      <rect x="13" y="6" width="8" height="5" stroke="currentColor" stroke-width="1.1"/>
+      <rect x="28" y="6" width="8" height="5" stroke="currentColor" stroke-width="1.1"/>
+      <rect x="43" y="6" width="8" height="5" stroke="currentColor" stroke-width="1.1"/>
+      <rect x="13" y="31" width="8" height="5" stroke="currentColor" stroke-width="1.1"/>
+      <rect x="28" y="31" width="8" height="5" stroke="currentColor" stroke-width="1.1"/>
+      <rect x="43" y="31" width="8" height="5" stroke="currentColor" stroke-width="1.1"/>
+    </svg>`
+  }
+  if (id === "bunk_bed") {
+    return `<svg viewBox="0 0 64 42" fill="none" aria-hidden="true">
+      <rect x="10" y="8" width="44" height="26" stroke="currentColor" stroke-width="1.5" fill="${c}" fill-opacity="0.16"/>
+      <rect x="13" y="11" width="12" height="20" stroke="currentColor" stroke-width="1.2" fill="var(--surface)"/>
+      <line x1="42" y1="34" x2="42" y2="39" stroke="${c}" stroke-width="1.8"/>
+      <line x1="50" y1="34" x2="50" y2="39" stroke="${c}" stroke-width="1.8"/>
+      <line x1="42" y1="37" x2="50" y2="37" stroke="${c}" stroke-width="1.4"/>
+    </svg>`
+  }
+  if (id === "foyer_shoe_bench") {
+    return `<svg viewBox="0 0 64 42" fill="none" aria-hidden="true">
+      <rect x="12" y="10" width="40" height="22" stroke="currentColor" stroke-width="1.5" fill="${c}" fill-opacity="0.16"/>
+      <path d="M18 10v8M26 10v8M34 10v8M42 10v8M48 10v8" stroke="${c}" stroke-width="1.2"/>
+      <line x1="12" y1="22" x2="52" y2="22" stroke="currentColor" stroke-width="1.4"/>
+    </svg>`
+  }
+  if (id === "study_desk_shelf") {
+    return `<svg viewBox="0 0 64 42" fill="none" aria-hidden="true">
+      <rect x="10" y="8" width="44" height="18" stroke="currentColor" stroke-width="1.5" fill="${c}" fill-opacity="0.16"/>
+      <line x1="10" y1="14" x2="54" y2="14" stroke="${c}" stroke-width="1.3"/>
+      <rect x="24" y="16" width="16" height="5" fill="currentColor"/>
+      <circle cx="32" cy="33" r="5" stroke="currentColor" stroke-width="1.3" fill="${c}" fill-opacity="0.22"/>
+    </svg>`
+  }
+  if (id === "indoor_dry_garden") {
+    return `<svg viewBox="0 0 64 42" fill="none" aria-hidden="true">
+      <rect x="8" y="8" width="48" height="26" stroke="currentColor" stroke-width="1.5" fill="${c}" fill-opacity="0.12"/>
+      <rect x="13" y="22" width="10" height="7" stroke="currentColor" stroke-width="1.1"/>
+      <rect x="27" y="21" width="10" height="7" stroke="currentColor" stroke-width="1.1"/>
+      <rect x="41" y="22" width="10" height="7" stroke="currentColor" stroke-width="1.1"/>
+      <circle cx="24" cy="15" r="5" fill="${c}" fill-opacity="0.45"/>
+      <circle cx="42" cy="15" r="4" fill="${c}" fill-opacity="0.35"/>
+    </svg>`
+  }
+  if (id === "mini_gazebo") {
+    return `<svg viewBox="0 0 64 42" fill="none" aria-hidden="true">
+      <rect x="14" y="5" width="36" height="32" stroke="currentColor" stroke-width="1.6" fill="${c}" fill-opacity="0.16"/>
+      <line x1="14" y1="5" x2="50" y2="37" stroke="${c}" stroke-width="1.2"/>
+      <line x1="50" y1="5" x2="14" y2="37" stroke="${c}" stroke-width="1.2"/>
+      <rect x="26" y="15" width="12" height="12" stroke="currentColor" stroke-width="1.2" fill="var(--surface)"/>
+    </svg>`
+  }
+  if (id === "vertical_garden") {
+    return `<svg viewBox="0 0 64 42" fill="none" aria-hidden="true">
+      <rect x="10" y="7" width="44" height="28" stroke="currentColor" stroke-width="1.5" fill="${c}" fill-opacity="0.14"/>
+      <circle cx="20" cy="15" r="4.5" fill="${c}" fill-opacity="0.5"/>
+      <circle cx="32" cy="15" r="4.5" fill="${c}" fill-opacity="0.35"/>
+      <circle cx="44" cy="15" r="4.5" fill="${c}" fill-opacity="0.5"/>
+      <circle cx="20" cy="27" r="4.5" fill="${c}" fill-opacity="0.35"/>
+      <circle cx="32" cy="27" r="4.5" fill="${c}" fill-opacity="0.5"/>
+      <circle cx="44" cy="27" r="4.5" fill="${c}" fill-opacity="0.35"/>
     </svg>`
   }
   const k = item.fixtureKind
