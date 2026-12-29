@@ -3824,7 +3824,7 @@ function dropCatalogAssetAt(assetId: string, clientX: number, clientY: number, i
 function renderToolOptions() {
   const hint = $("tool-hint")
   const extra = $("tool-extra-controls")
-  hint.classList.toggle("hidden", viewMode === "3d")
+  hint.classList.toggle("hidden", viewMode === "3d" && !measure3DMode)
   extra.innerHTML = ""
 
   if (viewMode === "elev") {
@@ -4520,7 +4520,7 @@ function renderToolOptions() {
       $("btn-multi-del").onclick = () => runMultiTransform("delete")
       $("btn-multi-clr").onclick = () => { clearSelection(); renderCanvas() }
     } else {
-      hint.textContent = "Select: drag ruang kosong untuk kotak Multi-Select, drag dinding/pintu langsung, Shift+Klik tambah seleksi."
+      hint.textContent = "Select: drag objek/kotak seleksi · Klik-tengah mouse atau 2 jari touchpad untuk geser kanvas."
     }
   } else {
     $("layer-vis-strip").classList.toggle("hidden", !is2DVisible())
@@ -8773,18 +8773,67 @@ function bindEvents() {
     }
   })
 
+  canvas.addEventListener("auxclick", e => {
+    if (e.button === 1) e.preventDefault()
+  })
+
+  let lastTrackpadPanMs = 0
+  let touchPinchState: { mx: number; my: number; dist: number } | null = null
+
   canvas.addEventListener("wheel", e => {
     e.preventDefault()
     if (viewMode === "elev") return
+
+    const r = canvas.getBoundingClientRect()
+    const sx = e.clientX - r.left
+    const sy = e.clientY - r.top
+
+    // 1. Pinch-to-Zoom on laptop Precision Touchpad / macOS Trackpad (Ctrl+Wheel)
+    if (e.ctrlKey || e.metaKey) {
+      const factor = Math.max(0.75, Math.min(1.35, Math.exp(-e.deltaY * 0.01)))
+      if (viewMode === "iso") {
+        isoZoom = Math.max(0.015, Math.min(0.18, isoZoom * factor))
+      } else {
+        const before = screenToWorld(sx, sy)
+        zoom = Math.max(0.012, Math.min(0.45, zoom * factor))
+        camX = sx - before.x * zoom
+        camY = sy + before.y * zoom
+      }
+      renderCanvas()
+      return
+    }
+
+    // 2. Two-finger Laptop Touchpad Pan vs Notched Mouse Scroll Wheel Zoom
+    const absX = Math.abs(e.deltaX)
+    const absY = Math.abs(e.deltaY)
+    const now = performance.now()
+    const isNotchedMouse =
+      e.deltaMode !== 0 ||
+      (absX === 0 && absY >= 48 && Number.isInteger(e.deltaY) && (absY % 100 === 0 || absY % 120 === 0 || absY % 125 === 0 || absY % 50 === 0))
+    const isTrackpadPan =
+      absX > 0 ||
+      (e.deltaMode === 0 && (!isNotchedMouse || now - lastTrackpadPanMs < 260))
+
+    if (isTrackpadPan) {
+      lastTrackpadPanMs = now
+      if (viewMode === "iso") {
+        isoPanX -= e.deltaX
+        isoPanY -= e.deltaY
+      } else {
+        camX -= e.deltaX
+        camY -= e.deltaY
+      }
+      renderCanvas()
+      return
+    }
+
+    // 3. Discrete Mouse Scroll Wheel -> Zoom around cursor
     if (viewMode === "iso") {
       const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12
       isoZoom = Math.max(0.015, Math.min(0.18, isoZoom * factor))
       renderCanvas()
       return
     }
-    const r = canvas.getBoundingClientRect()
-    const sx = e.clientX - r.left
-    const sy = e.clientY - r.top
     const before = screenToWorld(sx, sy)
     const factor = e.deltaY < 0 ? 1.14 : 1 / 1.14
     zoom = Math.max(0.012, Math.min(0.45, zoom * factor))
@@ -8792,6 +8841,56 @@ function bindEvents() {
     camY = sy + before.y * zoom
     renderCanvas()
   }, { passive: false })
+
+  // Direct 2-finger touch pan & pinch-to-zoom on touchscreen laptops / tablets
+  canvas.addEventListener("touchstart", e => {
+    if (e.touches.length === 2 && viewMode !== "elev") {
+      e.preventDefault()
+      const t0 = e.touches[0], t1 = e.touches[1]
+      touchPinchState = {
+        mx: (t0.clientX + t1.clientX) * 0.5,
+        my: (t0.clientY + t1.clientY) * 0.5,
+        dist: Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY),
+      }
+    }
+  }, { passive: false })
+
+  canvas.addEventListener("touchmove", e => {
+    if (e.touches.length === 2 && touchPinchState && viewMode !== "elev") {
+      e.preventDefault()
+      const t0 = e.touches[0], t1 = e.touches[1]
+      const mx = (t0.clientX + t1.clientX) * 0.5
+      const my = (t0.clientY + t1.clientY) * 0.5
+      const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY)
+      const dx = mx - touchPinchState.mx
+      const dy = my - touchPinchState.my
+      if (viewMode === "iso") {
+        isoPanX += dx
+        isoPanY += dy
+        if (touchPinchState.dist > 10 && dist > 10) {
+          isoZoom = Math.max(0.015, Math.min(0.18, isoZoom * (dist / touchPinchState.dist)))
+        }
+      } else {
+        camX += dx
+        camY += dy
+        if (touchPinchState.dist > 10 && dist > 10) {
+          const r = canvas.getBoundingClientRect()
+          const sx = mx - r.left
+          const sy = my - r.top
+          const before = screenToWorld(sx, sy)
+          zoom = Math.max(0.012, Math.min(0.45, zoom * (dist / touchPinchState.dist)))
+          camX = sx - before.x * zoom
+          camY = sy + before.y * zoom
+        }
+      }
+      touchPinchState = { mx, my, dist }
+      renderCanvas()
+    }
+  }, { passive: false })
+
+  canvas.addEventListener("touchend", e => {
+    if (e.touches.length < 2) touchPinchState = null
+  })
 
   canvas.addEventListener("mousedown", e => {
     const r = canvas.getBoundingClientRect()
@@ -8805,15 +8904,19 @@ function bindEvents() {
         isoOrbiting = true
         panLast = { x: e.clientX, y: e.clientY }
       } else if (e.button === 1 || e.button === 2) {
+        e.preventDefault()
         panning = true
         panLast = { x: e.clientX, y: e.clientY }
+        canvas.style.cursor = "grabbing"
       }
       return
     }
 
     if (e.button === 1 || (e.button === 0 && spaceHeld)) {
+      e.preventDefault()
       panning = true
       panLast = { x: e.clientX, y: e.clientY }
+      canvas.style.cursor = "grabbing"
       return
     }
     if (e.button !== 0) return
@@ -9547,7 +9650,10 @@ function bindEvents() {
 
   window.addEventListener("mouseup", () => {
     if (isoOrbiting) isoOrbiting = false
-    if (panning) panning = false
+    if (panning) {
+      panning = false
+      canvas.style.cursor = spaceHeld ? "grab" : ""
+    }
     if (traceDragging) traceDragging = false
     if (marqueeStartScreen && marqueeCurScreen) {
       const dx = Math.abs(marqueeCurScreen.x - marqueeStartScreen.x)
@@ -9904,6 +10010,15 @@ function bindEvents() {
         inp.value = e.key
         e.preventDefault()
       }
+    }
+  })
+
+  window.addEventListener("blur", () => {
+    if (panning || isoOrbiting || spaceHeld) {
+      panning = false
+      isoOrbiting = false
+      spaceHeld = false
+      canvas.style.cursor = ""
     }
   })
 

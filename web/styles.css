@@ -516,19 +516,43 @@ button:active { transform: translateY(0.5px); }
   flex-direction: column;
 }
 
+/* Fixed Non-Shifting Row 1: View Mode & Layer Switcher */
+.viewport-mode-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  height: 40px;
+  min-height: 40px;
+  flex-shrink: 0;
+  padding: 0 var(--sp-3);
+  background: var(--surface);
+  border-bottom: 1px solid var(--rule);
+  position: relative;
+  z-index: 35;
+}
+.mode-bar-left,
+.mode-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* Contextual Row 2: Tool / Mode Subbar */
 .tool-options {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   flex-shrink: 0;
-  row-gap: 6px;
+  row-gap: 5px;
   column-gap: var(--sp-2);
-  min-height: 44px;
-  padding: 6px var(--sp-3);
-  background: var(--surface);
+  min-height: 36px;
+  padding: 5px var(--sp-3);
+  background: var(--surface-alt);
   border-bottom: 1px solid var(--rule);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   color: var(--muted);
   position: relative;
   z-index: 30;
