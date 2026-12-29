@@ -494,6 +494,34 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 
 ---
 
+## Roadmap Fase 24 (v4.5 - Custom 3D Object & Architectural Massing Builder)
+
+### #075 - Milestone 24.1: Kernel Blood `CustomSolid` (Bentuk 3D Bebas Parametrik + Material PBR & Warna RGB)
+- **Status:** Planned
+- **Target:**
+  - [ ] Tambah entitas `CustomSolid` pada `PlanDoc` (`crates/ortho_core/model.blood`, tersimpan lintas lantai di `.ortho.json`, Share Link, & Undo/Redo) mendukung 6 bentuk arsitektur: `Box` (balok/plat/meja cor/kanopi), `Cylinder` (pilar bulat/meja bundar/pot), `Arch` (lengkungan fasad/portal/relung), `Wedge` (prisma/atap aksen miring), `Slats` (kisi-kisi vertikal/horizontal dinamis), dan `Skylight` (atap/bukaan kaca transparan).
+  - [ ] Tambah `EditCmd.PlaceCustomSolid`, `UpdateCustomSolid`, `DeleteCustomSolid` di `ortho_geom` beserta eksportir mesh PBR 3D (`mesh3d.blood`, mendukung material Kayu, Beton, Batu Andesit, Bata, Besi Charcoal, Kaca, Lampu LED 3000K, atau Cat RGB kustom) serta ekspor `.GLB`, `.OBJ`, dan `.IFC` (`IfcBuildingElementProxy`).
+
+### #076 - Milestone 24.2: Custom 3D Builder UI di 2D & 3D (Buat, Geser, Putar, Atur Elevasi Z & Duplikasi)
+- **Status:** Planned
+- **Target:**
+  - [ ] Panel **Custom 3D Builder** di tab `Aset` (sub-panel *Buat Objek Custom*) dengan pratinjau dimensi `P x L x T` (cm), elevasi dasar `Z` dari lantai (cm, untuk objek melayang seperti rak dinding, kanopi, atau lis fasad), sudut rotasi, pilihan material PBR / warna RGB, serta template cepat 1-klik (*Kanopi Beton*, *Kisi Fasad Kayu*, *Meja Bar Cor*, *Pilar Bulat*, *Lengkungan Arch*, *Skylight Kaca*).
+  - [ ] Seleksi, drag pindah langsung, resize, ubah elevasi `Z`, ubah warna/material, dan duplikasi `CustomSolid` langsung di kanvas 2D maupun Viewport 3D (dengan tampilan 2D plan footprint yang rapi).
+
+### #077 - Milestone 24.3: Bukaan Fasad Unik (Jendela/Pintu Arch & Wall Niche) + Simpan Rakitan Custom ke Katalog Lokal
+- **Status:** Planned
+- **Target:**
+  - [ ] Dukungan gaya bukaan arsitektur unik (lengkungan *Arch Top* pada pintu/jendela/archway di 3D & tampak) serta relung dinding dekoratif (*Wall Niche* dengan lampu LED hangat).
+  - [ ] Fitur **Simpan Objek Custom ke Library Pribadi** (`localStorage` + impor/ekspor `.json`) agar pengguna bisa menggabungkan beberapa `CustomSolid` (mis. kanopi + pilar + kisi-kisi) dan memakainya ulang di proyek rumah lain.
+
+### #078 - Milestone 24.4: Integrasi MCP/RAB Custom Massing, Audit Menyeluruh & Rilis Ortho v4.5.0
+- **Status:** Planned
+- **Target:**
+  - [ ] Estimasi volume beton/kayu/kaca `CustomSolid` opsional di RAB + dukungan `PlaceCustomSolid` lewat AI MCP (`plan_apply`) agar AI Copilot juga bisa merancang fasad & furnitur custom unik.
+  - [ ] Uji penuh (`blood check`, `blood test`, validasi `.GLB` `< 600 KB`, `.XLSX` 6-sheet, `.PDF` 12-sheet, WCAG AA, Antislop Delivery Gate) & paket rilis **Ortho v4.5.0**.
+
+---
+
 ## Backlog Polish Visual
 
 ### #001 — Visual Polish: Swiss International UI Refinement
