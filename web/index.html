@@ -651,7 +651,22 @@
             </div>
 
             <div class="section-hdr mono">03 / OBJEK CUSTOM TERPASANG</div>
-            <div id="cs-installed-list" class="ledger-list" style="padding:0 12px 12px"></div>
+            <div id="cs-installed-list" class="ledger-list" style="padding:0 12px 10px"></div>
+
+            <div class="section-hdr mono">04 / LIBRARY RAKITAN CUSTOM PRIBADI</div>
+            <div class="prop-form" style="padding:8px 12px 10px">
+              <label>
+                <span class="mono">NAMA RAKITAN (SIMPAN SEMUA OBJEK CUSTOM LANTAI INI)</span>
+                <input id="cs-lib-name" type="text" placeholder="Mis. Paket Fasad Kanopi + Kisi Jati" />
+              </label>
+              <button id="btn-cs-save-lib" type="button" class="btn-ink full mono">Simpan Rakitan ke Library Pribadi</button>
+              <div class="prop-row-2" style="margin-top:4px">
+                <button id="btn-cs-export-lib" type="button" class="btn-outline mono">Ekspor .JSON</button>
+                <button id="btn-cs-import-lib" type="button" class="btn-outline mono">Impor .JSON</button>
+              </div>
+              <input id="cs-lib-import-input" type="file" accept=".json,application/json" class="hidden" />
+            </div>
+            <div id="cs-lib-list" class="ledger-list" style="padding:0 12px 12px"></div>
           </div>
         </div>
 
@@ -760,6 +775,10 @@
                 <input id="op-edit-h" type="number" step="5" />
               </label>
             </div>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:2px 0 4px">
+              <input id="op-edit-arch-top" type="checkbox" />
+              <span class="mono">LENGKUNGAN ATAS (ARCH TOP 3D)</span>
+            </label>
             <div class="prop-row-2">
               <button id="btn-flip-op" type="button" class="btn-ink">Balik Ayun (R)</button>
               <button id="btn-del-op" type="button" class="btn-outline">Hapus (Del)</button>

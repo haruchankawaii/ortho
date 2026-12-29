@@ -23,6 +23,7 @@ pub struct ElevRect {
     pub h: i64
     pub kind: ElevShapeKind
     pub label: str
+    pub arch_top: bool = false
 }
 
 @derive(Eq, Show, std.Json)
@@ -303,6 +304,7 @@ priv fn project_opening_on_wall_x(
         h: o.height_mm
         kind
         label: o.code.clone()
+        arch_top: o.arch_top
     })
 }
 
@@ -343,6 +345,7 @@ priv fn project_opening_on_wall_y(
         h: o.height_mm
         kind
         label: o.code.clone()
+        arch_top: o.arch_top
     })
 }
 

@@ -447,3 +447,30 @@ test "M24.1 CustomSolid 3D parametric builder (7 shapes, RGB paint, GLB, OBJ & I
     let _ = ortho_geom.apply_command(mut doc, .DeleteCustomSolid { solid_id: first_id })?
     assert doc.custom_solids.len() == 6
 }
+
+test "M24.3 Arch Top openings emit curved 3D PBR spandrels, frames and arched elevations" {
+    let doc = ortho_core.preset_tipe45()
+    assert doc.openings.len() >= 2
+    let door_id = doc.openings[0].id
+    let win_id = doc.openings[1].id
+    let glb_flat = export_glb_shell(doc.clone())
+
+    let _ = ortho_geom.apply_command(mut doc, .SetOpeningArchTop { opening_id: door_id, arch_top: true })?
+    let _ = ortho_geom.apply_command(mut doc, .SetOpeningArchTop { opening_id: win_id, arch_top: true })?
+    assert doc.openings[0].arch_top
+    assert doc.openings[1].arch_top
+
+    let elev = build_elevations(doc.clone())
+    let has_arched_elev = false
+    for r in elev.front.rects {
+        if r.arch_top { has_arched_elev = true }
+    }
+    for r in elev.section_aa.rects {
+        if r.arch_top { has_arched_elev = true }
+    }
+    assert has_arched_elev
+
+    let glb_arch = export_glb_shell(doc.clone())
+    assert glb_arch.len() > glb_flat.len()
+    assert glb_arch.len() < 600_000
+}

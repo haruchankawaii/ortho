@@ -509,10 +509,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Seleksi, drag pindah langsung, resize, ubah elevasi `Z`, ubah warna/material, putar (`R`), hapus (`Del`), dan duplikasi `CustomSolid` di kanvas 2D (`#custom-solid-editor`) maupun Viewport 3D (`#v3d-mat-bar`).
 
 ### #077 - Milestone 24.3: Bukaan Fasad Unik (Jendela/Pintu Arch & Wall Niche) + Simpan Rakitan Custom ke Katalog Lokal
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Dukungan gaya bukaan arsitektur unik (lengkungan *Arch Top* pada pintu/jendela/archway di 3D & tampak) serta relung dinding dekoratif (*Wall Niche* dengan lampu LED hangat).
-  - [ ] Fitur **Simpan Objek Custom ke Library Pribadi** (`localStorage` + impor/ekspor `.json`) agar pengguna bisa menggabungkan beberapa `CustomSolid` (mis. kanopi + pilar + kisi-kisi) dan memakainya ulang di proyek rumah lain.
+  - [x] Dukungan gaya bukaan arsitektur unik (lengkungan *Arch Top* pada pintu/jendela/archway di 3D PBR dengan spandrel + kusen melengkung, denah 2D `[ARCH]`, serta Tampak 4 Sisi & Interior) serta relung dinding dekoratif (*Wall Niche* dengan lampu LED hangat).
+  - [x] Fitur **Simpan Objek Custom ke Library Pribadi** (`localStorage` `ortho_custom_lib_v1` + impor/ekspor `.json` via `#download-modal`) agar pengguna bisa menggabungkan beberapa `CustomSolid` (mis. kanopi + pilar + kisi-kisi) dan memakainya ulang dalam 1 klik (1 langkah Undo) di proyek rumah lain.
 
 ### #078 - Milestone 24.4: Integrasi MCP/RAB Custom Massing, Audit Menyeluruh & Rilis Ortho v4.5.0
 - **Status:** Planned

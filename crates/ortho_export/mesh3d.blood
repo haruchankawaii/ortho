@@ -76,6 +76,143 @@ priv fn push_painted_wall_slice(
     push_wall_slice(mut painted[found_idx], pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z1)
 }
 
+/// Smooth curved arch spandrels + watertight underside intrados inside `[s0..s1, spring_z..top_z]` (#077).
+priv fn push_wall_arch_spandrels(
+    mut m: MeshPart,
+    pax: f64, pay: f64, ux: f64, uy: f64, nx: f64, ny: f64,
+    s0: f64, s1: f64, ht: f64, spring_z: f64, top_z: f64,
+) {
+    let hw = (s1 - s0) * 0.5
+    let arch_r = top_z - spring_z
+    if hw < 120.0 || arch_r < 80.0 { return }
+    let smid = (s0 + s1) * 0.5
+    let segs: u64 = 8
+    for i in 0..segs {
+        let a0 = std.f64.PI * (1.0 - i.to_f64() / segs.to_f64())
+        let a1 = std.f64.PI * (1.0 - (i + 1).to_f64() / segs.to_f64())
+        let u0 = smid + std.f64.cos(a0) * hw
+        let u1 = smid + std.f64.cos(a1) * hw
+        let zc0 = spring_z + std.f64.sin(a0) * arch_r
+        let zc1 = spring_z + std.f64.sin(a1) * arch_r
+        let ax = pax + ux * u0; let ay = pay + uy * u0
+        let bx = pax + ux * u1; let by = pay + uy * u1
+
+        let c0n = mm_to_gltf(ax - nx * ht, ay - ny * ht, zc0)
+        let c1n = mm_to_gltf(bx - nx * ht, by - ny * ht, zc1)
+        let t1n = mm_to_gltf(bx - nx * ht, by - ny * ht, top_z)
+        let t0n = mm_to_gltf(ax - nx * ht, ay - ny * ht, top_z)
+
+        let c0p = mm_to_gltf(ax + nx * ht, ay + ny * ht, zc0)
+        let c1p = mm_to_gltf(bx + nx * ht, by + ny * ht, zc1)
+        let t1p = mm_to_gltf(bx + nx * ht, by + ny * ht, top_z)
+        let t0p = mm_to_gltf(ax + nx * ht, ay + ny * ht, top_z)
+
+        push_quad(mut m, c0n, c1n, t1n, t0n)
+        push_quad(mut m, c1p, c0p, t0p, t1p)
+        push_quad(mut m, c0n, c0p, c1p, c1n)
+    }
+}
+
+priv fn push_painted_arch_spandrels(
+    mut painted: Vec<MeshPart>,
+    rgb: u32,
+    pax: f64, pay: f64, ux: f64, uy: f64, nx: f64, ny: f64,
+    s0: f64, s1: f64, ht: f64, spring_z: f64, top_z: f64,
+) {
+    let found_idx: u64 = painted.len()
+    for i in 0..painted.len() {
+        if painted[i].custom_rgb == rgb {
+            found_idx = i
+            break
+        }
+    }
+    if found_idx == painted.len() {
+        painted.push(MeshPart.new_painted(rgb))
+    }
+    push_wall_arch_spandrels(mut painted[found_idx], pax, pay, ux, uy, nx, ny, s0, s1, ht, spring_z, top_z)
+}
+
+/// Crisp curved kusen frame trim rib tracing the arch intrados (#077).
+priv fn push_wall_arch_trim(
+    mut m: MeshPart,
+    pax: f64, pay: f64, ux: f64, uy: f64, nx: f64, ny: f64,
+    s0: f64, s1: f64, f_ht: f64, f_bar: f64, spring_z: f64, top_z: f64,
+) {
+    let hw = (s1 - s0) * 0.5
+    let arch_r = top_z - spring_z
+    let hw_in = std.num.max<f64>(40.0, hw - f_bar)
+    let r_in = std.num.max<f64>(40.0, arch_r - f_bar)
+    if hw < 120.0 || arch_r < 80.0 { return }
+    let smid = (s0 + s1) * 0.5
+    let segs: u64 = 8
+    for i in 0..segs {
+        let a0 = std.f64.PI * (1.0 - i.to_f64() / segs.to_f64())
+        let a1 = std.f64.PI * (1.0 - (i + 1).to_f64() / segs.to_f64())
+        let ca0 = std.f64.cos(a0); let sa0 = std.f64.sin(a0)
+        let ca1 = std.f64.cos(a1); let sa1 = std.f64.sin(a1)
+
+        let ou0 = smid + ca0 * hw; let oz0 = spring_z + sa0 * arch_r
+        let ou1 = smid + ca1 * hw; let oz1 = spring_z + sa1 * arch_r
+        let iu0 = smid + ca0 * hw_in; let iz0 = spring_z + sa0 * r_in
+        let iu1 = smid + ca1 * hw_in; let iz1 = spring_z + sa1 * r_in
+
+        let o0x = pax + ux * ou0; let o0y = pay + uy * ou0
+        let o1x = pax + ux * ou1; let o1y = pay + uy * ou1
+        let i0x = pax + ux * iu0; let i0y = pay + uy * iu0
+        let i1x = pax + ux * iu1; let i1y = pay + uy * iu1
+
+        let o0n = mm_to_gltf(o0x - nx * f_ht, o0y - ny * f_ht, oz0)
+        let o1n = mm_to_gltf(o1x - nx * f_ht, o1y - ny * f_ht, oz1)
+        let i0n = mm_to_gltf(i0x - nx * f_ht, i0y - ny * f_ht, iz0)
+        let i1n = mm_to_gltf(i1x - nx * f_ht, i1y - ny * f_ht, iz1)
+
+        let o0p = mm_to_gltf(o0x + nx * f_ht, o0y + ny * f_ht, oz0)
+        let o1p = mm_to_gltf(o1x + nx * f_ht, o1y + ny * f_ht, oz1)
+        let i0p = mm_to_gltf(i0x + nx * f_ht, i0y + ny * f_ht, iz0)
+        let i1p = mm_to_gltf(i1x + nx * f_ht, i1y + ny * f_ht, iz1)
+
+        push_quad(mut m, i0n, i1n, o1n, o0n)
+        push_quad(mut m, o0p, o1p, i1p, i0p)
+        push_quad(mut m, i0n, i0p, i1p, i1n)
+        push_quad(mut m, o1n, o1p, o0p, o0n)
+    }
+}
+
+/// Curved semicircular top glass pane or solid wooden door panel inside an arch opening (#077).
+priv fn push_wall_arch_panel(
+    mut m: MeshPart,
+    pax: f64, pay: f64, ux: f64, uy: f64, nx: f64, ny: f64,
+    s0_in: f64, s1_in: f64, half_t: f64, spring_z: f64, r_in: f64,
+) {
+    let hw = (s1_in - s0_in) * 0.5
+    if hw < 40.0 || r_in < 30.0 { return }
+    let smid = (s0_in + s1_in) * 0.5
+    let segs: u64 = 8
+    for i in 0..segs {
+        let a0 = std.f64.PI * (1.0 - i.to_f64() / segs.to_f64())
+        let a1 = std.f64.PI * (1.0 - (i + 1).to_f64() / segs.to_f64())
+        let u0 = smid + std.f64.cos(a0) * hw
+        let u1 = smid + std.f64.cos(a1) * hw
+        let zc0 = spring_z + std.f64.sin(a0) * r_in
+        let zc1 = spring_z + std.f64.sin(a1) * r_in
+        let ax = pax + ux * u0; let ay = pay + uy * u0
+        let bx = pax + ux * u1; let by = pay + uy * u1
+
+        let b0n = mm_to_gltf(ax - nx * half_t, ay - ny * half_t, spring_z)
+        let b1n = mm_to_gltf(bx - nx * half_t, by - ny * half_t, spring_z)
+        let t1n = mm_to_gltf(bx - nx * half_t, by - ny * half_t, zc1)
+        let t0n = mm_to_gltf(ax - nx * half_t, ay - ny * half_t, zc0)
+
+        let b0p = mm_to_gltf(ax + nx * half_t, ay + ny * half_t, spring_z)
+        let b1p = mm_to_gltf(bx + nx * half_t, by + ny * half_t, spring_z)
+        let t1p = mm_to_gltf(bx + nx * half_t, by + ny * half_t, zc1)
+        let t0p = mm_to_gltf(ax + nx * half_t, ay + ny * half_t, zc0)
+
+        push_quad(mut m, b0n, b1n, t1n, t0n)
+        push_quad(mut m, b1p, b0p, t0p, t1p)
+    }
+}
+
 priv fn push_u32_le(mut out: std.bytes.Bytes, v: u32) {
     out.push_byte((v & 0xFFu32).to_u8())
     out.push_byte(((v >> 8u32) & 0xFFu32).to_u8())
@@ -1315,12 +1452,39 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                 }
 
                 // Refined Recessed Architectural Kusen Frames (slim 38mm bronze/charcoal aluminium, recessed neatly!)
+                // Supports true curved semicircular Arch Top spandrels + curved frame ribs when `o.arch_top` is true (#077)!
                 let f_ht = ht + 6.0
                 let f_bar: f64 = 38.0
+                let ow = s1 - s0
+                let oh = op_top - sill
+                let has_arch = o.arch_top && ow >= 360.0 && oh >= 500.0
+                let arch_r = if has_arch { std.num.min<f64>(ow * 0.5, oh * 0.42) } else { 0.0 }
+                let spring_z = z0 + op_top - arch_r
+                let jamb_top = if has_arch { spring_z } else { z0 + op_top }
+
+                if has_arch {
+                    if w.paint_rgb > 0u32 {
+                        push_painted_arch_spandrels(mut m_painted, w.paint_rgb, pax, pay, ux, uy, nx, ny, s0, s1, ht, spring_z, z0 + op_top)
+                    } else {
+                        match w.finish {
+                            .WoodSlats | .FlutedPanel => push_wall_arch_spandrels(mut m_wood, pax, pay, ux, uy, nx, ny, s0, s1, ht, spring_z, z0 + op_top)
+                            .TerracottaBrick => push_wall_arch_spandrels(mut m_brick, pax, pay, ux, uy, nx, ny, s0, s1, ht, spring_z, z0 + op_top)
+                            .AndesiteStone => push_wall_arch_spandrels(mut m_stone, pax, pay, ux, uy, nx, ny, s0, s1, ht, spring_z, z0 + op_top)
+                            .WarmCream => push_wall_arch_spandrels(mut m_cream, pax, pay, ux, uy, nx, ny, s0, s1, ht, spring_z, z0 + op_top)
+                            .ExposedConcrete => push_wall_arch_spandrels(mut m_concrete, pax, pay, ux, uy, nx, ny, s0, s1, ht, spring_z, z0 + op_top)
+                            _ => push_wall_arch_spandrels(mut m_walls, pax, pay, ux, uy, nx, ny, s0, s1, ht, spring_z, z0 + op_top)
+                        }
+                    }
+                }
+
                 if s1 > s0 + 120.0 && op_top > sill + 120.0 {
-                    push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s0, s0 + f_bar, f_ht, z0 + sill, z0 + op_top)
-                    push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s1 - f_bar, s1, f_ht, z0 + sill, z0 + op_top)
-                    push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s0, s1, f_ht, z0 + op_top - f_bar, z0 + op_top)
+                    push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s0, s0 + f_bar, f_ht, z0 + sill, jamb_top)
+                    push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s1 - f_bar, s1, f_ht, z0 + sill, jamb_top)
+                    if has_arch {
+                        push_wall_arch_trim(mut m_frames, pax, pay, ux, uy, nx, ny, s0, s1, f_ht, f_bar, spring_z, z0 + op_top)
+                    } else {
+                        push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s0, s1, f_ht, z0 + op_top - f_bar, z0 + op_top)
+                    }
                     if is_glass {
                         // Bottom aluminium sill + outward concrete water-drip sill ledge
                         push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s0, s1, f_ht, z0 + sill, z0 + sill + f_bar)
@@ -1328,37 +1492,51 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                             let (lo_s, hi_s) = if out_sign > 0.0 { (-ht, ht + 55.0) } else { (-ht - 55.0, ht) }
                             push_wall_slice_asym(mut m_stone, pax, pay, ux, uy, nx, ny, s0 - 30.0, s1 + 30.0, lo_s, hi_s, z0 + sill - 35.0, z0 + sill + 5.0)
                             // Sleek outward-only architectural sun-canopy ("topi-topi") above exterior windows!
-                            if (op_top - sill) >= 750.0 {
+                            if oh >= 750.0 {
                                 let (lo_c, hi_c) = if out_sign > 0.0 { (ht - 10.0, ht + 280.0) } else { (-ht - 280.0, -ht + 10.0) }
                                 push_wall_slice_asym(mut m_walls, pax, pay, ux, uy, nx, ny, s0 - 120.0, s1 + 120.0, lo_c, hi_c, z0 + op_top + 25.0, z0 + op_top + 105.0)
                                 push_wall_slice_asym(mut m_frames, pax, pay, ux, uy, nx, ny, s0 - 125.0, s1 + 125.0, lo_c, hi_c + 8.0, z0 + op_top + 95.0, z0 + op_top + 112.0)
                             }
                         }
-                        // 9-slice proportional vertical mullions (constant 28mm aluminum bar, auto-divides wide windows!)
-                        let ow = s1 - s0
+                        // 9-slice proportional vertical mullions (constant 28mm aluminum bar, clamped neatly at spring line on arches!)
+                        let mul_top = if has_arch { spring_z } else { z0 + op_top - f_bar }
                         if ow >= 1800.0 {
                             let m1 = s0 + ow / 3.0
                             let m2 = s0 + (ow * 2.0) / 3.0
-                            push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, m1 - 14.0, m1 + 14.0, 26.0, z0 + sill + f_bar, z0 + op_top - f_bar)
-                            push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, m2 - 14.0, m2 + 14.0, 26.0, z0 + sill + f_bar, z0 + op_top - f_bar)
+                            push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, m1 - 14.0, m1 + 14.0, 26.0, z0 + sill + f_bar, mul_top)
+                            push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, m2 - 14.0, m2 + 14.0, 26.0, z0 + sill + f_bar, mul_top)
                         } else if ow >= 850.0 {
                             let mid_s = (s0 + s1) * 0.5
-                            push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_s - 14.0, mid_s + 14.0, 26.0, z0 + sill + f_bar, z0 + op_top - f_bar)
+                            push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_s - 14.0, mid_s + 14.0, 26.0, z0 + sill + f_bar, mul_top)
                         }
-                        if (op_top - sill) >= 1200.0 {
+                        if has_arch {
+                            // Classic horizontal spring-line transom bar beneath arched fanlight
+                            push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 24.0, spring_z - 14.0, spring_z + 14.0)
+                        } else if oh >= 1200.0 {
                             let tr_z = z0 + op_top - 360.0
                             push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 24.0, tr_z - 12.0, tr_z + 12.0)
                         }
-                        // Recessed reflective architectural glass pane
-                        push_wall_slice(mut m_glass, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 10.0, z0 + sill + f_bar, z0 + op_top - f_bar)
+                        // Recessed reflective architectural glass pane (flat or curved arch fanlight!)
+                        if has_arch {
+                            push_wall_slice(mut m_glass, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 10.0, z0 + sill + f_bar, spring_z)
+                            push_wall_arch_panel(mut m_glass, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 10.0, spring_z, std.num.max<f64>(30.0, arch_r - f_bar))
+                        } else {
+                            push_wall_slice(mut m_glass, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 10.0, z0 + sill + f_bar, z0 + op_top - f_bar)
+                        }
                     } else if is_door {
                         // Sleek recessed contemporary teak panel door + 9-slice constant-size pull handles!
-                        let leaf_w = (s1 - s0) - 2.0 * f_bar
+                        let leaf_w = ow - 2.0 * f_bar
                         if leaf_w > 200.0 {
-                            push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 24.0, z0 + 6.0, z0 + op_top - f_bar)
+                            if has_arch {
+                                push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 24.0, z0 + 6.0, spring_z)
+                                push_wall_arch_panel(mut m_wood, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 24.0, spring_z, std.num.max<f64>(30.0, arch_r - f_bar))
+                            } else {
+                                push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 24.0, z0 + 6.0, z0 + op_top - f_bar)
+                            }
+                            let seam_top = if has_arch { z0 + op_top - f_bar - 10.0 } else { z0 + op_top - f_bar }
                             if (o.kind is .DoorDouble { .. }) || leaf_w >= 1250.0 {
                                 let mid_d = (s0 + s1) * 0.5
-                                push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_d - 6.0, mid_d + 6.0, 28.0, z0 + 6.0, z0 + op_top - f_bar)
+                                push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_d - 6.0, mid_d + 6.0, 28.0, z0 + 6.0, seam_top)
                                 push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_d - 95.0, mid_d - 71.0, 56.0, z0 + 780.0, z0 + 1380.0)
                                 push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_d + 71.0, mid_d + 95.0, 56.0, z0 + 780.0, z0 + 1380.0)
                             } else {
@@ -1390,7 +1568,8 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                     }
                     if is_sliding {
                         let mid_s = (s0 + s1) * 0.5
-                        push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_s - 18.0, mid_s + 18.0, 28.0, z0, z0 + op_top - f_bar)
+                        let sl_top = if has_arch { spring_z } else { z0 + op_top - f_bar }
+                        push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_s - 18.0, mid_s + 18.0, 28.0, z0, sl_top)
                     }
                 }
                 cur = s1

@@ -1030,6 +1030,118 @@ function renderCustomSolidsList() {
   })
 }
 
+interface CustomSolidAssemblyItem {
+  dx: number
+  dy: number
+  width_mm: number
+  depth_mm: number
+  height_mm: number
+  z_mm: number
+  rot_deg: number
+  kind: CustomSolidKind
+  material: string
+  color_rgb: number
+  label: string
+}
+
+interface CustomSolidAssembly {
+  id: string
+  name: string
+  createdAt: string
+  items: CustomSolidAssemblyItem[]
+}
+
+const CUSTOM_SOLID_LIB_KEY = "ortho_custom_lib_v1"
+
+function loadCustomSolidLib(): CustomSolidAssembly[] {
+  try {
+    const raw = localStorage.getItem(CUSTOM_SOLID_LIB_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) ? parsed.filter(x => x && Array.isArray(x.items) && x.items.length > 0) : []
+  } catch {
+    return []
+  }
+}
+
+function saveCustomSolidLib(items: CustomSolidAssembly[]) {
+  try { localStorage.setItem(CUSTOM_SOLID_LIB_KEY, JSON.stringify(items)) } catch {}
+}
+
+function stampCustomSolidAssembly(asm: CustomSolidAssembly) {
+  if (readOnlyShareMode) {
+    setFeedback("Mode Read-Only aktif: tidak bisa memasang rakitan custom.", true)
+    return
+  }
+  const cx = Math.round(((snap.bounds.min_x + snap.bounds.max_x) * 0.5) / 50) * 50 || 3000
+  const cy = Math.round(((snap.bounds.min_y + snap.bounds.max_y) * 0.5) / 50) * 50 || 4000
+  let cur = normalizeDoc(structuredClone(doc))
+  let count = 0
+  for (const it of asm.items) {
+    const res = engine.apply(cur, {
+      PlaceCustomSolid: {
+        pos: { x: Math.round(cx + it.dx), y: Math.round(cy + it.dy) },
+        width_mm: Math.max(40, Math.round(it.width_mm || 1000)),
+        depth_mm: Math.max(40, Math.round(it.depth_mm || 300)),
+        height_mm: Math.max(30, Math.round(it.height_mm || 300)),
+        z_mm: Math.round(it.z_mm || 0),
+        rot_deg: Math.round(it.rot_deg || 0),
+        kind: (it.kind || "Box") as CustomSolidKind,
+        material: it.material || "concrete",
+        color_rgb: Number(it.color_rgb) || 0,
+        label: String(it.label || "Objek Custom"),
+      },
+    })
+    if (res.ok) {
+      cur = normalizeDoc(res.doc)
+      count++
+    }
+  }
+  if (count > 0) {
+    commitDoc(cur, `Rakitan '${asm.name}' (${count} objek custom 3D) dipasang dalam 1 langkah Undo.`)
+    renderCustomSolidsList()
+  }
+}
+
+function renderCustomSolidLibrary() {
+  const listEl = document.getElementById("cs-lib-list")
+  if (!listEl) return
+  const lib = loadCustomSolidLib()
+  if (lib.length === 0) {
+    listEl.innerHTML = `<div class="rab-row"><span class="rab-lbl">Library pribadi kosong. Buat objek custom lalu simpan sebagai rakitan agar bisa dipakai ulang di proyek lain.</span></div>`
+    return
+  }
+  listEl.innerHTML = lib.map(asm => `
+    <div class="rab-row">
+      <div class="rab-row-top">
+        <span class="rab-lbl"><strong>${asm.name}</strong></span>
+        <span class="shop-qty-badge mono">${asm.items.length} objek</span>
+      </div>
+      <div class="mono" style="font-size:10px;color:var(--muted);margin-top:2px">
+        ${asm.items.slice(0, 3).map(x => x.label).join(", ")}${asm.items.length > 3 ? ` (+${asm.items.length - 3})` : ""}
+      </div>
+      <div class="prop-row-2" style="margin-top:5px">
+        <button type="button" class="btn-vermilion mono" data-cslib-stamp="${asm.id}" style="padding:3px 6px;font-size:10px">Pasang 1-Klik</button>
+        <button type="button" class="btn-outline mono" data-cslib-del="${asm.id}" style="padding:3px 6px;font-size:10px">Hapus</button>
+      </div>
+    </div>
+  `).join("")
+  listEl.querySelectorAll<HTMLButtonElement>("[data-cslib-stamp]").forEach(btn => {
+    btn.onclick = () => {
+      const target = loadCustomSolidLib().find(x => x.id === btn.dataset.cslibStamp)
+      if (target) stampCustomSolidAssembly(target)
+    }
+  })
+  listEl.querySelectorAll<HTMLButtonElement>("[data-cslib-del]").forEach(btn => {
+    btn.onclick = () => {
+      const next = loadCustomSolidLib().filter(x => x.id !== btn.dataset.cslibDel)
+      saveCustomSolidLib(next)
+      renderCustomSolidLibrary()
+      setFeedback("Rakitan custom dihapus dari library pribadi.")
+    }
+  })
+}
+
 interface ClickableDimHit {
   wallId: number
   cx: number
@@ -3580,6 +3692,8 @@ function syncEntityEditors() {
       $<HTMLInputElement>("op-edit-offset").value = String(Math.round(o.offset_mm / 10))
       $<HTMLInputElement>("op-edit-w").value = String(Math.round(o.width_mm / 10))
       $<HTMLInputElement>("op-edit-h").value = String(Math.round(o.height_mm / 10))
+      const archCb = document.getElementById("op-edit-arch-top") as HTMLInputElement | null
+      if (archCb) archCb.checked = Boolean(o.arch_top)
       const isDoor = o.kind && (o.kind.DoorSingle !== undefined || o.kind.DoorDouble !== undefined)
       $<HTMLButtonElement>("btn-flip-op").disabled = !isDoor
     }
@@ -5014,7 +5128,9 @@ function renderCanvas() {
     ctx.fillStyle = isSel ? "#111111" : isDoor ? "#E63312" : "#0F4C81"
     ctx.font = '700 9.5px "IBM Plex Mono", Consolas, monospace'
     ctx.textAlign = "center"
-    ctx.fillText(op.code, (s0.x + s1.x) * 0.5, (s0.y + s1.y) * 0.5 - 6)
+    const rawOp = doc.openings.find(x => x.id === op.opening_id)
+    const opLbl = rawOp?.arch_top ? `${op.code} [ARCH]` : op.code
+    ctx.fillText(opLbl, (s0.x + s1.x) * 0.5, (s0.y + s1.y) * 0.5 - 6)
   }
 
   // 6. Auto-Dimensions (+ Click-to-Edit Wall Dimensions #068)
@@ -5299,12 +5415,7 @@ function renderCanvas() {
       ctx.fillRect(s.x - 3, s.y - 3, 6, 6)
       ctx.strokeRect(s.x - 3, s.y - 3, 6, 6)
     }
-    if (selectedCustomSolidId != null) {
-    const id = selectedCustomSolidId
-    selectedCustomSolidId = null
-    runCmd({ DeleteCustomSolid: { solid_id: id } })
-    renderCustomSolidsList()
-  } else if (selectedOpeningId != null) {
+    if (selectedOpeningId != null) {
       const op = snap.opening_renders.find(x => x.opening_id === selectedOpeningId)
       if (op) {
         const p0 = worldToScreen(op.p_start)
@@ -5773,24 +5884,52 @@ function renderElevationCanvas(w: number, h: number) {
         ctx.lineWidth = 0.8
         ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh)
       } else if (rc.kind === "Door") {
+        const isArch = Boolean(rc.arch_top) && rw > 8 && rh > 10
+        const ar = isArch ? Math.min(rw * 0.5, rh * 0.42) : 0
         ctx.fillStyle = themeMode === "dark" ? "rgba(240,68,36,0.22)" : "#F6E7DF"
         ctx.strokeStyle = pal.accent
         ctx.lineWidth = 1.4
-        ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh)
-        ctx.strokeRect(rx + 3, ry + 3, Math.max(2, rw - 6), Math.max(2, rh - 6))
+        if (isArch) {
+          ctx.beginPath()
+          ctx.moveTo(rx, ry + rh)
+          ctx.lineTo(rx, ry + ar)
+          ctx.ellipse(rx + rw * 0.5, ry + ar, rw * 0.5, ar, 0, Math.PI, 0, false)
+          ctx.lineTo(rx + rw, ry + rh)
+          ctx.closePath()
+          ctx.fill(); ctx.stroke()
+        } else {
+          ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh)
+          ctx.strokeRect(rx + 3, ry + 3, Math.max(2, rw - 6), Math.max(2, rh - 6))
+        }
         ctx.fillStyle = pal.accent
         ctx.beginPath(); ctx.arc(rx + rw - 6, ry + rh * 0.52, 2.2, 0, Math.PI * 2); ctx.fill()
         ctx.font = '700 9px "IBM Plex Mono", Consolas, monospace'
         ctx.textAlign = "center"
         ctx.fillText(rc.label, rx + rw * 0.5, ry + rh * 0.5 + 3)
       } else if (rc.kind === "Window" || rc.kind === "Vent") {
+        const isArch = Boolean(rc.arch_top) && rw > 8 && rh > 10
+        const ar = isArch ? Math.min(rw * 0.5, rh * 0.42) : 0
         ctx.fillStyle = themeMode === "dark" ? "rgba(82,168,255,0.24)" : "rgba(15,76,129,0.16)"
         ctx.strokeStyle = pal.winBlue
         ctx.lineWidth = 1.3
-        ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh)
-        ctx.beginPath()
-        ctx.moveTo(rx + rw * 0.5, ry); ctx.lineTo(rx + rw * 0.5, ry + rh)
-        ctx.stroke()
+        if (isArch) {
+          ctx.beginPath()
+          ctx.moveTo(rx, ry + rh)
+          ctx.lineTo(rx, ry + ar)
+          ctx.ellipse(rx + rw * 0.5, ry + ar, rw * 0.5, ar, 0, Math.PI, 0, false)
+          ctx.lineTo(rx + rw, ry + rh)
+          ctx.closePath()
+          ctx.fill(); ctx.stroke()
+          ctx.beginPath()
+          ctx.moveTo(rx, ry + ar); ctx.lineTo(rx + rw, ry + ar)
+          ctx.moveTo(rx + rw * 0.5, ry + ar); ctx.lineTo(rx + rw * 0.5, ry + rh)
+          ctx.stroke()
+        } else {
+          ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh)
+          ctx.beginPath()
+          ctx.moveTo(rx + rw * 0.5, ry); ctx.lineTo(rx + rw * 0.5, ry + rh)
+          ctx.stroke()
+        }
         ctx.fillStyle = pal.winBlue
         ctx.font = '700 8.5px "IBM Plex Mono", Consolas, monospace'
         ctx.textAlign = "center"
@@ -5800,7 +5939,17 @@ function renderElevationCanvas(w: number, h: number) {
         ctx.setLineDash([4, 3])
         ctx.strokeStyle = pal.muted
         ctx.lineWidth = 1.1
-        ctx.strokeRect(rx, ry, rw, rh)
+        if (rc.arch_top && rw > 8 && rh > 10) {
+          const ar = Math.min(rw * 0.5, rh * 0.42)
+          ctx.beginPath()
+          ctx.moveTo(rx, ry + rh)
+          ctx.lineTo(rx, ry + ar)
+          ctx.ellipse(rx + rw * 0.5, ry + ar, rw * 0.5, ar, 0, Math.PI, 0, false)
+          ctx.lineTo(rx + rw, ry + rh)
+          ctx.stroke()
+        } else {
+          ctx.strokeRect(rx, ry, rw, rh)
+        }
         ctx.restore()
       } else {
         ctx.fillStyle = themeMode === "dark" ? "#2E323A" : "#E5E3DC"
@@ -6023,8 +6172,19 @@ function renderInteriorWallElevations(
       ctx.fillStyle = isWin ? (themeMode === "dark" ? "#1E3A52" : "#D6E8F6") : (themeMode === "dark" ? "#463526" : "#DFCBB5")
       ctx.strokeStyle = isWin ? pal.winBlue : pal.wallStroke
       ctx.lineWidth = 1.4
-      ctx.fillRect(rx, ry, rw, rh)
-      ctx.strokeRect(rx, ry, rw, rh)
+      if (o.arch_top && rw > 8 && rh > 10) {
+        const ar = Math.min(rw * 0.5, rh * 0.42)
+        ctx.beginPath()
+        ctx.moveTo(rx, ry + rh)
+        ctx.lineTo(rx, ry + ar)
+        ctx.ellipse(rx + rw * 0.5, ry + ar, rw * 0.5, ar, 0, Math.PI, 0, false)
+        ctx.lineTo(rx + rw, ry + rh)
+        ctx.closePath()
+        ctx.fill(); ctx.stroke()
+      } else {
+        ctx.fillRect(rx, ry, rw, rh)
+        ctx.strokeRect(rx, ry, rw, rh)
+      }
       ctx.fillStyle = pal.ink
       ctx.font = '700 8px "IBM Plex Mono", Consolas, monospace'
       ctx.textAlign = "center"
@@ -7369,9 +7529,7 @@ function bindEvents() {
       }
       // 3. Fixture selection + direct drag (with clean Undo snapshot)
       if (showFurn) {
-        const hitCs = hitTestCustomSolid(pointerWorld)
-      if (hitCs != null) { runCmd({ DeleteCustomSolid: { solid_id: hitCs } }); renderCustomSolidsList(); return }
-      const hitFix = hitTestFixture(pointerWorld)
+        const hitFix = hitTestFixture(pointerWorld)
         if (hitFix != null) {
           if (e.shiftKey) {
             if (multiFixtures.has(hitFix)) multiFixtures.delete(hitFix); else multiFixtures.add(hitFix)
@@ -8485,6 +8643,77 @@ function bindEvents() {
     selectedCustomSolidId = null
     runCmd({ DeleteCustomSolid: { solid_id: id } })
   }
+
+  // Personal Custom Solid Assembly Library (#077)
+  renderCustomSolidLibrary()
+  $("btn-cs-save-lib").onclick = () => {
+    const arr = doc.custom_solids || []
+    if (arr.length === 0) {
+      setFeedback("Belum ada objek custom 3D di lantai aktif untuk disimpan ke Library.", true)
+      return
+    }
+    const nameInp = $<HTMLInputElement>("cs-lib-name")
+    const name = (nameInp.value || "").trim() || `Rakitan Custom (${arr.length} objek)`
+    let sumX = 0, sumY = 0
+    for (const s of arr) { sumX += s.pos.x; sumY += s.pos.y }
+    const cx = sumX / arr.length
+    const cy = sumY / arr.length
+    const asm: CustomSolidAssembly = {
+      id: `cslib_${Date.now().toString(36)}`,
+      name,
+      createdAt: new Date().toISOString().slice(0, 10),
+      items: arr.map(s => ({
+        dx: Math.round(s.pos.x - cx),
+        dy: Math.round(s.pos.y - cy),
+        width_mm: s.width_mm,
+        depth_mm: s.depth_mm,
+        height_mm: s.height_mm,
+        z_mm: s.z_mm,
+        rot_deg: s.rot_deg,
+        kind: s.kind,
+        material: s.material,
+        color_rgb: s.color_rgb,
+        label: s.label,
+      })),
+    }
+    const lib = [asm, ...loadCustomSolidLib()]
+    saveCustomSolidLib(lib)
+    nameInp.value = ""
+    renderCustomSolidLibrary()
+    setFeedback(`Rakitan '${name}' (${arr.length} objek) disimpan ke Library Pribadi.`)
+  }
+  $("btn-cs-export-lib").onclick = () => {
+    const lib = loadCustomSolidLib()
+    if (lib.length === 0) {
+      setFeedback("Library rakitan pribadi masih kosong.", true)
+      return
+    }
+    const payload = JSON.stringify({ format: "ortho-custom-library-v1", assemblies: lib }, null, 2)
+    downloadBlob(new TextEncoder().encode(payload), "ortho-custom-library.json", "application/json")
+  }
+  const csLibImportInput = $<HTMLInputElement>("cs-lib-import-input")
+  $("btn-cs-import-lib").onclick = () => csLibImportInput.click()
+  csLibImportInput.onchange = async () => {
+    const file = csLibImportInput.files?.[0]
+    csLibImportInput.value = ""
+    if (!file) return
+    try {
+      const parsed = JSON.parse(await file.text())
+      const incoming: CustomSolidAssembly[] = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.assemblies) ? parsed.assemblies : []
+      const valid = incoming.filter(x => x && typeof x.name === "string" && Array.isArray(x.items) && x.items.length > 0)
+      if (valid.length === 0) {
+        setFeedback("File JSON tidak berisi rakitan custom Ortho yang valid.", true)
+        return
+      }
+      const existing = loadCustomSolidLib()
+      const merged = [...valid.map((v, i) => ({ ...v, id: `cslib_imp_${Date.now().toString(36)}_${i}` })), ...existing]
+      saveCustomSolidLib(merged)
+      renderCustomSolidLibrary()
+      setFeedback(`${valid.length} rakitan custom berhasil diimpor ke Library Pribadi.`)
+    } catch {
+      setFeedback("Gagal membaca file JSON Library Custom.", true)
+    }
+  }
   const bindFinInput = (id: string, key: "targetJuta" | "dpPct" | "tenorYr" | "ratePct") => {
     const el = document.getElementById(id) as HTMLInputElement | null
     if (!el) return
@@ -9028,6 +9257,14 @@ function bindEvents() {
   }
   $<HTMLSelectElement>("prop-roof-finish").onchange = e => {
     runCmd({ SetRoofFinish: { finish: (e.target as HTMLSelectElement).value } })
+  }
+
+  const opArchCb = document.getElementById("op-edit-arch-top") as HTMLInputElement | null
+  if (opArchCb) {
+    opArchCb.onchange = () => {
+      if (selectedOpeningId == null) return
+      runCmd({ SetOpeningArchTop: { opening_id: selectedOpeningId, arch_top: opArchCb.checked } })
+    }
   }
 
   $("btn-save-op").onclick = () => {

@@ -202,6 +202,7 @@ export interface ElevRect {
   h: number
   kind: string
   label: string
+  arch_top?: boolean
 }
 export interface ElevPoly {
   pts: PtMm[]
