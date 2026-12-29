@@ -137,7 +137,8 @@ priv fn bp_pdf_rgb(role: u8, is_cyan: bool) -> str {
     }
 }
 
-/// Draw crisp outer engineering border + Swiss Blueprint Title Block (Kop Gambar) on right sidebar (`x=916..1164`).
+/// Draw ISO 5457 engineering sheet border (zone coordinates A-F / 1-4), vellum drafting grid,
+/// graphical scale bar, revision/approval table, and DED Kop Gambar on right sidebar (`x=916..1158`).
 priv fn bp_draw_frame_and_kop(
     mut sh: BpSheet,
     doc: ortho_core.PlanDoc,
@@ -146,68 +147,136 @@ priv fn bp_draw_frame_and_kop(
     sheet_title: str,
     note_line: str,
 ) {
-    // Double architectural border
-    sh.rect(20.0, 20.0, 1148.0, 800.0, 0u8, 1u8, 2.0, false)
-    sh.rect(25.0, 25.0, 1138.0, 790.0, 0u8, 2u8, 0.8, false)
+    // 1. ISO 5457 Outer Border (extra-wide 2.2pt) + Inner Technical Drawing Frame (0.9pt)
+    sh.rect(14.0, 14.0, 1160.0, 812.0, 0u8, 1u8, 2.2, false)
+    sh.rect(28.0, 28.0, 1132.0, 784.0, 0u8, 2u8, 0.9, false)
 
-    // Right sidebar Kop Gambar (`x = 918..1163`)
-    let sx = 918.0
-    let sw = 245.0
-    sh.line(sx, 25.0, sx, 815.0, 1.4, 1u8, false)
+    // 2. ISO 5457 Alphanumeric Zone Reference Coordinates (A-F horizontal, 1-4 vertical)
+    let x_cols: [str; 6] = ["A", "B", "C", "D", "E", "F"]
+    let col_w = 1132.0 / 6.0
+    for ci in 0..6u64 {
+        let x0 = 28.0 + ci.to_f64() * col_w
+        let xm = x0 + col_w * 0.5
+        if ci > 0 {
+            sh.line(x0, 14.0, x0, 28.0, 0.7, 2u8, false)
+            sh.line(x0, 812.0, x0, 826.0, 0.7, 2u8, false)
+        }
+        sh.text(xm, 24.0, 7.5, 1u8, 2u8, true, x_cols[ci])
+        sh.text(xm, 822.5, 7.5, 1u8, 2u8, true, x_cols[ci])
+    }
+    let y_rows: [str; 4] = ["1", "2", "3", "4"]
+    let row_h = 784.0 / 4.0
+    for ri in 0..4u64 {
+        let y0 = 28.0 + ri.to_f64() * row_h
+        let ym = y0 + row_h * 0.5 + 3.0
+        if ri > 0 {
+            sh.line(14.0, y0, 28.0, y0, 0.7, 2u8, false)
+            sh.line(1160.0, y0, 1174.0, y0, 0.7, 2u8, false)
+        }
+        sh.text(21.0, ym, 7.5, 1u8, 2u8, true, y_rows[ri])
+        sh.text(1167.0, ym, 7.5, 1u8, 2u8, true, y_rows[ri])
+    }
+
+    // 3. Fine Vellum Engineering Graph Grid across main drawing viewport (`x=28..916, y=28..812`)
+    let vg_x: f64 = 52.0
+    while vg_x < 916.0 {
+        sh.line(vg_x, 28.0, vg_x, 812.0, 0.3, 4u8, false)
+        vg_x += 24.0
+    }
+    let vg_y: f64 = 52.0
+    while vg_y < 812.0 {
+        sh.line(28.0, vg_y, 916.0, vg_y, 0.3, 4u8, false)
+        vg_y += 24.0
+    }
+
+    // 4. Right sidebar DED Kop Gambar (`x = 916..1160`)
+    let sx = 916.0
+    let sw = 244.0
+    sh.line(sx, 28.0, sx, 812.0, 1.6, 1u8, false)
 
     // Header badge
-    sh.rect(sx + 10.0, 36.0, sw - 20.0, 52.0, 5u8, 1u8, 1.2, false)
+    sh.rect(sx + 10.0, 36.0, sw - 20.0, 50.0, 5u8, 1u8, 1.2, false)
     let studio = if doc.studio_badge.trim().is_empty() { "ORTHO BLUEPRINT STUDIO" } else { doc.studio_badge.clone() }
-    sh.text(sx + 18.0, 54.0, 8.5, 0u8, 3u8, true, studio)
+    sh.text(sx + 18.0, 53.0, 8.0, 0u8, 3u8, true, studio)
     sh.text(sx + 18.0, 74.0, 13.0, 0u8, 1u8, true, sheet_code)
-    sh.text(sx + sw - 18.0, 74.0, 9.5, 2u8, 2u8, true, "TANPA FURNITUR")
+    sh.text(sx + sw - 18.0, 74.0, 8.5, 2u8, 2u8, true, "ISO 128 / DED")
 
     // Sheet title
-    sh.text(sx + 12.0, 112.0, 8.0, 0u8, 3u8, true, "JUDUL LEMBAR")
-    sh.text(sx + 12.0, 130.0, 12.5, 0u8, 1u8, true, sheet_title)
-    sh.line(sx, 144.0, 1163.0, 144.0, 0.8, 2u8, false)
+    sh.text(sx + 12.0, 106.0, 7.5, 0u8, 3u8, true, "JUDUL LEMBAR GAMBAR")
+    sh.text(sx + 12.0, 123.0, 11.5, 0u8, 1u8, true, sheet_title)
+    sh.line(sx, 135.0, 1160.0, 135.0, 0.8, 2u8, false)
 
     // Project metadata
-    sh.text(sx + 12.0, 162.0, 8.0, 0u8, 3u8, true, "PROYEK")
-    sh.text(sx + 12.0, 178.0, 11.0, 0u8, 1u8, true, doc.title.clone())
+    sh.text(sx + 12.0, 151.0, 7.5, 0u8, 3u8, true, "PROYEK / PEKERJAAN")
+    sh.text(sx + 12.0, 166.0, 10.5, 0u8, 1u8, true, doc.title.clone())
 
-    let client = if doc.client_name.trim().is_empty() { "-" } else { doc.client_name.clone() }
-    let arch = if doc.architect_name.trim().is_empty() { "Ortho Studio" } else { doc.architect_name.clone() }
-    sh.text(sx + 12.0, 200.0, 8.0, 0u8, 3u8, true, "KLIEN")
-    sh.text(sx + 12.0, 214.0, 10.0, 0u8, 1u8, false, client)
-    sh.text(sx + 12.0, 234.0, 8.0, 0u8, 3u8, true, "PERANCANG")
-    sh.text(sx + 12.0, 248.0, 10.0, 0u8, 1u8, false, arch)
-    sh.line(sx, 260.0, 1163.0, 260.0, 0.8, 2u8, false)
+    let client = if doc.client_name.trim().is_empty() { "Pemilik Proyek" } else { doc.client_name.clone() }
+    let arch = if doc.architect_name.trim().is_empty() { "Ortho Studio Arsitek" } else { doc.architect_name.clone() }
+    sh.text(sx + 12.0, 185.0, 7.5, 0u8, 3u8, true, "PEMBERI TUGAS")
+    sh.text(sx + 12.0, 198.0, 9.5, 0u8, 1u8, false, client)
+    sh.text(sx + 12.0, 215.0, 7.5, 0u8, 3u8, true, "PERENCANA / ARSITEK")
+    sh.text(sx + 12.0, 228.0, 9.5, 0u8, 1u8, false, arch)
+    sh.line(sx, 238.0, 1160.0, 238.0, 0.8, 2u8, false)
 
     // Key specs grid
     let lot_w = ortho_rab.format_x100(doc.lot_width_mm / 10)
     let lot_d = ortho_rab.format_x100(doc.lot_depth_mm / 10)
     let fl_m2 = ortho_rab.format_x100(rab.total_floor_m2_x100)
-    sh.text(sx + 12.0, 278.0, 8.0, 0u8, 3u8, true, "SKALA")
-    sh.text(sx + 12.0, 294.0, 11.0, 0u8, 1u8, true, "1:${doc.scale_denom}")
-    sh.text(sx + 125.0, 278.0, 8.0, 0u8, 3u8, true, "LANTAI")
-    sh.text(sx + 125.0, 294.0, 11.0, 0u8, 1u8, true, "${rab.floor_count} Lantai")
+    sh.text(sx + 12.0, 254.0, 7.5, 0u8, 3u8, true, "SKALA")
+    sh.text(sx + 12.0, 269.0, 10.5, 0u8, 1u8, true, "1:${doc.scale_denom}")
+    sh.text(sx + 122.0, 254.0, 7.5, 0u8, 3u8, true, "JUMLAH LANTAI")
+    sh.text(sx + 122.0, 269.0, 10.5, 0u8, 1u8, true, "${rab.floor_count} Lantai")
 
-    sh.text(sx + 12.0, 316.0, 8.0, 0u8, 3u8, true, "LAHAN")
-    sh.text(sx + 12.0, 332.0, 10.0, 0u8, 1u8, false, "${lot_w} x ${lot_d} m")
-    sh.text(sx + 125.0, 316.0, 8.0, 0u8, 3u8, true, "LUAS BANGUNAN")
-    sh.text(sx + 125.0, 332.0, 10.0, 0u8, 1u8, false, "${fl_m2} m2")
-    sh.line(sx, 346.0, 1163.0, 346.0, 0.8, 2u8, false)
+    sh.text(sx + 12.0, 289.0, 7.5, 0u8, 3u8, true, "KAVLING LAHAN")
+    sh.text(sx + 12.0, 303.0, 9.5, 0u8, 1u8, false, "${lot_w} x ${lot_d} m")
+    sh.text(sx + 122.0, 289.0, 7.5, 0u8, 3u8, true, "LUAS BANGUNAN")
+    sh.text(sx + 122.0, 303.0, 9.5, 0u8, 1u8, false, "${fl_m2} m2")
+    sh.line(sx, 314.0, 1160.0, 314.0, 0.8, 2u8, false)
 
-    // North Arrow compass box at bottom of sidebar
-    sh.line(sx, 718.0, 1163.0, 718.0, 0.8, 2u8, false)
-    let ncx = sx + 44.0
-    let ncy = 766.0
-    sh.line(ncx, ncy + 24.0, ncx, ncy - 24.0, 1.3, 1u8, false)
-    sh.line(ncx - 10.0, ncy - 10.0, ncx, ncy - 24.0, 1.5, 1u8, false)
-    sh.line(ncx + 10.0, ncy - 10.0, ncx, ncy - 24.0, 1.5, 1u8, false)
-    sh.line(ncx - 16.0, ncy, ncx + 16.0, ncy, 0.8, 3u8, false)
-    sh.text(ncx, ncy - 28.0, 9.5, 1u8, 1u8, true, "U")
+    // Graphical Scale Bar (0 - 1 - 2 - 5m) + DED Revision & Sign-Off Block at bottom of sidebar (`y=624..812`)
+    sh.line(sx, 624.0, 1160.0, 624.0, 0.9, 1u8, false)
+    sh.text(sx + 12.0, 639.0, 7.5, 0u8, 3u8, true, "SKALA GRAFIS (METER)")
+    let sbx = sx + 12.0
+    let sby = 646.0
+    sh.rect(sbx, sby, 24.0, 6.0, 1u8, 1u8, 0.8, false)
+    sh.rect(sbx + 24.0, sby, 24.0, 6.0, 0u8, 1u8, 0.8, false)
+    sh.rect(sbx + 48.0, sby, 48.0, 6.0, 1u8, 1u8, 0.8, false)
+    sh.rect(sbx + 96.0, sby, 72.0, 6.0, 0u8, 1u8, 0.8, false)
+    sh.text(sbx, sby + 16.0, 7.0, 0u8, 2u8, false, "0")
+    sh.text(sbx + 24.0, sby + 16.0, 7.0, 1u8, 2u8, false, "1")
+    sh.text(sbx + 48.0, sby + 16.0, 7.0, 1u8, 2u8, false, "2")
+    sh.text(sbx + 96.0, sby + 16.0, 7.0, 1u8, 2u8, false, "4")
+    sh.text(sbx + 168.0, sby + 16.0, 7.0, 1u8, 2u8, false, "7m")
 
-    sh.text(sx + 84.0, 744.0, 8.0, 0u8, 3u8, true, "CATATAN TEKNIS")
-    sh.text(sx + 84.0, 760.0, 8.5, 0u8, 1u8, false, note_line)
-    sh.text(sx + 84.0, 776.0, 8.0, 0u8, 2u8, false, "Satuan gambar: mm / m")
-    sh.text(sx + 84.0, 792.0, 8.0, 0u8, 2u8, false, "Ortho Pure-Blood CAD")
+    // Revision & Sign-Off Grid (DED Standard: Digambar / Diperiksa / Disetujui)
+    sh.line(sx, 670.0, 1160.0, 670.0, 0.8, 2u8, false)
+    sh.text(sx + 12.0, 683.0, 7.5, 0u8, 3u8, true, "REV 00  |  STATUS: GAMBAR KERJA DED")
+    sh.line(sx, 690.0, 1160.0, 690.0, 0.6, 2u8, false)
+    let col3 = sw / 3.0
+    sh.line(sx + col3, 690.0, sx + col3, 742.0, 0.6, 2u8, false)
+    sh.line(sx + col3 * 2.0, 690.0, sx + col3 * 2.0, 742.0, 0.6, 2u8, false)
+    sh.text(sx + col3 * 0.5, 702.0, 7.0, 1u8, 2u8, true, "DIGAMBAR")
+    sh.text(sx + col3 * 1.5, 702.0, 7.0, 1u8, 2u8, true, "DIPERIKSA")
+    sh.text(sx + col3 * 2.5, 702.0, 7.0, 1u8, 2u8, true, "DISETUJUI")
+    sh.text(sx + col3 * 0.5, 735.0, 6.8, 1u8, 1u8, false, "Ortho CAD")
+    sh.text(sx + col3 * 1.5, 735.0, 6.8, 1u8, 1u8, false, "Arsitek")
+    sh.text(sx + col3 * 2.5, 735.0, 6.8, 1u8, 1u8, false, "Klien")
+
+    // North Arrow compass box + Technical Notes at bottom footer
+    sh.line(sx, 742.0, 1160.0, 742.0, 0.8, 2u8, false)
+    let ncx = sx + 38.0
+    let ncy = 777.0
+    sh.rect(ncx - 16.0, ncy - 16.0, 32.0, 32.0, 0u8, 3u8, 0.7, false)
+    sh.line(ncx, ncy + 15.0, ncx, ncy - 15.0, 1.3, 1u8, false)
+    sh.line(ncx - 7.0, ncy - 5.0, ncx, ncy - 15.0, 1.5, 1u8, false)
+    sh.line(ncx + 7.0, ncy - 5.0, ncx, ncy - 15.0, 1.5, 1u8, false)
+    sh.line(ncx - 14.0, ncy, ncx + 14.0, ncy, 0.7, 3u8, false)
+    sh.text(ncx, ncy - 19.0, 8.5, 1u8, 1u8, true, "U")
+
+    sh.text(sx + 74.0, 758.0, 7.5, 0u8, 3u8, true, "CATATAN TEKNIS SNI")
+    sh.text(sx + 74.0, 772.0, 8.0, 0u8, 1u8, false, note_line)
+    sh.text(sx + 74.0, 786.0, 7.5, 0u8, 2u8, false, "0 perabotan lepas | Satuan: mm/m")
+    sh.text(sx + 74.0, 800.0, 7.5, 0u8, 2u8, false, "Cek ukuran di lapangan sblm kerja")
 }
 
 /// Compute clean world-to-blueprint viewport mapping inside left drawing area (`36..904` x `36..804`).
@@ -278,6 +347,40 @@ priv fn bp_draw_2d_architecture(
         sh.text(px1 + 11.0, py + 3.5, 9.0, 1u8, 3u8, true, ay.label.clone())
     }
 
+    // 2b. Roof Overhang (Tritisan / Overstek) Dashed Overhead Projection per ISO 128 DED
+    if !faint_walls {
+        let rp = build_roof_plan(doc)
+        for rl in rp.lines {
+            if rl.kind == "eave" {
+                sh.line(xf.x(rl.a.x.to_f64()), xf.y(rl.a.y.to_f64()), xf.x(rl.b.x.to_f64()), xf.y(rl.b.y.to_f64()), 0.7, 3u8, true)
+            }
+        }
+        // 2c. Section Cut Lines (Potongan A-A & B-B) with Direction Arrows & Callout Markers
+        let ep = build_elevations(doc)
+        let bnd = ortho_geom.doc_bounds(doc)
+        let cut_y = ep.section_aa.cut_y_mm.to_f64()
+        let ax0 = xf.x(bnd.min_x.to_f64() - 950.0)
+        let ax1 = xf.x(bnd.max_x.to_f64() + 950.0)
+        let ay_s = xf.y(cut_y)
+        sh.line(ax0, ay_s, ax1, ay_s, 0.9, 7u8, true)
+        sh.rect(ax0 - 16.0, ay_s - 8.0, 16.0, 16.0, 9u8, 7u8, 1.2, false)
+        sh.text(ax0 - 8.0, ay_s + 3.0, 8.5, 1u8, 7u8, true, "A")
+        sh.line(ax0 - 8.0, ay_s - 8.0, ax0 - 8.0, ay_s - 18.0, 1.1, 7u8, false)
+        sh.rect(ax1, ay_s - 8.0, 16.0, 16.0, 9u8, 7u8, 1.2, false)
+        sh.text(ax1 + 8.0, ay_s + 3.0, 8.5, 1u8, 7u8, true, "A")
+        sh.line(ax1 + 8.0, ay_s - 8.0, ax1 + 8.0, ay_s - 18.0, 1.1, 7u8, false)
+
+        let cut_x = ep.section_bb.cut_y_mm.to_f64()
+        let bx_s = xf.x(cut_x)
+        let by0 = xf.y(bnd.min_y.to_f64() - 950.0)
+        let by1 = xf.y(bnd.max_y.to_f64() + 950.0)
+        sh.line(bx_s, by0, bx_s, by1, 0.9, 3u8, true)
+        sh.rect(bx_s - 8.0, by1 - 16.0, 16.0, 16.0, 9u8, 3u8, 1.2, false)
+        sh.text(bx_s, by1 - 5.0, 8.5, 1u8, 3u8, true, "B")
+        sh.rect(bx_s - 8.0, by0, 16.0, 16.0, 9u8, 3u8, 1.2, false)
+        sh.text(bx_s, by0 + 11.0, 8.5, 1u8, 3u8, true, "B")
+    }
+
     // 3. Structural Stairs ONLY (100% ZERO loose furniture, sofas, beds, tables, or cars!)
     for f in doc.fixtures {
         if f.kind is .StairsStraight | .StairsL | .StairsU {
@@ -307,13 +410,13 @@ priv fn bp_draw_2d_architecture(
             if dw.id == wp.wall_id { w_phase = dw.phase; break }
         }
         let (f_role, s_role, w_px, is_dash): (u8, u8, f64, bool) = if faint_walls {
-            (0u8, 2u8, 0.9, false)
+            (0u8, 2u8, 0.85, false)
         } else if w_phase is .Demolish {
-            (0u8, 7u8, 1.8, true)
+            (0u8, 7u8, 2.0, true)
         } else if w_phase is .Existing {
-            (5u8, 8u8, if reno_mode { 1.1 } else { 1.2 }, false)
+            (5u8, 8u8, if reno_mode { 1.15 } else { 1.35 }, false)
         } else {
-            (5u8, 1u8, if reno_mode { 2.0 } else { 1.6 }, false)
+            (5u8, 1u8, if reno_mode { 2.3 } else { 2.05 }, false)
         }
         sh.polys.push(BpPoly { xs: move xs, ys: move ys, fill_role: f_role, stroke_role: s_role, width: w_px, dashed: is_dash })
         if !faint_walls && !(w_phase is .Demolish) {
@@ -368,8 +471,22 @@ priv fn bp_draw_2d_architecture(
                 }
             }
             .Window { .. } | .Vent { .. } => {
-                sh.line(sx0, sy0, sx1, sy1, 2.4, 3u8, op_dash)
-                sh.line(sx0, sy0, sx1, sy1, 0.8, 1u8, false)
+                // Multi-line ISO 128 Architectural Window Symbol (outer sill lines + double glazing panes + end jambs)
+                let wdx = sx1 - sx0; let wdy = sy1 - sy0
+                let wl = std.f64.sqrt(wdx * wdx + wdy * wdy)
+                if wl > 2.0 {
+                    let wnx = -wdy / wl; let wny = wdx / wl
+                    let d_out = std.num.max<f64>(2.6, 55.0 * xf.sc)
+                    let d_in = d_out * 0.36
+                    sh.line(sx0 + wnx * d_out, sy0 + wny * d_out, sx1 + wnx * d_out, sy1 + wny * d_out, 0.85, 1u8, op_dash)
+                    sh.line(sx0 - wnx * d_out, sy0 - wny * d_out, sx1 - wnx * d_out, sy1 - wny * d_out, 0.85, 1u8, op_dash)
+                    sh.line(sx0 + wnx * d_in, sy0 + wny * d_in, sx1 + wnx * d_in, sy1 + wny * d_in, 1.0, 3u8, op_dash)
+                    sh.line(sx0 - wnx * d_in, sy0 - wny * d_in, sx1 - wnx * d_in, sy1 - wny * d_in, 1.0, 3u8, op_dash)
+                    sh.line(sx0 - wnx * d_out, sy0 - wny * d_out, sx0 + wnx * d_out, sy0 + wny * d_out, 1.1, 1u8, false)
+                    sh.line(sx1 - wnx * d_out, sy1 - wny * d_out, sx1 + wnx * d_out, sy1 + wny * d_out, 1.1, 1u8, false)
+                } else {
+                    sh.line(sx0, sy0, sx1, sy1, 2.0, 3u8, op_dash)
+                }
             }
             _ => {
                 sh.line(sx0, sy0, sx1, sy1, 1.0, op_role, true)
@@ -380,17 +497,32 @@ priv fn bp_draw_2d_architecture(
         sh.text(mx, my, 8.0, 1u8, op_role, true, op.code.clone())
     }
 
-    // 7. Room Labels & Area Readouts
+    // 7. Room Labels, Area Readouts & ISO 128 Floor Elevation Target Symbols (EL. +/-0.00 / -0.05)
     for r in rooms {
         if r.is_exterior { continue }
         let cx = xf.x(r.centroid.x.to_f64())
         let cy = xf.y(r.centroid.y.to_f64())
-        sh.text(cx, cy - 4.0, 9.5, 1u8, 1u8, true, r.name.clone())
+        sh.text(cx, cy - 6.0, 9.0, 1u8, 1u8, true, r.name.clone())
         let area_s = ortho_rab.format_x100(r.area_mm2 / 10_000)
-        sh.text(cx, cy + 9.0, 8.0, 1u8, 3u8, false, "${area_s} m2")
+        sh.text(cx, cy + 5.5, 7.8, 1u8, 3u8, false, "${area_s} m2")
+        let elev_mm = doc.floor_elevation_mm + if r.elevation_mm != 0 { r.elevation_mm } else if r.floor_sku == "floor_keramik_km_30" { -50 } else { 0 }
+        let elev_s = if elev_mm == 0 {
+            "+/-0.00"
+        } else if elev_mm > 0 {
+            "+${ortho_rab.format_x100(elev_mm / 10)}"
+        } else {
+            "-${ortho_rab.format_x100((-elev_mm) / 10)}"
+        }
+        // Standard architectural elevation datum target diamond + cross
+        let ey = cy + 16.0
+        let tx = cx - 22.0
+        sh.line(tx - 4.0, ey, tx + 4.0, ey, 0.7, 3u8, false)
+        sh.line(tx, ey - 4.0, tx, ey + 4.0, 0.7, 3u8, false)
+        sh.rect(tx - 2.5, ey - 2.5, 5.0, 5.0, 0u8, 3u8, 0.7, false)
+        sh.text(cx + 3.0, ey + 2.8, 7.2, 1u8, 2u8, true, "EL.${elev_s}")
     }
 
-    // 8. Auto-Dimensions
+    // 8. ISO 128 Auto-Dimensions with Extension-Line Gap (never touching wall faces) + 45-degree Ticks
     if !faint_walls {
         let dims = build_auto_dimensions(doc)
         for dm in dims {
@@ -398,17 +530,21 @@ priv fn bp_draw_2d_architecture(
             let bx = xf.x(dm.b.x.to_f64()); let by = xf.y(dm.b.y.to_f64())
             let eax = xf.x(dm.ext_a.x.to_f64()); let eay = xf.y(dm.ext_a.y.to_f64())
             let ebx = xf.x(dm.ext_b.x.to_f64()); let eby = xf.y(dm.ext_b.y.to_f64())
-            sh.line(eax, eay, ax, ay, 0.5, 2u8, false)
-            sh.line(ebx, eby, bx, by, 0.5, 2u8, false)
-            sh.line(ax, ay, bx, by, if dm.is_total { 1.1 } else { 0.8 }, 3u8, false)
-            // Architectural 45-degree tick marks
-            sh.line(ax - 3.5, ay + 3.5, ax + 3.5, ay - 3.5, 1.0, 1u8, false)
-            sh.line(bx - 3.5, by + 3.5, bx + 3.5, by - 3.5, 1.0, 1u8, false)
+            // Leave a clean 5pt ISO extension gap from wall edge
+            let dxa = ax - eax; let dya = ay - eay; let la = std.f64.sqrt(dxa * dxa + dya * dya)
+            let gap_a = if la > 10.0 { 5.0 / la } else { 0.0 }
+            let dxb = bx - ebx; let dyb = by - eby; let lb = std.f64.sqrt(dxb * dxb + dyb * dyb)
+            let gap_b = if lb > 10.0 { 5.0 / lb } else { 0.0 }
+            sh.line(eax + dxa * gap_a, eay + dya * gap_a, ax, ay, 0.45, 2u8, false)
+            sh.line(ebx + dxb * gap_b, eby + dyb * gap_b, bx, by, 0.45, 2u8, false)
+            sh.line(ax, ay, bx, by, if dm.is_total { 1.0 } else { 0.75 }, 3u8, false)
+            sh.line(ax - 3.5, ay + 3.5, ax + 3.5, ay - 3.5, 1.1, 1u8, false)
+            sh.line(bx - 3.5, by + 3.5, bx + 3.5, by - 3.5, 1.1, 1u8, false)
             let mx = (ax + bx) * 0.5
             let my = (ay + by) * 0.5
             let tx = if dm.is_horizontal { mx } else { mx - 18.0 }
             let ty = if dm.is_horizontal { my - 5.0 } else { my + 3.0 }
-            sh.text(tx, ty, 8.0, 1u8, 1u8, dm.is_total, dm.label.clone())
+            sh.text(tx, ty, 7.8, 1u8, 1u8, dm.is_total, dm.label.clone())
         }
     }
 }
@@ -501,7 +637,56 @@ priv fn push_iso_wall_box(
     push_iso_quad(mut faces, t0, t1, t2, t3, yaw_rad, pitch_rad, stroke_role, width, dashed)
 }
 
-/// Emit a complete furniture-free 3D Isometric Architectural Wireframe Blueprint view inside rect `(vx0, vy0, vw, vh)` (#087).
+/// One projected 3D blueprint vector line segment (for see-through structural wireframe & exploded diagrams).
+@derive(Copy)
+priv struct IsoLine3D {
+    priv x0: f64
+    priv y0: f64
+    priv x1: f64
+    priv y1: f64
+    priv role: u8
+    priv width: f64
+    priv dashed: bool
+}
+
+priv fn push_iso_seg(
+    mut segs: Vec<IsoLine3D>,
+    p0: (f64, f64, f64), p1: (f64, f64, f64),
+    yaw_rad: f64, pitch_rad: f64,
+    role: u8, width: f64, dashed: bool,
+) {
+    let q0 = iso_project(p0.0, p0.1, p0.2, yaw_rad, pitch_rad)
+    let q1 = iso_project(p1.0, p1.1, p1.2, yaw_rad, pitch_rad)
+    segs.push(IsoLine3D { x0: q0.0, y0: q0.1, x1: q1.0, y1: q1.1, role, width, dashed })
+}
+
+priv fn push_iso_box_wire(
+    mut segs: Vec<IsoLine3D>,
+    x0: f64, y0: f64, x1: f64, y1: f64, z0: f64, z1: f64,
+    yaw_rad: f64, pitch_rad: f64,
+    role: u8, width: f64, dashed: bool,
+) {
+    let b0: (f64, f64, f64) = (x0, y0, z0); let b1: (f64, f64, f64) = (x1, y0, z0)
+    let b2: (f64, f64, f64) = (x1, y1, z0); let b3: (f64, f64, f64) = (x0, y1, z0)
+    let t0: (f64, f64, f64) = (x0, y0, z1); let t1: (f64, f64, f64) = (x1, y0, z1)
+    let t2: (f64, f64, f64) = (x1, y1, z1); let t3: (f64, f64, f64) = (x0, y1, z1)
+    push_iso_seg(mut segs, b0, b1, yaw_rad, pitch_rad, role, width, dashed)
+    push_iso_seg(mut segs, b1, b2, yaw_rad, pitch_rad, role, width, dashed)
+    push_iso_seg(mut segs, b2, b3, yaw_rad, pitch_rad, role, width, dashed)
+    push_iso_seg(mut segs, b3, b0, yaw_rad, pitch_rad, role, width, dashed)
+    push_iso_seg(mut segs, t0, t1, yaw_rad, pitch_rad, role, width, dashed)
+    push_iso_seg(mut segs, t1, t2, yaw_rad, pitch_rad, role, width, dashed)
+    push_iso_seg(mut segs, t2, t3, yaw_rad, pitch_rad, role, width, dashed)
+    push_iso_seg(mut segs, t3, t0, yaw_rad, pitch_rad, role, width, dashed)
+    push_iso_seg(mut segs, b0, t0, yaw_rad, pitch_rad, role, width, dashed)
+    push_iso_seg(mut segs, b1, t1, yaw_rad, pitch_rad, role, width, dashed)
+    push_iso_seg(mut segs, b2, t2, yaw_rad, pitch_rad, role, width, dashed)
+    push_iso_seg(mut segs, b3, t3, yaw_rad, pitch_rad, role, width, dashed)
+}
+
+/// Emit a true ISO 5456 3D Architectural Axonometric Blueprint view inside `(vx0, vy0, vw, vh)`:
+/// - `exploded == false`: See-Through Architectural + Structural Blueprint (transparent envelope, visible internal structure, 3D drafting grid & elevation pole!)
+/// - `exploded == true`: 4-Tier Vertical Tectonic Exploded Axonometric (Fondasi/Sloof -> Kolom/Ring Balok/MEP -> Kuda-Kuda C75 -> Penutup Atap + corner alignment registration lines!)
 priv fn bp_draw_iso3d_view(
     mut sh: BpSheet,
     doc: ortho_core.PlanDoc,
@@ -509,22 +694,56 @@ priv fn bp_draw_iso3d_view(
     pitch_deg: f64,
     vx0: f64, vy0: f64, vw: f64, vh: f64,
     caption: str,
+    exploded: bool,
 ) {
     let yaw = yaw_deg * std.f64.PI / 180.0
     let pitch = pitch_deg * std.f64.PI / 180.0
     let rview = if doc.reno_view.is_empty() { "after" } else { doc.reno_view.clone() }
     let faces: Vec<IsoFace3D> = []
+    let segs: Vec<IsoLine3D> = []
 
     let stories = collect_stories(doc)
+    let fnd = build_foundation_plan(doc)
     let top_x0: f64 = 0.0; let top_x1: f64 = 0.0
     let top_y0: f64 = 0.0; let top_y1: f64 = 0.0
     let top_z: f64 = 3200.0
     let has_top = false
 
-    // Ground lot boundary wireframe reference
+    let dz_fnd: f64 = if exploded { -1450.0 } else { 0.0 }
+    let dz_truss: f64 = if exploded { 1850.0 } else { 0.0 }
+    let dz_roof: f64 = if exploded { 3350.0 } else { 0.0 }
+
+    // 1. 3D Ground Drafting Grid (1m lines on z = -180mm) & Lot Boundary
     let lw = doc.lot_width_mm.to_f64()
     let ld = doc.lot_depth_mm.to_f64()
-    push_iso_quad(mut faces, (0.0, 0.0, -180.0), (lw, 0.0, -180.0), (lw, ld, -180.0), (0.0, ld, -180.0), yaw, pitch, 4u8, 0.7, true)
+    let gx_g: i64 = 0
+    while gx_g <= doc.lot_width_mm {
+        let fx = gx_g.to_f64()
+        push_iso_seg(mut segs, (fx, 0.0, -180.0 + dz_fnd), (fx, ld, -180.0 + dz_fnd), yaw, pitch, 4u8, 0.45, false)
+        gx_g += 1000
+    }
+    let gy_g: i64 = 0
+    while gy_g <= doc.lot_depth_mm {
+        let fy = gy_g.to_f64()
+        push_iso_seg(mut segs, (0.0, fy, -180.0 + dz_fnd), (lw, fy, -180.0 + dz_fnd), yaw, pitch, 4u8, 0.45, false)
+        gy_g += 1000
+    }
+    push_iso_quad(mut faces, (0.0, 0.0, -180.0 + dz_fnd), (lw, 0.0, -180.0 + dz_fnd), (lw, ld, -180.0 + dz_fnd), (0.0, ld, -180.0 + dz_fnd), yaw, pitch, 3u8, 0.65, true)
+
+    // 2. Sub-Structure: Batu Kali Strip Footings, Sloof Tie Beams & Footplat Cakar Ayam (VISIBLE THROUGH BUILDING!)
+    for st in fnd.strips {
+        let ax = st.a.x.to_f64(); let ay = st.a.y.to_f64()
+        let bx = st.b.x.to_f64(); let by = st.b.y.to_f64()
+        // Batu Kali footing baseline (-780mm) & Sloof crown (-120mm)
+        push_iso_seg(mut segs, (ax, ay, -780.0 + dz_fnd), (bx, by, -780.0 + dz_fnd), yaw, pitch, 3u8, 0.9, true)
+        push_iso_seg(mut segs, (ax, ay, -140.0 + dz_fnd), (bx, by, -140.0 + dz_fnd), yaw, pitch, 3u8, 1.15, false)
+    }
+    for fp in fnd.footplats {
+        let cx = fp.pos.x.to_f64(); let cy = fp.pos.y.to_f64()
+        let hw = fp.width_mm.to_f64() * 0.5; let hd = fp.depth_mm.to_f64() * 0.5
+        push_iso_box_wire(mut segs, cx - hw, cy - hd, cx + hw, cy + hd, -1100.0 + dz_fnd, -820.0 + dz_fnd, yaw, pitch, 3u8, 0.95, false)
+        push_iso_seg(mut segs, (cx, cy, -820.0 + dz_fnd), (cx, cy, -120.0 + dz_fnd), yaw, pitch, 3u8, 1.0, false)
+    }
 
     for fi in 0..stories.len() {
         let z0 = stories[fi].z0.to_f64()
@@ -534,16 +753,47 @@ priv fn bp_draw_iso3d_view(
             if sh_w.to_f64() > story_h { story_h = sh_w.to_f64() }
             let fx0 = sx0.to_f64(); let fx1 = sx1.to_f64()
             let fy0 = sy0.to_f64(); let fy1 = sy1.to_f64()
-            // Plinth / Floor slab wireframe
-            if fi == 0 {
-                push_iso_wall_box(mut faces, fx0 - 80.0, fy0 - 80.0, fx1 + 80.0, fy0 - 80.0, fx1 + 80.0, fy1 + 80.0, fx0 - 80.0, fy1 + 80.0, -180.0, 0.0, yaw, pitch, 2u8, 0.9, false)
-            }
-            push_iso_wall_box(mut faces, fx0 - 40.0, fy0 - 40.0, fx1 + 40.0, fy0 - 40.0, fx1 + 40.0, fy1 + 40.0, fx0 - 40.0, fy1 + 40.0, z0 + story_h - 140.0, z0 + story_h, yaw, pitch, 2u8, 0.85, false)
+            push_iso_seg(mut segs, (fx0, fy0, z0), (fx1, fy0, z0), yaw, pitch, 2u8, 0.75, false)
+            push_iso_seg(mut segs, (fx1, fy0, z0), (fx1, fy1, z0), yaw, pitch, 2u8, 0.75, false)
+            push_iso_seg(mut segs, (fx1, fy1, z0), (fx0, fy1, z0), yaw, pitch, 2u8, 0.75, false)
+            push_iso_seg(mut segs, (fx0, fy1, z0), (fx0, fy0, z0), yaw, pitch, 2u8, 0.75, false)
             top_x0 = fx0; top_x1 = fx1; top_y0 = fy0; top_y1 = fy1; top_z = z0 + story_h
             has_top = true
         }
 
-        // Structural walls with true architectural door/window cutouts (ZERO loose furniture!)
+        // 3. Structural Columns (KP/K1/K2) + Ring Balok Crown Beams (bright sky-cyan `role 3`)
+        for col in stories[fi].doc.columns {
+            let cx = col.pos.x.to_f64(); let cy = col.pos.y.to_f64()
+            let hw = std.num.max<f64>(75.0, col.width_mm.to_f64() * 0.5)
+            let hd = std.num.max<f64>(75.0, col.depth_mm.to_f64() * 0.5)
+            push_iso_box_wire(mut segs, cx - hw, cy - hd, cx + hw, cy + hd, z0, z0 + story_h, yaw, pitch, 3u8, 1.05, false)
+            if fi == 0 && fnd.footplats.is_empty() {
+                push_iso_box_wire(mut segs, cx - 220.0, cy - 220.0, cx + 220.0, cy + 220.0, -900.0 + dz_fnd, -700.0 + dz_fnd, yaw, pitch, 3u8, 0.8, false)
+                push_iso_seg(mut segs, (cx, cy, -700.0 + dz_fnd), (cx, cy, -40.0 + dz_fnd), yaw, pitch, 3u8, 0.85, false)
+            }
+        }
+        for w in stories[fi].doc.walls {
+            if !w.kind.is_structural() || (w.kind is .Partition90) { continue }
+            if !phase_visible_in_reno_view(w.phase, rview) { continue }
+            let .Some((pa, pb)) = ortho_geom.wall_endpoints(stories[fi].doc, w) else { continue }
+            push_iso_seg(mut segs, (pa.x.to_f64(), pa.y.to_f64(), z0 + story_h - 100.0), (pb.x.to_f64(), pb.y.to_f64(), z0 + story_h - 100.0), yaw, pitch, 3u8, 1.15, false)
+        }
+
+        // 4. 3D MEP Runs (Clean Water, Waste Water, Electrical Conduits) inside structural tier
+        let z_elec = z0 + story_h - 180.0
+        let z_clean = z0 + 1150.0
+        let z_waste = z0 - 110.0
+        for mr in stories[fi].doc.mep_runs {
+            let ax = mr.a.x.to_f64(); let ay = mr.a.y.to_f64()
+            let bx = mr.b.x.to_f64(); let by = mr.b.y.to_f64()
+            match mr.kind {
+                .Wire => push_iso_seg(mut segs, (ax, ay, z_elec), (bx, by, z_elec), yaw, pitch, 12u8, 0.95, true)
+                .CleanWater => push_iso_seg(mut segs, (ax, ay, z_clean), (bx, by, z_clean), yaw, pitch, 10u8, 1.05, false)
+                .WasteWater => push_iso_seg(mut segs, (ax, ay, z_waste), (bx, by, z_waste), yaw, pitch, 11u8, 1.15, false)
+            }
+        }
+
+        // 5. See-Through Architectural Walls & Openings (transparent wireframe, NO opaque fill blocking structure!)
         for w in stories[fi].doc.walls {
             if !w.kind.is_structural() { continue }
             if !phase_visible_in_reno_view(w.phase, rview) { continue }
@@ -555,8 +805,9 @@ priv fn bp_draw_iso3d_view(
             let nx = -uy; let ny = ux
             let ht = std.num.max<f64>(45.0, w.thickness_mm.to_f64() * 0.5)
             let pax = pa.x.to_f64(); let pay = pa.y.to_f64()
-            let w_role: u8 = if w.phase is .Demolish { 7u8 } else if w.phase is .Existing { 8u8 } else { 1u8 }
-            let w_dash = w.phase is .Demolish
+            let w_role: u8 = if w.phase is .Demolish { 7u8 } else if exploded { 2u8 } else if w.phase is .Existing { 8u8 } else { 1u8 }
+            let w_lw: f64 = if exploded { 0.6 } else { 1.0 }
+            let w_dash = (w.phase is .Demolish) || exploded
 
             let ops: Vec<ortho_core.Opening> = []
             for o in stories[fi].doc.openings {
@@ -575,7 +826,7 @@ priv fn bp_draw_iso3d_view(
                 if s0 > cur + 15.0 {
                     let a0x = pax + ux * cur; let a0y = pay + uy * cur
                     let a1x = pax + ux * s0; let a1y = pay + uy * s0
-                    push_iso_wall_box(mut faces, a0x - nx * ht, a0y - ny * ht, a1x - nx * ht, a1y - ny * ht, a1x + nx * ht, a1y + ny * ht, a0x + nx * ht, a0y + ny * ht, z0, z0 + story_h, yaw, pitch, w_role, 1.05, w_dash)
+                    push_iso_wall_box(mut faces, a0x - nx * ht, a0y - ny * ht, a1x - nx * ht, a1y - ny * ht, a1x + nx * ht, a1y + ny * ht, a0x + nx * ht, a0y + ny * ht, z0, z0 + story_h, yaw, pitch, w_role, w_lw, w_dash)
                 }
                 let sill: f64 = match o.kind {
                     .Window { sill_mm } => sill_mm.to_f64()
@@ -586,19 +837,18 @@ priv fn bp_draw_iso3d_view(
                 let b0x = pax + ux * s0; let b0y = pay + uy * s0
                 let b1x = pax + ux * s1; let b1y = pay + uy * s1
                 if sill > 20.0 {
-                    push_iso_wall_box(mut faces, b0x - nx * ht, b0y - ny * ht, b1x - nx * ht, b1y - ny * ht, b1x + nx * ht, b1y + ny * ht, b0x + nx * ht, b0y + ny * ht, z0, z0 + sill, yaw, pitch, w_role, 0.95, w_dash)
+                    push_iso_wall_box(mut faces, b0x - nx * ht, b0y - ny * ht, b1x - nx * ht, b1y - ny * ht, b1x + nx * ht, b1y + ny * ht, b0x + nx * ht, b0y + ny * ht, z0, z0 + sill, yaw, pitch, w_role, w_lw * 0.9, w_dash)
                 }
                 if op_top < story_h - 20.0 {
-                    push_iso_wall_box(mut faces, b0x - nx * ht, b0y - ny * ht, b1x - nx * ht, b1y - ny * ht, b1x + nx * ht, b1y + ny * ht, b0x + nx * ht, b0y + ny * ht, z0 + op_top, z0 + story_h, yaw, pitch, w_role, 0.95, w_dash)
+                    push_iso_wall_box(mut faces, b0x - nx * ht, b0y - ny * ht, b1x - nx * ht, b1y - ny * ht, b1x + nx * ht, b1y + ny * ht, b0x + nx * ht, b0y + ny * ht, z0 + op_top, z0 + story_h, yaw, pitch, w_role, w_lw * 0.9, w_dash)
                 }
-                // Crisp window/door opening frame rectangle outline (cyan accent `role 3`)
                 push_iso_quad(mut faces, (b0x, b0y, z0 + sill), (b1x, b1y, z0 + sill), (b1x, b1y, z0 + op_top), (b0x, b0y, z0 + op_top), yaw, pitch, 3u8, 0.85, false)
                 cur = s1
             }
             if wlen > cur + 15.0 {
                 let a0x = pax + ux * cur; let a0y = pay + uy * cur
                 let a1x = pax + ux * wlen; let a1y = pay + uy * wlen
-                push_iso_wall_box(mut faces, a0x - nx * ht, a0y - ny * ht, a1x - nx * ht, a1y - ny * ht, a1x + nx * ht, a1y + ny * ht, a0x + nx * ht, a0y + ny * ht, z0, z0 + story_h, yaw, pitch, w_role, 1.05, w_dash)
+                push_iso_wall_box(mut faces, a0x - nx * ht, a0y - ny * ht, a1x - nx * ht, a1y - ny * ht, a1x + nx * ht, a1y + ny * ht, a0x + nx * ht, a0y + ny * ht, z0, z0 + story_h, yaw, pitch, w_role, w_lw, w_dash)
             }
         }
 
@@ -609,11 +859,11 @@ priv fn bp_draw_iso3d_view(
             let hw = cs.width_mm.to_f64() * 0.5; let hd = cs.depth_mm.to_f64() * 0.5
             let cz0 = z0 + cs.z_mm.to_f64(); let cz1 = cz0 + cs.height_mm.to_f64()
             let cr: u8 = if cs.phase is .Demolish { 7u8 } else { 3u8 }
-            push_iso_wall_box(mut faces, cx - hw, cy - hd, cx + hw, cy - hd, cx + hw, cy + hd, cx - hw, cy + hd, cz0, cz1, yaw, pitch, cr, 0.9, cs.phase is .Demolish)
+            push_iso_wall_box(mut faces, cx - hw, cy - hd, cx + hw, cy - hd, cx + hw, cy + hd, cx - hw, cy + hd, cz0, cz1, yaw, pitch, cr, 0.85, cs.phase is .Demolish)
         }
     }
 
-    // 3D Architectural Roof Wireframe (Pelana / Limasan / Miring / Datar)
+    // 6. Baja Ringan C75 Roof Trusses (Kuda-Kuda) + Roof Envelope (separated vertically when `exploded == true`)
     if has_top && top_x1 > top_x0 + 200.0 && top_y1 > top_y0 + 200.0 {
         let rstyle = if doc.roof_style.is_empty() { "pelana" } else { doc.roof_style.clone() }
         let ov: f64 = if doc.roof_overhang_mm > 0 { doc.roof_overhang_mm.to_f64() } else if rstyle == "datar" { 500.0 } else { 850.0 }
@@ -628,23 +878,47 @@ priv fn bp_draw_iso3d_view(
             std.num.max<f64>(1350.0, std.num.min<f64>(2450.0, span * 0.27))
         }
         let mid_x = (rx0 + rx1) * 0.5
-        let z_eave = top_z + 40.0
-        let z_peak = top_z + ridge_h + 40.0
+        let z_eave_t = top_z + 25.0 + dz_truss
+        let z_peak_t = top_z + ridge_h + dz_truss
 
+        // 6a. Baja Ringan C75 Kuda-Kuda Trusses (visible through roof shell!)
+        if rstyle != "datar" {
+            let len_y = ry1 - ry0
+            let bays = std.num.max<i64>(2, std.num.min<i64>(7, std.f64.round(len_y / 1600.0).to_i64()))
+            for bi in 0..=bays {
+                let ty = ry0 + (bi.to_f64() / bays.to_f64()) * len_y
+                if rstyle == "miring" {
+                    let z_f = top_z + ridge_h * 0.85 + dz_truss
+                    let z_b = top_z + 180.0 + dz_truss
+                    let zc = z_f + ((ty - ry0) / std.num.max<f64>(100.0, len_y)) * (z_b - z_f)
+                    push_iso_seg(mut segs, (rx0, ty, zc), (rx1, ty, zc), yaw, pitch, 2u8, 0.8, false)
+                } else {
+                    push_iso_seg(mut segs, (rx0, ty, z_eave_t), (rx1, ty, z_eave_t), yaw, pitch, 2u8, 0.8, false)
+                    push_iso_seg(mut segs, (rx0, ty, z_eave_t), (mid_x, ty, z_peak_t), yaw, pitch, 2u8, 0.85, false)
+                    push_iso_seg(mut segs, (rx1, ty, z_eave_t), (mid_x, ty, z_peak_t), yaw, pitch, 2u8, 0.85, false)
+                    push_iso_seg(mut segs, (mid_x, ty, z_eave_t), (mid_x, ty, z_peak_t), yaw, pitch, 2u8, 0.7, false)
+                }
+            }
+            if rstyle != "miring" {
+                push_iso_seg(mut segs, (mid_x, ry0, z_peak_t), (mid_x, ry1, z_peak_t), yaw, pitch, 3u8, 1.0, false)
+            }
+        }
+
+        // 6b. Roof Envelope Planes
+        let z_eave = top_z + 40.0 + dz_roof
+        let z_peak = top_z + ridge_h + 40.0 + dz_roof
         if rstyle == "datar" {
-            push_iso_wall_box(mut faces, rx0, ry0, rx1, ry0, rx1, ry1, rx0, ry1, top_z, top_z + 220.0, yaw, pitch, 1u8, 1.15, false)
-            push_iso_wall_box(mut faces, top_x0, top_y0, top_x1, top_y0, top_x1, top_y1, top_x0, top_y1, top_z + 220.0, top_z + 640.0, yaw, pitch, 1u8, 1.0, false)
+            push_iso_wall_box(mut faces, rx0, ry0, rx1, ry0, rx1, ry1, rx0, ry1, top_z + dz_roof, top_z + 220.0 + dz_roof, yaw, pitch, 1u8, 1.15, false)
+            push_iso_wall_box(mut faces, top_x0, top_y0, top_x1, top_y0, top_x1, top_y1, top_x0, top_y1, top_z + 220.0 + dz_roof, top_z + 640.0 + dz_roof, yaw, pitch, 1u8, 1.0, false)
         } else if rstyle == "miring" {
-            let z_f = top_z + ridge_h * 0.85
-            let z_b = top_z + 200.0
+            let z_f = top_z + ridge_h * 0.85 + dz_roof
+            let z_b = top_z + 200.0 + dz_roof
             push_iso_quad(mut faces, (rx0, ry0, z_f), (rx1, ry0, z_f), (rx1, ry1, z_b), (rx0, ry1, z_b), yaw, pitch, 1u8, 1.25, false)
         } else if rstyle == "limasan" {
             let ins_x = (rx1 - rx0) * 0.24
             let ins_y = (ry1 - ry0) * 0.24
-            let p0: (f64, f64, f64) = (rx0, ry0, z_eave)
-            let p1: (f64, f64, f64) = (rx1, ry0, z_eave)
-            let p2: (f64, f64, f64) = (rx1, ry1, z_eave)
-            let p3: (f64, f64, f64) = (rx0, ry1, z_eave)
+            let p0: (f64, f64, f64) = (rx0, ry0, z_eave); let p1: (f64, f64, f64) = (rx1, ry0, z_eave)
+            let p2: (f64, f64, f64) = (rx1, ry1, z_eave); let p3: (f64, f64, f64) = (rx0, ry1, z_eave)
             let r0: (f64, f64, f64) = (rx0 + ins_x, ry0 + ins_y, z_peak)
             let r1: (f64, f64, f64) = (rx1 - ins_x, ry0 + ins_y, z_peak)
             let r2: (f64, f64, f64) = (rx1 - ins_x, ry1 - ins_y, z_peak)
@@ -655,22 +929,39 @@ priv fn bp_draw_iso3d_view(
             push_iso_quad(mut faces, p3, p0, r0, r3, yaw, pitch, 1u8, 1.2, false)
             push_iso_quad(mut faces, r0, r1, r2, r3, yaw, pitch, 1u8, 1.2, false)
         } else {
-            // Pelana gable walls + pitched roof planes
-            push_iso_tri(mut faces, (top_x0, top_y0, top_z), (top_x1, top_y0, top_z), (mid_x, top_y0, z_peak - 30.0), yaw, pitch, 1u8, 1.0)
-            push_iso_tri(mut faces, (top_x0, top_y1, top_z), (top_x1, top_y1, top_z), (mid_x, top_y1, z_peak - 30.0), yaw, pitch, 1u8, 1.0)
+            push_iso_tri(mut faces, (top_x0, top_y0, top_z + dz_roof), (top_x1, top_y0, top_z + dz_roof), (mid_x, top_y0, z_peak - 30.0), yaw, pitch, 1u8, 1.0)
+            push_iso_tri(mut faces, (top_x0, top_y1, top_z + dz_roof), (top_x1, top_y1, top_z + dz_roof), (mid_x, top_y1, z_peak - 30.0), yaw, pitch, 1u8, 1.0)
             push_iso_quad(mut faces, (rx0, ry0, z_eave), (mid_x, ry0, z_peak), (mid_x, ry1, z_peak), (rx0, ry1, z_eave), yaw, pitch, 1u8, 1.25, false)
             push_iso_quad(mut faces, (mid_x, ry0, z_peak), (rx1, ry0, z_eave), (rx1, ry1, z_eave), (mid_x, ry1, z_peak), yaw, pitch, 1u8, 1.25, false)
         }
+
+        // 6c. Vertical Registration / Alignment Lines (Exploded) OR Elevation Datum Pole (Assembled)
+        if exploded {
+            let z_lo = -1100.0 + dz_fnd
+            let z_hi = z_peak
+            push_iso_seg(mut segs, (top_x0, top_y0, z_lo), (top_x0, top_y0, z_hi), yaw, pitch, 3u8, 0.65, true)
+            push_iso_seg(mut segs, (top_x1, top_y0, z_lo), (top_x1, top_y0, z_hi), yaw, pitch, 3u8, 0.65, true)
+            push_iso_seg(mut segs, (top_x1, top_y1, z_lo), (top_x1, top_y1, z_hi), yaw, pitch, 3u8, 0.65, true)
+            push_iso_seg(mut segs, (top_x0, top_y1, z_lo), (top_x0, top_y1, z_hi), yaw, pitch, 3u8, 0.65, true)
+        } else {
+            let px = top_x0 - 1100.0
+            let py = top_y0 - 900.0
+            push_iso_seg(mut segs, (px, py, -850.0), (px, py, z_peak), yaw, pitch, 3u8, 0.85, false)
+            push_iso_seg(mut segs, (px - 220.0, py, -820.0), (px + 280.0, py, -820.0), yaw, pitch, 3u8, 0.8, false)
+            push_iso_seg(mut segs, (px - 220.0, py, 0.0), (px + 280.0, py, 0.0), yaw, pitch, 3u8, 0.8, false)
+            push_iso_seg(mut segs, (px - 220.0, py, top_z), (px + 280.0, py, top_z), yaw, pitch, 3u8, 0.8, false)
+            push_iso_seg(mut segs, (px - 220.0, py, z_peak), (px + 280.0, py, z_peak), yaw, pitch, 3u8, 0.8, false)
+        }
     }
 
-    // Painter's algorithm sort: back-to-front (largest depth drawn first so foreground faces cleanly occlude rear lines!)
+    // Painter sort faces (back-to-front)
     faces.sort_by { a, b =>
         if a.depth > b.depth { .Less }
         else if a.depth < b.depth { .Greater }
         else { .Equal }
     }
 
-    // Compute projected 2D bounding box
+    // Compute unified projected bounding box across faces & structural line segments
     let min_x = 1e12; let max_x = -1e12
     let min_y = 1e12; let max_y = -1e12
     for f in faces {
@@ -680,19 +971,25 @@ priv fn bp_draw_iso3d_view(
             if y < min_y { min_y = y }; if y > max_y { max_y = y }
         }
     }
+    for s in segs {
+        if s.x0 < min_x { min_x = s.x0 }; if s.x0 > max_x { max_x = s.x0 }
+        if s.x1 < min_x { min_x = s.x1 }; if s.x1 > max_x { max_x = s.x1 }
+        if s.y0 < min_y { min_y = s.y0 }; if s.y0 > max_y { max_y = s.y0 }
+        if s.y1 < min_y { min_y = s.y1 }; if s.y1 > max_y { max_y = s.y1 }
+    }
     if min_x > max_x { return }
 
-    let pad = 26.0
+    let pad = 22.0
     let span_x = std.num.max<f64>(1000.0, max_x - min_x)
     let span_y = std.num.max<f64>(1000.0, max_y - min_y)
     let sc = std.num.min<f64>((vw - 2.0 * pad) / span_x, (vh - 2.0 * pad - 24.0) / span_y)
     let ox = vx0 + (vw - span_x * sc) * 0.5
     let oy = vy0 + (vh - 24.0 - span_y * sc) * 0.5
 
-    // Frame box for this isometric view
     sh.rect(vx0, vy0, vw, vh, 0u8, 2u8, 0.9, false)
-    sh.text(vx0 + 12.0, vy0 + vh - 10.0, 9.5, 0u8, 3u8, true, caption)
+    sh.text(vx0 + 10.0, vy0 + vh - 10.0, 8.8, 0u8, 3u8, true, caption)
 
+    // Emit transparent see-through architectural faces (fill_role = 0 -> NO solid opaque wall hiding internal structure!)
     for f in faces {
         let pxs: Vec<f64> = []
         let pys: Vec<f64> = []
@@ -700,16 +997,31 @@ priv fn bp_draw_iso3d_view(
             pxs.push(ox + (f.sx[i] - min_x) * sc)
             pys.push(oy + (span_y - (f.sy[i] - min_y)) * sc)
         }
-        // Role 9 = opaque background fill (hidden-line occlusion!) + crisp blueprint edge stroke!
-        let f_fill: u8 = if f.stroke_role == 4u8 || f.stroke_role == 3u8 { 0u8 } else { 9u8 }
         sh.polys.push(BpPoly {
             xs: move pxs
             ys: move pys
-            fill_role: f_fill
+            fill_role: 0u8
             stroke_role: f.stroke_role
             width: f.width
             dashed: f.dashed
         })
+    }
+
+    // Emit crisp structural skeleton, 3D grid, MEP conduits & exploded alignment lines ON TOP so structure is 100% readable!
+    for s in segs {
+        let sx0 = ox + (s.x0 - min_x) * sc
+        let sy0 = oy + (span_y - (s.y0 - min_y)) * sc
+        let sx1 = ox + (s.x1 - min_x) * sc
+        let sy1 = oy + (span_y - (s.y1 - min_y)) * sc
+        sh.line(sx0, sy0, sx1, sy1, s.width, s.role, s.dashed)
+    }
+
+    // Tier callout labels on Exploded Axonometric
+    if exploded {
+        sh.text(vx0 + vw - 10.0, vy0 + 28.0, 7.8, 2u8, 1u8, true, "04 PENUTUP ATAP")
+        sh.text(vx0 + vw - 10.0, vy0 + vh * 0.30, 7.8, 2u8, 2u8, true, "03 KUDA-KUDA C75")
+        sh.text(vx0 + vw - 10.0, vy0 + vh * 0.58, 7.8, 2u8, 3u8, true, "02 KOLOM, BALOK & MEP")
+        sh.text(vx0 + vw - 10.0, vy0 + vh * 0.84, 7.8, 2u8, 3u8, true, "01 FONDASI & SLOOF")
     }
 }
 
@@ -786,22 +1098,28 @@ priv fn build_blueprint_sheet(
     )
 
     if sheet_kind == "iso3d" {
-        let sh = BpSheet.new("BP-02", "GARIS 3D ISOMETRIK")
-        bp_draw_frame_and_kop(mut sh, doc, rab, "BP-02", "GARIS 3D ISOMETRIK", "Proyeksi 3D garis murni tanpa furnitur")
-        bp_draw_iso3d_view(mut sh, doc, -38.0, 26.0, 36.0, 36.0, 868.0, 376.0, "ISOMETRIK DEPAN-KANAN (38 DEG) - ARSITEKTUR & STRUKTUR")
-        bp_draw_iso3d_view(mut sh, doc, 142.0, 26.0, 36.0, 424.0, 868.0, 376.0, "ISOMETRIK BELAKANG-KIRI (142 DEG) - ARSITEKTUR & STRUKTUR")
+        let sh = BpSheet.new("BP-02", "AKSONOMETRI 3D & BEDAH STRUKTUR")
+        bp_draw_frame_and_kop(mut sh, doc, rab, "BP-02", "AKSONOMETRI 3D & STRUKTUR", "ISO 5456 tembus struktur & bedah 4-lapis")
+        bp_draw_iso3d_view(mut sh, doc, -38.0, 26.0, 36.0, 36.0, 428.0, 764.0, "AKSONOMETRI TEMBUS PANDANG (ARSITEKTUR + STRUKTUR)", false)
+        bp_draw_iso3d_view(mut sh, doc, -38.0, 24.0, 474.0, 36.0, 430.0, 764.0, "EXPLODED AXONOMETRIC (BEDAH 4 LAPIS STRUKTUR & MEP)", true)
 
-        // Sidebar legend for 3D wireframe blueprint
-        let sx = 930.0
-        sh.text(sx, 374.0, 9.0, 0u8, 3u8, true, "ELEMEN GARIS 3D")
-        sh.line(sx, 392.0, sx + 26.0, 392.0, 1.4, 1u8, false)
-        sh.text(sx + 34.0, 395.0, 9.0, 0u8, 1u8, false, "Dinding, Dak & Atap")
-        sh.line(sx, 412.0, sx + 26.0, 412.0, 1.0, 3u8, false)
-        sh.text(sx + 34.0, 415.0, 9.0, 0u8, 1u8, false, "Bukaan Pintu / Jendela")
-        sh.line(sx, 432.0, sx + 26.0, 432.0, 0.9, 2u8, false)
-        sh.text(sx + 34.0, 435.0, 9.0, 0u8, 1u8, false, "Plinth & Garis Lantai")
-        sh.line(sx, 452.0, sx + 26.0, 452.0, 0.8, 4u8, true)
-        sh.text(sx + 34.0, 455.0, 9.0, 0u8, 2u8, false, "Batas Kavling Lahan")
+        // Sidebar legend for 3D architectural & structural blueprint
+        let sx = 928.0
+        sh.text(sx, 336.0, 8.5, 0u8, 3u8, true, "LEGENDA LAPISAN 3D (ISO 5456)")
+        sh.line(sx, 354.0, sx + 26.0, 354.0, 1.3, 1u8, false)
+        sh.text(sx + 34.0, 357.0, 8.5, 0u8, 1u8, false, "Kulit Dinding & Penutup Atap")
+        sh.line(sx, 372.0, sx + 26.0, 372.0, 1.15, 3u8, false)
+        sh.text(sx + 34.0, 375.0, 8.5, 0u8, 3u8, true, "Fondasi, Sloof, Kolom & Balok")
+        sh.line(sx, 390.0, sx + 26.0, 390.0, 0.9, 2u8, false)
+        sh.text(sx + 34.0, 393.0, 8.5, 0u8, 1u8, false, "Kuda-Kuda Baja Ringan C75")
+        sh.line(sx, 408.0, sx + 26.0, 408.0, 1.05, 10u8, false)
+        sh.text(sx + 34.0, 411.0, 8.5, 0u8, 1u8, false, "Pipa Air Bersih (PVC AW)")
+        sh.line(sx, 426.0, sx + 26.0, 426.0, 1.15, 11u8, false)
+        sh.text(sx + 34.0, 429.0, 8.5, 0u8, 1u8, false, "Pipa Air Kotor & Septictank")
+        sh.line(sx, 444.0, sx + 26.0, 444.0, 0.95, 12u8, true)
+        sh.text(sx + 34.0, 447.0, 8.5, 0u8, 1u8, false, "Conduit Kabel Listrik")
+        sh.line(sx, 462.0, sx + 26.0, 462.0, 0.7, 3u8, true)
+        sh.text(sx + 34.0, 465.0, 8.5, 0u8, 2u8, false, "Garis Registrasi Bedah Vertikal")
         return sh
     }
 
@@ -973,22 +1291,30 @@ priv fn build_blueprint_sheet(
         return sh
     }
 
-    // Default: "plan" - Denah Arsitektur Murni Tanpa Perabotan
+    // Default: "plan" - Denah Arsitektur Murni Tanpa Perabotan (ISO 128 / DED)
     let sh = BpSheet.new("BP-01", "DENAH ARSITEKTUR")
-    bp_draw_frame_and_kop(mut sh, doc, rab, "BP-01", "DENAH ARSITEKTUR", "Denah struktur, bukaan & dimensi murni")
+    bp_draw_frame_and_kop(mut sh, doc, rab, "BP-01", "DENAH ARSITEKTUR", "Denah struktur, potongan, overstek & dimensi")
     bp_draw_2d_architecture(mut sh, doc, rooms, xf_main, false, false)
 
-    // Sidebar Opening Schedule summary
-    let sx = 930.0
-    sh.text(sx, 374.0, 9.0, 0u8, 3u8, true, "JADWAL BUKAAN")
-    let ry: f64 = 394.0
+    // Sidebar Opening Schedule + Line Weight Legend
+    let sx = 928.0
+    sh.text(sx, 336.0, 8.5, 0u8, 3u8, true, "JADWAL BUKAAN (PINTU & JENDELA)")
+    let ry: f64 = 354.0
     for row in rab.schedule {
-        if ry > 690.0 { break }
-        sh.text(sx, ry, 9.0, 0u8, 1u8, true, row.code.clone())
-        sh.text(sx + 36.0, ry, 8.5, 0u8, 2u8, false, "${row.width_mm / 10}x${row.height_mm / 10} cm")
-        sh.text(sx + 216.0, ry, 9.0, 2u8, 1u8, true, "${row.count} unit")
-        ry += 18.0
+        if ry > 530.0 { break }
+        sh.text(sx, ry, 8.5, 0u8, 1u8, true, row.code.clone())
+        sh.text(sx + 34.0, ry, 8.0, 0u8, 2u8, false, "${row.width_mm / 10}x${row.height_mm / 10} cm")
+        sh.text(sx + 216.0, ry, 8.5, 2u8, 1u8, true, "${row.count} unit")
+        ry += 16.0
     }
+    sh.line(sx, 540.0, 1158.0, 540.0, 0.7, 2u8, false)
+    sh.text(sx, 555.0, 8.0, 0u8, 3u8, true, "SIMBOL GAMBAR KERJA")
+    sh.line(sx, 569.0, sx + 22.0, 569.0, 2.0, 1u8, false)
+    sh.text(sx + 28.0, 572.0, 7.8, 0u8, 1u8, false, "Dinding Potong & Kolom")
+    sh.line(sx, 584.0, sx + 22.0, 584.0, 0.75, 3u8, true)
+    sh.text(sx + 28.0, 587.0, 7.8, 0u8, 2u8, false, "Proyeksi Overstek Atap")
+    sh.line(sx, 599.0, sx + 22.0, 599.0, 0.9, 7u8, true)
+    sh.text(sx + 28.0, 602.0, 7.8, 0u8, 7u8, false, "Garis Potongan A-A / B-B")
     sh
 }
 

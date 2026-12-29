@@ -2298,7 +2298,9 @@ priv fn push_beam_3d_mm(
 /// - `XrayWaterWaste`: Sub-slab waste pipes + floor drain traps + Bio Septictank cylinder
 /// - `XrayElectric`: Overhead electrical conduits, vertical drops, MCB panel, switches, outlets, & ceiling light junctions
 priv fn build_xray_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
+    let m_fnd = MeshPart.new("XrayFoundation")
     let m_struct = MeshPart.new("XrayStruct")
+    let m_truss = MeshPart.new("XrayTruss")
     let m_wclean = MeshPart.new("XrayWaterClean")
     let m_wwaste = MeshPart.new("XrayWaterWaste")
     let m_elec = MeshPart.new("XrayElectric")
@@ -2316,8 +2318,8 @@ priv fn build_xray_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
         let ux = dx / wlen; let uy = dy / wlen
         let nx = -uy; let ny = ux
         // Batu Kali footing base (-820..-320mm, 540mm wide) + Sloof concrete tie beam (-240..-20mm, 160mm wide)
-        push_wall_slice(mut m_struct, ax, ay, ux, uy, nx, ny, -160.0, wlen + 160.0, 270.0, -820.0, -320.0)
-        push_wall_slice(mut m_struct, ax, ay, ux, uy, nx, ny, -80.0, wlen + 80.0, 80.0, -240.0, -20.0)
+        push_wall_slice(mut m_fnd, ax, ay, ux, uy, nx, ny, -160.0, wlen + 160.0, 270.0, -820.0, -320.0)
+        push_wall_slice(mut m_fnd, ax, ay, ux, uy, nx, ny, -80.0, wlen + 80.0, 80.0, -240.0, -20.0)
     }
 
     // 2. Reinforced Concrete Footplat (Cakar Ayam) pads + pedestal necks
@@ -2325,8 +2327,8 @@ priv fn build_xray_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
         let cx = fp.pos.x.to_f64(); let cy = fp.pos.y.to_f64()
         let hw = fp.width_mm.to_f64() * 0.5
         let hd = fp.depth_mm.to_f64() * 0.5
-        push_aabb_mm(mut m_struct, cx - hw, cy - hd, cx + hw, cy + hd, -1160.0, -880.0)
-        push_aabb_mm(mut m_struct, cx - 125.0, cy - 125.0, cx + 125.0, cy + 125.0, -880.0, -200.0)
+        push_aabb_mm(mut m_fnd, cx - hw, cy - hd, cx + hw, cy + hd, -1160.0, -880.0)
+        push_aabb_mm(mut m_fnd, cx - 125.0, cy - 125.0, cx + 125.0, cy + 125.0, -880.0, -200.0)
     }
 
     // 3. Per-story structural skeleton (Columns + Ring Balok + Slab tie ribs) & 3D MEP routing
@@ -2365,8 +2367,8 @@ priv fn build_xray_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
             push_aabb_mm(mut m_struct, cx - hw, cy - hd, cx + hw, cy + hd, z0 - 40.0, z0 + story_h)
             // Compact ground pedestal foot if not already covered by a full Footplat
             if fi == 0 && fnd.footplats.is_empty() {
-                push_aabb_mm(mut m_struct, cx - 220.0, cy - 220.0, cx + 220.0, cy + 220.0, -960.0, -760.0)
-                push_aabb_mm(mut m_struct, cx - 105.0, cy - 105.0, cx + 105.0, cy + 105.0, -760.0, -40.0)
+                push_aabb_mm(mut m_fnd, cx - 220.0, cy - 220.0, cx + 220.0, cy + 220.0, -960.0, -760.0)
+                push_aabb_mm(mut m_fnd, cx - 105.0, cy - 105.0, cx + 105.0, cy + 105.0, -760.0, -40.0)
             }
         }
 
@@ -2463,36 +2465,38 @@ priv fn build_xray_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
                     let z_b = top_z + 180.0
                     let t_y = (ty - ry0) / std.num.max<f64>(100.0, length_y)
                     let z_cur = z_f + t_y * (z_b - z_f)
-                    push_beam_3d_mm(mut m_struct, rx0, ty, z_cur, rx1, ty, z_cur, 36.0)
+                    push_beam_3d_mm(mut m_truss, rx0, ty, z_cur, rx1, ty, z_cur, 36.0)
                 } else {
                     // Triangular Baja Ringan C75 Kuda-Kuda truss (bottom tie + 2 rafters + king post + 2 web diagonals)
-                    push_beam_3d_mm(mut m_struct, rx0, ty, z_eave, rx1, ty, z_eave, 36.0)
-                    push_beam_3d_mm(mut m_struct, rx0, ty, z_eave, mid_x, ty, z_peak, 38.0)
-                    push_beam_3d_mm(mut m_struct, rx1, ty, z_eave, mid_x, ty, z_peak, 38.0)
-                    push_beam_3d_mm(mut m_struct, mid_x, ty, z_eave, mid_x, ty, z_peak, 30.0)
+                    push_beam_3d_mm(mut m_truss, rx0, ty, z_eave, rx1, ty, z_eave, 36.0)
+                    push_beam_3d_mm(mut m_truss, rx0, ty, z_eave, mid_x, ty, z_peak, 38.0)
+                    push_beam_3d_mm(mut m_truss, rx1, ty, z_eave, mid_x, ty, z_peak, 38.0)
+                    push_beam_3d_mm(mut m_truss, mid_x, ty, z_eave, mid_x, ty, z_peak, 30.0)
                     let qx_l = (rx0 + mid_x) * 0.5
                     let qx_r = (rx1 + mid_x) * 0.5
                     let qz = (z_eave + z_peak) * 0.5
-                    push_beam_3d_mm(mut m_struct, mid_x, ty, z_eave, qx_l, ty, qz, 26.0)
-                    push_beam_3d_mm(mut m_struct, mid_x, ty, z_eave, qx_r, ty, qz, 26.0)
+                    push_beam_3d_mm(mut m_truss, mid_x, ty, z_eave, qx_l, ty, qz, 26.0)
+                    push_beam_3d_mm(mut m_truss, mid_x, ty, z_eave, qx_r, ty, qz, 26.0)
                 }
             }
             // Longitudinal ridge beam (Nok) + mid-slope purlins (Gording) + side eave beams
             if rstyle != "miring" {
-                push_beam_3d_mm(mut m_struct, mid_x, ry0, z_peak, mid_x, ry1, z_peak, 42.0)
+                push_beam_3d_mm(mut m_truss, mid_x, ry0, z_peak, mid_x, ry1, z_peak, 42.0)
                 let qx_l = (rx0 + mid_x) * 0.5
                 let qx_r = (rx1 + mid_x) * 0.5
                 let qz = (z_eave + z_peak) * 0.5
-                push_beam_3d_mm(mut m_struct, qx_l, ry0, qz, qx_l, ry1, qz, 30.0)
-                push_beam_3d_mm(mut m_struct, qx_r, ry0, qz, qx_r, ry1, qz, 30.0)
-                push_beam_3d_mm(mut m_struct, rx0, ry0, z_eave, rx0, ry1, z_eave, 32.0)
-                push_beam_3d_mm(mut m_struct, rx1, ry0, z_eave, rx1, ry1, z_eave, 32.0)
+                push_beam_3d_mm(mut m_truss, qx_l, ry0, qz, qx_l, ry1, qz, 30.0)
+                push_beam_3d_mm(mut m_truss, qx_r, ry0, qz, qx_r, ry1, qz, 30.0)
+                push_beam_3d_mm(mut m_truss, rx0, ry0, z_eave, rx0, ry1, z_eave, 32.0)
+                push_beam_3d_mm(mut m_truss, rx1, ry0, z_eave, rx1, ry1, z_eave, 32.0)
             }
         }
     }
 
     let parts: Vec<MeshPart> = []
+    if !m_fnd.indices.is_empty() { parts.push(move m_fnd) }
     if !m_struct.indices.is_empty() { parts.push(move m_struct) }
+    if !m_truss.indices.is_empty() { parts.push(move m_truss) }
     if !m_wclean.indices.is_empty() { parts.push(move m_wclean) }
     if !m_wwaste.indices.is_empty() { parts.push(move m_wwaste) }
     if !m_elec.indices.is_empty() { parts.push(move m_elec) }
@@ -2569,6 +2573,8 @@ pub fn export_glb_xray(doc: ortho_core.PlanDoc) -> Vec<u8> {
             "XrayWaterClean" => 1
             "XrayWaterWaste" => 2
             "XrayElectric" => 3
+            "XrayFoundation" => 4
+            "XrayTruss" => 5
             _ => 0
         }
         if prim_json.len() > 0 { prim_json.push_byte(',') }
@@ -2583,7 +2589,9 @@ pub fn export_glb_xray(doc: ortho_core.PlanDoc) -> Vec<u8> {
     json.push_str("{\"name\":\"XrayStruct\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.34,0.47,0.62,1.0],\"metallicFactor\":0.32,\"roughnessFactor\":0.42}},")
     json.push_str("{\"name\":\"XrayWaterClean\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.06,0.65,0.92,1.0],\"metallicFactor\":0.18,\"roughnessFactor\":0.30}},")
     json.push_str("{\"name\":\"XrayWaterWaste\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.09,0.68,0.32,1.0],\"metallicFactor\":0.14,\"roughnessFactor\":0.36}},")
-    json.push_str("{\"name\":\"XrayElectric\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.98,0.46,0.09,1.0],\"metallicFactor\":0.12,\"roughnessFactor\":0.32}}")
+    json.push_str("{\"name\":\"XrayElectric\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.98,0.46,0.09,1.0],\"metallicFactor\":0.12,\"roughnessFactor\":0.32}},")
+    json.push_str("{\"name\":\"XrayFoundation\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.28,0.41,0.56,1.0],\"metallicFactor\":0.28,\"roughnessFactor\":0.48}},")
+    json.push_str("{\"name\":\"XrayTruss\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.45,0.59,0.74,1.0],\"metallicFactor\":0.44,\"roughnessFactor\":0.34}}")
     json.push_str("],\"meshes\":[{\"name\":\"XraySkeleton\",\"primitives\":[")
     json.push_bytes(prim_json.view_of())
     json.push_str("]}],\"accessors\":[")

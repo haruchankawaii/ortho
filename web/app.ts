@@ -245,6 +245,25 @@ async function exportBlueprintCurrentPng() {
   }
 }
 
+let savedBpLayers: {
+  sgrid: boolean
+  fond: boolean
+  roof: boolean
+  cols: boolean
+  dims: boolean
+  notes: boolean
+  hatch: boolean
+} | null = null
+
+function syncXrayForViewer3D() {
+  if (!viewer3d) return
+  const nextFp = computeXrayFingerprint(doc)
+  if (glbXrayFingerprint !== nextFp) {
+    viewer3d.loadXrayGlb(engine.exportGlbXray(doc))
+    glbXrayFingerprint = nextFp
+  }
+}
+
 function setBlueprintViewMode(next: boolean) {
   blueprintViewMode = next
   const btn = document.getElementById("btn-blueprint-view")
@@ -254,6 +273,39 @@ function setBlueprintViewMode(next: boolean) {
   }
   const prevBar = document.getElementById("btn-bp-preview-bar")
   if (prevBar) prevBar.classList.toggle("hidden", !next)
+
+  if (next) {
+    if (!savedBpLayers) {
+      savedBpLayers = {
+        sgrid: showStructGrid,
+        fond: showFoundation,
+        roof: showRoofPlan,
+        cols: showCols,
+        dims: showDims,
+        notes: showNotes,
+        hatch: showHatch,
+      }
+    }
+    showStructGrid = true
+    showFoundation = true
+    showRoofPlan = true
+    showCols = true
+    showDims = true
+    showNotes = true
+    showHatch = true
+    syncStatusChips()
+  } else if (savedBpLayers) {
+    showStructGrid = savedBpLayers.sgrid
+    showFoundation = savedBpLayers.fond
+    showRoofPlan = savedBpLayers.roof
+    showCols = savedBpLayers.cols
+    showDims = savedBpLayers.dims
+    showNotes = savedBpLayers.notes
+    showHatch = savedBpLayers.hatch
+    savedBpLayers = null
+    syncStatusChips()
+  }
+
   if (viewer3d) {
     viewer3d.blueprintMode = next
     if (next) {
@@ -261,6 +313,7 @@ function setBlueprintViewMode(next: boolean) {
       viewer3d.clayMode = false
       picked3DTarget = null
       render3DMatBar()
+      syncXrayForViewer3D()
     }
     if (viewMode === "3d") viewer3d.render()
   }
@@ -268,7 +321,7 @@ function setBlueprintViewMode(next: boolean) {
   renderCanvas()
   setFeedback(
     next
-      ? "Mode Blueprint Cyanotype aktif: denah 2D, tampak, ISO & 3D garis teknis tanpa perabotan."
+      ? "Mode Blueprint ISO 128/5456 aktif: tembus struktur & MEP, proyeksi ortografik, grid teknis, 0 perabotan lepas."
       : "Mode Blueprint dimatikan (kembali ke tampilan standar).",
   )
 }
@@ -2051,6 +2104,7 @@ function setViewMode(next: "2d" | "elev" | "iso" | "3d") {
     ensureViewer3dSynced()
     if (viewer3d) {
       viewer3d.blueprintMode = blueprintViewMode
+      if (blueprintViewMode) syncXrayForViewer3D()
       viewer3d.render()
     }
   } else {
@@ -3285,7 +3339,7 @@ function ensureViewer3dSynced(force = false) {
     glbShellFingerprint = nextShellFp
     glbDirtyRev = doc.rev
   }
-  if (viewer3d.xrayMode) {
+  if (viewer3d.xrayMode || viewer3d.blueprintMode) {
     const nextXrayFp = computeXrayFingerprint(doc)
     if (force || glbXrayFingerprint !== nextXrayFp) {
       const glbXray = engine.exportGlbXray(doc)
@@ -3531,7 +3585,12 @@ function renderToolOptions() {
       <button id="btn-3d-walk" type="button" class="${isWalk ? "btn-vermilion" : "btn-outline"} mono">${isWalk ? "Orbit" : "Walk"}</button>
       <button id="btn-3d-xray" type="button" class="${v3?.xrayMode ? "btn-vermilion" : "btn-outline"} mono" title="Mode 3D X-Ray Struktur (Fondasi, Kolom, Sloof, Baja Ringan) &amp; Jalur Pipa/Kabel MEP">X-Ray</button>
       ${v3?.blueprintMode ? `
-        <button id="btn-bp-xray" type="button" class="${v3.blueprintShowXray ? "btn-vermilion" : "btn-outline"} mono" title="Tampilkan garis kerangka Struktur &amp; MEP tembus pandang di dalam 3D Blueprint">+ Garis Struktur</button>
+        <button id="btn-bp-shell" type="button" class="${v3.blueprintXrayShell ? "btn-ink" : "btn-outline"} mono" title="Dinding semi-transparan + garis dalam tembus pandang (Hidden Lines)">Tembus</button>
+        <button id="btn-bp-struct" type="button" class="${v3.blueprintShowXray ? "btn-ink" : "btn-outline"} mono" title="Tampilkan rangka Fondasi, Sloof, Kolom KP/K1/K2, Ring Balok &amp; Kuda-Kuda C75">Struktur</button>
+        <button id="btn-bp-mep" type="button" class="${v3.blueprintShowMep ? "btn-ink" : "btn-outline"} mono" title="Tampilkan jalur pipa Air Bersih/Kotor &amp; Conduit Kabel Listrik 3D">MEP</button>
+        <button id="btn-bp-explode" type="button" class="${v3.blueprintExploded ? "btn-vermilion" : "btn-outline"} mono" title="Bedah Tektonik 4-Lapis (Exploded Axonometric ISO 5456): Fondasi, Dinding/Kolom, Kuda-Kuda C75, Atap">Bedah 3D</button>
+        <button id="btn-bp-ortho" type="button" class="${v3.blueprintOrtho ? "btn-ink" : "btn-outline"} mono" title="Proyeksi Paralel Ortografik (ISO 5456) vs Perspektif">${v3.blueprintOrtho ? "Ortho" : "Persp"}</button>
+        <button id="btn-bp-grid" type="button" class="${v3.blueprintShowGrid ? "btn-ink" : "btn-outline"} mono" title="Grid drafting 3D, dimensi luar &amp; tiang elevasi">Grid</button>
       ` : ""}
       ${v3?.xrayMode ? `
         <button id="btn-xray-struct" type="button" class="${v3.xrayLayers.struct ? "btn-ink" : "btn-outline"} mono" title="Tampilkan/sembunyikan Fondasi, Sloof, Kolom, Ring Balok &amp; Rangka Atap">Struktur</button>
@@ -3759,25 +3818,42 @@ function renderToolOptions() {
     if (xrayPopBtn) xrayPopBtn.onclick = () => toggleXray3D(true)
     const bpPopBtn = document.querySelector<HTMLButtonElement>("[data-3d-bp-pop]")
     if (bpPopBtn) bpPopBtn.onclick = () => setBlueprintViewMode(true)
-    const bpXrayBtn = document.getElementById("btn-bp-xray")
-    if (bpXrayBtn) {
-      bpXrayBtn.onclick = () => {
+    const bindBpToggle = (id: string, fn: () => string) => {
+      const b = document.getElementById(id)
+      if (!b || !viewer3d) return
+      b.onclick = () => {
         if (!viewer3d) return
-        viewer3d.blueprintShowXray = !viewer3d.blueprintShowXray
-        if (viewer3d.blueprintShowXray) {
-          const nextFp = computeXrayFingerprint(doc)
-          if (glbXrayFingerprint !== nextFp) {
-            viewer3d.loadXrayGlb(engine.exportGlbXray(doc))
-            glbXrayFingerprint = nextFp
-          }
-          setFeedback("Garis Struktur & MEP X-Ray ditambahkan ke dalam 3D Blueprint.")
-        } else {
-          setFeedback("Garis Struktur X-Ray disembunyikan dari 3D Blueprint.")
-        }
+        const msg = fn()
+        if (viewer3d.blueprintShowXray || viewer3d.blueprintShowMep) syncXrayForViewer3D()
         viewer3d.render()
         renderToolOptions()
+        setFeedback(msg)
       }
     }
+    bindBpToggle("btn-bp-shell", () => {
+      viewer3d!.blueprintXrayShell = !viewer3d!.blueprintXrayShell
+      return viewer3d!.blueprintXrayShell ? "Blueprint 3D: Kulit bangunan transparan + garis dalam tembus pandang aktif." : "Blueprint 3D: Mode Hidden-Line solid aktif."
+    })
+    bindBpToggle("btn-bp-struct", () => {
+      viewer3d!.blueprintShowXray = !viewer3d!.blueprintShowXray
+      return `Blueprint 3D: Rangka Struktur (Fondasi, Sloof, Kolom, Ring Balok, C75) ${viewer3d!.blueprintShowXray ? "AKTIF" : "TERSEMBUNYI"}.`
+    })
+    bindBpToggle("btn-bp-mep", () => {
+      viewer3d!.blueprintShowMep = !viewer3d!.blueprintShowMep
+      return `Blueprint 3D: Jalur MEP (Pipa Air & Listrik) ${viewer3d!.blueprintShowMep ? "AKTIF" : "TERSEMBUNYI"}.`
+    })
+    bindBpToggle("btn-bp-explode", () => {
+      viewer3d!.blueprintExploded = !viewer3d!.blueprintExploded
+      return viewer3d!.blueprintExploded ? "Blueprint 3D: Bedah Tektonik 4-Lapis (Exploded Axonometric ISO 5456) aktif." : "Blueprint 3D: Kembali ke tampilan rakitan utuh."
+    })
+    bindBpToggle("btn-bp-ortho", () => {
+      viewer3d!.blueprintOrtho = !viewer3d!.blueprintOrtho
+      return viewer3d!.blueprintOrtho ? "Blueprint 3D: Proyeksi Paralel Ortografik (ISO 5456) aktif." : "Blueprint 3D: Proyeksi Perspektif aktif."
+    })
+    bindBpToggle("btn-bp-grid", () => {
+      viewer3d!.blueprintShowGrid = !viewer3d!.blueprintShowGrid
+      return `Blueprint 3D: Grid Drafting & Patok Elevasi ${viewer3d!.blueprintShowGrid ? "AKTIF" : "TERSEMBUNYI"}.`
+    })
     const bindXrayLayer = (id: string, key: "struct" | "water" | "electric", lbl: string) => {
       const b = document.getElementById(id)
       if (!b || !viewer3d) return
@@ -6332,15 +6408,23 @@ function renderCanvas() {
     const elevStr = elevMm !== 0 ? ` · ${elevMm > 0 ? "+" : ""}${(elevMm / 1000).toFixed(2)}m` : ""
     const areaTxt = `${(r.area_mm2 / 1_000_000).toFixed(2)} m2${elevStr}`
     ctx.font = `700 ${roomFontSz}px "Helvetica Neue", Arial, sans-serif`
-    const tw = Math.max(ctx.measureText(nameUp).width, ctx.measureText(areaTxt).width, 50) + 12
+    const bpElevMm = (doc.floor_elevation_mm || 0) + (r.elevation_mm || (r.floor_sku === "floor_keramik_km_30" ? -50 : 0))
+    const elevTxt = bpElevMm === 0 ? "±0.00" : `${bpElevMm > 0 ? "+" : ""}${(bpElevMm / 1000).toFixed(2)}`
+    const subTxt = blueprintViewMode ? `${(r.area_mm2 / 1_000_000).toFixed(2)} m2 · EL.${elevTxt}` : areaTxt
+    const tw = Math.max(ctx.measureText(nameUp).width, ctx.measureText(subTxt).width, 54) + 14
     ctx.fillStyle = r.floor_sku === "floor_keramik_km_30" ? pal.roomHaloWet : pal.roomHaloStd
     ctx.fillRect(c.x - tw * 0.5, c.y - 14, tw, 28)
+    if (blueprintViewMode) {
+      ctx.strokeStyle = "rgba(125,211,252,0.45)"
+      ctx.lineWidth = 0.8
+      ctx.strokeRect(c.x - tw * 0.5, c.y - 14, tw, 28)
+    }
     ctx.fillStyle = pal.ink
     ctx.textAlign = "center"
     ctx.fillText(nameUp, c.x, c.y - 2)
-    ctx.fillStyle = pal.muted
+    ctx.fillStyle = blueprintViewMode ? pal.winBlue : pal.muted
     ctx.font = `600 ${Math.max(8, roomFontSz - 0.6)}px "IBM Plex Mono", Consolas, monospace`
-    ctx.fillText(areaTxt, c.x, c.y + 11)
+    ctx.fillText(subTxt, c.x, c.y + 11)
   }
 
   // 8. Wall Vertex Grips & Selected Opening Slide/Resize Grips (Select mode)
@@ -6394,15 +6478,15 @@ function renderCanvas() {
     for (const rl of rp.lines) {
       const a = worldToScreen(rl.a), b = worldToScreen(rl.b)
       if (rl.kind === "eave") {
-        ctx.strokeStyle = pal.accent
+        ctx.strokeStyle = blueprintViewMode ? "#7DD3FC" : pal.accent
         ctx.setLineDash([7, 4])
-        ctx.lineWidth = 1.6
+        ctx.lineWidth = blueprintViewMode ? 1.2 : 1.6
       } else if (rl.kind === "ridge" || rl.kind === "hip") {
-        ctx.strokeStyle = pal.accent
-        ctx.setLineDash([])
-        ctx.lineWidth = 2.1
+        ctx.strokeStyle = blueprintViewMode ? "#DCEBFF" : pal.accent
+        ctx.setLineDash(blueprintViewMode ? [10, 4, 2, 4] : [])
+        ctx.lineWidth = blueprintViewMode ? 1.4 : 2.1
       } else if (rl.kind === "truss") {
-        ctx.strokeStyle = themeMode === "dark" ? "rgba(240,68,36,0.38)" : "rgba(230,51,18,0.34)"
+        ctx.strokeStyle = blueprintViewMode ? "rgba(125,211,252,0.34)" : themeMode === "dark" ? "rgba(240,68,36,0.38)" : "rgba(230,51,18,0.34)"
         ctx.setLineDash([2, 3])
         ctx.lineWidth = 0.9
       } else {

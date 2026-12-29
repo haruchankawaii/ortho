@@ -25,6 +25,7 @@ interface GlbPrim {
   isLawn: boolean
   isEnvContext: boolean
   xrayLayer?: "struct" | "water" | "electric"
+  xrayTier?: "foundation" | "frame" | "truss"
   edgeBuf?: WebGLBuffer | null
   edgeVertCount?: number
 }
@@ -78,11 +79,13 @@ const POST_VS = `
 
 const OVERLAY_VS = `
   attribute vec3 aPos;
+  uniform mat4 uModel;
   uniform mat4 uMvp;
   varying vec3 vWorldPos;
   void main() {
-    vWorldPos = aPos;
-    gl_Position = uMvp * vec4(aPos, 1.0);
+    vec4 wp = uModel * vec4(aPos, 1.0);
+    vWorldPos = wp.xyz;
+    gl_Position = uMvp * wp;
   }
 `
 
@@ -590,10 +593,23 @@ const PBR_FS = `
       gl_FragColor = vec4(ghostCol, ghostA);
       return;
     } else if (mid == 94) {
-      // 3D Blueprint Cyanotype Hidden-Line Surface Occluder (#088)
+      // 3D Blueprint Cyanotype Hidden-Line Opaque Occluder (#088)
       float shadeBp = 0.88 + 0.12 * clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
-      vec3 bpFill = vec3(0.039, 0.212, 0.471) * shadeBp;
+      vec3 bpFill = vec3(0.024, 0.149, 0.341) * shadeBp;
       gl_FragColor = vec4(bpFill, 1.0);
+      return;
+    } else if (mid == 95) {
+      // 3D Blueprint Translucent Fresnel Architectural Shell (see-through volume revealing interior & structure!)
+      float ndvB = max(abs(dot(N, V)), 0.0);
+      float fresB = pow(1.0 - ndvB, 1.85);
+      vec3 bpGlass = mix(vec3(0.055, 0.265, 0.580), vec3(0.36, 0.76, 1.0), fresB);
+      float bpAlpha = clamp(uColor.a + fresB * 0.22, 0.08, 0.42);
+      gl_FragColor = vec4(bpGlass, bpAlpha);
+      return;
+    } else if (mid == 96) {
+      // 3D Blueprint Technical Structural / MEP Engineering Solid Fill
+      float ndlS = 0.56 + 0.44 * max(dot(N, normalize(vec3(0.5, 0.82, 0.4))), 0.0);
+      gl_FragColor = vec4(uColor.rgb * ndlS, uColor.a);
       return;
     } else if (mid == 99) {
       // Distant ground surround (lush parkland OR clean Studio White gallery sweep!)
@@ -912,6 +928,7 @@ export class OrthoViewer3D {
 
   // Bounding box of current GLB in meters (Y-up)
   private center: [number, number, number] = [3, 1.8, -6]
+  private houseBounds: [number, number, number, number, number, number] = [0, 6, 0, 5, -12, 0]
   private radius = 9
   private maxY = 5
   private hasCameraInitialized = false
@@ -930,7 +947,12 @@ export class OrthoViewer3D {
   public clayMode = false
   public xrayMode = false
   public blueprintMode = false
-  public blueprintShowXray = false
+  public blueprintShowXray = true
+  public blueprintShowMep = true
+  public blueprintXrayShell = true
+  public blueprintShowGrid = true
+  public blueprintOrtho = true
+  public blueprintExploded = false
   public xrayLayers: { struct: boolean; water: boolean; electric: boolean } = { struct: true, water: true, electric: true }
   public ceilingStyle: "drop_cove" | "wood" | "flat" = "drop_cove"
   public gableStyle: "paint" | "concrete" | "brick" | "wood" | "stone" = "paint"
@@ -1168,7 +1190,10 @@ export class OrthoViewer3D {
         const isGlassAsset = isAsset && !isWaterAsset && (mat?.alphaMode === "BLEND" || cf[3] < 0.96)
         const matName = typeof mat?.name === "string" ? mat.name : ""
         let xrayLayer: "struct" | "water" | "electric" | undefined
-        if (matName === "XrayStruct") xrayLayer = "struct"
+        let xrayTier: "foundation" | "frame" | "truss" | undefined
+        if (matName === "XrayFoundation") { xrayLayer = "struct"; xrayTier = "foundation" }
+        else if (matName === "XrayStruct") { xrayLayer = "struct"; xrayTier = "frame" }
+        else if (matName === "XrayTruss") { xrayLayer = "struct"; xrayTier = "truss" }
         else if (matName === "XrayWaterClean" || matName === "XrayWaterWaste") xrayLayer = "water"
         else if (matName === "XrayElectric") xrayLayer = "electric"
         const matIdx = xrayLayer ? 92 : isAsset ? (isWaterAsset ? 14 : isEmissive ? 91 : isGlassAsset ? 3 : 90) : rawMatIdx
@@ -1221,6 +1246,7 @@ export class OrthoViewer3D {
           isLawn,
           isEnvContext,
           xrayLayer,
+          xrayTier,
           edgeBuf,
           edgeVertCount,
         })
@@ -1406,6 +1432,7 @@ export class OrthoViewer3D {
 
     if (parsed.bounds) {
       const [minX, maxX, minY, maxY, minZ, maxZ] = parsed.bounds
+      this.houseBounds = [minX, maxX, minY, maxY, minZ, maxZ]
       this.center = [(minX + maxX) * 0.5, (minY + maxY) * 0.44, (minZ + maxZ) * 0.5]
       this.radius = Math.max(4.5, Math.hypot(maxX - minX, maxZ - minZ) * 0.56)
       this.maxY = Math.max(3.5, maxY)
@@ -2014,7 +2041,9 @@ export class OrthoViewer3D {
 
   public getStatusText(): string {
     if (this.blueprintMode) {
-      return "3D BLUEPRINT GARIS TEKNIS (TANPA PERABOTAN) · Drag orbit · Scroll zoom · Section Box aktif"
+      const projLbl = this.blueprintOrtho ? "Aksonometri Ortografik" : "Perspektif"
+      const expLbl = this.blueprintExploded ? " · Bedah Tektonik 4-Lapis" : this.blueprintXrayShell ? " · Tembus Struktur & MEP" : " · Hidden-Line"
+      return `3D BLUEPRINT (${projLbl}${expLbl}) · Tanpa Perabotan · Drag orbit · Scroll zoom`
     }
     if (this.xrayMode) {
       return "3D X-RAY STRUKTUR & MEP · Struktur (Biru-Abu) · Air Bersih (Biru) · Air Kotor (Hijau) · Listrik (Oranye)"
@@ -2062,10 +2091,18 @@ export class OrthoViewer3D {
       this.renderShadowPass(sunDir, clipBox)
     }
 
-    // 2. Main Camera & Basis Vectors
+    // 2. Main Camera & Basis Vectors (Parallel Orthographic Axonometric in Blueprint 3D per ISO 5456!)
     const fovRad = ((overrideFovDeg ?? 34) * Math.PI) / 180
     const aspect = w / Math.max(1, h)
-    const proj = mat4Perspective(fovRad, aspect, 0.12, 180)
+    const useOrthoBp = this.blueprintMode && this.blueprintOrtho && this.mode === "orbit" && !overrideEye
+    let proj: Float32Array
+    if (useOrthoBp) {
+      const orthoHalfH = Math.max(2.4, this.dist * Math.tan(fovRad * 0.5) * (this.blueprintExploded ? 1.24 : 1.0))
+      const orthoHalfW = orthoHalfH * aspect
+      proj = mat4Ortho(-orthoHalfW, orthoHalfW, -orthoHalfH, orthoHalfH, -90, 180)
+    } else {
+      proj = mat4Perspective(fovRad, aspect, 0.12, 180)
+    }
     let eye: [number, number, number]
     let lookAtPt: [number, number, number]
     if (overrideEye && overrideLookAt) {
@@ -2103,64 +2140,297 @@ export class OrthoViewer3D {
     gl.bindFramebuffer(gl.FRAMEBUFFER, usePost ? this.sceneFbo : null)
     gl.viewport(0, 0, w, h)
 
-    // 3D Hidden-Line Technical Blueprint Mode (Prussian Cyanotype #0A3678, ZERO loose furniture!) (#088)
+    // 3D Architectural Engineering Blueprint Mode (ISO 5456 Parallel Axonometric, See-Through Structure/MEP, 4-Tier Exploded & 3D Drafting Grid!)
     if (this.blueprintMode) {
-      gl.clearColor(0.039, 0.212, 0.471, 1.0)
+      gl.clearColor(0.024, 0.149, 0.341, 1.0)
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
       gl.enable(gl.DEPTH_TEST)
       gl.depthFunc(gl.LEQUAL)
       gl.depthMask(true)
-      gl.disable(gl.BLEND)
 
       const idMat4 = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
       const idMat3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1])
+      const makeYMat = (dy: number) => dy === 0
+        ? idMat4
+        : new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, dy, 0, 1])
+      const shellDy = (p: GlbPrim) => (!this.blueprintExploded ? 0 : p.isRoof ? 3.15 : 0)
+      const xrayDy = (xp: GlbPrim) => (!this.blueprintExploded ? 0 : xp.xrayTier === "foundation" ? -1.45 : xp.xrayTier === "truss" ? 1.70 : 0)
+      const bpClip: [number, number, number] = this.blueprintExploded ? [999, 999, 999] : clipBox
 
-      // Pass BP-A: Hidden-Line Depth Occluder Fill (with polygon offset so crisp white wireframe never z-fights!)
-      gl.enable(gl.POLYGON_OFFSET_FILL)
-      gl.polygonOffset(1.6, 1.6)
+      // Pass BP-0: 3D Engineering Drafting Grid (0.5m minor / 1.0m major), Outer Dimension Brackets, Elevation Pole & Exploded Registration Lines
+      if (this.blueprintShowGrid && this.overlayProg && this.overlayBuf) {
+        gl.useProgram(this.overlayProg)
+        gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uModel"), false, idMat4)
+        gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uMvp"), false, mvp)
+        gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipBox"), 999.0, 999.0, 999.0)
+        const uOvCol = gl.getUniformLocation(this.overlayProg, "uColor")
+        const locOvPos = gl.getAttribLocation(this.overlayProg, "aPos")
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.overlayBuf)
+        gl.enableVertexAttribArray(locOvPos)
+        gl.vertexAttribPointer(locOvPos, 3, gl.FLOAT, false, 0, 0)
+        gl.enable(gl.BLEND)
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+        gl.depthMask(false)
+
+        const [bx0, bx1, _by0, by1, bz0, bz1] = this.houseBounds
+        const gx0 = Math.floor(bx0) - 3
+        const gx1 = Math.ceil(bx1) + 3
+        const gz0 = Math.floor(bz0) - 3
+        const gz1 = Math.ceil(bz1) + 3
+        const gy = -0.18
+        const minorSegs: number[] = []
+        const majorSegs: number[] = []
+        for (let x = gx0; x <= gx1 + 0.01; x += 0.5) {
+          const isMaj = Math.abs(x - Math.round(x)) < 0.01
+          const arr = isMaj ? majorSegs : minorSegs
+          arr.push(x, gy, gz0, x, gy, gz1)
+        }
+        for (let z = gz0; z <= gz1 + 0.01; z += 0.5) {
+          const isMaj = Math.abs(z - Math.round(z)) < 0.01
+          const arr = isMaj ? majorSegs : minorSegs
+          arr.push(gx0, gy, z, gx1, gy, z)
+        }
+        gl.uniform4f(uOvCol, 0.49, 0.83, 0.99, 0.13)
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(minorSegs), gl.DYNAMIC_DRAW)
+        gl.drawArrays(gl.LINES, 0, minorSegs.length / 3)
+
+        gl.uniform4f(uOvCol, 0.49, 0.83, 0.99, 0.30)
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(majorSegs), gl.DYNAMIC_DRAW)
+        gl.drawArrays(gl.LINES, 0, majorSegs.length / 3)
+
+        // Architectural Footprint Dimension Chains + 45-deg Ticks + Vertical Elevation Datum Pole (-0.70m .. +maxY)
+        const dimOff = 1.15
+        const dimY = -0.16
+        const dimSegs: number[] = [
+          // Front width dimension line + extension legs + 45-deg ticks
+          bx0, dimY, bz1 + 0.25, bx0, dimY, bz1 + dimOff + 0.25,
+          bx1, dimY, bz1 + 0.25, bx1, dimY, bz1 + dimOff + 0.25,
+          bx0 - 0.2, dimY, bz1 + dimOff, bx1 + 0.2, dimY, bz1 + dimOff,
+          bx0 - 0.18, dimY, bz1 + dimOff - 0.18, bx0 + 0.18, dimY, bz1 + dimOff + 0.18,
+          bx1 - 0.18, dimY, bz1 + dimOff - 0.18, bx1 + 0.18, dimY, bz1 + dimOff + 0.18,
+          // Left depth dimension line + extension legs + 45-deg ticks
+          bx0 - 0.25, dimY, bz0, bx0 - dimOff - 0.25, dimY, bz0,
+          bx0 - 0.25, dimY, bz1, bx0 - dimOff - 0.25, dimY, bz1,
+          bx0 - dimOff, dimY, bz0 - 0.2, bx0 - dimOff, dimY, bz1 + 0.2,
+          bx0 - dimOff - 0.18, dimY, bz0 - 0.18, bx0 - dimOff + 0.18, dimY, bz0 + 0.18,
+          bx0 - dimOff - 0.18, dimY, bz1 - 0.18, bx0 - dimOff + 0.18, dimY, bz1 + 0.18,
+        ]
+        // Vertical Elevation Datum Pole at front-left corner
+        const px = bx0 - dimOff
+        const pz = bz1 + dimOff
+        const topPoleY = by1 + (this.blueprintExploded ? 3.4 : 0.4)
+        dimSegs.push(px, -1.1, pz, px, topPoleY, pz)
+        const datumLevels = [-0.82, 0.0, 3.0, by1]
+        for (const lv of datumLevels) {
+          dimSegs.push(px - 0.35, lv, pz, px + 0.45, lv, pz)
+          dimSegs.push(px, lv, pz - 0.35, px, lv, pz + 0.35)
+        }
+        gl.uniform4f(uOvCol, 0.72, 0.92, 1.0, 0.72)
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(dimSegs), gl.DYNAMIC_DRAW)
+        gl.drawArrays(gl.LINES, 0, dimSegs.length / 3)
+
+        // ISO 5456 Tectonic Exploded Registration Lines (connecting Foundation -> Walls -> C75 Truss -> Roof at 4 corners!)
+        if (this.blueprintExploded) {
+          const regSegs: number[] = []
+          const corners: [number, number][] = [[bx0, bz0], [bx1, bz0], [bx1, bz1], [bx0, bz1]]
+          const yBot = -2.35
+          const yTop = by1 + 3.25
+          for (const [cx, cz] of corners) {
+            for (let y = yBot; y < yTop; y += 0.38) {
+              regSegs.push(cx, y, cz, cx, Math.min(yTop, y + 0.20), cz)
+            }
+          }
+          gl.uniform4f(uOvCol, 0.56, 0.88, 1.0, 0.62)
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(regSegs), gl.DYNAMIC_DRAW)
+          gl.drawArrays(gl.LINES, 0, regSegs.length / 3)
+        }
+        gl.depthMask(true)
+      }
+
+      // Pass BP-1: See-Through Hidden Architectural Lines (reveals interior partitions, corridors, stairs & rear facade!)
+      if (this.blueprintXrayShell && this.overlayProg) {
+        gl.useProgram(this.overlayProg)
+        gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uMvp"), false, mvp)
+        gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipBox"), bpClip[0], bpClip[1], bpClip[2])
+        const uOvModel = gl.getUniformLocation(this.overlayProg, "uModel")
+        const uOvCol = gl.getUniformLocation(this.overlayProg, "uColor")
+        const locOvPos = gl.getAttribLocation(this.overlayProg, "aPos")
+        gl.disable(gl.DEPTH_TEST)
+        gl.enable(gl.BLEND)
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+        for (const p of this.prims) {
+          if (p.isEnvContext || !p.edgeBuf || !p.edgeVertCount) continue
+          if (p.isRoof && (!this.showRoof || this.cutawayLevel > 0 || bpClip[1] < this.maxY - 0.1)) continue
+          gl.uniformMatrix4fv(uOvModel, false, makeYMat(shellDy(p)))
+          gl.uniform4f(uOvCol, 0.48, 0.82, 1.0, p.isRoof ? 0.18 : 0.28)
+          gl.bindBuffer(gl.ARRAY_BUFFER, p.edgeBuf)
+          gl.enableVertexAttribArray(locOvPos)
+          gl.vertexAttribPointer(locOvPos, 3, gl.FLOAT, false, 0, 0)
+          gl.drawArrays(gl.LINES, 0, p.edgeVertCount)
+        }
+        gl.enable(gl.DEPTH_TEST)
+      }
+
+      // Pass BP-2: Translucent Fresnel Blueprint Volume (See-Through) OR Opaque Hidden-Line Occluder
       gl.useProgram(this.pbrProg)
       gl.uniformMatrix4fv(gl.getUniformLocation(this.pbrProg, "uMvp"), false, mvp)
       gl.uniformMatrix4fv(gl.getUniformLocation(this.pbrProg, "uLightMvp"), false, this.cachedLightMvp)
-      gl.uniformMatrix4fv(gl.getUniformLocation(this.pbrProg, "uModel"), false, idMat4)
       gl.uniformMatrix3fv(gl.getUniformLocation(this.pbrProg, "uNormalMat"), false, idMat3)
-      gl.uniform3f(gl.getUniformLocation(this.pbrProg, "uClipBox"), clipBox[0], clipBox[1], clipBox[2])
-      gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uMatId"), 94.0)
-      gl.uniform4f(gl.getUniformLocation(this.pbrProg, "uColor"), 0.039, 0.212, 0.471, 1.0)
+      gl.uniform3f(gl.getUniformLocation(this.pbrProg, "uCamPos"), eye[0], eye[1], eye[2])
+      gl.uniform3f(gl.getUniformLocation(this.pbrProg, "uClipBox"), bpClip[0], bpClip[1], bpClip[2])
+      const uBpModel = gl.getUniformLocation(this.pbrProg, "uModel")
+      const uBpMatId = gl.getUniformLocation(this.pbrProg, "uMatId")
+      const uBpColor = gl.getUniformLocation(this.pbrProg, "uColor")
       const locPosB = gl.getAttribLocation(this.pbrProg, "aPos")
       const locNormB = gl.getAttribLocation(this.pbrProg, "aNorm")
-      for (const p of this.prims) {
-        if (p.isEnvContext || p.isTransparent) continue
-        if (p.isRoof && (!this.showRoof || this.cutawayLevel > 0 || effClipY < this.maxY - 0.1)) continue
-        gl.bindBuffer(gl.ARRAY_BUFFER, p.posBuf)
-        gl.enableVertexAttribArray(locPosB)
-        gl.vertexAttribPointer(locPosB, 3, gl.FLOAT, false, 0, 0)
-        gl.bindBuffer(gl.ARRAY_BUFFER, p.normBuf)
-        gl.enableVertexAttribArray(locNormB)
-        gl.vertexAttribPointer(locNormB, 3, gl.FLOAT, false, 0, 0)
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.idxBuf)
-        gl.drawElements(gl.TRIANGLES, p.idxCount, p.idxType, 0)
-      }
-      gl.disable(gl.POLYGON_OFFSET_FILL)
 
-      // Pass BP-B: Crisp Architectural White & Cyan Technical Sharp Edges (Zero diagonals, Zero furniture!)
+      if (this.blueprintXrayShell) {
+        gl.enable(gl.BLEND)
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+        gl.depthMask(false)
+        gl.uniform1f(uBpMatId, 95.0)
+        for (const p of this.prims) {
+          if (p.isEnvContext || p.isTransparent) continue
+          if (p.isRoof && (!this.showRoof || this.cutawayLevel > 0 || bpClip[1] < this.maxY - 0.1)) continue
+          gl.uniformMatrix4fv(uBpModel, false, makeYMat(shellDy(p)))
+          gl.uniform4f(uBpColor, 0.06, 0.28, 0.60, p.isRoof ? 0.10 : 0.18)
+          gl.bindBuffer(gl.ARRAY_BUFFER, p.posBuf)
+          gl.enableVertexAttribArray(locPosB)
+          gl.vertexAttribPointer(locPosB, 3, gl.FLOAT, false, 0, 0)
+          gl.bindBuffer(gl.ARRAY_BUFFER, p.normBuf)
+          gl.enableVertexAttribArray(locNormB)
+          gl.vertexAttribPointer(locNormB, 3, gl.FLOAT, false, 0, 0)
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.idxBuf)
+          gl.drawElements(gl.TRIANGLES, p.idxCount, p.idxType, 0)
+        }
+        gl.depthMask(true)
+      } else {
+        gl.disable(gl.BLEND)
+        gl.depthMask(true)
+        gl.enable(gl.POLYGON_OFFSET_FILL)
+        gl.polygonOffset(1.6, 1.6)
+        gl.uniform1f(uBpMatId, 94.0)
+        gl.uniform4f(uBpColor, 0.024, 0.149, 0.341, 1.0)
+        for (const p of this.prims) {
+          if (p.isEnvContext || p.isTransparent) continue
+          if (p.isRoof && (!this.showRoof || this.cutawayLevel > 0 || bpClip[1] < this.maxY - 0.1)) continue
+          gl.uniformMatrix4fv(uBpModel, false, makeYMat(shellDy(p)))
+          gl.bindBuffer(gl.ARRAY_BUFFER, p.posBuf)
+          gl.enableVertexAttribArray(locPosB)
+          gl.vertexAttribPointer(locPosB, 3, gl.FLOAT, false, 0, 0)
+          gl.bindBuffer(gl.ARRAY_BUFFER, p.normBuf)
+          gl.enableVertexAttribArray(locNormB)
+          gl.vertexAttribPointer(locNormB, 3, gl.FLOAT, false, 0, 0)
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.idxBuf)
+          gl.drawElements(gl.TRIANGLES, p.idxCount, p.idxType, 0)
+        }
+        gl.disable(gl.POLYGON_OFFSET_FILL)
+      }
+
+      // Pass BP-3: Full Structural Skeleton (Footplat, Batu Kali, Sloof, Kolom, Ring Balok, C75 Trusses) & MEP Conduits (ON BY DEFAULT!)
+      if ((this.blueprintShowXray || this.blueprintShowMep) && this.xrayPrims.length > 0) {
+        const showXp = (xp: GlbPrim) => {
+          if (xp.xrayLayer === "struct") return this.blueprintShowXray && this.xrayLayers.struct
+          if (xp.xrayLayer === "water") return this.blueprintShowMep && this.xrayLayers.water
+          if (xp.xrayLayer === "electric") return this.blueprintShowMep && this.xrayLayers.electric
+          return false
+        }
+        // 3a: Technical glowing structural solid fill
+        gl.useProgram(this.pbrProg)
+        gl.enable(gl.DEPTH_TEST)
+        gl.depthMask(true)
+        gl.enable(gl.BLEND)
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+        gl.enable(gl.POLYGON_OFFSET_FILL)
+        gl.polygonOffset(1.4, 1.4)
+        gl.uniform1f(uBpMatId, 96.0)
+        for (const xp of this.xrayPrims) {
+          if (!showXp(xp)) continue
+          gl.uniformMatrix4fv(uBpModel, false, makeYMat(xrayDy(xp)))
+          if (xp.xrayLayer === "water") gl.uniform4f(uBpColor, 0.14, 0.84, 0.66, 0.86)
+          else if (xp.xrayLayer === "electric") gl.uniform4f(uBpColor, 1.0, 0.72, 0.18, 0.90)
+          else if (xp.xrayTier === "foundation") gl.uniform4f(uBpColor, 0.22, 0.56, 0.92, 0.78)
+          else if (xp.xrayTier === "truss") gl.uniform4f(uBpColor, 0.52, 0.86, 1.0, 0.76)
+          else gl.uniform4f(uBpColor, 0.28, 0.74, 0.98, 0.84)
+          gl.bindBuffer(gl.ARRAY_BUFFER, xp.posBuf)
+          gl.enableVertexAttribArray(locPosB)
+          gl.vertexAttribPointer(locPosB, 3, gl.FLOAT, false, 0, 0)
+          gl.bindBuffer(gl.ARRAY_BUFFER, xp.normBuf)
+          gl.enableVertexAttribArray(locNormB)
+          gl.vertexAttribPointer(locNormB, 3, gl.FLOAT, false, 0, 0)
+          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, xp.idxBuf)
+          gl.drawElements(gl.TRIANGLES, xp.idxCount, xp.idxType, 0)
+        }
+        gl.disable(gl.POLYGON_OFFSET_FILL)
+
+        // 3b: Crisp bright engineering outline edges on every structural beam, column, footing & pipe
+        if (this.overlayProg) {
+          gl.useProgram(this.overlayProg)
+          gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uMvp"), false, mvp)
+          gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipBox"), bpClip[0], bpClip[1], bpClip[2])
+          const uOvModel = gl.getUniformLocation(this.overlayProg, "uModel")
+          const uOvCol = gl.getUniformLocation(this.overlayProg, "uColor")
+          const locOvPos = gl.getAttribLocation(this.overlayProg, "aPos")
+          for (const xp of this.xrayPrims) {
+            if (!showXp(xp) || !xp.edgeBuf || !xp.edgeVertCount) continue
+            gl.uniformMatrix4fv(uOvModel, false, makeYMat(xrayDy(xp)))
+            if (xp.xrayLayer === "water") gl.uniform4f(uOvCol, 0.58, 1.0, 0.88, 0.98)
+            else if (xp.xrayLayer === "electric") gl.uniform4f(uOvCol, 1.0, 0.90, 0.52, 0.98)
+            else gl.uniform4f(uOvCol, 0.80, 0.96, 1.0, 0.98)
+            gl.bindBuffer(gl.ARRAY_BUFFER, xp.edgeBuf)
+            gl.enableVertexAttribArray(locOvPos)
+            gl.vertexAttribPointer(locOvPos, 3, gl.FLOAT, false, 0, 0)
+            gl.drawArrays(gl.LINES, 0, xp.edgeVertCount)
+          }
+        }
+      }
+
+      // Pass BP-4: Crisp Foreground White Architectural Envelope Edges (Depth-Tested against outer shell so foreground edges pop 100%!)
       if (this.overlayProg) {
+        if (this.blueprintXrayShell) {
+          // Invisible depth-only pass for foreground edge separation
+          gl.useProgram(this.pbrProg)
+          gl.colorMask(false, false, false, false)
+          gl.depthMask(true)
+          gl.enable(gl.POLYGON_OFFSET_FILL)
+          gl.polygonOffset(1.8, 1.8)
+          for (const p of this.prims) {
+            if (p.isEnvContext || p.isTransparent) continue
+            if (p.isRoof && (!this.showRoof || this.cutawayLevel > 0 || bpClip[1] < this.maxY - 0.1)) continue
+            gl.uniformMatrix4fv(uBpModel, false, makeYMat(shellDy(p)))
+            gl.bindBuffer(gl.ARRAY_BUFFER, p.posBuf)
+            gl.enableVertexAttribArray(locPosB)
+            gl.vertexAttribPointer(locPosB, 3, gl.FLOAT, false, 0, 0)
+            gl.bindBuffer(gl.ARRAY_BUFFER, p.normBuf)
+            gl.enableVertexAttribArray(locNormB)
+            gl.vertexAttribPointer(locNormB, 3, gl.FLOAT, false, 0, 0)
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.idxBuf)
+            gl.drawElements(gl.TRIANGLES, p.idxCount, p.idxType, 0)
+          }
+          gl.disable(gl.POLYGON_OFFSET_FILL)
+          gl.colorMask(true, true, true, true)
+        }
+
         gl.useProgram(this.overlayProg)
         gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uMvp"), false, mvp)
-        gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipBox"), clipBox[0], clipBox[1], clipBox[2])
+        gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipBox"), bpClip[0], bpClip[1], bpClip[2])
+        const uOvModel = gl.getUniformLocation(this.overlayProg, "uModel")
         const uOvCol = gl.getUniformLocation(this.overlayProg, "uColor")
         const locOvPos = gl.getAttribLocation(this.overlayProg, "aPos")
+        gl.enable(gl.DEPTH_TEST)
         gl.enable(gl.BLEND)
         gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
 
         for (const p of this.prims) {
           if (p.isEnvContext || !p.edgeBuf || !p.edgeVertCount) continue
-          if (p.isRoof && (!this.showRoof || this.cutawayLevel > 0 || effClipY < this.maxY - 0.1)) continue
+          if (p.isRoof && (!this.showRoof || this.cutawayLevel > 0 || bpClip[1] < this.maxY - 0.1)) continue
+          gl.uniformMatrix4fv(uOvModel, false, makeYMat(shellDy(p)))
           if (p.matIndex === 3 || p.matIndex === 6) {
-            gl.uniform4f(uOvCol, 0.49, 0.83, 0.99, 0.95)
+            gl.uniform4f(uOvCol, 0.58, 0.88, 1.0, 0.98)
           } else if (p.isRoof) {
-            gl.uniform4f(uOvCol, 0.84, 0.92, 1.0, 0.92)
+            gl.uniform4f(uOvCol, 0.86, 0.94, 1.0, 0.94)
           } else {
-            gl.uniform4f(uOvCol, 0.96, 0.98, 1.0, 0.98)
+            gl.uniform4f(uOvCol, 0.97, 0.99, 1.0, 1.0)
           }
           gl.bindBuffer(gl.ARRAY_BUFFER, p.edgeBuf)
           gl.enableVertexAttribArray(locOvPos)
@@ -2168,27 +2438,9 @@ export class OrthoViewer3D {
           gl.drawArrays(gl.LINES, 0, p.edgeVertCount)
         }
 
-        // Pass BP-C: Optional X-Ray Structural & MEP Wireframe Lines inside Blueprint 3D
-        if (this.blueprintShowXray && this.xrayPrims.length > 0) {
-          gl.disable(gl.DEPTH_TEST)
-          for (const xp of this.xrayPrims) {
-            if (!xp.edgeBuf || !xp.edgeVertCount) continue
-            if (xp.xrayLayer === "struct" && !this.xrayLayers.struct) continue
-            if (xp.xrayLayer === "water" && !this.xrayLayers.water) continue
-            if (xp.xrayLayer === "electric" && !this.xrayLayers.electric) continue
-            if (xp.xrayLayer === "water") gl.uniform4f(uOvCol, 0.36, 0.94, 0.72, 0.65)
-            else if (xp.xrayLayer === "electric") gl.uniform4f(uOvCol, 0.99, 0.78, 0.32, 0.68)
-            else gl.uniform4f(uOvCol, 0.49, 0.83, 0.99, 0.56)
-            gl.bindBuffer(gl.ARRAY_BUFFER, xp.edgeBuf)
-            gl.enableVertexAttribArray(locOvPos)
-            gl.vertexAttribPointer(locOvPos, 3, gl.FLOAT, false, 0, 0)
-            gl.drawArrays(gl.LINES, 0, xp.edgeVertCount)
-          }
-          gl.enable(gl.DEPTH_TEST)
-        }
-
         // Keep 3D Laser Measure Beam usable inside Blueprint 3D!
         if (this.measureLine3D && this.overlayBuf) {
+          gl.uniformMatrix4fv(uOvModel, false, idMat4)
           gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipBox"), 999.0, 999.0, 999.0)
           gl.bindBuffer(gl.ARRAY_BUFFER, this.overlayBuf)
           gl.enableVertexAttribArray(locOvPos)
@@ -2436,6 +2688,7 @@ export class OrthoViewer3D {
     // Pass C: Live Red/Green Interior Collision & Selection Footprint Boxes (#059)
     if (this.footprintOverlays.length > 0 && this.overlayProg && this.overlayBuf) {
       gl.useProgram(this.overlayProg)
+      gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uModel"), false, idMat4)
       gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uMvp"), false, mvp)
       gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipBox"), 999.0, 999.0, 999.0)
       const uOvCol = gl.getUniformLocation(this.overlayProg, "uColor")
@@ -2495,6 +2748,7 @@ export class OrthoViewer3D {
     // Pass C2: 3D Laser Measure Beam + Endpoint Crosshairs + Vertical ΔZ Drop Guide (#081)
     if (this.measureLine3D && this.overlayProg && this.overlayBuf) {
       gl.useProgram(this.overlayProg)
+      gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uModel"), false, idMat4)
       gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uMvp"), false, mvp)
       gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipBox"), 999.0, 999.0, 999.0)
       const uOvCol = gl.getUniformLocation(this.overlayProg, "uColor")

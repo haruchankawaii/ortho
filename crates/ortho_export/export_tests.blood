@@ -613,7 +613,9 @@ test "M26.3 Pure-Blood 3D X-Ray Structure & MEP GLB exports footings, columns, t
     assert xray[0] == 0x67u8 && xray[1] == 0x6Cu8 && xray[2] == 0x54u8 && xray[3] == 0x46u8
     // Verify JSON chunk declares all 4 engineering X-Ray materials
     let txt = std.text.from_utf8_lossy(xray.view_of())
+    assert txt.contains("XrayFoundation")
     assert txt.contains("XrayStruct")
+    assert txt.contains("XrayTruss")
     assert txt.contains("XrayWaterClean")
     assert txt.contains("XrayWaterWaste")
     assert txt.contains("XrayElectric")
@@ -623,22 +625,25 @@ test "M27.1 Blueprint Engine exports all 6 furniture-free 2D and 3D wireframe sh
     let doc = ortho_core.preset_tipe70_2lt()
     let _ = ortho_geom.apply_command(mut doc, .AutoRouteMep)?
 
-    // Verify all 6 SVG sheets in Cyanotype Blue (#0A3678) & Mono Plotter (#FFFFFF)
+    // Verify all 6 SVG sheets in Cyanotype Blue (#0A3678) & Mono Plotter (#FFFFFF) with ISO 128 / DED Kop Gambar
     let sheets: [str; 6] = ["plan", "iso3d", "elevations", "structure", "mep", "renovation"]
     for sk in sheets {
         let svg_c = export_blueprint_svg(doc, sk, "cyanotype")
         assert svg_c.len() > 2500
         assert svg_c.contains("#0A3678")
-        assert svg_c.contains("TANPA FURNITUR")
+        assert svg_c.contains("ISO 128 / DED")
+        assert svg_c.contains("0 perabotan lepas")
         let svg_m = export_blueprint_svg(doc, sk, "mono")
         assert svg_m.len() > 2500
         assert svg_m.contains("#FFFFFF")
     }
 
-    // Verify 3D Wireframe Isometric Blueprint has rich architectural polygons & both angles
+    // Verify ISO 5456 3D Blueprint has both See-Through Structural Axonometric & 4-Tier Exploded Axonometric
     let iso_svg = export_blueprint_svg(doc, "iso3d", "cyanotype")
-    assert iso_svg.contains("ISOMETRIK DEPAN-KANAN")
-    assert iso_svg.contains("ISOMETRIK BELAKANG-KIRI")
+    assert iso_svg.contains("AKSONOMETRI TEMBUS PANDANG")
+    assert iso_svg.contains("EXPLODED AXONOMETRIC")
+    assert iso_svg.contains("01 FONDASI")
+    assert iso_svg.contains("04 PENUTUP ATAP")
 
     // Verify multi-sheet Blueprint PDF 1.7 (Cyanotype 6-sheet & selective Mono 2-sheet)
     let pdf_full = export_blueprint_pdf(doc, "plan,iso3d,elevations,structure,mep,renovation", "cyanotype", .A4Landscape)
