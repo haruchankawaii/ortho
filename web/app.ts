@@ -91,9 +91,12 @@ let lastUsedDrawTool: Tool = "wall"
 let themeMode: "light" | "dark" = "light"
 let viewMode: "2d" | "elev" | "iso" | "3d" | "split" = "2d"
 let splitRatioPct = 52
+let quality3DMode: "high" | "balanced" | "fast" = "balanced"
 try {
   const savedSp = Number(localStorage.getItem("ortho_split_pct_v1"))
   if (savedSp >= 28 && savedSp <= 72) splitRatioPct = savedSp
+  const savedQ = localStorage.getItem("ortho_3d_quality_v1")
+  if (savedQ === "high" || savedQ === "balanced" || savedQ === "fast") quality3DMode = savedQ
 } catch {}
 const is2DVisible = () => viewMode === "2d" || viewMode === "split"
 const is3DVisible = () => viewMode === "3d" || viewMode === "split"
@@ -3949,6 +3952,7 @@ function ensureViewer3dSynced(force = false) {
     return
   }
   viewer3d.darkMode = themeMode === "dark"
+  viewer3d.qualityMode = quality3DMode
   viewer3d.sunHour = isoSunHour
   viewer3d.northDeg = isoNorthDeg
   applyDocArchStylesToViewer()
@@ -4306,12 +4310,17 @@ function renderToolOptions() {
             <button type="button" class="pop-opt" data-3d-theme="industrial">Industrial</button>
             <button type="button" class="pop-opt" data-3d-theme="skandinavia">Skandinavia</button>
           </div>
-          <div class="pop-section-lbl mono" style="margin-top:10px">${ico("view3d", 12)}<span>MODE VISUAL 3D</span></div>
+          <div class="pop-section-lbl mono" style="margin-top:10px">${ico("view3d", 12)}<span>MODE VISUAL &amp; PERFORMA 3D</span></div>
           <div class="pop-btn-row">
             <button type="button" class="pop-opt ${!v3?.clayMode && !v3?.xrayMode && !v3?.blueprintMode ? "active" : ""}" data-3d-clay="0">PBR Realistis</button>
             <button type="button" class="pop-opt ${v3?.clayMode && !v3?.xrayMode && !v3?.blueprintMode ? "active" : ""}" data-3d-clay="1">Maket Clay</button>
             <button type="button" class="pop-opt ${v3?.xrayMode ? "active" : ""}" data-3d-xray-pop="1">X-Ray MEP</button>
             <button type="button" class="pop-opt ${v3?.blueprintMode ? "active" : ""}" data-3d-bp-pop="1">Blueprint 3D</button>
+          </div>
+          <div class="pop-btn-row" style="margin-top:4px" role="group" aria-label="Profil kualitas dan performa 3D">
+            <button type="button" class="pop-opt ${quality3DMode === "high" ? "active" : ""}" data-3d-qual="high" title="Resolusi penuh + SSAO &amp; Bloom terus aktif">Tinggi</button>
+            <button type="button" class="pop-opt ${quality3DMode === "balanced" ? "active" : ""}" data-3d-qual="balanced" title="Otomatis ringan saat Walk/orbit, tajam penuh saat diam (Direkomendasikan)">Seimbang 60 FPS</button>
+            <button type="button" class="pop-opt ${quality3DMode === "fast" ? "active" : ""}" data-3d-qual="fast" title="Mode paling ringan untuk GPU terintegrasi saat Walk View interior">Cepat</button>
           </div>
           <div class="pop-section-lbl mono" style="margin-top:10px">${ico("bulb", 12)}<span>SUASANA &amp; LAMPU INTERIOR</span></div>
           <div class="pop-btn-row">
@@ -4610,6 +4619,21 @@ function renderToolOptions() {
       pop.classList.toggle("hidden", !opening)
       $("btn-3d-studio").setAttribute("aria-expanded", String(opening))
     }
+    document.querySelectorAll<HTMLButtonElement>("[data-3d-qual]").forEach(btn => {
+      btn.onclick = () => {
+        const q = btn.dataset["3dQual"]
+        if (q !== "high" && q !== "balanced" && q !== "fast") return
+        quality3DMode = q
+        try { localStorage.setItem("ortho_3d_quality_v1", q) } catch {}
+        if (viewer3d) {
+          viewer3d.qualityMode = q
+          viewer3d.render()
+        }
+        renderToolOptions()
+        const lbl = q === "fast" ? "Cepat (ringan maksimal untuk Walk View)" : q === "high" ? "Tinggi (SSAO/Bloom penuh)" : "Seimbang 60 FPS (adaptif saat bergerak)"
+        setFeedback(`Profil performa 3D: ${lbl}.`)
+      }
+    })
     document.querySelectorAll<HTMLButtonElement>("[data-3d-mood]").forEach(btn => {
       btn.onclick = () => {
         if (!viewer3d) return

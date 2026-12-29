@@ -336,6 +336,7 @@ const PBR_FS = `
   uniform int uPointLightCount;
   uniform float uLightBoost;
   uniform vec3 uLampTint;
+  uniform float uFastMotion;
 
   varying vec3 vWorldPos;
   varying vec3 vNorm;
@@ -368,6 +369,10 @@ const PBR_FS = `
     vec3 proj = lp.xyz / lp.w * 0.5 + 0.5;
     if (proj.x < 0.01 || proj.x > 0.99 || proj.y < 0.01 || proj.y > 0.99 || proj.z > 0.999) return 1.0;
     float bias = max(0.0024 * (1.0 - ndl), 0.0008);
+    if (uFastMotion > 0.5) {
+      float closest = unpackDepth(texture2D(uShadowMap, proj.xy));
+      return (proj.z - bias <= closest) ? 1.0 : 0.0;
+    }
     float texel = 1.0 / 2048.0;
     float lit = 0.0;
     for (int ix = -1; ix <= 1; ix++) {
@@ -423,13 +428,17 @@ const PBR_FS = `
         albedo = vec3(0.32, 0.175, 0.088) * mix(0.76, 1.08, cg * 0.55 + 0.45) * mix(0.64, 1.0, cplank);
         rough = mix(0.56, 0.34, cg);
       } else {
-        // Fine tactile stucco plaster micro-bump + soft story floor/soffit contact AO
-        float g0 = vnoise(triUv * 22.0);
-        float gx = vnoise(triUv * 22.0 + vec2(0.08, 0.0)) - g0;
-        float gy = vnoise(triUv * 22.0 + vec2(0.0, 0.08)) - g0;
-        N = normalize(N + vec3(gx, gy, gx) * 0.14);
-        float grain = g0 * 0.04 + vnoise(triUv * 5.5) * 0.03;
-        albedo *= (N.y < -0.65 ? 1.02 : (0.96 + grain));
+        // Fine tactile stucco plaster micro-bump + soft story floor/soffit contact AO (1-tap fast path during Walk motion #100)
+        if (uFastMotion > 0.5) {
+          albedo *= (N.y < -0.65 ? 1.02 : 0.98);
+        } else {
+          float g0 = vnoise(triUv * 22.0);
+          float gx = vnoise(triUv * 22.0 + vec2(0.08, 0.0)) - g0;
+          float gy = vnoise(triUv * 22.0 + vec2(0.0, 0.08)) - g0;
+          N = normalize(N + vec3(gx, gy, gx) * 0.14);
+          float grain = g0 * 0.04 + vnoise(triUv * 5.5) * 0.03;
+          albedo *= (N.y < -0.65 ? 1.02 : (0.96 + grain));
+        }
         float storyY = fract(max(wp.y, 0.0) / 3.2);
         float floorAo = mix(0.82, 1.0, smoothstep(0.0, 0.12, storyY));
         float ceilAo = mix(0.88, 1.0, smoothstep(1.0, 0.90, storyY));
@@ -564,9 +573,9 @@ const PBR_FS = `
       gl_FragColor = vec4(pow(aces(ledCol), vec3(1.0 / 2.2)), 1.0);
       return;
     } else if (mid == 90) {
-      // Curated 1:1 Blender PBR Asset: glTF baseColorFactor is linear RGB + crisp grounded floor contact AO (#081)!
+      // Curated 1:1 Blender PBR Asset: glTF baseColorFactor is linear RGB + crisp grounded floor contact AO (#081, #100)!
       albedo = uColor.rgb;
-      float micro = vnoise(triUv * 18.0) * 0.04;
+      float micro = uFastMotion > 0.5 ? 0.0 : vnoise(triUv * 18.0) * 0.04;
       float objFloorY = fract(max(wp.y, 0.0) / 3.2);
       float contactAo = mix(0.68, 1.0, smoothstep(0.0, 0.075, objFloorY));
       albedo *= (0.98 + micro) * contactAo;
@@ -919,12 +928,38 @@ export class OrthoViewer3D {
   private prims: GlbPrim[] = []
   private xrayPrims: GlbPrim[] = []
   private assetCache = new Map<string, GlbPrim[]>()
+  private assetBounds = new Map<string, { cx: number; cy: number; cz: number; r: number }>()
   private assetLoading = new Set<string>()
   private assetInstances: AssetInstance3D[] = []
   private ghostAsset: AssetInstance3D | null = null
   private footprintOverlays: FootprintOverlay3D[] = []
   private dragOverrides = new Map<number, { x_m: number; y_m: number; z_m: number; rot_rad: number }>()
   private supportsUint32 = false
+
+  // Pre-allocated matrices & cached WebGL uniform/attrib locations (zero per-frame allocations #100)
+  private readonly idMat4 = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+  private readonly idMat3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1])
+  private readonly tmpMat4 = new Float32Array(16)
+  private readonly tmpMat3 = new Float32Array(9)
+  private readonly flatLights = new Float32Array(36)
+  private readonly frustumPlanes = new Float32Array(24) // 6 planes * (a, b, c, d)
+  private pbrLocs: Record<string, WebGLUniformLocation | null> = {}
+  private pbrAttribs = { aPos: -1, aNorm: -1 }
+  private skyLocs: Record<string, WebGLUniformLocation | null> = {}
+  private skyAttrQuad = -1
+  private postLocs: Record<string, WebGLUniformLocation | null> = {}
+  private postAttrQuad = -1
+  private shadowLocs: Record<string, WebGLUniformLocation | null> = {}
+  private shadowAttrPos = -1
+  private ovLocs: Record<string, WebGLUniformLocation | null> = {}
+  private ovAttrPos = -1
+
+  // Dynamic 60 FPS Walk View & Adaptive Quality Engine (#100)
+  public qualityMode: "high" | "balanced" | "fast" = "balanced"
+  private interacting = false
+  private settleTimer: number | null = null
+  private pendingRaf: number | null = null
+  private lastPerfStats = { visibleAssets: 0, totalAssets: 0, fastMotion: false, renderW: 0, renderH: 0 }
 
   // Bounding box of current GLB in meters (Y-up)
   private center: [number, number, number] = [3, 1.8, -6]
@@ -1020,9 +1055,100 @@ export class OrthoViewer3D {
     this.postProg = linkProgram(gl, POST_VS, POST_FS)
     this.overlayProg = linkProgram(gl, OVERLAY_VS, OVERLAY_FS)
     this.overlayBuf = gl.createBuffer()
+    this.initUniformCache()
     this.initStaticBuffers()
     this.initShadowFbo()
     this.bindInput()
+  }
+
+  private initUniformCache() {
+    const gl = this.gl
+    if (!gl) return
+    if (this.pbrProg) {
+      for (const n of [
+        "uModel", "uNormalMat", "uMvp", "uLightMvp", "uColor", "uMetallic", "uRoughness", "uMatId",
+        "uCamPos", "uSunDir", "uNightMix", "uClipBox", "uDarkMode", "uStudioMode", "uClayMode",
+        "uCeilingMode", "uGableStyle", "uTime", "uShadowMap", "uShadowEnabled",
+        "uPointLights", "uPointLightCount", "uLightBoost", "uLampTint", "uFastMotion",
+      ]) this.pbrLocs[n] = gl.getUniformLocation(this.pbrProg, n)
+      this.pbrAttribs.aPos = gl.getAttribLocation(this.pbrProg, "aPos")
+      this.pbrAttribs.aNorm = gl.getAttribLocation(this.pbrProg, "aNorm")
+    }
+    if (this.skyProg) {
+      for (const n of [
+        "uCamFwd", "uCamRight", "uCamUp", "uTanHalfFov", "uAspect", "uSunDir", "uNightMix", "uDarkMode", "uStudioMode",
+      ]) this.skyLocs[n] = gl.getUniformLocation(this.skyProg, n)
+      this.skyAttrQuad = gl.getAttribLocation(this.skyProg, "aQuad")
+    }
+    if (this.postProg) {
+      for (const n of ["uSceneTex", "uTexel", "uNightMix", "uFxEnabled"]) {
+        this.postLocs[n] = gl.getUniformLocation(this.postProg, n)
+      }
+      this.postAttrQuad = gl.getAttribLocation(this.postProg, "aQuad")
+    }
+    if (this.shadowProg) {
+      for (const n of ["uModel", "uLightMvp", "uClipBox"]) {
+        this.shadowLocs[n] = gl.getUniformLocation(this.shadowProg, n)
+      }
+      this.shadowAttrPos = gl.getAttribLocation(this.shadowProg, "aPos")
+    }
+    if (this.overlayProg) {
+      for (const n of ["uModel", "uMvp", "uClipBox", "uColor"]) {
+        this.ovLocs[n] = gl.getUniformLocation(this.overlayProg, n)
+      }
+      this.ovAttrPos = gl.getAttribLocation(this.overlayProg, "aPos")
+    }
+  }
+
+  public getPerfStats() {
+    return {
+      quality: this.qualityMode,
+      ...this.lastPerfStats,
+    }
+  }
+
+  /** Coalesce high-frequency mouse/wheel/drag renders into 1 rAF per frame + adaptive motion settle (#100). */
+  public scheduleRender(markInteracting = false) {
+    if (markInteracting) {
+      this.interacting = true
+      if (this.settleTimer !== null) window.clearTimeout(this.settleTimer)
+      this.settleTimer = window.setTimeout(() => {
+        this.settleTimer = null
+        this.interacting = false
+        if (this.keysHeld.size === 0) this.render()
+      }, 130)
+    }
+    if (this.pendingRaf !== null) return
+    this.pendingRaf = requestAnimationFrame(() => {
+      this.pendingRaf = null
+      this.render()
+    })
+  }
+
+  private extractFrustumPlanes(m: Float32Array) {
+    const p = this.frustumPlanes
+    const setPlane = (idx: number, a: number, b: number, c: number, d: number) => {
+      const len = Math.hypot(a, b, c) || 1
+      p[idx] = a / len
+      p[idx + 1] = b / len
+      p[idx + 2] = c / len
+      p[idx + 3] = d / len
+    }
+    // Gribb-Hartmann frustum extraction for column-major MVP
+    setPlane(0, m[3] + m[0], m[7] + m[4], m[11] + m[8], m[15] + m[12])   // Left
+    setPlane(4, m[3] - m[0], m[7] - m[4], m[11] - m[8], m[15] - m[12])   // Right
+    setPlane(8, m[3] + m[1], m[7] + m[5], m[11] + m[9], m[15] + m[13])   // Bottom
+    setPlane(12, m[3] - m[1], m[7] - m[5], m[11] - m[9], m[15] - m[13])  // Top
+    setPlane(16, m[3] + m[2], m[7] + m[6], m[11] + m[10], m[15] + m[14]) // Near
+    setPlane(20, m[3] - m[2], m[7] - m[6], m[11] - m[10], m[15] - m[14]) // Far
+  }
+
+  private sphereInFrustum(x: number, y: number, z: number, r: number): boolean {
+    const p = this.frustumPlanes
+    for (let i = 0; i < 24; i += 4) {
+      if (p[i] * x + p[i + 1] * y + p[i + 2] * z + p[i + 3] < -r) return false
+    }
+    return true
   }
 
   private ensureSceneFbo(w: number, h: number): boolean {
@@ -1214,7 +1340,7 @@ export class OrthoViewer3D {
         const effMatIdx = isBark ? 5 : matIdx
         if ((!isAsset && (mat?.name === "Water" || rawMatIdx === 14)) || isWaterAsset) this.hasWater = true
         const isWallOrRoof = !isAsset && (mat?.name === "Walls" || mat?.name === "Roof" || rawMatIdx === 0 || rawMatIdx === 4)
-        if (isWallOrRoof && posAcc.min && posAcc.max) {
+        if ((isWallOrRoof || isAsset) && posAcc.min && posAcc.max) {
           minX = Math.min(minX, posAcc.min[0]); maxX = Math.max(maxX, posAcc.max[0])
           minY = Math.min(minY, posAcc.min[1]); maxY = Math.max(maxY, posAcc.max[1])
           minZ = Math.min(minZ, posAcc.min[2]); maxZ = Math.max(maxZ, posAcc.max[2])
@@ -1274,10 +1400,20 @@ export class OrthoViewer3D {
         this.gl.deleteBuffer(p.idxBuf)
       }
     }
-    const { prims } = this.parseGlbToPrims(glb, true)
+    const { prims, bounds } = this.parseGlbToPrims(glb, true)
     this.assetCache.set(assetId, prims)
+    if (bounds) {
+      const [bx0, bx1, by0, by1, bz0, bz1] = bounds
+      const cx = (bx0 + bx1) * 0.5
+      const cy = (by0 + by1) * 0.5
+      const cz = (bz0 + bz1) * 0.5
+      const r = Math.max(0.25, Math.hypot(bx1 - bx0, by1 - by0, bz1 - bz0) * 0.55)
+      this.assetBounds.set(assetId, { cx, cy, cz, r })
+    } else {
+      this.assetBounds.set(assetId, { cx: 0, cy: 0.6, cz: 0, r: 1.5 })
+    }
     this.shadowDirty = true
-    this.render()
+    this.scheduleRender(false)
   }
 
   public async ensureAssetLoaded(assetId: string, url: string) {
@@ -1848,6 +1984,9 @@ export class OrthoViewer3D {
 
   public handleKeyUp(key: string) {
     this.keysHeld.delete(key.toLowerCase())
+    if (this.mode === "walk" && this.keysHeld.size === 0) {
+      this.scheduleRender(true)
+    }
   }
 
   public stopLoop() {
@@ -1856,6 +1995,15 @@ export class OrthoViewer3D {
       cancelAnimationFrame(this.animFrame)
       this.animFrame = null
     }
+    if (this.pendingRaf !== null) {
+      cancelAnimationFrame(this.pendingRaf)
+      this.pendingRaf = null
+    }
+    if (this.settleTimer !== null) {
+      window.clearTimeout(this.settleTimer)
+      this.settleTimer = null
+    }
+    this.interacting = false
   }
 
   private startLoop() {
@@ -1933,7 +2081,7 @@ export class OrthoViewer3D {
         this.target[2] -= rz * dx * panScale
         this.target[1] += dy * panScale
       }
-      this.render()
+      this.scheduleRender(true)
     })
     window.addEventListener("mouseup", e => {
       if (this.draggingObject) {
@@ -1963,7 +2111,7 @@ export class OrthoViewer3D {
       } else {
         this.dist = Math.max(3.2, Math.min(50, this.dist * (e.deltaY < 0 ? 0.9 : 1.11)))
       }
-      this.render()
+      this.scheduleRender(true)
     }, { passive: false })
   }
 
@@ -2008,12 +2156,11 @@ export class OrthoViewer3D {
     gl.disable(gl.BLEND)
 
     gl.useProgram(this.shadowProg)
-    const uModelS = gl.getUniformLocation(this.shadowProg, "uModel")
-    const idMat4 = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
-    gl.uniformMatrix4fv(uModelS, false, idMat4)
-    gl.uniformMatrix4fv(gl.getUniformLocation(this.shadowProg, "uLightMvp"), false, this.cachedLightMvp)
-    gl.uniform3f(gl.getUniformLocation(this.shadowProg, "uClipBox"), clipBox[0], clipBox[1], clipBox[2])
-    const locPos = gl.getAttribLocation(this.shadowProg, "aPos")
+    const uModelS = this.shadowLocs.uModel
+    gl.uniformMatrix4fv(uModelS, false, this.idMat4)
+    gl.uniformMatrix4fv(this.shadowLocs.uLightMvp, false, this.cachedLightMvp)
+    gl.uniform3f(this.shadowLocs.uClipBox, clipBox[0], clipBox[1], clipBox[2])
+    const locPos = this.shadowAttrPos
 
     for (const p of this.prims) {
       if (p.isTransparent || p.isLawn) continue
@@ -2026,17 +2173,16 @@ export class OrthoViewer3D {
       gl.drawElements(gl.TRIANGLES, p.idxCount, p.idxType, 0)
     }
 
-    // Cast real 2048px soft shadows from every curated 1:1 3D Asset Instance!
+    // Cast real 2048px soft shadows from every curated 1:1 3D Asset Instance (zero per-asset alloc #100)!
+    const m4 = this.tmpMat4
     for (const inst of this.assetInstances) {
       const aPrims = this.assetCache.get(inst.assetId)
       if (!aPrims || aPrims.length === 0) continue
       const c = Math.cos(inst.rot_rad), s = Math.sin(inst.rot_rad)
-      const m4 = new Float32Array([
-        c * inst.sx, 0, -s * inst.sx, 0,
-        0, inst.sy, 0, 0,
-        s * inst.sz, 0, c * inst.sz, 0,
-        inst.x_m, inst.y_m, inst.z_m, 1,
-      ])
+      m4[0] = c * inst.sx; m4[1] = 0; m4[2] = -s * inst.sx; m4[3] = 0
+      m4[4] = 0; m4[5] = inst.sy; m4[6] = 0; m4[7] = 0
+      m4[8] = s * inst.sz; m4[9] = 0; m4[10] = c * inst.sz; m4[11] = 0
+      m4[12] = inst.x_m; m4[13] = inst.y_m; m4[14] = inst.z_m; m4[15] = 1
       gl.uniformMatrix4fv(uModelS, false, m4)
       for (const p of aPrims) {
         if (p.isTransparent) continue
@@ -2079,19 +2225,37 @@ export class OrthoViewer3D {
   ) {
     const gl = this.gl
     if (!gl || !this.pbrProg || !this.skyProg) return
+    const isInteractiveFrame = !overrideW && !overrideH && !overrideEye
+    const isMoving = this.interacting || (this.mode === "walk" && this.keysHeld.size > 0)
+    const fastMotion = isInteractiveFrame && !this.blueprintMode && (
+      this.qualityMode === "fast" ||
+      (this.qualityMode === "balanced" && isMoving)
+    )
     let w = overrideW ?? 0
     let h = overrideH ?? 0
     if (!w || !h) {
       const rect = this.canvas.getBoundingClientRect()
       if (rect.width < 10 || rect.height < 10) return
-      const dpr = window.devicePixelRatio || 1
-      w = Math.round(rect.width * dpr)
-      h = Math.round(rect.height * dpr)
+      const rawDpr = window.devicePixelRatio || 1
+      const effDpr = this.blueprintMode
+        ? Math.min(rawDpr, 1.5)
+        : this.qualityMode === "high"
+        ? Math.min(rawDpr, 2.0)
+        : this.qualityMode === "fast"
+        ? Math.min(rawDpr, 1.0) * 0.78
+        : isMoving
+        ? Math.min(rawDpr, 1.0) * 0.76
+        : Math.min(rawDpr, 1.5)
+      w = Math.max(64, Math.round(rect.width * effDpr))
+      h = Math.max(64, Math.round(rect.height * effDpr))
       if (this.canvas.width !== w || this.canvas.height !== h) {
         this.canvas.width = w
         this.canvas.height = h
       }
     }
+    this.lastPerfStats.renderW = w
+    this.lastPerfStats.renderH = h
+    this.lastPerfStats.fastMotion = fastMotion
 
     const { sunDir, nightMix } = this.getSunParams()
     const baseClipY = this.cutawayLevel === 1 ? 2.45 : this.cutawayLevel === 2 ? 5.65 : 99.0
@@ -2164,9 +2328,10 @@ export class OrthoViewer3D {
     rx /= rl; ry /= rl; rz /= rl
     const ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx
 
-    const usePost = !this.blueprintMode && Boolean(this.fxEnabled && this.postProg && this.ensureSceneFbo(w, h))
+    const usePost = !this.blueprintMode && !fastMotion && this.qualityMode !== "fast" && Boolean(this.fxEnabled && this.postProg && this.ensureSceneFbo(w, h))
     gl.bindFramebuffer(gl.FRAMEBUFFER, usePost ? this.sceneFbo : null)
     gl.viewport(0, 0, w, h)
+    this.extractFrustumPlanes(mvp)
 
     // 3D Architectural Engineering Blueprint Mode (ISO 5456 Parallel Axonometric, See-Through Structure/MEP, 4-Tier Exploded & 3D Drafting Grid!)
     if (this.blueprintMode) {
@@ -2512,42 +2677,42 @@ export class OrthoViewer3D {
 
     gl.clear(gl.DEPTH_BUFFER_BIT)
 
-    // 3. Physical Sky Dome pass
+    // 3. Physical Sky Dome pass (using cached uniform locations #100)
     gl.disable(gl.DEPTH_TEST)
     gl.depthMask(false)
     gl.disable(gl.BLEND)
     gl.useProgram(this.skyProg)
-    gl.uniform3f(gl.getUniformLocation(this.skyProg, "uCamFwd"), fx, fy, fz)
-    gl.uniform3f(gl.getUniformLocation(this.skyProg, "uCamRight"), rx, ry, rz)
-    gl.uniform3f(gl.getUniformLocation(this.skyProg, "uCamUp"), ux, uy, uz)
-    gl.uniform1f(gl.getUniformLocation(this.skyProg, "uTanHalfFov"), Math.tan(fovRad * 0.5))
-    gl.uniform1f(gl.getUniformLocation(this.skyProg, "uAspect"), aspect)
-    gl.uniform3f(gl.getUniformLocation(this.skyProg, "uSunDir"), sunDir[0], sunDir[1], sunDir[2])
-    gl.uniform1f(gl.getUniformLocation(this.skyProg, "uNightMix"), nightMix)
-    gl.uniform1f(gl.getUniformLocation(this.skyProg, "uDarkMode"), this.darkMode ? 1.0 : 0.0)
-    gl.uniform1f(gl.getUniformLocation(this.skyProg, "uStudioMode"), studioF)
-    const locSky = gl.getAttribLocation(this.skyProg, "aQuad")
+    gl.uniform3f(this.skyLocs.uCamFwd, fx, fy, fz)
+    gl.uniform3f(this.skyLocs.uCamRight, rx, ry, rz)
+    gl.uniform3f(this.skyLocs.uCamUp, ux, uy, uz)
+    gl.uniform1f(this.skyLocs.uTanHalfFov, Math.tan(fovRad * 0.5))
+    gl.uniform1f(this.skyLocs.uAspect, aspect)
+    gl.uniform3f(this.skyLocs.uSunDir, sunDir[0], sunDir[1], sunDir[2])
+    gl.uniform1f(this.skyLocs.uNightMix, nightMix)
+    gl.uniform1f(this.skyLocs.uDarkMode, this.darkMode ? 1.0 : 0.0)
+    gl.uniform1f(this.skyLocs.uStudioMode, studioF)
+    const locSky = this.skyAttrQuad
     gl.bindBuffer(gl.ARRAY_BUFFER, this.skyQuadBuf)
     gl.enableVertexAttribArray(locSky)
     gl.vertexAttribPointer(locSky, 2, gl.FLOAT, false, 0, 0)
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4)
 
-    // 4. PBR Architecture, Furniture & Soft Shadows Pass
+    // 4. PBR Architecture, Furniture & Soft Shadows Pass (cached uniforms + frustum culling + front-to-back sort #100)
     gl.enable(gl.DEPTH_TEST)
     gl.depthFunc(gl.LEQUAL)
     gl.depthMask(true)
     gl.useProgram(this.pbrProg)
-    gl.uniformMatrix4fv(gl.getUniformLocation(this.pbrProg, "uMvp"), false, mvp)
-    gl.uniformMatrix4fv(gl.getUniformLocation(this.pbrProg, "uLightMvp"), false, this.cachedLightMvp)
-    gl.uniform3f(gl.getUniformLocation(this.pbrProg, "uCamPos"), eye[0], eye[1], eye[2])
-    gl.uniform3f(gl.getUniformLocation(this.pbrProg, "uSunDir"), sunDir[0], sunDir[1], sunDir[2])
-    gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uNightMix"), nightMix)
-    gl.uniform3f(gl.getUniformLocation(this.pbrProg, "uClipBox"), clipBox[0], clipBox[1], clipBox[2])
-    gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uDarkMode"), this.darkMode ? 1.0 : 0.0)
-    gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uStudioMode"), studioF)
-    gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uClayMode"), this.clayMode ? 1.0 : 0.0)
+    gl.uniformMatrix4fv(this.pbrLocs.uMvp, false, mvp)
+    gl.uniformMatrix4fv(this.pbrLocs.uLightMvp, false, this.cachedLightMvp)
+    gl.uniform3f(this.pbrLocs.uCamPos, eye[0], eye[1], eye[2])
+    gl.uniform3f(this.pbrLocs.uSunDir, sunDir[0], sunDir[1], sunDir[2])
+    gl.uniform1f(this.pbrLocs.uNightMix, nightMix)
+    gl.uniform3f(this.pbrLocs.uClipBox, clipBox[0], clipBox[1], clipBox[2])
+    gl.uniform1f(this.pbrLocs.uDarkMode, this.darkMode ? 1.0 : 0.0)
+    gl.uniform1f(this.pbrLocs.uStudioMode, studioF)
+    gl.uniform1f(this.pbrLocs.uClayMode, this.clayMode ? 1.0 : 0.0)
     gl.uniform1f(
-      gl.getUniformLocation(this.pbrProg, "uCeilingMode"),
+      this.pbrLocs.uCeilingMode,
       this.ceilingStyle === "wood" ? 1.0 : this.ceilingStyle === "flat" ? 2.0 : 0.0,
     )
     const gableModeNum =
@@ -2556,52 +2721,61 @@ export class OrthoViewer3D {
       : this.gableStyle === "wood" ? 3.0
       : this.gableStyle === "stone" ? 4.0
       : 0.0
-    gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uGableStyle"), gableModeNum)
-    gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uTime"), (performance.now() * 0.001) % 628.0)
+    gl.uniform1f(this.pbrLocs.uGableStyle, gableModeNum)
+    gl.uniform1f(this.pbrLocs.uTime, (performance.now() * 0.001) % 628.0)
+    gl.uniform1f(this.pbrLocs.uFastMotion, fastMotion ? 1.0 : 0.0)
 
     if (this.shadowTex) {
       gl.activeTexture(gl.TEXTURE0)
       gl.bindTexture(gl.TEXTURE_2D, this.shadowTex)
-      gl.uniform1i(gl.getUniformLocation(this.pbrProg, "uShadowMap"), 0)
-      gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uShadowEnabled"), 1.0)
+      gl.uniform1i(this.pbrLocs.uShadowMap, 0)
+      gl.uniform1f(this.pbrLocs.uShadowEnabled, 1.0)
     } else {
-      gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uShadowEnabled"), 0.0)
+      gl.uniform1f(this.pbrLocs.uShadowEnabled, 0.0)
     }
 
-    // Upload MEP interior point lights (active softly at dusk, glowing brightly at night!)
+    // Upload MEP interior point lights (reusing pre-allocated flatLights buffer #100)
     const lightBoost = this.sunHour >= 16.5 ? Math.min(1.0, (this.sunHour - 16.0) / 2.2) : 0.08
-    const flatLights = new Float32Array(36)
     const pCount = Math.min(12, this.pointLights.length)
     for (let i = 0; i < pCount; i++) {
-      flatLights[i * 3] = this.pointLights[i].x
-      flatLights[i * 3 + 1] = this.pointLights[i].y
-      flatLights[i * 3 + 2] = this.pointLights[i].z
+      this.flatLights[i * 3] = this.pointLights[i].x
+      this.flatLights[i * 3 + 1] = this.pointLights[i].y
+      this.flatLights[i * 3 + 2] = this.pointLights[i].z
     }
-    gl.uniform3fv(gl.getUniformLocation(this.pbrProg, "uPointLights"), flatLights)
-    gl.uniform1i(gl.getUniformLocation(this.pbrProg, "uPointLightCount"), pCount)
-    gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uLightBoost"), lightBoost)
+    gl.uniform3fv(this.pbrLocs.uPointLights, this.flatLights)
+    gl.uniform1i(this.pbrLocs.uPointLightCount, pCount)
+    gl.uniform1f(this.pbrLocs.uLightBoost, lightBoost)
     const lampTint: [number, number, number] =
       this.lampKelvin === 6000 ? [0.84, 0.93, 1.0]
       : this.lampKelvin === 4000 ? [1.0, 0.93, 0.84]
       : [1.0, 0.74, 0.42]
-    gl.uniform3f(gl.getUniformLocation(this.pbrProg, "uLampTint"), lampTint[0], lampTint[1], lampTint[2])
+    gl.uniform3f(this.pbrLocs.uLampTint, lampTint[0], lampTint[1], lampTint[2])
 
-    const locPos = gl.getAttribLocation(this.pbrProg, "aPos")
-    const locNorm = gl.getAttribLocation(this.pbrProg, "aNorm")
-    const uModel = gl.getUniformLocation(this.pbrProg, "uModel")
-    const uNormalMat = gl.getUniformLocation(this.pbrProg, "uNormalMat")
-    const uColor = gl.getUniformLocation(this.pbrProg, "uColor")
-    const uMetal = gl.getUniformLocation(this.pbrProg, "uMetallic")
-    const uRough = gl.getUniformLocation(this.pbrProg, "uRoughness")
-    const uMatId = gl.getUniformLocation(this.pbrProg, "uMatId")
+    const locPos = this.pbrAttribs.aPos
+    const locNorm = this.pbrAttribs.aNorm
+    const uModel = this.pbrLocs.uModel
+    const uNormalMat = this.pbrLocs.uNormalMat
+    const uColor = this.pbrLocs.uColor
+    const uMetal = this.pbrLocs.uMetallic
+    const uRough = this.pbrLocs.uRoughness
+    const uMatId = this.pbrLocs.uMatId
 
-    const idMat4 = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
-    const idMat3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1])
+    const idMat4 = this.idMat4
+    const idMat3 = this.idMat3
     gl.uniformMatrix4fv(uModel, false, idMat4)
     gl.uniformMatrix3fv(uNormalMat, false, idMat3)
 
-    // Extended studio/ground horizon plane (matId = 99; translucent grid reference in X-Ray so subterranean footings are visible!)
-    if (!this.xrayMode) {
+    // Check if Walk camera is strictly inside the building shell (allows culling distant lawn/trees in fast motion #100)
+    const [hMinX, hMaxX, _hMinY, hMaxY, hMinZ, hMaxZ] = this.houseBounds
+    const walkStrictlyInside =
+      this.mode === "walk" &&
+      fastMotion &&
+      eye[0] > hMinX + 0.35 && eye[0] < hMaxX - 0.35 &&
+      eye[2] > hMinZ + 0.35 && eye[2] < hMaxZ - 0.35 &&
+      eye[1] > 0.2 && eye[1] < hMaxY - 0.2
+
+    // Extended studio/ground horizon plane (matId = 99; skipped in X-Ray or closed interior fast walk)
+    if (!this.xrayMode && !walkStrictlyInside) {
       gl.uniform4f(uColor, 0.72, 0.73, 0.70, 1.0)
       gl.uniform1f(uMetal, 0.0)
       gl.uniform1f(uRough, 0.95)
@@ -2617,7 +2791,7 @@ export class OrthoViewer3D {
     }
 
     const drawPrim = (p: GlbPrim) => {
-      if (this.envPreset === "studio" && p.isEnvContext) return
+      if ((this.envPreset === "studio" || walkStrictlyInside) && p.isEnvContext) return
       if (p.isRoof && (!this.showRoof || this.cutawayLevel > 0 || effClipY < this.maxY - 0.1)) return
       const col = (p.matIndex === 6 && this.frameColor)
         ? [this.frameColor[0], this.frameColor[1], this.frameColor[2], p.color[3]]
@@ -2641,30 +2815,51 @@ export class OrthoViewer3D {
       gl.drawElements(gl.TRIANGLES, p.idxCount, p.idxType, 0)
     }
 
+    // Frustum-cull & front-to-back sort all 1:1 Blender Assets once per frame (massive Early-Z win in Walk View #100!)
+    const allInsts = this.ghostAsset ? [...this.assetInstances, this.ghostAsset] : this.assetInstances
+    const visibleAssets: { inst: AssetInstance3D; prims: GlbPrim[]; ix: number; iy: number; iz: number; ir: number; d2: number }[] = []
+    for (const inst of allInsts) {
+      const aPrims = this.assetCache.get(inst.assetId)
+      if (!aPrims || aPrims.length === 0) continue
+      const ov = this.dragOverrides.get(inst.fixtureId)
+      const ix = ov ? ov.x_m : inst.x_m
+      const iy = ov ? ov.y_m : inst.y_m
+      const iz = ov ? ov.z_m : inst.z_m
+      const ir = ov ? ov.rot_rad : inst.rot_rad
+      const b = this.assetBounds.get(inst.assetId)
+      const maxS = Math.max(inst.sx, inst.sy, inst.sz)
+      const scx = b ? ix + b.cx * maxS : ix
+      const scy = b ? iy + b.cy * inst.sy : iy + 0.6
+      const scz = b ? iz + b.cz * maxS : iz
+      const sr = (b ? b.r : 1.6) * maxS + 0.35
+      if (!this.sphereInFrustum(scx, scy, scz, sr)) continue
+      const ddx = scx - eye[0], ddy = scy - eye[1], ddz = scz - eye[2]
+      visibleAssets.push({ inst, prims: aPrims, ix, iy, iz, ir, d2: ddx * ddx + ddy * ddy + ddz * ddz })
+    }
+    // Sort closest-first so GPU Early-Z rejects pixels hidden behind foreground furniture!
+    visibleAssets.sort((a, b) => a.d2 - b.d2)
+    this.lastPerfStats.totalAssets = allInsts.length
+    this.lastPerfStats.visibleAssets = visibleAssets.length
+
     const drawAssets = (transparentPass: boolean) => {
-      const allInsts = this.ghostAsset ? [...this.assetInstances, this.ghostAsset] : this.assetInstances
-      for (const inst of allInsts) {
-        const aPrims = this.assetCache.get(inst.assetId)
-        if (!aPrims || aPrims.length === 0) continue
-        const ov = this.dragOverrides.get(inst.fixtureId)
-        const ix = ov ? ov.x_m : inst.x_m
-        const iy = ov ? ov.y_m : inst.y_m
-        const iz = ov ? ov.z_m : inst.z_m
-        const ir = ov ? ov.rot_rad : inst.rot_rad
+      const m4 = this.tmpMat4
+      const n3 = this.tmpMat3
+      for (const item of visibleAssets) {
+        const { inst, prims: aPrims, ix, iy, iz, ir } = item
+        let hasAny = false
+        for (let k = 0; k < aPrims.length; k++) {
+          if (aPrims[k].isTransparent === transparentPass) { hasAny = true; break }
+        }
+        if (!hasAny) continue
         const c = Math.cos(ir), s = Math.sin(ir)
-        const m4 = new Float32Array([
-          c * inst.sx, 0, -s * inst.sx, 0,
-          0, inst.sy, 0, 0,
-          s * inst.sz, 0, c * inst.sz, 0,
-          ix, iy, iz, 1,
-        ])
-        // Inverse-transpose upper 3x3 for non-uniform scale normals
+        m4[0] = c * inst.sx; m4[1] = 0; m4[2] = -s * inst.sx; m4[3] = 0
+        m4[4] = 0; m4[5] = inst.sy; m4[6] = 0; m4[7] = 0
+        m4[8] = s * inst.sz; m4[9] = 0; m4[10] = c * inst.sz; m4[11] = 0
+        m4[12] = ix; m4[13] = iy; m4[14] = iz; m4[15] = 1
         const isx = 1.0 / (inst.sx || 1), isy = 1.0 / (inst.sy || 1), isz = 1.0 / (inst.sz || 1)
-        const n3 = new Float32Array([
-          c * isx, 0, -s * isx,
-          0, isy, 0,
-          s * isz, 0, c * isz,
-        ])
+        n3[0] = c * isx; n3[1] = 0; n3[2] = -s * isx
+        n3[3] = 0; n3[4] = isy; n3[5] = 0
+        n3[6] = s * isz; n3[7] = 0; n3[8] = c * isz
         gl.uniformMatrix4fv(uModel, false, m4)
         gl.uniformMatrix3fv(uNormalMat, false, n3)
         for (const p of aPrims) {
@@ -2834,7 +3029,7 @@ export class OrthoViewer3D {
     gl.depthMask(true)
     gl.disable(gl.BLEND)
 
-    // 5. Enscape-Lite Post-Processing Pass (Screen-Space Cavity AO + Warm Night Bloom + Vignette)
+    // 5. Enscape-Lite Post-Processing Pass (cached uniforms, skipped cleanly during fast Walk motion #100)
     if (usePost && this.postProg && this.sceneTex) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null)
       gl.viewport(0, 0, w, h)
@@ -2844,11 +3039,11 @@ export class OrthoViewer3D {
       gl.useProgram(this.postProg)
       gl.activeTexture(gl.TEXTURE0)
       gl.bindTexture(gl.TEXTURE_2D, this.sceneTex)
-      gl.uniform1i(gl.getUniformLocation(this.postProg, "uSceneTex"), 0)
-      gl.uniform2f(gl.getUniformLocation(this.postProg, "uTexel"), 1.0 / w, 1.0 / h)
-      gl.uniform1f(gl.getUniformLocation(this.postProg, "uNightMix"), nightMix)
-      gl.uniform1f(gl.getUniformLocation(this.postProg, "uFxEnabled"), this.fxEnabled ? 1.0 : 0.0)
-      const locPost = gl.getAttribLocation(this.postProg, "aQuad")
+      gl.uniform1i(this.postLocs.uSceneTex, 0)
+      gl.uniform2f(this.postLocs.uTexel, 1.0 / w, 1.0 / h)
+      gl.uniform1f(this.postLocs.uNightMix, nightMix)
+      gl.uniform1f(this.postLocs.uFxEnabled, this.fxEnabled ? 1.0 : 0.0)
+      const locPost = this.postAttrQuad
       gl.bindBuffer(gl.ARRAY_BUFFER, this.skyQuadBuf)
       gl.enableVertexAttribArray(locPost)
       gl.vertexAttribPointer(locPost, 2, gl.FLOAT, false, 0, 0)

@@ -667,14 +667,14 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 ## Roadmap Fase 30 (3D Walk 60 FPS Optimization, Geometri Lanjutan, Walkthrough Pro & DED 100%)
 
 ### #100 - Milestone 30.1: Optimasi Performa 3D Walk View & Interior 60 FPS (`web/viewer3d.ts`)
-- **Status:** Planned
+- **Status:** Done
 - **Area:** `web/viewer3d.ts`, `web/app.ts`
 - **Target:**
-  - [ ] **Frame Coalescing (`requestAnimationFrame`):** Ganti panggilan sinkron `this.render()` pada `mousemove` / `wheel` menjadi `scheduleRender()` berbasis `rAF` agar pergerakan mouse/touchpad tidak menumpuk antrean GPU.
-  - [ ] **Frustum Culling & Front-to-Back Asset Sorting:** Hitung *bounding sphere* tiap aset 1:1 GLB; lewati aset di belakang/luar frustum kamera (0 draw call) dan urutkan sisanya dari depan ke belakang agar hardware Early-Z GPU membuang overdraw interior.
-  - [ ] **Pre-Cache Uniform/Attrib Locations & Zero Per-Frame Allocation:** Cache seluruh `gl.getUniformLocation` / `gl.getAttribLocation` sekali saat inisialisasi WebGL dan pakai ulang 1 buffer `Float32Array` untuk transform matriks aset (menghilangkan GC micro-stutter).
-  - [ ] **Adaptive Dynamic Resolution Scaling + Fast Motion Pass:** Saat bergerak (`WASD` / drag putar kamera di `Walk` atau orbit cepat), turunkan resolusi render adaptif ke `0.72x`–`0.78x` + shadow PCF 1-tap/4-tap & tunda 32-tap post-process SSAO/Bloom sementara, lalu pulihkan ke resolusi penuh tajam (`1.0x` + SSAO/Bloom penuh) dalam `120ms` saat kamera berhenti.
-  - [ ] **Pemilih Profil Grafis 3D (`Tinggi` / `Seimbang` / `Cepat 60 FPS`)** di menu `Studio 3D` + culling cerdas objek lingkungan luar (`isEnvContext`) saat kamera berada di dalam bangunan tertutup.
+  - [x] **Frame Coalescing (`requestAnimationFrame`):** Ganti panggilan sinkron `this.render()` pada `mousemove` / `wheel` menjadi `scheduleRender()` berbasis `rAF` agar pergerakan mouse/touchpad tidak menumpuk antrean GPU.
+  - [x] **Frustum Culling & Front-to-Back Asset Sorting:** Hitung *bounding sphere* tiap aset 1:1 GLB; lewati aset di belakang/luar frustum kamera (0 draw call) dan urutkan sisanya dari depan ke belakang agar hardware Early-Z GPU membuang overdraw interior.
+  - [x] **Pre-Cache Uniform/Attrib Locations & Zero Per-Frame Allocation:** Cache seluruh `gl.getUniformLocation` / `gl.getAttribLocation` sekali saat inisialisasi WebGL dan pakai ulang 1 buffer `Float32Array` untuk transform matriks aset (menghilangkan GC micro-stutter).
+  - [x] **Adaptive Dynamic Resolution Scaling + Fast Motion Pass:** Saat bergerak (`WASD` / drag putar kamera di `Walk` atau orbit cepat), turunkan resolusi render adaptif ke `0.76x` + shadow PCF 1-tap & tunda 32-tap post-process SSAO/Bloom sementara, lalu pulihkan ke resolusi penuh tajam (`1.0x` + SSAO/Bloom penuh) dalam `130ms` saat kamera berhenti.
+  - [x] **Pemilih Profil Grafis 3D (`Tinggi` / `Seimbang 60 FPS` / `Cepat`)** di menu `Studio 3D` + culling cerdas objek lingkungan luar (`isEnvContext`) saat kamera berada di dalam bangunan tertutup.
 
 ### #101 - Milestone 30.2: Kavling Poligon Tak Beraturan & Kontur Tanah Miring (*Site & Terrain Engine*)
 - **Status:** Planned
