@@ -80,6 +80,17 @@ pub enum EditCmd {
         label: str
     }
     DeleteCustomSolid { solid_id: u64 }
+    SaveCameraBookmark {
+        name: str
+        mode: str
+        yaw_mrad: i64
+        pitch_mrad: i64
+        dist_mm: i64
+        tx_mm: i64
+        ty_mm: i64
+        tz_mm: i64
+    }
+    DeleteCameraBookmark { bookmark_id: u64 }
     SetSectionCuts { cut_y_mm: i64, cut_x_mm: i64 }
     PlaceRoomModule { origin: PtMm, module: str }
     MoveWall { wall_id: u64, dx: i64, dy: i64 }

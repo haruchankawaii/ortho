@@ -440,6 +440,20 @@ pub struct FloorLayer {
     pub mep_runs: Vec<MepRun> = []
 }
 
+/// Saved 3D camera viewpoint persisted inside `.ortho.json` for Presentation & Showcase (#081).
+@derive(Eq, Show, std.Json)
+pub struct CameraBookmark {
+    pub id: u64
+    pub name: str
+    pub mode: str
+    pub yaw_mrad: i64
+    pub pitch_mrad: i64
+    pub dist_mm: i64
+    pub tx_mm: i64
+    pub ty_mm: i64
+    pub tz_mm: i64
+}
+
 /// Complete serializable Ortho floor-plan document (`.ortho.json`).
 @derive(Eq, Show, std.Json)
 pub struct PlanDoc {
@@ -487,6 +501,7 @@ pub struct PlanDoc {
     pub mep_nodes: Vec<MepNode> = []
     pub mep_runs: Vec<MepRun> = []
     pub floors: Vec<FloorLayer> = []
+    pub camera_bookmarks: Vec<CameraBookmark> = []
 }
 
 pub fn PlanDoc.empty(title: str, lot_w_mm: i64, lot_d_mm: i64) -> PlanDoc {

@@ -1077,6 +1077,50 @@ pub fn apply_command(
             doc.rev += 1
             "Objek custom 3D #${solid_id} dihapus"
         }
+        .SaveCameraBookmark { name, mode, yaw_mrad, pitch_mrad, dist_mm, tx_mm, ty_mm, tz_mm } => {
+            let id = doc.alloc_id()
+            let clean_name = if name.is_empty() { "Sudut Kamera #${doc.camera_bookmarks.len() + 1}" } else { name.clone() }
+            let clean_mode = if mode == "walk" { "walk" } else { "orbit" }
+            if doc.camera_bookmarks.len() >= 6 {
+                let kept: Vec<ortho_core.CameraBookmark> = []
+                for bi in 1..doc.camera_bookmarks.len() {
+                    kept.push(doc.camera_bookmarks[bi].clone())
+                }
+                doc.camera_bookmarks = move kept
+            }
+            doc.camera_bookmarks.push(ortho_core.CameraBookmark {
+                id
+                name: clean_name.clone()
+                mode: clean_mode
+                yaw_mrad
+                pitch_mrad
+                dist_mm: std.num.max<i64>(500, dist_mm)
+                tx_mm
+                ty_mm
+                tz_mm
+            })
+            doc.rev += 1
+            "Sudut kamera '${clean_name}' disimpan ke proyek (${doc.camera_bookmarks.len()}/6)"
+        }
+        .DeleteCameraBookmark { bookmark_id } => {
+            let found = false
+            let kept: Vec<ortho_core.CameraBookmark> = []
+            let lbl = ""
+            for bm in doc.camera_bookmarks {
+                if bm.id == bookmark_id {
+                    found = true
+                    lbl = bm.name.clone()
+                } else {
+                    kept.push(bm.clone())
+                }
+            }
+            if !found {
+                fail .NotFound { what: "camera_bookmark", id: bookmark_id }
+            }
+            doc.camera_bookmarks = move kept
+            doc.rev += 1
+            "Bookmark kamera '${lbl}' dihapus"
+        }
         .SetSectionCuts { cut_y_mm, cut_x_mm } => {
             if cut_y_mm >= 0 { doc.section_cut_y_mm = cut_y_mm }
             if cut_x_mm >= 0 { doc.section_cut_x_mm = cut_x_mm }

@@ -261,6 +261,9 @@ function updatePresentHud(stopLabel?: string) {
       ...rooms.map(rm =>
         `<button type="button" class="present-btn mono ${active3DCamPreset === `room:${rm.id}` ? "active" : ""}" data-pcam="room:${rm.id}">${rm.name}</button>`
       ),
+      ...(doc.camera_bookmarks || []).map(bm =>
+        `<button type="button" class="present-btn mono ${active3DCamPreset === `bmk:${bm.id}` ? "active" : ""}" data-pcam="bmk:${bm.id}">${bm.name}</button>`
+      ),
     ].join("")
 
     camStrip.querySelectorAll<HTMLButtonElement>("[data-pcam]").forEach(btn => {
@@ -275,6 +278,13 @@ function updatePresentHud(stopLabel?: string) {
           if (rm) {
             focusRoomCamera3D(rm)
             updatePresentHud(`Interior: ${rm.name}`)
+          }
+        } else if (key.startsWith("bmk:")) {
+          const bid = Number(key.slice(4))
+          const bm = (doc.camera_bookmarks || []).find(b => b.id === bid)
+          if (bm) {
+            applyCameraBookmark3D(bm)
+            updatePresentHud(`Bookmark: ${bm.name}`)
           }
         } else {
           viewer3d.setCameraPreset(key as any)
@@ -952,6 +962,47 @@ let selectedRoomId: number | null = null
 let selectedCustomSolidId: number | null = null
 let draggingCustomSolidId: number | null = null
 let placingCustomSolidMode = false
+let measure3DMode = false
+let measure3DPtA: [number, number, number] | null = null
+let measure3DPtB: [number, number, number] | null = null
+
+function applyCameraBookmark3D(bm: { mode: string; yaw_mrad: number; pitch_mrad: number; dist_mm: number; tx_mm: number; ty_mm: number; tz_mm: number }) {
+  if (!viewer3d) return
+  viewer3d.setCameraState({
+    mode: bm.mode === "walk" ? "walk" : "orbit",
+    yaw: bm.yaw_mrad * 0.001,
+    pitch: bm.pitch_mrad * 0.001,
+    dist: bm.dist_mm * 0.001,
+    target: [bm.tx_mm * 0.001, bm.ty_mm * 0.001, bm.tz_mm * 0.001],
+  })
+}
+
+function saveCurrentCameraBookmark3D(customName = "") {
+  if (!viewer3d || readOnlyShareMode) {
+    setFeedback("Tidak dapat menyimpan bookmark kamera pada mode Read-Only.", true)
+    return
+  }
+  const st = viewer3d.getCameraState()
+  const isWalk = st.mode === "walk"
+  const pos = isWalk ? st.walkPos : st.target
+  const yaw = isWalk ? st.walkYaw : st.yaw
+  const pitch = isWalk ? st.walkPitch : st.pitch
+  const name = customName.trim() || `Sudut ${(doc.camera_bookmarks?.length || 0) + 1} (${isWalk ? "Walk" : "Orbit"})`
+  if (runCmd({
+    SaveCameraBookmark: {
+      name,
+      mode: st.mode,
+      yaw_mrad: Math.round(yaw * 1000),
+      pitch_mrad: Math.round(pitch * 1000),
+      dist_mm: Math.round(st.dist * 1000),
+      tx_mm: Math.round(pos[0] * 1000),
+      ty_mm: Math.round(pos[1] * 1000),
+      tz_mm: Math.round(pos[2] * 1000),
+    },
+  })) {
+    renderToolOptions()
+  }
+}
 
 const CUSTOM_SOLID_TEMPLATES: Record<string, { label: string; kind: CustomSolidKind; mat: string; w: number; d: number; h: number; z: number; rot: number }> = {
   canopy: { label: "Kanopi Beton Custom", kind: "Box", mat: "concrete", w: 220, d: 90, h: 16, z: 240, rot: 0 },
@@ -2001,6 +2052,37 @@ function handlePick3DRay(origin: [number, number, number], dir: [number, number,
     }
   }
 
+  // Interactive 3D Laser Measure Tool (#081): click point A -> click point B anywhere in 3D!
+  if (measure3DMode) {
+    let t = bestT
+    if (!Number.isFinite(t) && Math.abs(dy) > 1e-4) {
+      const floorY = (doc.floor_elevation_mm || 0) * 0.001
+      const ft = (floorY - oy) / dy
+      if (ft > 0.05 && ft < 140) t = ft
+    }
+    if (!Number.isFinite(t)) {
+      setFeedback("UKUR 3D: Klik permukaan dinding, lantai, atap, atau furnitur untuk menentukan titik.", true)
+      return
+    }
+    const hitPt: [number, number, number] = [ox + dx * t, oy + dy * t, oz + dz * t]
+    if (!measure3DPtA || measure3DPtB) {
+      measure3DPtA = hitPt
+      measure3DPtB = null
+      viewer3d?.setMeasureLine3D(measure3DPtA, null)
+      setFeedback(`UKUR 3D Titik A: (${hitPt[0].toFixed(2)}m, ${(-hitPt[2]).toFixed(2)}m, Z=${hitPt[1].toFixed(2)}m). Klik titik B...`)
+    } else {
+      measure3DPtB = hitPt
+      viewer3d?.setMeasureLine3D(measure3DPtA, measure3DPtB)
+      const dxM = measure3DPtB[0] - measure3DPtA[0]
+      const dyM = measure3DPtB[1] - measure3DPtA[1]
+      const dzM = measure3DPtB[2] - measure3DPtA[2]
+      const dist3d = Math.hypot(dxM, dyM, dzM)
+      const distHoriz = Math.hypot(dxM, dzM)
+      setFeedback(`HASIL UKUR 3D: Jarak ${dist3d.toFixed(2)} m (${Math.round(dist3d * 100)} cm) · Datar ${distHoriz.toFixed(2)} m · Beda Tinggi ΔZ ${Math.abs(dyM).toFixed(2)} m (Esc tutup).`)
+    }
+    return
+  }
+
   picked3DTarget = bestHit
   sync3DSelectedOverlay()
   render3DMatBar()
@@ -3038,10 +3120,15 @@ function renderToolOptions() {
       .filter(r => r.floor_sku !== "floor_void" && r.area_mm2 >= 1_500_000)
       .map(r => `<option value="room:${r.id}" ${active3DCamPreset === `room:${r.id}` ? "selected" : ""}>Ruang: ${r.name}</option>`)
       .join("")
+    const bmkOpts = (doc.camera_bookmarks || [])
+      .map(bm => `<option value="bmk:${bm.id}" ${active3DCamPreset === `bmk:${bm.id}` ? "selected" : ""}>★ ${bm.name}</option>`)
+      .join("")
     const hasPool = doc.fixtures.some(f => f.kind === "SwimmingPool")
-    hint.textContent = v3 ? `${v3.getStatusText()} · Klik dinding/aset edit langsung` : "3D PBR: drag orbit 360 derajat"
+    hint.textContent = measure3DMode
+      ? "MODE UKUR LASER 3D: klik 2 titik di dinding/lantai/plafon/furnitur untuk mengukur jarak & tinggi (Esc batal)"
+      : (v3 ? `${v3.getStatusText()} · Klik dinding/aset edit langsung` : "3D PBR: drag orbit 360 derajat")
     extra.innerHTML = `
-      <select id="v3d-cam-preset" title="Kamera eksterior &amp; kamera interior otomatis per ruang">
+      <select id="v3d-cam-preset" title="Kamera eksterior, ruang interior, dan bookmark proyek tersimpan">
         <optgroup label="Eksterior &amp; Umum">
           <option value="exterior" ${active3DCamPreset === "exterior" ? "selected" : ""}>Fasad Hero</option>
           <option value="angle34" ${active3DCamPreset === "angle34" ? "selected" : ""}>Sudut 3/4</option>
@@ -3050,9 +3137,11 @@ function renderToolOptions() {
           <option value="living" ${active3DCamPreset === "living" ? "selected" : ""}>Interior Walk</option>
           ${hasPool ? `<option value="pool" ${active3DCamPreset === "pool" ? "selected" : ""}>Area Kolam Renang</option>` : ""}
         </optgroup>
+        ${bmkOpts ? `<optgroup label="Bookmark Kamera Proyek">${bmkOpts}</optgroup>` : ""}
         ${roomCamOpts ? `<optgroup label="Kamera Interior Ruang (1-Klik)">${roomCamOpts}</optgroup>` : ""}
       </select>
       <button id="btn-3d-walk" type="button" class="${isWalk ? "btn-vermilion" : "btn-outline"} mono">${isWalk ? "Orbit" : "Walk"}</button>
+      <button id="btn-3d-measure" type="button" class="${measure3DMode ? "btn-vermilion" : "btn-outline"} mono" title="Alat Ukur Laser 3D: klik 2 titik di ruang 3D untuk mengukur jarak &amp; beda tinggi">Ukur 3D</button>
       <button id="btn-3d-cut" type="button" class="btn-outline mono" title="Ganti potongan: Atap Penuh, Tanpa Atap, Potong Lt.1">${cutTxt}</button>
       <div class="popover-anchor">
         <button id="btn-3d-studio" type="button" class="btn-outline mono" aria-expanded="false" title="Mode Clay, Section Box 3D, warna kusen &amp; lingkungan">Studio: ${v3?.clayMode ? "Clay" : envTxt}</button>
@@ -3109,6 +3198,14 @@ function renderToolOptions() {
             <input id="v3d-clipx" type="range" min="1.5" max="15.0" step="0.25" value="${Math.min(15, v3?.sectionClipX ?? 15)}" />
           </label>
           <button id="btn-3d-clip-reset" type="button" class="btn-outline full mono" style="margin-top:8px">Reset Section Box</button>
+          <div class="pop-section-lbl mono" style="margin-top:10px">BOOKMARK KAMERA PROYEK (${(doc.camera_bookmarks || []).length}/6)</div>
+          <div style="display:flex;gap:4px;margin-bottom:6px">
+            <input id="v3d-bmk-name" type="text" placeholder="Nama sudut (mis. Fasad Sore)" style="flex:1;min-width:0;font-size:11px;padding:4px 6px" />
+            <button id="btn-3d-save-cam" type="button" class="btn-vermilion mono" style="padding:4px 7px;font-size:10px">+ Simpan</button>
+          </div>
+          ${(doc.camera_bookmarks || []).length > 0 ? `<div class="pop-btn-row" style="margin-bottom:4px">${(doc.camera_bookmarks || []).map(bm =>
+            `<button type="button" class="pop-opt" data-3d-del-bmk="${bm.id}" title="Klik untuk hapus bookmark '${bm.name}'">${bm.name} ×</button>`
+          ).join("")}</div>` : ""}
           <div class="pop-section-lbl mono" style="margin-top:10px">PRESENTASI &amp; KOMPARASI A/B</div>
           <div class="pop-btn-row">
             <button id="btn-3d-snap-a" type="button" class="pop-opt">Simpan A</button>
@@ -3150,6 +3247,13 @@ function renderToolOptions() {
           viewer3d.focusRoomInterior(ex, baseZ + 1.55, ez, lx, baseZ + 1.25, lz)
           setFeedback(`Kamera interior: ${rm.name} (WASD jalan, drag lihat sekeliling).`)
         }
+      } else if (val.startsWith("bmk:")) {
+        const bid = Number(val.slice(4))
+        const bm = (doc.camera_bookmarks || []).find(b => b.id === bid)
+        if (bm) {
+          applyCameraBookmark3D(bm)
+          setFeedback(`Bookmark kamera: ${bm.name}.`)
+        }
       } else if (val === "pool") {
         const pf = doc.fixtures.find(f => f.kind === "SwimmingPool")
         if (pf) {
@@ -3162,6 +3266,36 @@ function renderToolOptions() {
       }
       renderToolOptions()
     }
+    const m3Btn = document.getElementById("btn-3d-measure")
+    if (m3Btn) {
+      m3Btn.onclick = () => {
+        measure3DMode = !measure3DMode
+        if (!measure3DMode) {
+          measure3DPtA = null
+          measure3DPtB = null
+          viewer3d?.setMeasureLine3D(null, null)
+          setFeedback("Alat Ukur Laser 3D ditutup.")
+        } else {
+          picked3DTarget = null
+          render3DMatBar()
+          setFeedback("MODE UKUR 3D AKTIF: Klik titik A lalu titik B di permukaan 3D untuk mengukur jarak & beda tinggi.")
+        }
+        renderToolOptions()
+      }
+    }
+    const saveCamBtn = document.getElementById("btn-3d-save-cam")
+    if (saveCamBtn) {
+      saveCamBtn.onclick = () => {
+        const inp = document.getElementById("v3d-bmk-name") as HTMLInputElement | null
+        saveCurrentCameraBookmark3D(inp?.value || "")
+      }
+    }
+    document.querySelectorAll<HTMLButtonElement>("[data-3d-del-bmk]").forEach(btn => {
+      btn.onclick = () => {
+        const id = Number(btn.dataset["3dDelBmk"])
+        if (runCmd({ DeleteCameraBookmark: { bookmark_id: id } })) renderToolOptions()
+      }
+    })
     document.querySelectorAll<HTMLButtonElement>("[data-3d-theme]").forEach(btn => {
       btn.onclick = () => {
         const theme = btn.dataset["3dTheme"] || "tropis_bali"
@@ -8398,6 +8532,13 @@ function bindEvents() {
         return
       }
       placingCustomSolidMode = false
+      if (measure3DMode) {
+        measure3DMode = false
+        measure3DPtA = null
+        measure3DPtB = null
+        viewer3d?.setMeasureLine3D(null, null)
+        renderToolOptions()
+      }
       const csBtn = document.getElementById("btn-cs-place-mode")
       if (csBtn) csBtn.textContent = "Klik Titik di Kanvas 2D"
       closeDimInlineEditor()

@@ -117,15 +117,15 @@ const POST_FS = `
       float ang = float(i) * 0.78539816;
       vec2 dir = vec2(cos(ang), sin(ang));
 
-      // Tight crevice AO tap (2.0 px)
-      vec3 s1 = texture2D(uSceneTex, vUv + dir * uTexel * 2.0).rgb;
+      // Tight crevice AO tap (1.8 px) for crisp furniture-floor & wall-corner grounding (#081)
+      vec3 s1 = texture2D(uSceneTex, vUv + dir * uTexel * 1.8).rgb;
       float d1 = luma(s1) - cL;
-      occ += clamp(d1 * 1.45, 0.0, 0.35);
+      occ += clamp(d1 * 1.75, 0.0, 0.42);
 
       // Medium architectural corner AO tap (4.5 px)
       vec3 s2 = texture2D(uSceneTex, vUv + dir * uTexel * 4.5).rgb;
       float d2 = luma(s2) - cL;
-      occ += clamp(d2 * 0.95, 0.0, 0.28);
+      occ += clamp(d2 * 1.05, 0.0, 0.30);
 
       // Wide Bloom halo taps (6px & 12px) targeting warm night lamps & crisp sun highlights
       vec3 b1 = texture2D(uSceneTex, vUv + dir * uTexel * 6.5).rgb;
@@ -142,7 +142,7 @@ const POST_FS = `
 
     // Protect bright sky gradient from AO darkening
     float skyMask = smoothstep(0.94, 0.66, vUv.y);
-    float ao = 1.0 - clamp(occ * 0.24 * skyMask, 0.0, 0.32);
+    float ao = 1.0 - clamp(occ * 0.28 * skyMask, 0.0, 0.38);
 
     vec3 outCol = center * ao;
     float bloomGain = mix(0.28, 0.92, uNightMix);
@@ -552,11 +552,11 @@ const PBR_FS = `
       gl_FragColor = vec4(pow(aces(ledCol), vec3(1.0 / 2.2)), 1.0);
       return;
     } else if (mid == 90) {
-      // Curated 1:1 Blender PBR Asset: glTF baseColorFactor is linear RGB + grounded floor contact AO!
+      // Curated 1:1 Blender PBR Asset: glTF baseColorFactor is linear RGB + crisp grounded floor contact AO (#081)!
       albedo = uColor.rgb;
       float micro = vnoise(triUv * 18.0) * 0.04;
       float objFloorY = fract(max(wp.y, 0.0) / 3.2);
-      float contactAo = mix(0.78, 1.0, smoothstep(0.0, 0.055, objFloorY));
+      float contactAo = mix(0.68, 1.0, smoothstep(0.0, 0.075, objFloorY));
       albedo *= (0.98 + micro) * contactAo;
     } else if (mid == 91) {
       // Emissive Blender Asset Material (pendant lamp bulb / vehicle headlights)
@@ -583,14 +583,17 @@ const PBR_FS = `
       metal = 0.0;
     }
 
-    // Physical Architectural Float Glass: luxury smoke-blue interior depth + crisp sky/cloud Fresnel sheen!
+    // Physical Architectural Float Glass: luxury smoke-blue interior depth + golden-hour & sky/cloud Fresnel sheen (#081)!
     if (mid == 3) {
       float ndv = max(dot(N, V), 0.0);
-      float fresnel = 0.14 + 0.82 * pow(1.0 - ndv, 3.2);
+      float fresnel = 0.16 + 0.80 * pow(1.0 - ndv, 3.0);
       vec3 R = reflect(-V, N);
       float skyT = clamp(R.y * 1.4 + 0.32, 0.0, 1.0);
+      float sunElG = clamp(L.y, -0.2, 1.0);
+      float goldG = clamp(1.0 - abs(sunElG - 0.16) * 3.4, 0.0, 1.0) * (1.0 - uNightMix);
+      vec3 horizSky = mix(vec3(0.62, 0.80, 0.96), vec3(0.98, 0.68, 0.42), goldG * 0.72);
       vec3 skyRefl = mix(
-        mix(vec3(0.58, 0.76, 0.94), vec3(0.12, 0.38, 0.82), skyT),
+        mix(horizSky, vec3(0.12, 0.38, 0.82), skyT),
         vec3(0.03, 0.06, 0.13),
         uNightMix
       );
@@ -828,6 +831,7 @@ export class OrthoViewer3D {
   public pointLights: PointLight3D[] = []
   private waterTimer: number | null = null
   private hasWater = false
+  private measureLine3D: { a: [number, number, number]; b: [number, number, number] | null } | null = null
 
   private yaw = 0.44
   private pitch = 0.17
@@ -1042,13 +1046,14 @@ export class OrthoViewer3D {
         const cf = pbr.baseColorFactor ?? [0.85, 0.85, 0.85, 1.0]
         const emissive = mat?.emissiveFactor ?? [0, 0, 0]
         const isEmissive = isAsset && (emissive[0] + emissive[1] + emissive[2] > 0.4)
-        const isGlassAsset = isAsset && (mat?.alphaMode === "BLEND" || cf[3] < 0.96)
-        const matIdx = isAsset ? (isEmissive ? 91 : isGlassAsset ? 3 : 90) : rawMatIdx
+        const isWaterAsset = isAsset && typeof mat?.name === "string" && mat.name.toLowerCase().includes("water")
+        const isGlassAsset = isAsset && !isWaterAsset && (mat?.alphaMode === "BLEND" || cf[3] < 0.96)
+        const matIdx = isAsset ? (isWaterAsset ? 14 : isEmissive ? 91 : isGlassAsset ? 3 : 90) : rawMatIdx
 
         const isLawn = !isAsset && (mat?.name === "Lawn" || mat?.name === "Asphalt" || rawMatIdx === 11 || rawMatIdx === 13)
         const isFoliage = !isAsset && (mat?.name === "Foliage" || rawMatIdx === 12)
         const isEnvContext = isLawn || isFoliage
-        if (!isAsset && (mat?.name === "Water" || rawMatIdx === 14)) this.hasWater = true
+        if ((!isAsset && (mat?.name === "Water" || rawMatIdx === 14)) || isWaterAsset) this.hasWater = true
         const isWallOrRoof = !isAsset && (mat?.name === "Walls" || mat?.name === "Roof" || rawMatIdx === 0 || rawMatIdx === 4)
         if (isWallOrRoof && posAcc.min && posAcc.max) {
           minX = Math.min(minX, posAcc.min[0]); maxX = Math.max(maxX, posAcc.max[0])
@@ -1145,6 +1150,37 @@ export class OrthoViewer3D {
     this.dragOverrides.clear()
     if (fixtureId !== null && pos) {
       this.dragOverrides.set(fixtureId, pos)
+    }
+    this.render()
+  }
+
+  /** Set or clear the 3D Laser Measure beam & endpoint crosshairs (#081). */
+  public setMeasureLine3D(a: [number, number, number] | null, b: [number, number, number] | null = null) {
+    this.measureLine3D = a ? { a, b } : null
+    this.render()
+  }
+
+  /** Restore a persisted CameraBookmark state directly (#081). */
+  public setCameraState(st: {
+    mode: "orbit" | "walk"
+    yaw: number
+    pitch: number
+    dist: number
+    target: [number, number, number]
+  }) {
+    this.stopFlyTour()
+    this.hasCameraInitialized = true
+    if (st.mode === "walk") {
+      this.mode = "walk"
+      this.walkPos = [st.target[0], st.target[1], st.target[2]]
+      this.walkYaw = st.yaw
+      this.walkPitch = Math.max(-1.0, Math.min(1.0, st.pitch))
+    } else {
+      this.mode = "orbit"
+      this.yaw = st.yaw
+      this.pitch = Math.max(0.08, Math.min(1.48, st.pitch))
+      this.dist = Math.max(1.2, Math.min(90, st.dist))
+      this.target = [st.target[0], st.target[1], st.target[2]]
     }
     this.render()
   }
@@ -2136,6 +2172,48 @@ export class OrthoViewer3D {
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(segs), gl.DYNAMIC_DRAW)
         gl.drawArrays(gl.LINES, 0, segs.length / 3)
       }
+    }
+
+    // Pass C2: 3D Laser Measure Beam + Endpoint Crosshairs + Vertical ΔZ Drop Guide (#081)
+    if (this.measureLine3D && this.overlayProg && this.overlayBuf) {
+      gl.useProgram(this.overlayProg)
+      gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uMvp"), false, mvp)
+      const uOvCol = gl.getUniformLocation(this.overlayProg, "uColor")
+      const locOvPos = gl.getAttribLocation(this.overlayProg, "aPos")
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.overlayBuf)
+      gl.enableVertexAttribArray(locOvPos)
+      gl.vertexAttribPointer(locOvPos, 3, gl.FLOAT, false, 0, 0)
+      gl.disable(gl.DEPTH_TEST)
+
+      const addCross = (arr: number[], p: [number, number, number], r: number) => {
+        arr.push(
+          p[0] - r, p[1], p[2], p[0] + r, p[1], p[2],
+          p[0], p[1] - r, p[2], p[0], p[1] + r, p[2],
+          p[0], p[1], p[2] - r, p[0], p[1], p[2] + r,
+        )
+      }
+      const { a, b } = this.measureLine3D
+      const mainSegs: number[] = []
+      addCross(mainSegs, a, 0.14)
+      if (b) {
+        mainSegs.push(a[0], a[1], a[2], b[0], b[1], b[2])
+        addCross(mainSegs, b, 0.14)
+      }
+      gl.uniform4f(uOvCol, 0.92, 0.18, 0.08, 1.0)
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(mainSegs), gl.DYNAMIC_DRAW)
+      gl.drawArrays(gl.LINES, 0, mainSegs.length / 3)
+
+      if (b && Math.abs(b[1] - a[1]) > 0.05) {
+        const elbow: [number, number, number] = [b[0], a[1], b[2]]
+        const guideSegs = [
+          a[0], a[1], a[2], elbow[0], elbow[1], elbow[2],
+          elbow[0], elbow[1], elbow[2], b[0], b[1], b[2],
+        ]
+        gl.uniform4f(uOvCol, 0.12, 0.52, 0.95, 0.92)
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(guideSegs), gl.DYNAMIC_DRAW)
+        gl.drawArrays(gl.LINES, 0, guideSegs.length / 3)
+      }
+      gl.enable(gl.DEPTH_TEST)
     }
 
     gl.depthMask(true)

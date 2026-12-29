@@ -537,10 +537,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Pengatur gaya pagar depan (`wood_slats`, `stone`, `roster`, `none`) & material halaman/carport (`stone`, `paving`, `concrete`, `grass`) 1-klik di Studio 3D (`#v3d-studio-pop`) & tab `Info` + persisten di `PlanDoc` (`EditCmd.SetExteriorStyle`).
 
 ### #081 - Milestone 25.3: 3D Studio Realism v2, Pengukur Laser 3D & Bookmark Kamera Proyek
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Upgrade shader WebGL2 (`web/viewer3d.ts`, tetap 60 FPS offline): Cavity & Contact Ambient Occlusion (AO) sudut dinding/lantai/plafon + efek riak air halus & refleksi langit lebih jernih pada kolam dan kaca.
-  - [ ] Alat **Ukur Laser 3D** (klik 2 titik langsung di ruang 3D) dan **Bookmark Kamera Proyek** (hingga 6 sudut kamera tersimpan di `PlanDoc` / `.ortho.json` dan muncul langsung di Mode Presentasi & Client Showcase `.HTML`).
+  - [x] Upgrade shader WebGL2 (`web/viewer3d.ts`, tetap 60 FPS offline): Cavity & Contact Ambient Occlusion (AO) sudut dinding/lantai/plafon + animasi riak air & refleksi langit otomatis untuk material air pada aset Blender 1:1 (`fish_pond_koi`) serta refleksi golden-hour pada kaca.
+  - [x] Alat **Ukur Laser 3D** (`#btn-3d-measure`, garis laser 3D Vermilion + guide ΔZ biru saat klik 2 titik langsung di ruang 3D) dan **Bookmark Kamera Proyek** (`CameraBookmark`, `SaveCameraBookmark` / `DeleteCameraBookmark`, hingga 6 sudut tersimpan di `.ortho.json` dan tampil di `#v3d-cam-preset` & Mode Presentasi `#present-cam-strip`).
 
 ### #082 - Milestone 25.4: Ekspor Panorama 360 Offline, Pembersihan Warning `blood lint` v0.0.26 & Rilis Ortho v4.6.0
 - **Status:** Planned

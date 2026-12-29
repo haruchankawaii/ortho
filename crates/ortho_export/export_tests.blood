@@ -537,3 +537,31 @@ test "M25.2 Exterior fence/driveway styles and Batch 4 outdoor assets BOQ export
     }
     assert found_koi
 }
+
+test "M25.3 Persistent CameraBookmark saves, caps at 6, round-trips JSON and deletes cleanly" {
+    let doc = ortho_core.preset_tipe45()
+    for i in 0..7i64 {
+        let _ = ortho_geom.apply_command(mut doc, .SaveCameraBookmark {
+            name: "Sudut ${i + 1}"
+            mode: if i == 6 { "walk" } else { "orbit" }
+            yaw_mrad: 620 + i * 100
+            pitch_mrad: 310
+            dist_mm: 12500
+            tx_mm: 3000
+            ty_mm: 1500
+            tz_mm: -5000
+        })?
+    }
+    assert doc.camera_bookmarks.len() == 6
+    assert doc.camera_bookmarks[0].name == "Sudut 2"
+    assert doc.camera_bookmarks[5].mode == "walk"
+
+    let enc = doc.to_json()
+    let dec = ortho_core.PlanDoc.from_json(enc)?
+    assert dec.camera_bookmarks.len() == 6
+    assert dec.camera_bookmarks[5].name == "Sudut 7"
+
+    let del_id = doc.camera_bookmarks[0].id
+    let _ = ortho_geom.apply_command(mut doc, .DeleteCameraBookmark { bookmark_id: del_id })?
+    assert doc.camera_bookmarks.len() == 5
+}

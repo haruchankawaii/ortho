@@ -127,6 +127,18 @@ export interface FloorLayer {
   mep_runs: MepRun[]
 }
 
+export interface CameraBookmark {
+  id: number
+  name: string
+  mode: "orbit" | "walk"
+  yaw_mrad: number
+  pitch_mrad: number
+  dist_mm: number
+  tx_mm: number
+  ty_mm: number
+  tz_mm: number
+}
+
 export interface PlanDoc {
   schema_version: number
   rev: number
@@ -172,6 +184,7 @@ export interface PlanDoc {
   mep_nodes: MepNode[]
   mep_runs: MepRun[]
   floors: FloorLayer[]
+  camera_bookmarks?: CameraBookmark[]
 }
 
 export interface RoomFace {
