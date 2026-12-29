@@ -1,8 +1,23 @@
-# Ortho (Fase 29)
+# Ortho (Fase 30)
 
-Software drafting arsitektur 2D, 2.5D & **3D Studio Pro WebGL2 PBR Watertight Zero-Lag** dengan **Menu Klik Kanan Kontekstual 2D & Multi-Select Align/Distribute**, **Tangga 3D Dinamis 3 Gaya (`concrete` / `floating` / `industrial`) + Railing Miring & Simbol `NAIK` Bernomor**, **Auto-Furnish Pro 1-Klik Berbasis Tema (4 Gaya x 50 Aset 1:1 GLB) + Isi Seluruh Rumah**, **Blueprint Studio Multi-Lantai (`BP-01A`..`BP-01B`) + Rantai Dimensi 3-Lapis + Label Dimensi/Elevasi/Grid-As Live di 3D Blueprint WebGL2**, **Sistem Ikon Swiss *Ortho Drafting Glyphs***, **Dual-Viewport Layar Belah `2D + 3D` Live Sync**, **4 Bukaan Arsitektur Modern Pro**, **Kuas Material 3D & Galeri 4 Sudut HD**, **Paket PBG/IMB 12 Lembar PDF 1.7**, **Excel `.XLSX` 6-Sheet Berumus Hidup**, **Open-BIM `.IFC` Round-Trip**, dan **AI-Native MCP v5.0 (15 Tools)**, dibangun 100% menggunakan bahasa pemrograman **Blood (`v0.0.26`)**.
+Software drafting arsitektur 2D, 2.5D & **3D Studio Pro WebGL2 PBR 60 FPS** dengan **Walk View 60 FPS Optimization Engine (Frustum Culling, Early-Z Front-to-Back, Adaptive DPR & Profil Grafis)**, **Kavling Poligon Tak Beraturan & Kontur Tanah Miring + Talud 3D**, **Dinding Lengkung & Sudut Fillet Radius**, **3D Walkthrough Pro (Mini-Map Radar 2D, Pintu 3D Interaktif 60 FPS & Video Tur Interior `.webm`)**, **Blueprint Studio DED 7 Lembar (`BP-01` sampai `BP-07` 1:20 Rebar Details + True Vector Hidden-Line `BP-02` + Arsiran SNI `BP-03` + Multi-Lantai + Margin Cetak)**, **Menu Klik Kanan Kontekstual 2D & Multi-Select Align/Distribute**, **Tangga 3D Dinamis 3 Gaya**, **Auto-Furnish Pro 4 Tema x 50 Aset 1:1 GLB**, **Paket PBG/IMB 12 Lembar PDF 1.7**, **Excel `.XLSX` 6-Sheet Berumus Hidup**, **Open-BIM `.IFC` Round-Trip**, dan **AI-Native MCP v5.0 (15 Tools)**, dibangun 100% menggunakan bahasa pemrograman **Blood (`v0.0.26`)**.
 
-## Fitur Terbaru (Fase 29: CAD Pro Workflow, Tangga 3D Dinamis, Auto-Furnish Pro & Blueprint Pro)
+## Fitur Terbaru (Fase 30: 3D Walk 60 FPS, Site/Terrain, Dinding Lengkung, Walkthrough Pro & DED 7 Lembar)
+
+- **Optimasi Performa 3D Walk View & Interior 60 FPS (`#100`):**
+  - *Frame coalescing* berbasis `requestAnimationFrame`, **Frustum Culling** per aset 1:1 GLB + pengurutan depan-ke-belakang (*Early-Z*), pre-cache seluruh uniform WebGL (nol alokasi matriks per frame), **Adaptive Dynamic Resolution Scaling** (`0.76x` + 1-tap shadow saat bergerak, kembali 100% tajam + SSAO/Bloom dalam `130ms` saat diam), serta pemilih profil **`Tinggi` / `Seimbang 60 FPS` / `Cepat`** di `Studio 3D`.
+- **Kavling Poligon Tak Beraturan & Kontur Tanah Miring (`#101`):**
+  - Preset bentuk lahan `Persegi`, `Trapesium`, `Ngantong`, dan `Hook` dengan grip sudut **`K1..Kn`** yang bisa digeser langsung di 2D (live PBG KDB/KLB/KDH) + pagar keliling poligon 3D.
+  - Kontur tanah miring (`slope_front_back_mm`) menghasilkan permukaan tanah miring & **Dinding Penahan Tanah (*Retaining Wall / Talud*)** di 3D PBR, garis kontur di Tampak Samping & Potongan B-B, serta item **Talud Batu Kali** otomatis di RAB.
+- **Dinding Lengkung & Sudut Fillet Radius (`#102`):**
+  - Parameter kelengkungan **`arc_bulge_mm`** pada `Wall` (`SetWallArc` & `FilletWallsRadius`: `Siku 0 / R60 / R100`) tersinkron penuh ke panjang busur eksak RAB, poligon 10-segmen mitered (2D, Blueprint, DXF, SVG, PDF), dan ekstrusi lengkung 12-segmen *watertight* di 3D WebGL2.
+- **3D Walkthrough Pro (`#103`):**
+  - **Mini-Map Radar 2D** di sudut kanan-bawah mode `Walk` lengkap dengan posisi kamera, kerucut pandang 56° *real-time*, status pintu buka/tutup, tombol `Buka/Tutup Pintu`, dan klik ruang untuk teleportasi instan.
+  - **Pintu 3D Interaktif 60 FPS** (klik daun pintu atau dekati di mode `Walk` untuk membuka/menutup tanpa rebuild Wasm) + perekam **Video Tur Interior Multi-Ruang (`Video Tur`, `.webm`)**.
+- **Blueprint Studio DED 7 Lembar & Penuntasan Backlog `#091` (`#104`):**
+  - **True Vector Hidden-Line Clipping** pada `BP-02` (garis depan solid tegas vs garis tersembunyi putus-putus halus), **Arsiran Material Potongan Standar SNI** pada `BP-03` (bata ganda 45°, beton bertulang + agregat segitiga, tanah urug), lembar baru **`BP-07 Detail Struktur 1:20`** (*Footplat, Sloof, Kolom K1/KP, Ring Balok & Dak* + BBS SNI live), serta pemilih **Margin Cetak PDF (`10mm / 18mm / 5mm`)**.
+
+## Fitur Fase 29 & Inti Lainnya
 
 - **Menu Klik Kanan Kontekstual 2D & Multi-Select Align/Distribute (`#096`):**
   - Klik kanan singkat di kanvas 2D membuka menu kontekstual **`#ctx-menu-2d`** berikon *Ortho Drafting Glyphs* yang menyesuaikan target di bawah kursor (Dinding, Bukaan, Furnitur/Custom 3D, Ruangan, atau Area Kosong), sementara **klik kanan tahan / klik-tengah scroll / 2 jari touchpad** menggeser kamera 2D mulus tanpa mengganggu menu.
@@ -50,7 +65,7 @@ Software drafting arsitektur 2D, 2.5D & **3D Studio Pro WebGL2 PBR Watertight Ze
 # 1. Jalankan Ortho sebagai Aplikasi Desktop Windows mandiri (klik ganda Ortho.bat)
 .\Ortho.bat
 
-# 2. Build & uji seluruh blood test (68/68)
+# 2. Build & uji seluruh blood test (71/71)
 blood check --all-errors
 blood lint
 blood test

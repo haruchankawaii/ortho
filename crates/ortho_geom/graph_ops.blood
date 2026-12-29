@@ -234,7 +234,7 @@ pub fn apply_command(
             let .Some((a0, a1)) = wall_endpoints(doc, wa) else { fail .NotFound { what: "wall", id: wall_a_id } }
             let .Some((b0, b1)) = wall_endpoints(doc, wb) else { fail .NotFound { what: "wall", id: wall_b_id } }
             let .Some(ix) = line_intersect_infinite(a0, a1, b0, b1) else {
-                fail .InvalidParam { message: "Kedua dinding sejajar — tidak memiliki titik temu" }
+                fail .InvalidParam { message: "Kedua dinding sejajar, tidak memiliki titik temu" }
             }
             let da0 = dist_mm(a0, ix)
             let da1 = dist_mm(a1, ix)

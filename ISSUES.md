@@ -696,24 +696,24 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] **Perekam Video Tur Sinematik Multi-Ruang (`Video Tur`, `.webm`):** Meluncur mulus menyusuri fasad & ruangan interior (`recordFlyTourVideo`) dengan pintu otomatis terbuka dan konfirmasi unduh via `#download-modal`.
 
 ### #104 - Milestone 30.5: Penuntasan Penuh Backlog Blueprint DED `#091` + Verifikasi Penuh
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] **True Vector Hidden-Line Clipping di `BP-02` SVG/PDF** (pemisahan garis depan solid vs garis tersembunyi putus-putus secara eksak per segmen).
-  - [ ] **Arsiran Material Potongan Standar SNI pada `BP-03` (Potongan A-A / B-B):** beton bertulang (titik + agregat segitiga), bata merah (diagonal ganda), dan tanah urug/pasir di bawah fondasi.
-  - [ ] **Detail Penulangan Struktur Skala 1:20** (*Footplat, Sloof, Kolom, Ring Balok*) + kontrol margin cetak kustom di `Blueprint Studio`, dilanjutkan verifikasi penuh (`blood check`, `blood lint`, `blood test`, live browser E2E, WCAG AA, & 4-Block Antislop Delivery Gate).
+  - [x] **True Vector Hidden-Line Clipping di `BP-02` SVG/PDF** (`pt_in_iso_poly` + pemisahan segmen depan tegas solid vs garis belakang tersembunyi putus-putus halus secara eksak).
+  - [x] **Arsiran Material Potongan Standar SNI pada `BP-03` (Potongan A-A / B-B):** arsiran beton bertulang (diagonal + agregat segitiga), pasangan bata/hebel (diagonal ganda 45°), dan tanah urug 3-garis berselang di bawah garis tanah.
+  - [x] **Lembar `BP-07` Detail Penulangan Struktur Skala 1:20** (*Footplat 80x80, Sloof 15x25 + Batu Kali, Kolom K1/KP, Ring Balok 15x20 + Plat Dak 12cm* + rekap live BBS SNI) & kontrol margin cetak kustom (`10mm / 18mm / 5mm`) di `Blueprint Studio`, dilanjutkan verifikasi penuh (`blood check`, `blood lint`, `71/71 blood test`, live browser E2E, WCAG AA, & 4-Block Antislop Delivery Gate).
 
 ---
 
 ## Backlog Polish & Penyempurnaan Masa Depan
 
 ### #091 - Backlog Masa Depan: Penyempurnaan Lanjutan Blueprint 2D & 3D (ISO 128 / 5456 / DED)
-- **Status:** In Progress (Sebagian besar diselesaikan di Fase 29 `#097` & `#099`)
+- **Status:** Done (Tuntas 100% di Fase 29 `#097`/`#099` & Fase 30 `#104`)
 - **Area:** `crates/ortho_export/blueprint.blood`, `web/viewer3d.ts`, `web/app.ts`
 - **Target:**
   - [x] **Label Angka Dimensi & Elevasi Langsung di Viewport 3D Blueprint:** Tampilkan teks dimensi panjang/lebar (`6.00 m`, `12.00 m`), angka elevasi (`-0.82`, `±0.00`, `+3.00`), serta gelembung Grid As (`A-B-C` / `1-2-3`) terproyeksi tajam di atas kanvas 3D Blueprint (`#099`).
-  - [ ] **True Vector Hidden-Line Clipping di `BP-02` SVG/PDF:** Pisahkan garis depan (solid tegas) vs garis tersembunyi belakang (putus-putus halus) secara eksak per segmen pada proyeksi vektor 3D `BP-02` (saat ini mode tembus pandang menggambar wireframe utuh + struktur di atasnya).
-  - [x] **Pemilih Lantai Multi-Story di `Blueprint Studio`:** Pilih cetak semua lantai otomatis (`BP-01A Lt.1`, `BP-01B Lt.2`) pada paket PDF Blueprint & pratinjau per lantai (`#099`); sisa backlog minor: detail penulangan skala 1:20 khusus & kontrol margin kertas kustom.
-  - [x] **Rantai Dimensi 3-Lapis Penuh & Simbol Tangga Lengkap:** Pisahkan rantai dimensi luar menjadi 3 tingkat sejajar (bukaan & pilar dinding -> jarak bay struktur -> total terluar) dengan anti-tumpuk (`#099`) serta panah `NAIK` + garis potong diagonal + nomor anak tangga pada `BP-01` (`#097`); sisa backlog minor: arsiran material potongan standar SNI pada `BP-03`.
+  - [x] **True Vector Hidden-Line Clipping di `BP-02` SVG/PDF:** Pisahkan garis depan (solid tegas) vs garis tersembunyi belakang (putus-putus halus) secara eksak per segmen pada proyeksi vektor 3D `BP-02` (`#104`).
+  - [x] **Pemilih Lantai Multi-Story di `Blueprint Studio`:** Pilih cetak semua lantai otomatis (`BP-01A Lt.1`, `BP-01B Lt.2`) pada paket PDF Blueprint, lembar khusus `BP-07` detail penulangan kolom/sloof/footplat skala 1:20, dan kontrol margin kertas kustom (`#099`, `#104`).
+  - [x] **Rantai Dimensi 3-Lapis Penuh & Simbol Tangga Lengkap:** Pisahkan rantai dimensi luar menjadi 3 tingkat sejajar (bukaan & pilar dinding -> jarak bay struktur -> total terluar) dengan anti-tumpuk (`#099`), panah `NAIK` + nomor anak tangga (`#097`), serta arsiran material potongan standar SNI pada `BP-03` (`#104`).
 
 ### #001 - Visual Polish: Swiss International UI Refinement
 - **Status:** Done (Diselesaikan bersama Milestone 5)

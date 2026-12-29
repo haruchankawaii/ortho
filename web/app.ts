@@ -190,6 +190,7 @@ const BP_SHEET_LABELS: Record<string, string> = {
   structure: "BP-04 Fondasi & Atap",
   mep: "BP-05 Instalasi MEP",
   renovation: "BP-06 Denah Renovasi",
+  details: "BP-07 Detail Struktur 1:20",
 }
 
 function getSelectedBpSheets(): string[] {
@@ -263,8 +264,8 @@ function renderBlueprintModalPreview() {
   const meta = document.getElementById("bp-selected-meta")
   if (meta) {
     meta.textContent = extraFloors > 0
-      ? `${sel.length}/6 jenis (${totalPages} halaman multi-lantai) · 0 perabotan lepas`
-      : `${sel.length}/6 lembar dipilih · 0 perabotan lepas`
+      ? `${sel.length}/7 jenis (${totalPages} halaman multi-lantai) · 0 perabotan lepas`
+      : `${sel.length}/7 lembar dipilih · 0 perabotan lepas`
   }
   const hintEl = document.getElementById("bp-foot-hint")
   if (hintEl) {
@@ -11261,9 +11262,14 @@ function bindEvents() {
       return
     }
     const paper = $<HTMLSelectElement>("bp-paper-select").value === "A3" ? "A3" : "A4"
+    const marginVal = (document.getElementById("bp-margin-select") as HTMLSelectElement | null)?.value || "std"
     const exportDoc = getBpPreviewDoc()
     const includeAllFloors = bpModalFloorScope === "all" && doc.floors.length > 1
-    const sheetsCsv = includeAllFloors ? `${sheets.join(",")},all_floors` : sheets.join(",")
+    const flags: string[] = [...sheets]
+    if (includeAllFloors) flags.push("all_floors")
+    if (marginVal === "wide") flags.push("margin_wide")
+    else if (marginVal === "tight") flags.push("margin_tight")
+    const sheetsCsv = flags.join(",")
     const pdfBytes = engine.exportBlueprintPdf(exportDoc, sheetsCsv, bpModalStyle, paper)
     const totalPages = sheets.length + (includeAllFloors && sheets.includes("plan") ? doc.floors.length - 1 : 0)
     downloadBlob(pdfBytes, `ortho-blueprint-${bpModalStyle}-${paper.toLowerCase()}.pdf`, "application/pdf")
@@ -12254,27 +12260,32 @@ function bindEvents() {
   $("btn-del-fix").onclick = deleteSelectedEntity
 
   $("btn-apply-props").onclick = () => {
+    // Capture ALL form inputs BEFORE the first runCmd() triggers updatePanels()! (#101)
+    const titleVal = $<HTMLInputElement>("prop-title").value.trim() || "Denah Rumah"
+    const clientVal = $<HTMLInputElement>("prop-client").value.trim()
+    const archVal = $<HTMLInputElement>("prop-arch").value.trim()
+    const badgeVal = ($<HTMLInputElement>("prop-studio-badge")?.value || "").trim()
+    const roadSide = ($<HTMLSelectElement>("prop-road-side")?.value || "front")
+    const slopeMm = Math.round((Number($<HTMLInputElement>("prop-lot-slope")?.value) || 0) * 10)
+    const lw = Math.max(2000, Math.round((Number($<HTMLInputElement>("prop-lot-w").value) || 600) * 10))
+    const ld = Math.max(2000, Math.round((Number($<HTMLInputElement>("prop-lot-d").value) || 1200) * 10))
+    const shape = $<HTMLSelectElement>("prop-lot-shape").value
+
     runCmd({
       SetProjectInfo: {
-        title: $<HTMLInputElement>("prop-title").value.trim() || "Denah Rumah",
-        client_name: $<HTMLInputElement>("prop-client").value.trim(),
-        architect_name: $<HTMLInputElement>("prop-arch").value.trim(),
+        title: titleVal,
+        client_name: clientVal,
+        architect_name: archVal,
         scale_denom: doc.scale_denom,
         zone: doc.zone,
       },
     })
-    const badgeVal = ($<HTMLInputElement>("prop-studio-badge")?.value || "").trim()
     if (badgeVal !== (doc.studio_badge || "")) {
       runCmd({ SetStudioBadge: { badge: badgeVal } })
     }
-    const roadSide = ($<HTMLSelectElement>("prop-road-side")?.value || "front")
-    const slopeMm = Math.round((Number($<HTMLInputElement>("prop-lot-slope")?.value) || 0) * 10)
     if (roadSide !== (doc.road_side || "front") || slopeMm !== (doc.slope_front_back_mm || 0)) {
       runCmd({ SetSiteContour: { road_side: roadSide, slope_front_back_mm: slopeMm } })
     }
-    const lw = Math.max(2000, Math.round((Number($<HTMLInputElement>("prop-lot-w").value) || 600) * 10))
-    const ld = Math.max(2000, Math.round((Number($<HTMLInputElement>("prop-lot-d").value) || 1200) * 10))
-    const shape = $<HTMLSelectElement>("prop-lot-shape").value
     if (shape === "trapezoid") {
       runCmd({
         SetLotPolygon: {

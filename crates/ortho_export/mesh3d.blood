@@ -1233,7 +1233,7 @@ priv fn push_fixture_3d(
 }
 
 /// Push an organic smooth-shaded architectural tropical tree (cylindrical trunk + branching limbs +
-/// 5 layered smooth ellipsoidal foliage clusters — zero blocky Minecraft cubes!).
+/// 5 layered smooth ellipsoidal foliage clusters, zero blocky Minecraft cubes!).
 priv fn push_tropical_tree(
     mut m_wood: MeshPart,
     mut m_foliage: MeshPart,
@@ -2027,7 +2027,7 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
             }
         }
 
-        // Architectural Columns: ONLY render freestanding pillars (porch/carport) — embedded practical columns
+        // Architectural Columns: ONLY render freestanding pillars (porch/carport); embedded practical columns
         // stay cleanly plastered inside the walls with zero zebra black stripes!
         for col in d.columns {
             if is_col_in_wall(d, col) { continue }

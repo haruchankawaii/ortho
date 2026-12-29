@@ -410,7 +410,7 @@ pub fn build_elevations(doc: ortho_core.PlanDoc) -> ElevationPack {
     }
 
     // -------------------------------------------------------------------------
-    // 1. FRONT ELEVATION (TAMPAK DEPAN — looking from -Y toward +Y)
+    // 1. FRONT ELEVATION (TAMPAK DEPAN: looking from -Y toward +Y)
     // -------------------------------------------------------------------------
     let f_rects: Vec<ElevRect> = []
     let f_polys: Vec<ElevPoly> = []
@@ -490,7 +490,7 @@ pub fn build_elevations(doc: ortho_core.PlanDoc) -> ElevationPack {
     }
 
     // -------------------------------------------------------------------------
-    // 2. CROSS-SECTION A-A (POTONGAN A-A — slicing horizontally through building center or custom Y)
+    // 2. CROSS-SECTION A-A (POTONGAN A-A: slicing horizontally through building center or custom Y)
     // -------------------------------------------------------------------------
     let cut_y = if doc.section_cut_y_mm > 0 { doc.section_cut_y_mm } else { (g_min_y + g_max_y) / 2 + 250 }
     let s_rects: Vec<ElevRect> = []
@@ -596,7 +596,7 @@ pub fn build_elevations(doc: ortho_core.PlanDoc) -> ElevationPack {
     }
 
     // -------------------------------------------------------------------------
-    // 3. BACK ELEVATION (TAMPAK BELAKANG — looking from +Y toward -Y, X mirrored)
+    // 3. BACK ELEVATION (TAMPAK BELAKANG: looking from +Y toward -Y, X mirrored)
     // -------------------------------------------------------------------------
     let sum_x = g_min_x + g_max_x
     let b_rects: Vec<ElevRect> = []
@@ -662,7 +662,7 @@ pub fn build_elevations(doc: ortho_core.PlanDoc) -> ElevationPack {
     }
 
     // -------------------------------------------------------------------------
-    // 4. LEFT ELEVATION (TAMPAK SAMPING KIRI / BARAT — looking from -X toward +X, Y mirrored)
+    // 4. LEFT ELEVATION (TAMPAK SAMPING KIRI / BARAT: looking from -X toward +X, Y mirrored)
     // -------------------------------------------------------------------------
     let sum_y = g_min_y + g_max_y
     let front_ridge_h = f_peak - top_z
@@ -746,7 +746,7 @@ pub fn build_elevations(doc: ortho_core.PlanDoc) -> ElevationPack {
     }
 
     // -------------------------------------------------------------------------
-    // 5. RIGHT ELEVATION (TAMPAK SAMPING KANAN / TIMUR — looking from +X toward -X)
+    // 5. RIGHT ELEVATION (TAMPAK SAMPING KANAN / TIMUR: looking from +X toward -X)
     // -------------------------------------------------------------------------
     let r_rects: Vec<ElevRect> = []
     let r_polys: Vec<ElevPoly> = []
@@ -823,7 +823,7 @@ pub fn build_elevations(doc: ortho_core.PlanDoc) -> ElevationPack {
     }
 
     // -------------------------------------------------------------------------
-    // 6. CROSS-SECTION B-B (POTONGAN B-B — slicing vertically at X = cut_x or custom X, looking East)
+    // 6. CROSS-SECTION B-B (POTONGAN B-B: slicing vertically at X = cut_x or custom X, looking East)
     // -------------------------------------------------------------------------
     let cut_x = if doc.section_cut_x_mm > 0 { doc.section_cut_x_mm } else { (g_min_x + g_max_x) / 2 + 150 }
     let sb_rects: Vec<ElevRect> = []

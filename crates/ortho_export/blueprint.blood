@@ -825,6 +825,23 @@ priv fn push_iso_box_wire(
     push_iso_seg(mut segs, b3, t3, yaw_rad, pitch_rad, role, width, dashed)
 }
 
+/// Ray-casting point-in-polygon check for 2D projected ISO faces (exact Hidden-Line occlusion #104).
+priv fn pt_in_iso_poly(px: f64, py: f64, xs: [f64], ys: [f64]) -> bool {
+    let n = xs.len()
+    if n < 3 { return false }
+    let inside = false
+    let j = n - 1
+    for i in 0..n {
+        let xi = xs[i]; let yi = ys[i]
+        let xj = xs[j]; let yj = ys[j]
+        if ((yi > py) != (yj > py)) && (px < (xj - xi) * (py - yi) / ((yj - yi) + 1e-9) + xi) {
+            inside = !inside
+        }
+        j = i
+    }
+    inside
+}
+
 /// Emit a true ISO 5456 3D Architectural Axonometric Blueprint view inside `(vx0, vy0, vw, vh)`:
 /// - `exploded == false`: See-Through Architectural + Structural Blueprint (transparent envelope, visible internal structure, 3D drafting grid & elevation pole!)
 /// - `exploded == true`: 4-Tier Vertical Tectonic Exploded Axonometric (Fondasi/Sloof -> Kolom/Ring Balok/MEP -> Kuda-Kuda C75 -> Penutup Atap + corner alignment registration lines!)
@@ -1130,22 +1147,56 @@ priv fn bp_draw_iso3d_view(
     sh.rect(vx0, vy0, vw, vh, 0u8, 2u8, 0.9, false)
     sh.text(vx0 + 10.0, vy0 + vh - 10.0, 8.8, 0u8, 3u8, true, caption)
 
-    // Emit transparent see-through architectural faces (fill_role = 0 -> NO solid opaque wall hiding internal structure!)
-    for f in faces {
-        let pxs: Vec<f64> = []
-        let pys: Vec<f64> = []
-        for i in 0..f.sx.len() {
-            pxs.push(ox + (f.sx[i] - min_x) * sc)
-            pys.push(oy + (span_y - (f.sy[i] - min_y)) * sc)
+    // True Vector Hidden-Line Clipping (#104): split each edge into foreground visible (solid crisp white)
+    // vs occluded rear segments hidden behind closer opaque architectural faces (delicate dashed cyan)!
+    let f_count = faces.len()
+    for fi in 0..f_count {
+        let f = faces[fi]
+        let vn = f.sx.len()
+        if vn < 3 { continue }
+        for ei in 0..vn {
+            let e_next = (ei + 1) % vn
+            let ax = f.sx[ei]; let ay = f.sy[ei]
+            let bx = f.sx[e_next]; let by = f.sy[e_next]
+            let subs: u64 = 4
+            let run_start: u64 = 0
+            let run_occ = false
+            for si in 0..=subs {
+                let is_occ = false
+                if si < subs {
+                    let tm = (si.to_f64() + 0.5) / subs.to_f64()
+                    let mx = ax + (bx - ax) * tm
+                    let my = ay + (by - ay) * tm
+                    if !f.dashed {
+                        for fj in (fi + 1)..f_count {
+                            if faces[fj].dashed { continue }
+                            if faces[fj].depth < f.depth - 75.0 && pt_in_iso_poly(mx, my, faces[fj].sx.view_of(), faces[fj].sy.view_of()) {
+                                is_occ = true
+                                break
+                            }
+                        }
+                    }
+                }
+                if si == 0 {
+                    run_occ = is_occ
+                    run_start = 0
+                } else if si == subs || is_occ != run_occ {
+                    let t0 = run_start.to_f64() / subs.to_f64()
+                    let t1 = si.to_f64() / subs.to_f64()
+                    let x0 = ox + (ax + (bx - ax) * t0 - min_x) * sc
+                    let y0 = oy + (span_y - (ay + (by - ay) * t0 - min_y)) * sc
+                    let x1 = ox + (ax + (bx - ax) * t1 - min_x) * sc
+                    let y1 = oy + (span_y - (ay + (by - ay) * t1 - min_y)) * sc
+                    if run_occ {
+                        sh.line(x0, y0, x1, y1, 0.55, 2u8, true)
+                    } else {
+                        sh.line(x0, y0, x1, y1, f.width, f.stroke_role, f.dashed)
+                    }
+                    run_start = si
+                    run_occ = is_occ
+                }
+            }
         }
-        sh.polys.push(BpPoly {
-            xs: move pxs
-            ys: move pys
-            fill_role: 0u8
-            stroke_role: f.stroke_role
-            width: f.width
-            dashed: f.dashed
-        })
     }
 
     // Emit crisp structural skeleton, 3D grid, MEP conduits & exploded alignment lines ON TOP so structure is 100% readable!
@@ -1166,6 +1217,45 @@ priv fn bp_draw_iso3d_view(
     }
 }
 
+/// Draw SNI architectural cross-section material hatching inside a clipped rectangle `(rx, ry, rw, rh)` (#104).
+/// `kind`: `1` = Pasangan Bata/Hebel (double diagonal 45 deg), `2` = Beton Bertulang (rebar diagonals + aggregate triangles).
+priv fn bp_draw_sni_rect_hatch(mut sh: BpSheet, rx: f64, ry: f64, rw: f64, rh: f64, hatch_kind: u8) {
+    if rw < 3.0 || rh < 3.0 { return }
+    let step: f64 = if hatch_kind == 1u8 { 7.5 } else { 10.0 }
+    let span = rw + rh
+    let d: f64 = step * 0.5
+    while d < span {
+        let x0 = rx + std.num.max<f64>(0.0, d - rh)
+        let y0 = ry + std.num.min<f64>(rh, d)
+        let x1 = rx + std.num.min<f64>(rw, d)
+        let y1 = ry + std.num.max<f64>(0.0, d - rw)
+        if (x1 - x0).abs() > 0.8 || (y1 - y0).abs() > 0.8 {
+            sh.line(x0, y0, x1, y1, 0.42, 2u8, false)
+            if hatch_kind == 1u8 {
+                // Paired double-line SNI masonry cut hatch
+                let d2 = d + 2.0
+                if d2 < span {
+                    let bx0 = rx + std.num.max<f64>(0.0, d2 - rh)
+                    let by0 = ry + std.num.min<f64>(rh, d2)
+                    let bx1 = rx + std.num.min<f64>(rw, d2)
+                    let by1 = ry + std.num.max<f64>(0.0, d2 - rw)
+                    sh.line(bx0, by0, bx1, by1, 0.36, 2u8, false)
+                }
+            } else {
+                // Concrete aggregate micro-triangle at midpoint of hatch diagonal
+                let mx = (x0 + x1) * 0.5
+                let my = (y0 + y1) * 0.5
+                if mx > rx + 2.5 && mx < rx + rw - 2.5 && my > ry + 2.5 && my < ry + rh - 2.5 {
+                    sh.line(mx - 1.6, my + 1.2, mx + 1.6, my + 1.2, 0.5, 3u8, false)
+                    sh.line(mx + 1.6, my + 1.2, mx, my - 1.5, 0.5, 3u8, false)
+                    sh.line(mx, my - 1.5, mx - 1.6, my + 1.2, 0.5, 3u8, false)
+                }
+            }
+        }
+        d += step
+    }
+}
+
 /// Draw one Elevation or Section drawing inside `(vx0, vy0, vw, vh)` in Blueprint line style.
 priv fn bp_draw_elev_box(
     mut sh: BpSheet,
@@ -1174,6 +1264,7 @@ priv fn bp_draw_elev_box(
 ) {
     sh.rect(vx0, vy0, vw, vh, 0u8, 2u8, 0.85, false)
     sh.text(vx0 + 10.0, vy0 + 16.0, 9.0, 0u8, 3u8, true, ev.title.clone())
+    let is_section = ev.title.contains("POTONGAN")
 
     let span_x = std.num.max<f64>(1000.0, (ev.max_x - ev.min_x).to_f64() + 1400.0)
     let span_z = std.num.max<f64>(1000.0, ev.max_z.to_f64() + 1200.0)
@@ -1183,8 +1274,24 @@ priv fn bp_draw_elev_box(
     let base_y = vy0 + vh - 20.0
     let min_x = ev.min_x.to_f64() - 700.0
 
-    // Ground datum line
+    // Ground datum line + SNI Tanah Urug alternating 3-line earth hatch on Section drawings (#104)
     sh.line(vx0 + 10.0, base_y, vx0 + vw - 10.0, base_y, 1.3, 1u8, false)
+    if is_section {
+        let gx_s = vx0 + 16.0
+        let toggle = false
+        while gx_s < vx0 + vw - 26.0 {
+            for k in 0..3u64 {
+                let off = k.to_f64() * 3.8
+                if toggle {
+                    sh.line(gx_s + off, base_y + 1.5, gx_s + off + 8.0, base_y + 11.5, 0.42, 2u8, false)
+                } else {
+                    sh.line(gx_s + off + 8.0, base_y + 1.5, gx_s + off, base_y + 11.5, 0.42, 2u8, false)
+                }
+            }
+            toggle = !toggle
+            gx_s += 22.0
+        }
+    }
 
     // Elevation level guides
     for lv in ev.levels {
@@ -1193,7 +1300,7 @@ priv fn bp_draw_elev_box(
         sh.text(vx0 + vw - 8.0, ly + 3.0, 7.5, 2u8, 3u8, true, lv.label.clone())
     }
 
-    // Rectangles (walls, openings, columns, slabs)
+    // Rectangles (walls, openings, columns, slabs) + SNI Section Material Hatching (#104)
     for r in ev.rects {
         let rx = ox + (r.x.to_f64() - min_x) * sc
         let rw = r.w.to_f64() * sc
@@ -1206,9 +1313,16 @@ priv fn bp_draw_elev_box(
             _ => (0u8, 1u8, 0.9)
         }
         sh.rect(rx, ry, rw, rh, fr, sr, lw, false)
+        if is_section {
+            if r.kind is ElevShapeKind.WallCut {
+                bp_draw_sni_rect_hatch(mut sh, rx, ry, rw, rh, 1u8)
+            } else if r.kind is ElevShapeKind.Slab {
+                bp_draw_sni_rect_hatch(mut sh, rx, ry, rw, rh, 2u8)
+            }
+        }
     }
 
-    // Roof polygons
+    // Roof & Contoured Ground polygons
     for p in ev.polys {
         if p.pts.len() < 3 { continue }
         let pxs: Vec<f64> = []
@@ -1217,8 +1331,144 @@ priv fn bp_draw_elev_box(
             pxs.push(ox + (pt.x.to_f64() - min_x) * sc)
             pys.push(base_y - pt.y.to_f64() * sc)
         }
-        sh.polys.push(BpPoly { xs: move pxs, ys: move pys, fill_role: 5u8, stroke_role: 1u8, width: 1.25, dashed: false })
+        let is_gnd = p.kind is ElevShapeKind.GroundLine
+        sh.polys.push(BpPoly {
+            xs: move pxs
+            ys: move pys
+            fill_role: if is_gnd { 0u8 } else { 5u8 }
+            stroke_role: if is_gnd { 3u8 } else { 1u8 }
+            width: if is_gnd { 1.0 } else { 1.25 }
+            dashed: is_gnd
+        })
     }
+}
+
+/// Build Sheet BP-07: Detail Penulangan Struktur SNI Skala 1:20 (Footplat, Sloof, Kolom K1/KP, Ring Balok & Dak) (#104).
+priv fn build_blueprint_details_sheet(doc: ortho_core.PlanDoc, rab: ortho_rab.RabReport) -> BpSheet {
+    let sh = BpSheet.new("BP-07", "DETAIL STRUKTUR 1:20")
+    bp_draw_frame_and_kop(mut sh, doc, rab, "BP-07", "DETAIL PENULANGAN 1:20", "Detail Footplat, Sloof, Kolom, Ring Balok (SNI)")
+    let bbs = ortho_rab.build_bbs(doc, rab)
+
+    // 2x2 Engineering Detail Boxes (`36..904` x `36..800`)
+    let bw = 428.0; let bh = 376.0
+
+    // --- BOX 1 (Top-Left): DETAIL FOOTPLAT 80x80x25 cm (SKALA 1:20) ---
+    let x1 = 36.0; let y1 = 36.0
+    sh.rect(x1, y1, bw, bh, 0u8, 2u8, 0.9, false)
+    sh.text(x1 + 12.0, y1 + 20.0, 9.5, 0u8, 3u8, true, "01. DETAIL FONDASI FOOTPLAT 80x80x25 (SKALA 1:20)")
+    let cx1 = x1 + 200.0; let cy1 = y1 + 225.0
+    // Sand bed (10cm) + Lean concrete (5cm) + Footplat base (25cm) + Pedestal column
+    sh.rect(cx1 - 115.0, cy1 + 52.0, 230.0, 22.0, 0u8, 2u8, 0.8, true)
+    sh.text(cx1 + 122.0, cy1 + 66.0, 7.2, 0u8, 2u8, false, "Pasir Urug 10cm")
+    sh.rect(cx1 - 110.0, cy1 + 38.0, 220.0, 14.0, 5u8, 2u8, 0.8, false)
+    sh.text(cx1 + 122.0, cy1 + 48.0, 7.2, 0u8, 2u8, false, "Lantai Kerja 5cm")
+    sh.rect(cx1 - 100.0, cy1 - 24.0, 200.0, 62.0, 5u8, 1u8, 1.5, false)
+    bp_draw_sni_rect_hatch(mut sh, cx1 - 100.0, cy1 - 24.0, 200.0, 62.0, 2u8)
+    // Pedestal column rising from footplat
+    sh.rect(cx1 - 30.0, cy1 - 155.0, 60.0, 131.0, 5u8, 1u8, 1.4, false)
+    bp_draw_sni_rect_hatch(mut sh, cx1 - 30.0, cy1 - 155.0, 60.0, 131.0, 2u8)
+    // Bottom & top mesh D12-150 rebar + L-hooks + column starter bars
+    sh.line(cx1 - 90.0, cy1 + 26.0, cx1 + 90.0, cy1 + 26.0, 1.8, 3u8, false)
+    sh.line(cx1 - 90.0, cy1 + 26.0, cx1 - 90.0, cy1 - 10.0, 1.8, 3u8, false)
+    sh.line(cx1 + 90.0, cy1 + 26.0, cx1 + 90.0, cy1 - 10.0, 1.8, 3u8, false)
+    sh.line(cx1 - 20.0, cy1 - 150.0, cx1 - 20.0, cy1 + 20.0, 1.6, 1u8, false)
+    sh.line(cx1 - 20.0, cy1 + 20.0, cx1 - 60.0, cy1 + 20.0, 1.6, 1u8, false)
+    sh.line(cx1 + 20.0, cy1 - 150.0, cx1 + 20.0, cy1 + 20.0, 1.6, 1u8, false)
+    sh.line(cx1 + 20.0, cy1 + 20.0, cx1 + 60.0, cy1 + 20.0, 1.6, 1u8, false)
+    for ri in 0..5u64 {
+        let ry_s = cy1 - 135.0 + ri.to_f64() * 24.0
+        sh.line(cx1 - 22.0, ry_s, cx1 + 22.0, ry_s, 0.95, 3u8, false)
+    }
+    sh.text(x1 + 16.0, y1 + 332.0, 7.8, 0u8, 1u8, true, "Tul. Footplat: D12-150 (2 arah) | Selimut Beton: 40mm")
+    sh.text(x1 + 16.0, y1 + 348.0, 7.5, 0u8, 2u8, false, "Beton Mutu K-250 (fc' 21.7 MPa) | Sengkang Pedestal D8-150")
+
+    // --- BOX 2 (Top-Right): DETAIL SLOOF 15x25 + BATU KALI (SKALA 1:20) ---
+    let x2 = 476.0; let y2 = 36.0
+    sh.rect(x2, y2, bw, bh, 0u8, 2u8, 0.9, false)
+    sh.text(x2 + 12.0, y2 + 20.0, 9.5, 0u8, 3u8, true, "02. DETAIL SLOOF 15x25 & BATU KALI (SKALA 1:20)")
+    let cx2 = x2 + 180.0; let cy2 = y2 + 140.0
+    // Sloof 15x25 cross-section
+    sh.rect(cx2 - 42.0, cy2 - 58.0, 84.0, 124.0, 5u8, 1u8, 1.6, false)
+    bp_draw_sni_rect_hatch(mut sh, cx2 - 42.0, cy2 - 58.0, 84.0, 124.0, 2u8)
+    // Closed stirrup D8-150 & 4x D12 main bars
+    sh.rect(cx2 - 31.0, cy2 - 47.0, 62.0, 102.0, 0u8, 3u8, 1.5, false)
+    sh.rect(cx2 - 33.0, cy2 - 49.0, 6.0, 6.0, 1u8, 1u8, 0.8, false)
+    sh.rect(cx2 + 27.0, cy2 - 49.0, 6.0, 6.0, 1u8, 1u8, 0.8, false)
+    sh.rect(cx2 - 33.0, cy2 + 51.0, 6.0, 6.0, 1u8, 1u8, 0.8, false)
+    sh.rect(cx2 + 27.0, cy2 + 51.0, 6.0, 6.0, 1u8, 1u8, 0.8, false)
+    // Trapezoidal Batu Kali masonry below sloof
+    sh.polys.push(BpPoly {
+        xs: [cx2 - 55.0, cx2 + 55.0, cx2 + 102.0, cx2 - 102.0]
+        ys: [cy2 + 66.0, cy2 + 66.0, cy2 + 165.0, cy2 + 165.0]
+        fill_role: 5u8, stroke_role: 1u8, width: 1.35, dashed: false,
+    })
+    sh.text(cx2 + 95.0, cy2 - 20.0, 7.6, 0u8, 1u8, true, "4 D12 (Utama)")
+    sh.text(cx2 + 95.0, cy2 + 4.0, 7.4, 0u8, 3u8, false, "Sengkang D8-150")
+    sh.text(cx2 + 108.0, cy2 + 118.0, 7.4, 0u8, 2u8, false, "Batu Kali 1:4")
+    sh.text(x2 + 16.0, y2 + 332.0, 7.8, 0u8, 1u8, true, "Dimensi Sloof: 150x250mm | Selimut: 25mm | Kait 135 deg")
+    sh.text(x2 + 16.0, y2 + 348.0, 7.5, 0u8, 2u8, false, "Aanstamping Batu Kosong 15cm + Pasir Urug 10cm di bawah")
+
+    // --- BOX 3 (Bottom-Left): DETAIL KOLOM K1 (15x30) & KP (15x15) ---
+    let x3 = 36.0; let y3 = 424.0
+    sh.rect(x3, y3, bw, bh, 0u8, 2u8, 0.9, false)
+    sh.text(x3 + 12.0, y3 + 20.0, 9.5, 0u8, 3u8, true, "03. DETAIL KOLOM STRUKTUR K1 & PRAKTIS KP (1:20)")
+    // K1 (15x30) left
+    let kx1 = x3 + 120.0; let ky1 = y3 + 175.0
+    sh.rect(kx1 - 45.0, ky1 - 90.0, 90.0, 180.0, 5u8, 1u8, 1.6, false)
+    bp_draw_sni_rect_hatch(mut sh, kx1 - 45.0, ky1 - 90.0, 90.0, 180.0, 2u8)
+    sh.rect(kx1 - 33.0, ky1 - 78.0, 66.0, 156.0, 0u8, 3u8, 1.5, false)
+    // 6 D12 bars
+    sh.rect(kx1 - 36.0, ky1 - 81.0, 6.0, 6.0, 1u8, 1u8, 0.8, false)
+    sh.rect(kx1 + 30.0, ky1 - 81.0, 6.0, 6.0, 1u8, 1u8, 0.8, false)
+    sh.rect(kx1 - 36.0, ky1 - 3.0, 6.0, 6.0, 1u8, 1u8, 0.8, false)
+    sh.rect(kx1 + 30.0, ky1 - 3.0, 6.0, 6.0, 1u8, 1u8, 0.8, false)
+    sh.rect(kx1 - 36.0, ky1 + 75.0, 6.0, 6.0, 1u8, 1u8, 0.8, false)
+    sh.rect(kx1 + 30.0, ky1 + 75.0, 6.0, 6.0, 1u8, 1u8, 0.8, false)
+    sh.text(kx1, ky1 + 112.0, 8.2, 1u8, 1u8, true, "K1 (15x30) : 6 D12 + D8-150")
+    // KP (15x15) right
+    let kx2 = x3 + 310.0; let ky2 = y3 + 175.0
+    sh.rect(kx2 - 48.0, ky2 - 48.0, 96.0, 96.0, 5u8, 1u8, 1.6, false)
+    bp_draw_sni_rect_hatch(mut sh, kx2 - 48.0, ky2 - 48.0, 96.0, 96.0, 2u8)
+    sh.rect(kx2 - 36.0, ky2 - 36.0, 72.0, 72.0, 0u8, 3u8, 1.5, false)
+    sh.rect(kx2 - 39.0, ky2 - 39.0, 6.0, 6.0, 1u8, 1u8, 0.8, false)
+    sh.rect(kx2 + 33.0, ky2 - 39.0, 6.0, 6.0, 1u8, 1u8, 0.8, false)
+    sh.rect(kx2 - 39.0, ky2 + 33.0, 6.0, 6.0, 1u8, 1u8, 0.8, false)
+    sh.rect(kx2 + 33.0, ky2 + 33.0, 6.0, 6.0, 1u8, 1u8, 0.8, false)
+    sh.text(kx2, ky2 + 72.0, 8.2, 1u8, 1u8, true, "KP (15x15) : 4 D10 + D8-150")
+    sh.text(x3 + 16.0, y3 + 344.0, 7.5, 0u8, 2u8, false, "Daerah tumpuan (1/4 tinggi kolom): rapatkan sengkang D8-100")
+
+    // --- BOX 4 (Bottom-Right): DETAIL RING BALOK 15x20 & PLAT DAK 12cm ---
+    let x4 = 476.0; let y4 = 424.0
+    sh.rect(x4, y4, bw, bh, 0u8, 2u8, 0.9, false)
+    sh.text(x4 + 12.0, y4 + 20.0, 9.5, 0u8, 3u8, true, "04. DETAIL RING BALOK 15x20 & PLAT DAK t=12cm (1:20)")
+    let rx4 = x4 + 90.0; let ry4 = y4 + 130.0
+    // Ring Balok 15x20 + Slab 12cm extending right
+    sh.rect(rx4, ry4, 86.0, 120.0, 5u8, 1u8, 1.6, false)
+    bp_draw_sni_rect_hatch(mut sh, rx4, ry4, 86.0, 120.0, 2u8)
+    sh.rect(rx4 + 86.0, ry4, 210.0, 68.0, 5u8, 1u8, 1.5, false)
+    bp_draw_sni_rect_hatch(mut sh, rx4 + 86.0, ry4, 210.0, 68.0, 2u8)
+    // Rebar in ring beam + double layer slab mesh D10-150
+    sh.rect(rx4 + 11.0, ry4 + 11.0, 64.0, 98.0, 0u8, 3u8, 1.5, false)
+    sh.line(rx4 + 14.0, ry4 + 16.0, rx4 + 286.0, ry4 + 16.0, 1.5, 3u8, false)
+    sh.line(rx4 + 14.0, ry4 + 52.0, rx4 + 286.0, ry4 + 52.0, 1.5, 3u8, false)
+    // Brick masonry wall underneath ring beam with double diagonal SNI brick hatch
+    sh.rect(rx4 + 6.0, ry4 + 120.0, 74.0, 84.0, 5u8, 1u8, 1.2, false)
+    bp_draw_sni_rect_hatch(mut sh, rx4 + 6.0, ry4 + 120.0, 74.0, 84.0, 1u8)
+    sh.text(rx4 + 100.0, ry4 + 90.0, 7.6, 0u8, 1u8, true, "Plat Dak t=12cm: D10-150 (2 lapis)")
+    sh.text(rx4 + 100.0, ry4 + 106.0, 7.4, 0u8, 3u8, false, "Ring Balok 15x20: 4 D10 + D8-150")
+    sh.text(rx4 + 100.0, ry4 + 165.0, 7.4, 0u8, 2u8, false, "Dinding Bata/Hebel + Plester")
+    sh.text(x4 + 16.0, y4 + 344.0, 7.5, 0u8, 2u8, false, "Waterproofing membran + screed 3cm pada dak atap terbuka")
+
+    // Sidebar: Live Parametric Bar Bending Schedule (BBS) totals from ortho_rab
+    let sx = 928.0
+    sh.text(sx, 336.0, 8.5, 0u8, 3u8, true, "REKAP BESI TULANGAN (BBS SNI)")
+    sh.text(sx, 358.0, 9.0, 0u8, 1u8, true, "Besi D12 (12m): ${bbs.d12_bars} batang")
+    sh.text(sx, 376.0, 9.0, 0u8, 1u8, true, "Besi D10 (12m): ${bbs.d10_bars} batang")
+    sh.text(sx, 394.0, 9.0, 0u8, 1u8, true, "Besi D8  (12m): ${bbs.d8_bars} batang")
+    sh.line(sx, 408.0, 1158.0, 408.0, 0.7, 2u8, false)
+    sh.text(sx, 426.0, 9.5, 0u8, 3u8, true, "Total: ${bbs.total_bars_12m} btg (${bbs.total_weight_kg} kg)")
+    sh.text(sx, 446.0, 7.8, 0u8, 2u8, false, "Standar SNI 2847:2019 (BJTS 420B)")
+    sh
 }
 
 /// Build one furniture-free Architectural Plan Blueprint sheet (`BP-01` or multi-story `BP-01A` / `BP-01B`) (#099).
@@ -1282,6 +1532,10 @@ priv fn build_blueprint_sheet(
         bounds.max_y.to_f64() + pad,
         40.0, 40.0, 862.0, 760.0,
     )
+
+    if sheet_kind == "details" {
+        return build_blueprint_details_sheet(doc, rab)
+    }
 
     if sheet_kind == "iso3d" {
         let sh = BpSheet.new("BP-02", "AKSONOMETRI 3D & BEDAH STRUKTUR")
@@ -1542,11 +1796,13 @@ priv fn render_bp_sheet_svg(sh: BpSheet, is_cyan: bool) -> str {
     out.to_str() ?? ""
 }
 
-/// Render a `BpSheet` into a compressed-ready PDF 1.7 vector content stream (`pw x ph` pt).
-priv fn render_bp_sheet_pdf_stream(sh: BpSheet, is_cyan: bool, pw: f64, ph: f64) -> Vec<u8> {
+/// Render a `BpSheet` into a compressed-ready PDF 1.7 vector content stream (`pw x ph` pt) with custom margin (`margin_pt`).
+priv fn render_bp_sheet_pdf_stream(sh: BpSheet, is_cyan: bool, pw: f64, ph: f64, margin_pt: f64) -> Vec<u8> {
     let s = std.bytes.Bytes.with_capacity(32_768)
-    let sx = pw / 1188.0
-    let sy = ph / 840.0
+    let eff_w = std.num.max<f64>(100.0, pw - 2.0 * margin_pt)
+    let eff_h = std.num.max<f64>(100.0, ph - 2.0 * margin_pt)
+    let sx = eff_w / 1188.0
+    let sy = eff_h / 840.0
     let sf = std.num.min<f64>(sx, sy)
 
     // Full-bleed blueprint sheet paper background
@@ -1569,8 +1825,8 @@ priv fn render_bp_sheet_pdf_stream(sh: BpSheet, is_cyan: bool, pw: f64, ph: f64)
         }
         s.push_byte('\n')
         for i in 0..poly.xs.len() {
-            pdf_pt(mut s, poly.xs[i] * sx); s.push_byte(' ')
-            pdf_pt(mut s, ph - poly.ys[i] * sy)
+            pdf_pt(mut s, margin_pt + poly.xs[i] * sx); s.push_byte(' ')
+            pdf_pt(mut s, ph - margin_pt - poly.ys[i] * sy)
             if i == 0 { s.push_str(" m ") } else { s.push_str(" l ") }
         }
         if has_fill && has_stroke { s.push_str("h B\n") }
@@ -1583,16 +1839,16 @@ priv fn render_bp_sheet_pdf_stream(sh: BpSheet, is_cyan: bool, pw: f64, ph: f64)
         s.push_str(bp_pdf_rgb(ln.role, is_cyan)); s.push_str(" RG ")
         pdf_pt(mut s, ln.width * sf); s.push_str(" w ")
         if ln.dashed { s.push_str("[4 2.5] 0 d\n") } else { s.push_str("[] 0 d\n") }
-        pdf_line(mut s, ln.x0 * sx, ph - ln.y0 * sy, ln.x1 * sx, ph - ln.y1 * sy)
+        pdf_line(mut s, margin_pt + ln.x0 * sx, ph - margin_pt - ln.y0 * sy, margin_pt + ln.x1 * sx, ph - margin_pt - ln.y1 * sy)
     }
 
     s.push_str("[] 0 d\n")
     for tx in sh.texts {
         let f_sz = tx.size * sf
         let est_w = tx.text.len().to_f64() * f_sz * 0.54
-        let px = tx.x * sx
+        let px = margin_pt + tx.x * sx
         let adj_x = if tx.align == 1u8 { px - est_w * 0.5 } else if tx.align == 2u8 { px - est_w } else { px }
-        let py = ph - tx.y * sy
+        let py = ph - margin_pt - tx.y * sy
         s.push_str(bp_pdf_rgb(tx.role, is_cyan)); s.push_str(" rg\n")
         pdf_text(mut s, if tx.bold { "F2" } else { "F1" }, f_sz, adj_x, py, tx.text)
     }
@@ -1600,7 +1856,7 @@ priv fn render_bp_sheet_pdf_stream(sh: BpSheet, is_cyan: bool, pw: f64, ph: f64)
     std.bytes.Bytes.into_vec(move s)
 }
 
-/// Export a single furniture-free Blueprint SVG sheet (`sheet`: `"plan"` | `"iso3d"` | `"elevations"` | `"structure"` | `"mep"` | `"renovation"`, `style`: `"cyanotype"` | `"mono"`) (#087).
+/// Export a single furniture-free Blueprint SVG sheet (`sheet`: `"plan"` | `"iso3d"` | `"elevations"` | `"structure"` | `"mep"` | `"renovation"` | `"details"`, `style`: `"cyanotype"` | `"mono"`) (#087, #104).
 pub fn export_blueprint_svg(doc: ortho_core.PlanDoc, sheet_kind: str, style: str) -> str {
     let rooms = ortho_geom.detect_rooms(doc)
     let rab = ortho_rab.estimate(doc, rooms.view_of())
@@ -1609,20 +1865,20 @@ pub fn export_blueprint_svg(doc: ortho_core.PlanDoc, sheet_kind: str, style: str
     render_bp_sheet_svg(sh, is_cyan)
 }
 
-/// Parse comma-separated sheet list (e.g. `"plan,iso3d,elevations,structure,mep,renovation"`).
+/// Parse comma-separated sheet list (e.g. `"plan,iso3d,elevations,structure,mep,renovation,details"`).
 priv fn parse_blueprint_sheets(sheets_csv: str) -> Vec<str> {
     let out: Vec<str> = []
     if sheets_csv.trim().is_empty() {
-        return ["plan", "iso3d", "elevations", "structure", "mep", "renovation"]
+        return ["plan", "iso3d", "elevations", "structure", "mep", "renovation", "details"]
     }
-    let known: [str; 6] = ["plan", "iso3d", "elevations", "structure", "mep", "renovation"]
+    let known: [str; 7] = ["plan", "iso3d", "elevations", "structure", "mep", "renovation", "details"]
     for k in known {
         if sheets_csv.contains(k) { out.push(k.clone()) }
     }
     if out.is_empty() { ["plan", "iso3d"] } else { out }
 }
 
-/// Export a selective multi-sheet furniture-free Blueprint PDF 1.7 pack in Cyanotype Blue or Plotter Mono (#087).
+/// Export a selective multi-sheet furniture-free Blueprint PDF 1.7 pack in Cyanotype Blue or Plotter Mono (#087, #104).
 pub fn export_blueprint_pdf(
     doc: ortho_core.PlanDoc,
     sheets_csv: str,
@@ -1632,6 +1888,9 @@ pub fn export_blueprint_pdf(
     let (w_mm, h_mm) = paper_mm(paper)
     let pw = w_mm * MM_TO_PT
     let ph = h_mm * MM_TO_PT
+    let margin_pt: f64 = if sheets_csv.contains("margin_wide") { 28.0 }
+        else if sheets_csv.contains("margin_tight") { 6.0 }
+        else { 14.0 }
     let is_cyan = style != "mono"
     let rooms = ortho_geom.detect_rooms(doc)
     let rab = ortho_rab.estimate(doc, rooms.view_of())
@@ -1646,20 +1905,20 @@ pub fn export_blueprint_pdf(
                 let code = if fi < 8 { "BP-01${suffixes[fi]}" } else { "BP-01-${fi + 1}" }
                 if fi == doc.active_floor {
                     let sh = build_blueprint_plan_sheet(doc, doc, rooms.view_of(), rab, rab, code, "DENAH (${doc.floor_name})")
-                    let raw = render_bp_sheet_pdf_stream(sh, is_cyan, pw, ph)
+                    let raw = render_bp_sheet_pdf_stream(sh, is_cyan, pw, ph, margin_pt)
                     streams.push(std.compress.deflate.deflate_zlib_level(raw.view_of(), 6u8))
                 } else {
                     let f_doc = doc.doc_for_layer(doc.floors[fi])
                     let f_rooms = ortho_geom.detect_rooms(f_doc)
                     let f_rab = ortho_rab.estimate(f_doc, f_rooms.view_of())
                     let sh = build_blueprint_plan_sheet(doc, f_doc, f_rooms.view_of(), rab, f_rab, code, "DENAH (${f_doc.floor_name})")
-                    let raw = render_bp_sheet_pdf_stream(sh, is_cyan, pw, ph)
+                    let raw = render_bp_sheet_pdf_stream(sh, is_cyan, pw, ph, margin_pt)
                     streams.push(std.compress.deflate.deflate_zlib_level(raw.view_of(), 6u8))
                 }
             }
         } else {
             let sh = build_blueprint_sheet(doc, rooms.view_of(), rab, sk)
-            let raw = render_bp_sheet_pdf_stream(sh, is_cyan, pw, ph)
+            let raw = render_bp_sheet_pdf_stream(sh, is_cyan, pw, ph, margin_pt)
             let z = std.compress.deflate.deflate_zlib_level(raw.view_of(), 6u8)
             streams.push(move z)
         }

@@ -775,3 +775,22 @@ test "M30.3 Curved walls (SetWallArc) & FilletWallsRadius compute exact arc leng
     let glb = export_glb_shell(doc)
     assert glb.len() > 20_000
 }
+
+test "M30.5 Blueprint DED #091 complete: BP-02 vector hidden-line, BP-03 SNI section hatch, BP-07 1:20 rebar details & custom margin" {
+    let doc = ortho_core.preset_tipe70_2lt()
+    let svg_iso = export_blueprint_svg(doc, "iso3d", "cyanotype")
+    assert svg_iso.contains("stroke-dasharray=\"5 3\"")
+    assert svg_iso.contains("AKSONOMETRI TEMBUS PANDANG")
+
+    let svg_det = export_blueprint_svg(doc, "details", "cyanotype")
+    assert svg_det.contains("BP-07")
+    assert svg_det.contains("FOOTPLAT")
+    assert svg_det.contains("SLOOF")
+    assert svg_det.contains("RING BALOK")
+    assert svg_det.contains("1:20")
+
+    let pdf_det = export_blueprint_pdf(doc, "plan,iso3d,elevations,structure,mep,renovation,details,margin_wide", "cyanotype", .A4Landscape)
+    assert pdf_det.len() > 10_000
+    let pdf_txt = std.text.from_utf8_lossy(pdf_det.view_of())
+    assert pdf_txt.contains("/Count 7")
+}
