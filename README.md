@@ -1,10 +1,21 @@
-# Ortho (Fase 26)
+# Ortho (Fase 27)
 
-Software drafting arsitektur 2D, 2.5D & **3D Studio Pro WebGL2 PBR Watertight Zero-Lag** dengan **Mode Renovasi (`BuildPhase`: Baru / Eksisting / Bongkar + RAB Bongkaran Otomatis + Tampilan Sebelum vs Sesudah)**, **3D X-Ray Struktur & MEP (Fondasi Footplat/Batu Kali, Sloof, Kolom, Ring Balok, Baja Ringan C75, Pipa Air Bersih/Kotor & Conduit Listrik)**, **Roof & Courtyard Engine (Kemiringan, Overstek & Atap L/U)**, **50 Aset 3D Skala 1:1 (Blender GLB)**, **Custom 3D Object & Architectural Massing Builder (7 Bentuk Parametrik + Bukaan Arch Top + Library Rakitan Pribadi)**, **Alat Ukur Laser 3D & Bookmark Kamera Proyek**, **Panorama 360° Interaktif pada Client Showcase `.HTML` Offline**, **Paket PBG/IMB & Interior 12 Lembar PDF 1.7**, **Excel `.XLSX` 6-Sheet Berumus Hidup**, **Open-BIM `.IFC` Round-Trip**, dan **AI-Native MCP (14 Tools)**, dibangun 100% menggunakan bahasa pemrograman **Blood (`v0.0.26`)**.
+Software drafting arsitektur 2D, 2.5D & **3D Studio Pro WebGL2 PBR Watertight Zero-Lag** dengan **Blueprint Studio 2D & Garis 3D Tanpa Perabotan (6 Lembar Cyanotype `#0A3678` / Plotter Hitam-Putih + 3D WebGL2 Hidden-Line Wireframe)**, **Direct 3D Wall & Opening Editing + Suasana/Lampu Kelvin (`2700K`/`4000K`/`6000K`) + Kompas Matahari Tropis**, **Mode Renovasi (`BuildPhase`: Baru / Eksisting / Bongkar + RAB Bongkaran Otomatis)**, **3D X-Ray Struktur & MEP**, **Roof & Courtyard Engine**, **50 Aset 3D Skala 1:1 (Blender GLB + Thumbnail Studio Asli)**, **Custom 3D Object & Architectural Massing Builder**, **Alat Ukur Laser 3D & Bookmark Kamera**, **Panorama 360° Offline Client Showcase `.HTML`**, **Paket PBG/IMB & Interior 12 Lembar PDF 1.7**, **Excel `.XLSX` 6-Sheet Berumus Hidup**, **Open-BIM `.IFC` Round-Trip**, dan **AI-Native MCP (14 Tools)**, dibangun 100% menggunakan bahasa pemrograman **Blood (`v0.0.26`)**.
 
-## Fitur Terbaru (Fase 26: Mode Renovasi & 3D X-Ray Struktur/MEP)
+## Fitur Terbaru (Fase 27: Blueprint Studio 2D & Garis 3D Tanpa Perabotan + Direct 3D Edit)
 
-- **Mode Renovasi & RAB Bongkaran Otomatis (`#083`, `#084`):**
+- **Engine Blueprint Pure-Blood 2D & Garis 3D Tanpa Perabotan (`#087`):**
+  - Generator pure-Blood (`crates/ortho_export/blueprint.blood` + Wasm `ortho_wasm_export_blueprint_svg` & `ortho_wasm_export_blueprint_pdf`) menghasilkan **6 lembar Blueprint arsitektur murni tanpa perabotan lepas**: `BP-01 Denah Arsitektur 2D` (dinding arsir 45°, bukaan `P1/J1`, kolom `KP/K1/K2`, tangga struktural, Grid As `A-1`, dimensi), `BP-02 Garis 3D Isometrik` (2 sudut pandang 3D wireframe *hidden-line* bebas furnitur), `BP-03 Tampak 4 Sisi & Potongan`, `BP-04 Fondasi & Rencana Atap`, `BP-05 Instalasi MEP`, dan `BP-06 Denah Bongkar-Pasang Renovasi`.
+  - Mendukung 2 tema cetak standar: **Biru Cyanotype Klasik** (`#0A3678` + garis putih `#F4F8FF` + Grid As cyan `#7DD3FC`) dan **Hitam-Putih Teknis (Plotter)** dengan kop gambar, skala cetak, dan stempel studio.
+- **Mode Tampilan `Blueprint` Interaktif di 2D, Tampak/Potongan, ISO & 3D WebGL2 Wireframe (`#088`):**
+  - Tombol **`Blueprint`** 1-klik di toolbar langsung mengubah kanvas 2D, Tampak/Potongan, ISO 2.5D, maupun **Viewport 3D WebGL2** ke mode Cyanotype `#0A3678` tanpa perabotan lepas, pohon, maupun kendaraan.
+  - Di **3D WebGL2**: ekstraksi rusuk tajam (*sharp edge extraction* tanpa garis diagonal) + *hidden-line depth occlusion*, bisa di-orbit 360°, dipotong Live Section Box, dan dipadukan dengan garis **Struktur & MEP X-Ray** (`+ Garis Struktur`).
+- **Blueprint Studio Sheet Previewer & Ekspor Selektif (`#089`):**
+  - Modal **`Blueprint Studio`** (`#blueprint-modal`) menampilkan pratinjau vektor langsung untuk keenam lembar, toggle **Biru Cyanotype** vs **Hitam-Putih**, pilihan kertas **A4/A3 Landscape**, centang lembar selektif, serta unduh **PDF**, **SVG**, dan **PNG HD (`2376x1680`)** melalui pop-up konfirmasi `#download-modal`.
+- **Direct 3D Architectural Editing, Suasana Lampu & Kompas Matahari (`#090`):**
+  - Klik dinding langsung di 3D (`#v3d-mat-bar`) untuk melihat panjang/tinggi dinding, memasang **`+ Pintu`**, **`+ Jendela`**, atau **`+ Arch`** langsung di ruang kosong dinding, serta mengubah **Arch Top**, **Fase Renovasi**, atau menghapus bukaan pada dinding tersebut.
+  - Preset suasana 1-klik (`Pagi 08:30`, `Siang 12:30`, `Golden 16:45`, `Malam 20:00`), pengatur suhu lampu interior (`2700K` / `4000K` / `6000K`), serta **Kompas Hadap Rumah (`Utara 0°` / `Timur 90°` / `Selatan 180°` / `Barat 270°`)** & deklinasi matahari **Juni (Utara) vs Desember (Selatan)**.
+- **Mode Renovasi & 3D X-Ray Struktur/MEP (`#083` sampai `#086`):**
   - Tandai dinding, bukaan pintu/jendela, maupun objek Custom 3D sebagai **Baru**, **Eksisting** (dipertahankan, Rp 0 bangun ulang), atau **Bongkar** (otomatis menghitung biaya **Bongkaran Dinding**, **Bongkaran Kusen**, dan **Angkutan Buang Puing** di RAB, Kurva-S, & Belanja SNI).
   - Tersedia tombol 1-klik **Set Eksisting** untuk mengubah seluruh lantai aktif menjadi baseline renovasi, kode warna standar renovasi pada kanvas 2D & PDF Lembar 1 (abu-abu untuk `Eksisting`, merah putus-putus untuk `Bongkar`, hitam tegas untuk `Baru`), serta filter 3D **Hasil Renov** vs **Kondisi Lama** vs **Semua Fase**.
 - **3D X-Ray Struktur & Jalur MEP (`#085`, `#086`):**
@@ -29,8 +40,10 @@ Software drafting arsitektur 2D, 2.5D & **3D Studio Pro WebGL2 PBR Watertight Ze
 # 1. Jalankan Ortho sebagai Aplikasi Desktop Windows mandiri (klik ganda Ortho.bat)
 .\Ortho.bat
 
-# 2. Build, uji 60 blood test, & paketkan rilis portable v4.6.0 dalam 1 perintah
-powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
+# 2. Build & uji seluruh 64 blood test
+blood check --all-errors
+blood lint
+blood test
 
 # 3. Atau jalankan server lokal pengembangan
 bun web\server.ts

@@ -600,10 +600,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Pilih tema cetak (**Biru Cyanotype** vs **Hitam-Putih Teknis**) dan pilih lembar spesifik yang ingin diekspor (Denah Tanpa Furnitur, Tampak 4 Sisi, Potongan A-A/B-B, Fondasi & Grid As, Rencana Atap, MEP, Renovasi Bongkar-Pasang, serta **Lembar Isometrik Garis 3D**), lalu unduh ke **PDF / PNG HD / SVG** melalui konfirmasi `#download-modal`.
 
 ### #090 - Milestone 27.4: Direct 3D Architectural Editing, Kompas Matahari Tropis & Verifikasi Penuh
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Edit arsitektur langsung dari 3D: klik dinding di 3D untuk memasang/mengubah pintu, jendela, atau Arch Top, melihat dimensi panjang dinding, serta mengatur fase renovasi bukaan langsung di viewport 3D.
-  - [ ] Preset suasana pencahayaan 1-klik (`Pagi Tropis`, `Siang`, `Golden Hour`, `Malam Warm 3000K`), pengatur suhu lampu interior (`2700K`/`4000K`/`6000K`), & **Kompas Arah Hadap Rumah** (`U/T/S/B` + simulasi posisi matahari Juni vs Desember), dilanjutkan verifikasi menyeluruh (`blood check`, `blood lint`, `blood test`, live browser E2E, WCAG AA, Antislop Delivery Gate).
+  - [x] Edit arsitektur langsung dari 3D: klik dinding di 3D untuk memasang/mengubah pintu, jendela, atau Arch Top, melihat dimensi panjang dinding, serta mengatur fase renovasi bukaan langsung di viewport 3D.
+  - [x] Preset suasana pencahayaan 1-klik (`Pagi Tropis`, `Siang`, `Golden Hour`, `Malam Warm 3000K`), pengatur suhu lampu interior (`2700K`/`4000K`/`6000K`), & **Kompas Arah Hadap Rumah** (`U/T/S/B` + simulasi posisi matahari Juni vs Desember), dilanjutkan verifikasi menyeluruh (`blood check`, `blood lint`, `blood test`, live browser E2E, WCAG AA, Antislop Delivery Gate).
 
 ---
 

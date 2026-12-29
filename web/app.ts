@@ -2795,10 +2795,16 @@ function render3DMatBar() {
   }
   if (picked3DTarget.kind === "wall") {
     const target = picked3DTarget
-    const flWalls = doc.floors && doc.floors.length > 1 && target.floorIdx !== doc.active_floor
-      ? doc.floors[target.floorIdx].walls
-      : doc.walls
+    const hasFl = doc.floors && doc.floors.length > 1 && target.floorIdx !== doc.active_floor
+    const flWalls = hasFl ? doc.floors[target.floorIdx].walls : doc.walls
+    const flVerts = hasFl ? doc.floors[target.floorIdx].vertices : doc.vertices
+    const flOpenings = hasFl ? doc.floors[target.floorIdx].openings : doc.openings
     const wObj = flWalls.find(x => x.id === target.wallId)
+    const va = wObj ? flVerts.find(v => v.id === wObj.start) : null
+    const vb = wObj ? flVerts.find(v => v.id === wObj.end) : null
+    const wallLenMm = va && vb ? Math.round(Math.hypot(vb.pos.x - va.pos.x, vb.pos.y - va.pos.y)) : 0
+    const wallHMm = wObj?.height_mm || 3000
+    const hostedOps = flOpenings.filter(o => o.wall_id === target.wallId).sort((a, b) => a.offset_mm - b.offset_mm)
     const curPaintHex = rgbU32ToHex(wObj?.paint_rgb)
     const hasCustomPaint = Boolean(wObj?.paint_rgb && wObj.paint_rgb > 0)
     const finishes: [string, string][] = [
@@ -2811,9 +2817,23 @@ function render3DMatBar() {
       ["AndesiteStone", "Andesit"],
     ]
     const curWallPhase = wObj?.phase || "New"
+    const opRowsHtml = hostedOps.map(o => {
+      const ph = o.phase || "New"
+      const phLbl = ph === "Existing" ? "Eks" : ph === "Demolish" ? "Bongkar" : "Baru"
+      return `
+        <div class="v3d-op-row mono">
+          <span><strong>${o.code}</strong> ${Math.round(o.width_mm / 10)}x${Math.round(o.height_mm / 10)}cm</span>
+          <div style="display:flex;gap:3px">
+            <button type="button" class="v3d-fin-btn ${o.arch_top ? "active" : ""}" data-3d-op-arch="${o.id}" title="Toggle lengkung Arch Top">Arch</button>
+            <button type="button" class="v3d-fin-btn" data-3d-op-phase="${o.id}" data-cur-phase="${ph}" title="Ganti fase renovasi (Baru / Eksisting / Bongkar)">${phLbl}</button>
+            <button type="button" class="v3d-fin-btn" data-3d-op-del="${o.id}" style="color:var(--accent-fg)" aria-label="Hapus ${o.code}" title="Hapus bukaan ${o.code}">×</button>
+          </div>
+        </div>
+      `
+    }).join("")
     bar.innerHTML = `
       <div class="v3d-mat-head mono">
-        <span>3D MATERIAL · DINDING #${target.wallId} (${target.floorName})</span>
+        <span>3D DINDING #${target.wallId} · ${(wallLenMm / 1000).toFixed(2)}m x ${(wallHMm / 1000).toFixed(2)}m (${target.floorName})</span>
         <button id="v3d-mat-close" type="button" class="btn-close-x compact" aria-label="Tutup" title="Tutup (Esc)">×</button>
       </div>
       <div class="v3d-mat-row mono">
@@ -2828,18 +2848,27 @@ function render3DMatBar() {
         ${([["New", "Baru"], ["Existing", "Eksisting"], ["Demolish", "Bongkar"]] as [string, string][]).map(([pk, pl]) =>
           `<button type="button" class="v3d-fin-btn ${curWallPhase === pk ? "active" : ""}" data-wall-phase="${pk}">${pl}</button>`
         ).join("")}
+        <span style="font-size:9.5px;color:var(--muted);align-self:center;margin-left:6px;margin-right:2px">BUKAAN:</span>
+        <button id="v3d-wall-add-door" type="button" class="v3d-fin-btn" title="Pasang Pintu 80x210cm langsung di dinding ini">+ Pintu</button>
+        <button id="v3d-wall-add-win" type="button" class="v3d-fin-btn" title="Pasang Jendela 120x120cm langsung di dinding ini">+ Jendela</button>
+        <button id="v3d-wall-add-arch" type="button" class="v3d-fin-btn" title="Pasang Portal Arch Top 100x220cm langsung di dinding ini">+ Arch</button>
       </div>
+      ${opRowsHtml ? `<div class="v3d-op-list">${opRowsHtml}</div>` : ""}
     `
-    const applyWallCmdOnFloor = (cmd: any, msg: string, nextFin?: string) => {
+    const applyWallCmdsOnFloor = (cmds: any[], msg: string, nextFin?: string) => {
       const prevFloor = doc.active_floor
       let cur = structuredClone(doc)
       if (target.floorIdx !== prevFloor && cur.floors.length > target.floorIdx) {
         const sw1 = engine.apply(cur, { SwitchFloor: { floor_index: target.floorIdx } })
         if (sw1.ok) cur = normalizeDoc(sw1.doc)
       }
-      const res = engine.apply(cur, cmd)
-      if (res.ok) {
+      let okAll = true
+      for (const cmd of cmds) {
+        const res = engine.apply(cur, cmd)
+        if (!res.ok) { okAll = false; setFeedback(res.error || "Gagal menerapkan edit 3D dinding.", true); break }
         cur = normalizeDoc(res.doc)
+      }
+      if (okAll) {
         if (target.floorIdx !== prevFloor && cur.floors.length > prevFloor) {
           const sw2 = engine.apply(cur, { SwitchFloor: { floor_index: prevFloor } })
           if (sw2.ok) cur = normalizeDoc(sw2.doc)
@@ -2849,11 +2878,30 @@ function render3DMatBar() {
         render3DMatBar()
       }
     }
+    const findFreeWallOffset = (widthMm: number): number | null => {
+      const margin = 180
+      if (wallLenMm < widthMm + margin * 2) return null
+      const intervals: [number, number][] = []
+      let cursor = margin
+      for (const op of hostedOps) {
+        const s = Math.max(margin, op.offset_mm - 120)
+        const e = Math.min(wallLenMm - margin, op.offset_mm + op.width_mm + 120)
+        if (s > cursor) intervals.push([cursor, s])
+        cursor = Math.max(cursor, e)
+      }
+      if (wallLenMm - margin > cursor) intervals.push([cursor, wallLenMm - margin])
+      let bestGap: [number, number] | null = null
+      for (const g of intervals) {
+        if (g[1] - g[0] >= widthMm && (!bestGap || (g[1] - g[0]) > (bestGap[1] - bestGap[0]))) bestGap = g
+      }
+      if (!bestGap) return null
+      return Math.round((bestGap[0] + bestGap[1] - widthMm) * 0.5)
+    }
     bar.querySelectorAll<HTMLButtonElement>("[data-fin]").forEach(btn => {
       btn.onclick = () => {
         const fin = btn.dataset.fin!
-        applyWallCmdOnFloor(
-          { SetWallFinish: { wall_id: target.wallId, finish: fin } },
+        applyWallCmdsOnFloor(
+          [{ SetWallFinish: { wall_id: target.wallId, finish: fin } }],
           `Material Dinding #${target.wallId} diubah ke ${btn.textContent} (3D + RAB sinkron).`,
           fin,
         )
@@ -2862,9 +2910,83 @@ function render3DMatBar() {
     bar.querySelectorAll<HTMLButtonElement>("[data-wall-phase]").forEach(btn => {
       btn.onclick = () => {
         const phase = btn.dataset.wallPhase!
-        applyWallCmdOnFloor(
-          { SetEntityPhase: { target_kind: "wall", entity_id: target.wallId, phase } },
+        applyWallCmdsOnFloor(
+          [{ SetEntityPhase: { target_kind: "wall", entity_id: target.wallId, phase } }],
           `Status renovasi Dinding #${target.wallId} diubah ke ${btn.textContent} (2D + 3D + RAB sinkron).`,
+        )
+      }
+    })
+    const addOpening3D = (kind: any, widthMm: number, heightMm: number, lbl: string, makeArch = false) => {
+      const off = findFreeWallOffset(widthMm)
+      if (off === null) {
+        setFeedback(`Dinding #${target.wallId} terlalu sempit untuk memasang ${lbl} (${Math.round(widthMm / 10)} cm).`, true)
+        return
+      }
+      const prevFloor = doc.active_floor
+      let cur = structuredClone(doc)
+      if (target.floorIdx !== prevFloor && cur.floors.length > target.floorIdx) {
+        const sw1 = engine.apply(cur, { SwitchFloor: { floor_index: target.floorIdx } })
+        if (sw1.ok) cur = normalizeDoc(sw1.doc)
+      }
+      const prevMaxId = cur.openings.reduce((m, o) => Math.max(m, o.id), 0)
+      const res = engine.apply(cur, {
+        PlaceOpening: { wall_id: target.wallId, offset_mm: off, width_mm: widthMm, height_mm: heightMm, kind },
+      })
+      if (!res.ok) {
+        setFeedback(res.error || `Gagal memasang ${lbl} di Dinding #${target.wallId}.`, true)
+        return
+      }
+      cur = normalizeDoc(res.doc)
+      if (makeArch) {
+        const added = cur.openings.find(o => o.id > prevMaxId)
+        if (added) {
+          const ar = engine.apply(cur, { SetOpeningArchTop: { opening_id: added.id, arch_top: true } })
+          if (ar.ok) cur = normalizeDoc(ar.doc)
+        }
+      }
+      if (target.floorIdx !== prevFloor && cur.floors.length > prevFloor) {
+        const sw2 = engine.apply(cur, { SwitchFloor: { floor_index: prevFloor } })
+        if (sw2.ok) cur = normalizeDoc(sw2.doc)
+      }
+      commitDoc(cur, `${lbl} dipasang langsung di 3D pada Dinding #${target.wallId} (2D + 3D + RAB sinkron).`)
+      render3DMatBar()
+    }
+    const addDoorBtn = document.getElementById("v3d-wall-add-door")
+    if (addDoorBtn) addDoorBtn.onclick = () => addOpening3D({ DoorSingle: { swing_left: false, swing_out: false } }, 800, 2100, "Pintu 80x210cm")
+    const addWinBtn = document.getElementById("v3d-wall-add-win")
+    if (addWinBtn) addWinBtn.onclick = () => addOpening3D({ Window: { sill_mm: 900 } }, 1200, 1200, "Jendela 120x120cm")
+    const addArchBtn = document.getElementById("v3d-wall-add-arch")
+    if (addArchBtn) addArchBtn.onclick = () => addOpening3D("Archway", 1000, 2200, "Portal Arch Top 100x220cm", true)
+
+    bar.querySelectorAll<HTMLButtonElement>("[data-3d-op-arch]").forEach(btn => {
+      btn.onclick = () => {
+        const oid = Number(btn.dataset["3dOpArch"])
+        const curOp = hostedOps.find(o => o.id === oid)
+        const nextArch = !(curOp?.arch_top)
+        applyWallCmdsOnFloor(
+          [{ SetOpeningArchTop: { opening_id: oid, arch_top: nextArch } }],
+          `Bukaan ${curOp?.code || oid}: Arch Top ${nextArch ? "AKTIF" : "NONAKTIF"} (3D + Tampak sinkron).`,
+        )
+      }
+    })
+    bar.querySelectorAll<HTMLButtonElement>("[data-3d-op-phase]").forEach(btn => {
+      btn.onclick = () => {
+        const oid = Number(btn.dataset["3dOpPhase"])
+        const curP = btn.dataset.curPhase || "New"
+        const nextP = curP === "New" ? "Existing" : curP === "Existing" ? "Demolish" : "New"
+        const nextLbl = nextP === "Existing" ? "Eksisting" : nextP === "Demolish" ? "Bongkar" : "Baru"
+        applyWallCmdsOnFloor(
+          [{ SetEntityPhase: { target_kind: "opening", entity_id: oid, phase: nextP } }],
+          `Fase bukaan #${oid} diubah ke ${nextLbl} (2D + 3D + RAB sinkron).`,
+        )
+      }
+    })
+    bar.querySelectorAll<HTMLButtonElement>("[data-3d-op-del]").forEach(btn => {
+      btn.onclick = () => {
+        const oid = Number(btn.dataset["3dOpDel"])
+        applyWallCmdsOnFloor(
+          [{ DeleteOpening: { opening_id: oid } }],
+          `Bukaan #${oid} dihapus langsung dari Dinding #${target.wallId}.`,
         )
       }
     })
@@ -2872,8 +2994,8 @@ function render3DMatBar() {
     if (wallPaintInp) {
       wallPaintInp.onchange = () => {
         const hex = wallPaintInp.value.toUpperCase()
-        applyWallCmdOnFloor(
-          { SetWallPaint: { wall_id: target.wallId, paint_rgb: hexToRgbU32(hex) } },
+        applyWallCmdsOnFloor(
+          [{ SetWallPaint: { wall_id: target.wallId, paint_rgb: hexToRgbU32(hex) } }],
           `Cat Dinding #${target.wallId} diubah ke ${hex} (tersimpan di dokumen & 3D).`,
           "PlasterWhite",
         )
@@ -3319,6 +3441,7 @@ function dropCatalogAssetAt(assetId: string, clientX: number, clientY: number, i
 function renderToolOptions() {
   const hint = $("tool-hint")
   const extra = $("tool-extra-controls")
+  hint.classList.toggle("hidden", viewMode === "3d")
   extra.innerHTML = ""
 
   if (viewMode === "elev") {
@@ -3418,7 +3541,7 @@ function renderToolOptions() {
       <button id="btn-3d-measure" type="button" class="${measure3DMode ? "btn-vermilion" : "btn-outline"} mono" title="Alat Ukur Laser 3D: klik 2 titik di ruang 3D untuk mengukur jarak &amp; beda tinggi">Ukur 3D</button>
       <button id="btn-3d-cut" type="button" class="btn-outline mono" title="Ganti potongan: Atap Penuh, Tanpa Atap, Potong Lt.1">${cutTxt}</button>
       <div class="popover-anchor">
-        <button id="btn-3d-studio" type="button" class="btn-outline mono" aria-expanded="false" title="Mode Clay, Section Box 3D, warna kusen &amp; lingkungan">Studio: ${v3?.clayMode ? "Clay" : envTxt}</button>
+        <button id="btn-3d-studio" type="button" class="btn-outline mono" aria-expanded="false" title="Mode Clay, Section Box 3D, Suasana, Lampu, Kompas, warna kusen &amp; lingkungan">Studio ▾</button>
         <div id="v3d-studio-pop" class="swiss-popover hidden" role="dialog" aria-label="Pengaturan Studio 3D">
           <div class="pop-section-lbl mono">TEMA GAYA ARSITEKTUR (1-KLIK)</div>
           <div class="pop-btn-row">
@@ -3433,6 +3556,29 @@ function renderToolOptions() {
             <button type="button" class="pop-opt ${v3?.clayMode && !v3?.xrayMode && !v3?.blueprintMode ? "active" : ""}" data-3d-clay="1">Maket Clay</button>
             <button type="button" class="pop-opt ${v3?.xrayMode ? "active" : ""}" data-3d-xray-pop="1">X-Ray MEP</button>
             <button type="button" class="pop-opt ${v3?.blueprintMode ? "active" : ""}" data-3d-bp-pop="1">Blueprint 3D</button>
+          </div>
+          <div class="pop-section-lbl mono" style="margin-top:10px">SUASANA &amp; SUHU LAMPU INTERIOR</div>
+          <div class="pop-btn-row">
+            <button type="button" class="pop-opt ${Math.abs(isoSunHour - 8.5) < 0.6 ? "active" : ""}" data-3d-mood="8.5">Pagi 08:30</button>
+            <button type="button" class="pop-opt ${Math.abs(isoSunHour - 12.5) < 0.6 ? "active" : ""}" data-3d-mood="12.5">Siang 12:30</button>
+            <button type="button" class="pop-opt ${Math.abs(isoSunHour - 16.75) < 0.5 ? "active" : ""}" data-3d-mood="16.75">Golden 16:45</button>
+            <button type="button" class="pop-opt ${isoSunHour >= 19.0 ? "active" : ""}" data-3d-mood="20.0">Malam 20:00</button>
+          </div>
+          <div class="pop-btn-row" style="margin-top:4px">
+            <button type="button" class="pop-opt ${(!v3 || v3.lampKelvin === 2700) ? "active" : ""}" data-3d-kelvin="2700">Lampu 2700K</button>
+            <button type="button" class="pop-opt ${v3?.lampKelvin === 4000 ? "active" : ""}" data-3d-kelvin="4000">4000K Netral</button>
+            <button type="button" class="pop-opt ${v3?.lampKelvin === 6000 ? "active" : ""}" data-3d-kelvin="6000">6000K Putih</button>
+          </div>
+          <div class="pop-section-lbl mono" style="margin-top:10px">KOMPAS HADAP RUMAH &amp; MUSIM MATAHARI</div>
+          <div class="pop-btn-row">
+            <button type="button" class="pop-opt ${isoNorthDeg === 0 ? "active" : ""}" data-3d-north="0">Utara 0°</button>
+            <button type="button" class="pop-opt ${isoNorthDeg === 90 ? "active" : ""}" data-3d-north="90">Timur 90°</button>
+            <button type="button" class="pop-opt ${isoNorthDeg === 180 ? "active" : ""}" data-3d-north="180">Selatan 180°</button>
+            <button type="button" class="pop-opt ${isoNorthDeg === 270 ? "active" : ""}" data-3d-north="270">Barat 270°</button>
+          </div>
+          <div class="pop-btn-row" style="margin-top:4px">
+            <button type="button" class="pop-opt ${(!v3 || v3.sunSeason === "jun") ? "active" : ""}" data-3d-season="jun">Juni (Matahari Utara)</button>
+            <button type="button" class="pop-opt ${v3?.sunSeason === "dec" ? "active" : ""}" data-3d-season="dec">Desember (Selatan)</button>
           </div>
           <div class="pop-section-lbl mono" style="margin-top:10px">LINGKUNGAN 3D</div>
           <div class="pop-btn-row">
@@ -3666,6 +3812,51 @@ function renderToolOptions() {
       pop.classList.toggle("hidden", !opening)
       $("btn-3d-studio").setAttribute("aria-expanded", String(opening))
     }
+    document.querySelectorAll<HTMLButtonElement>("[data-3d-mood]").forEach(btn => {
+      btn.onclick = () => {
+        if (!viewer3d) return
+        const hr = Number(btn.dataset["3dMood"] || 9.5)
+        isoSunHour = hr
+        viewer3d.sunHour = hr
+        viewer3d.invalidateShadows()
+        viewer3d.render()
+        renderToolOptions()
+        setFeedback(`Suasana 3D: ${btn.textContent} aktif.`)
+      }
+    })
+    document.querySelectorAll<HTMLButtonElement>("[data-3d-kelvin]").forEach(btn => {
+      btn.onclick = () => {
+        if (!viewer3d) return
+        const k = Number(btn.dataset["3dKelvin"]) as 2700 | 4000 | 6000
+        viewer3d.lampKelvin = (k === 4000 || k === 6000) ? k : 2700
+        viewer3d.render()
+        renderToolOptions()
+        setFeedback(`Suhu warna lampu interior 3D: ${viewer3d.lampKelvin}K.`)
+      }
+    })
+    document.querySelectorAll<HTMLButtonElement>("[data-3d-north]").forEach(btn => {
+      btn.onclick = () => {
+        if (!viewer3d) return
+        const deg = Number(btn.dataset["3dNorth"] || 0)
+        isoNorthDeg = deg
+        viewer3d.northDeg = deg
+        viewer3d.invalidateShadows()
+        viewer3d.render()
+        renderToolOptions()
+        setFeedback(`Kompas arah hadap rumah: ${btn.textContent} (bayangan matahari diperbarui).`)
+      }
+    })
+    document.querySelectorAll<HTMLButtonElement>("[data-3d-season]").forEach(btn => {
+      btn.onclick = () => {
+        if (!viewer3d) return
+        const s = btn.dataset["3dSeason"] === "dec" ? "dec" : "jun"
+        viewer3d.sunSeason = s
+        viewer3d.invalidateShadows()
+        viewer3d.render()
+        renderToolOptions()
+        setFeedback(`Simulasi deklinasi matahari Indonesia: ${s === "dec" ? "Desember (Selatan)" : "Juni (Utara)"}.`)
+      }
+    })
     document.querySelectorAll<HTMLButtonElement>("[data-3d-env]").forEach(btn => {
       btn.onclick = () => {
         if (!viewer3d) return

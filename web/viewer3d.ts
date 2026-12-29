@@ -332,6 +332,7 @@ const PBR_FS = `
   uniform vec3 uPointLights[12];
   uniform int uPointLightCount;
   uniform float uLightBoost;
+  uniform vec3 uLampTint;
 
   varying vec3 vWorldPos;
   varying vec3 vNorm;
@@ -553,10 +554,10 @@ const PBR_FS = `
       gl_FragColor = vec4(pow(aces(wCol), vec3(1.0 / 2.2)), 0.84);
       return;
     } else if (mid == 15) {
-      // Warm 3000K Architectural Recessed LED Ceiling Downlights & Drop-Ceiling Cove Strips (#061)
+      // Architectural Recessed LED Ceiling Downlights & Drop-Ceiling Cove Strips (2700K / 4000K / 6000K) (#061, #090)
       vec3 ledCol = uCeilingMode > 1.5
-        ? vec3(1.0, 0.95, 0.88) * (1.12 + uLightBoost * 2.4)
-        : vec3(1.0, 0.89, 0.66) * (1.42 + uLightBoost * 4.2);
+        ? mix(uLampTint, vec3(1.0), 0.35) * (1.12 + uLightBoost * 2.4)
+        : uLampTint * (1.38 + uLightBoost * 4.2);
       gl_FragColor = vec4(pow(aces(ledCol), vec3(1.0 / 2.2)), 1.0);
       return;
     } else if (mid == 90) {
@@ -632,7 +633,7 @@ const PBR_FS = `
       skyRefl = mix(skyRefl, vec3(0.95, 0.98, 1.0), cloudStreak * 0.38);
       vec3 H = normalize(L + V);
       float spec = pow(max(dot(N, H), 0.0), 180.0) * (1.0 - uNightMix) * 3.4;
-      vec3 deepInterior = vec3(0.025, 0.045, 0.075) + vec3(1.0, 0.70, 0.34) * (0.04 + uLightBoost * 1.35);
+      vec3 deepInterior = vec3(0.025, 0.045, 0.075) + uLampTint * (0.04 + uLightBoost * 1.35);
       vec3 glassCol = mix(deepInterior, skyRefl, fresnel) + vec3(1.0, 0.98, 0.92) * spec;
       vec3 mappedG = pow(aces(glassCol), vec3(1.0 / 2.2));
       gl_FragColor = vec4(mappedG, clamp(alpha + fresnel * 0.44, 0.56, 0.94));
@@ -681,10 +682,10 @@ const PBR_FS = `
     vec3 Fenv = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - ndv, 4.0);
     amb += envRefl * Fenv * (1.0 - rough) * 0.72;
 
-    // Real-time Interior MEP Warm Point Lights (3000K diffuse + glossy floor/furniture specular!)
+    // Real-time Interior MEP Point Lights (2700K / 4000K / 6000K diffuse + glossy floor/furniture specular!)
     vec3 interiorLit = vec3(0.0);
     if (uLightBoost > 0.01) {
-      vec3 warmCol = vec3(1.0, 0.74, 0.42) * (1.92 * uLightBoost);
+      vec3 warmCol = uLampTint * (1.92 * uLightBoost);
       float specPow = mix(10.0, 72.0, clamp(1.0 - rough, 0.0, 1.0));
       for (int i = 0; i < 12; i++) {
         if (i >= uPointLightCount) break;
@@ -922,6 +923,8 @@ export class OrthoViewer3D {
   public cutawayLevel = 0 // 0 = full height, 1 = Lantai 1 cutaway, 2 = Lantai 2 cutaway
   public sunHour = 9.5    // 6.0 .. 22.0 (morning -> noon -> sunset -> night!)
   public northDeg = 0
+  public lampKelvin: 2700 | 4000 | 6000 = 2700
+  public sunSeason: "jun" | "dec" = "jun"
   public darkMode = false
   public envPreset: "garden" | "studio" = "garden"
   public clayMode = false
@@ -1171,8 +1174,10 @@ export class OrthoViewer3D {
         const matIdx = xrayLayer ? 92 : isAsset ? (isWaterAsset ? 14 : isEmissive ? 91 : isGlassAsset ? 3 : 90) : rawMatIdx
 
         const isLawn = !isAsset && (mat?.name === "Lawn" || mat?.name === "Asphalt" || rawMatIdx === 11 || rawMatIdx === 13)
-        const isFoliage = !isAsset && (mat?.name === "Foliage" || rawMatIdx === 12)
+        const isBark = !isAsset && (mat?.name === "TreeBark" || rawMatIdx === 19)
+        const isFoliage = !isAsset && (mat?.name === "Foliage" || rawMatIdx === 12 || isBark)
         const isEnvContext = isLawn || isFoliage
+        const effMatIdx = isBark ? 5 : matIdx
         if ((!isAsset && (mat?.name === "Water" || rawMatIdx === 14)) || isWaterAsset) this.hasWater = true
         const isWallOrRoof = !isAsset && (mat?.name === "Walls" || mat?.name === "Roof" || rawMatIdx === 0 || rawMatIdx === 4)
         if (isWallOrRoof && posAcc.min && posAcc.max) {
@@ -1207,7 +1212,7 @@ export class OrthoViewer3D {
           idxBuf,
           idxCount: idxAcc.count,
           idxType,
-          matIndex: matIdx,
+          matIndex: effMatIdx,
           color: [cf[0], cf[1], cf[2], cf[3]],
           metallic: pbr.metallicFactor ?? 0.0,
           roughness: pbr.roughnessFactor ?? (isAsset ? 0.55 : 0.78),
@@ -1932,7 +1937,8 @@ export class OrthoViewer3D {
     const clampedH = Math.max(6.2, Math.min(17.8, h))
     const sunT = ((clampedH - 6.0) / 12.0) * Math.PI
     const elev = Math.max(0.14, Math.sin(sunT) * 1.15)
-    const azim = Math.cos(sunT) * 1.45 + (this.northDeg * Math.PI) / 180 + 0.35
+    const declShift = this.sunSeason === "dec" ? -0.34 : 0.34
+    const azim = Math.cos(sunT) * 1.45 + (this.northDeg * Math.PI) / 180 + declShift
     const sx = Math.cos(elev) * Math.sin(azim)
     const sy = Math.sin(elev)
     const sz = Math.cos(elev) * Math.cos(azim)
@@ -2280,6 +2286,11 @@ export class OrthoViewer3D {
     gl.uniform3fv(gl.getUniformLocation(this.pbrProg, "uPointLights"), flatLights)
     gl.uniform1i(gl.getUniformLocation(this.pbrProg, "uPointLightCount"), pCount)
     gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uLightBoost"), lightBoost)
+    const lampTint: [number, number, number] =
+      this.lampKelvin === 6000 ? [0.84, 0.93, 1.0]
+      : this.lampKelvin === 4000 ? [1.0, 0.93, 0.84]
+      : [1.0, 0.74, 0.42]
+    gl.uniform3f(gl.getUniformLocation(this.pbrProg, "uLampTint"), lampTint[0], lampTint[1], lampTint[2])
 
     const locPos = gl.getAttribLocation(this.pbrProg, "aPos")
     const locNorm = gl.getAttribLocation(this.pbrProg, "aNorm")

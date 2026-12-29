@@ -973,7 +973,7 @@ priv fn build_blueprint_sheet(
         return sh
     }
 
-    // Default: "plan" — Denah Arsitektur Murni Tanpa Perabotan
+    // Default: "plan" - Denah Arsitektur Murni Tanpa Perabotan
     let sh = BpSheet.new("BP-01", "DENAH ARSITEKTUR")
     bp_draw_frame_and_kop(mut sh, doc, rab, "BP-01", "DENAH ARSITEKTUR", "Denah struktur, bukaan & dimensi murni")
     bp_draw_2d_architecture(mut sh, doc, rooms, xf_main, false, false)

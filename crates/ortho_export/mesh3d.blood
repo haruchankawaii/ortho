@@ -1182,6 +1182,7 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
     let m_stone = MeshPart.new("StoneWall")
     let m_lawn = MeshPart.new("Lawn")
     let m_foliage = MeshPart.new("Foliage")
+    let m_bark = MeshPart.new("TreeBark")
     let m_asphalt = MeshPart.new("Asphalt")
     let m_water = MeshPart.new("Water")
     let m_lamp = MeshPart.new("Lamp")
@@ -1308,10 +1309,10 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                 }
 
                 // Organic smooth-shaded Ketapang Kencana tropical trees framing the house naturally (clear sightlines to facade!)
-                push_tropical_tree(mut m_wood, mut m_foliage, -2550.0, -1100.0, -165.0, 1.18)
-                push_tropical_tree(mut m_wood, mut m_foliage, lw + 2850.0, 1600.0, -185.0, 1.10)
-                push_tropical_tree(mut m_wood, mut m_foliage, -2400.0, ld * 0.72, -185.0, 1.12)
-                push_tropical_tree(mut m_wood, mut m_foliage, lw + 2450.0, ld * 0.78, -185.0, 1.02)
+                push_tropical_tree(mut m_bark, mut m_foliage, -2550.0, -1100.0, -165.0, 1.18)
+                push_tropical_tree(mut m_bark, mut m_foliage, lw + 2850.0, 1600.0, -185.0, 1.10)
+                push_tropical_tree(mut m_bark, mut m_foliage, -2400.0, ld * 0.72, -185.0, 1.12)
+                push_tropical_tree(mut m_bark, mut m_foliage, lw + 2450.0, ld * 0.78, -185.0, 1.02)
             }
 
             // CRITICAL ANTI-HOLE FIX: EVERY story gets a FULL-FOOTPRINT watertight ceiling/deck slab,
@@ -2151,6 +2152,7 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
     if !m_stone.indices.is_empty() { parts.push(move m_stone) }
     if !m_lawn.indices.is_empty() { parts.push(move m_lawn) }
     if !m_foliage.indices.is_empty() { parts.push(move m_foliage) }
+    if !m_bark.indices.is_empty() { parts.push(move m_bark) }
     if !m_asphalt.indices.is_empty() { parts.push(move m_asphalt) }
     if !m_water.indices.is_empty() { parts.push(move m_water) }
     if !m_lamp.indices.is_empty() { parts.push(move m_lamp) }
@@ -2226,6 +2228,7 @@ priv fn mat_index_for_name(name: str) -> u64 {
         "Gable" => 16
         "WallCream" => 17
         "WallConcrete" => 18
+        "TreeBark" => 19
         _ => 11
     }
 }
@@ -2615,7 +2618,7 @@ priv fn encode_glb_parts(doc: ortho_core.PlanDoc, parts: Vec<MeshPart>) -> Vec<u
 
     let bv_idx: u64 = 0
     let acc_idx: u64 = 0
-    let next_extra_mat: u64 = 19
+    let next_extra_mat: u64 = 20
 
     for pi in 0..parts.len() {
         let part = parts[pi].clone()
@@ -2734,7 +2737,8 @@ priv fn encode_glb_parts(doc: ortho_core.PlanDoc, parts: Vec<MeshPart>) -> Vec<u
     json.push_str(gable_rgba)
     json.push_str(",\"metallicFactor\":0.0,\"roughnessFactor\":0.86}},")
     json.push_str("{\"name\":\"WallCream\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.91,0.85,0.76,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.86}},")
-    json.push_str("{\"name\":\"WallConcrete\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.56,0.58,0.60,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.84}}")
+    json.push_str("{\"name\":\"WallConcrete\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.56,0.58,0.60,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.84}},")
+    json.push_str("{\"name\":\"TreeBark\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.38,0.25,0.16,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.88}}")
     json.push_bytes(extra_mats_json.view_of())
     json.push_str("],\"meshes\":[{\"name\":\"Building\",\"primitives\":[")
     json.push_bytes(prim_json.view_of())
