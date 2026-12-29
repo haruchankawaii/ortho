@@ -25,6 +25,7 @@
 
         <label class="ctrl-cell">
           <span class="sr-only">Pilih preset denah</span>
+          <span class="ctrl-ico" data-ico="housePlan" data-sz="14"></span>
           <select id="preset-select" aria-label="Pilih preset denah">
             <option value="tipe45" selected>Tipe 45 (6x12m)</option>
             <option value="tipe70">Tipe 70 / 2 Lt (6x12m)</option>
@@ -38,6 +39,7 @@
         </label>
 
         <div class="ctrl-cell floor-cell">
+          <span class="ctrl-ico" data-ico="floors" data-sz="14"></span>
           <select id="floor-select" aria-label="Pilih lantai aktif">
             <option value="0" selected>Lantai 1</option>
           </select>
@@ -47,6 +49,7 @@
 
         <label class="ctrl-cell">
           <span class="sr-only">Pilih wilayah harga RAB</span>
+          <span class="ctrl-ico" data-ico="pin" data-sz="14"></span>
           <select id="zone-select" aria-label="Pilih wilayah harga RAB">
             <option value="jabodetabek" selected>Jabodetabek</option>
             <option value="jateng">Jateng / DIY</option>
@@ -59,47 +62,69 @@
 
       <nav class="topbar-right" aria-label="Aksi dokumen dan ekspor">
         <div class="popover-anchor">
-          <button id="btn-menu-file" type="button" class="btn-flat" aria-expanded="false" aria-controls="menu-file-pop">File ▾</button>
+          <button id="btn-menu-file" type="button" class="btn-flat btn-with-ico" aria-expanded="false" aria-controls="menu-file-pop">
+            <span data-ico="folder" data-sz="14"></span>
+            <span>File</span>
+            <span class="ico-caret" data-ico="chevronDown" data-sz="11"></span>
+          </button>
           <div id="menu-file-pop" class="swiss-popover menu-pop hidden" role="menu" aria-label="Menu file dan proyek">
-            <button id="btn-save-json" type="button" class="pop-menu-item" role="menuitem"><span>Simpan ke Disk (.ortho.json)</span><kbd class="mono">Ctrl+S</kbd></button>
-            <button id="btn-load-json" type="button" class="pop-menu-item" role="menuitem"><span>Buka .ortho.json / Impor .dxf / .ifc</span><span class="pop-hint">Lokal</span></button>
+            <div class="pop-section-lbl mono">DOKUMEN PROYEK</div>
+            <button id="btn-save-json" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="save" data-sz="14"></span><span>Simpan ke Disk (.ortho.json)</span></span><kbd class="mono">Ctrl+S</kbd></button>
+            <button id="btn-load-json" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="open" data-sz="14"></span><span>Buka .ortho.json / Impor .dxf / .ifc</span></span><span class="pop-hint">Lokal</span></button>
             <div class="pop-divider"></div>
-            <button id="btn-projects" type="button" class="pop-menu-item" role="menuitem"><span>Manajer Proyek &amp; Revisi</span><span class="pop-hint">Workspace</span></button>
-            <button id="btn-share-link" type="button" class="pop-menu-item" role="menuitem"><span>Bagikan Link Klien (Read-Only)</span><span class="pop-hint">Tanpa server</span></button>
+            <div class="pop-section-lbl mono">WORKSPACE &amp; KOLABORASI</div>
+            <button id="btn-projects" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="projects" data-sz="14"></span><span>Manajer Proyek &amp; Revisi</span></span><span class="pop-hint">Workspace</span></button>
+            <button id="btn-share-link" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="shareLink" data-sz="14"></span><span>Bagikan Link Klien (Read-Only)</span></span><span class="pop-hint">Offline</span></button>
           </div>
         </div>
 
-        <button id="btn-generator" type="button" class="btn-flat" title="Buat 3 variasi denah otomatis dari ukuran lahan">Auto Denah</button>
-        <button id="btn-open-blueprint-top" type="button" class="btn-flat" title="Buka Blueprint Studio: Pratinjau &amp; ekspor 6 lembar Blueprint 2D dan garis 3D tanpa perabotan">Blueprint Studio</button>
+        <button id="btn-generator" type="button" class="btn-flat btn-with-ico" title="Buat 3 variasi denah otomatis dari ukuran lahan">
+          <span data-ico="autoGrid" data-sz="14"></span>
+          <span>Auto Denah</span>
+        </button>
+        <button id="btn-open-blueprint-top" type="button" class="btn-flat btn-with-ico" title="Buka Blueprint Studio: Pratinjau &amp; ekspor 6 lembar Blueprint 2D dan garis 3D tanpa perabotan">
+          <span data-ico="blueprint" data-sz="14"></span>
+          <span>Blueprint Studio</span>
+        </button>
         <span class="sep-v" aria-hidden="true"></span>
-        <button id="btn-undo" type="button" class="btn-flat" title="Undo (Ctrl+Z)">Undo</button>
-        <button id="btn-redo" type="button" class="btn-flat" title="Redo (Ctrl+Y)">Redo</button>
-        <button id="btn-fit" type="button" class="btn-flat" title="Pas ke Layar (Z)">Fit</button>
-        <span class="sep-v" aria-hidden="true"></span>
-        <button id="btn-theme" type="button" class="btn-flat" title="Ganti tema Terang / Gelap">Gelap</button>
+        <div class="util-icon-group" role="group" aria-label="Utilitas kanvas dan tema">
+          <button id="btn-undo" type="button" class="btn-ico-only" title="Undo (Ctrl+Z)" aria-label="Undo (Ctrl+Z)"><span data-ico="undo" data-sz="15"></span></button>
+          <button id="btn-redo" type="button" class="btn-ico-only" title="Redo (Ctrl+Y)" aria-label="Redo (Ctrl+Y)"><span data-ico="redo" data-sz="15"></span></button>
+          <button id="btn-fit" type="button" class="btn-ico-only" title="Pas ke Layar (Z)" aria-label="Pas ke Layar (Z)"><span data-ico="fit" data-sz="15"></span></button>
+          <button id="btn-theme" type="button" class="btn-ico-only" title="Ganti ke Tema Gelap" aria-label="Ganti ke Tema Gelap"><span data-ico="moon" data-sz="15"></span></button>
+        </div>
 
         <input id="file-open-input" type="file" accept=".json,.ortho.json,.dxf,.ifc" hidden />
         <input id="trace-file-input" type="file" accept="image/*" hidden />
 
         <div class="export-split">
-          <button id="btn-export-pdf" type="button" class="btn-vermilion" title="Unduh Paket Gambar Kerja PBG/IMB 12 Lembar (PDF A4)">Export PDF</button>
+          <button id="btn-export-pdf" type="button" class="btn-vermilion btn-with-ico" title="Unduh Paket Gambar Kerja PBG/IMB 12 Lembar (PDF A4)">
+            <span data-ico="pdfExport" data-sz="14"></span>
+            <span>Export PDF</span>
+          </button>
           <div class="popover-anchor">
-            <button id="btn-menu-export" type="button" class="btn-ink export-caret" aria-expanded="false" aria-controls="menu-export-pop" aria-label="Opsi ekspor lainnya" title="Format ekspor lainnya (A3, PNG, SVG, DXF, IFC, XLSX, CSV, Skala)">▾</button>
+            <button id="btn-menu-export" type="button" class="btn-ink export-caret" aria-expanded="false" aria-controls="menu-export-pop" aria-label="Opsi ekspor lainnya" title="Format ekspor lainnya (A3, PNG, SVG, DXF, IFC, XLSX, CSV, Skala)">
+              <span data-ico="chevronDown" data-sz="12"></span>
+            </button>
             <div id="menu-export-pop" class="swiss-popover menu-pop hidden" role="menu" aria-label="Format ekspor dokumen">
-              <div class="pop-section-lbl">PAKET CETAK &amp; VEKTOR</div>
-              <button id="btn-open-blueprint-menu" type="button" class="pop-menu-item" role="menuitem"><span>Blueprint Studio (2D + Garis 3D)</span><span class="pop-hint mono">BP</span></button>
-              <button id="btn-export-pdf-a3" type="button" class="pop-menu-item" role="menuitem"><span>PDF 12 Lembar (A3 Landscape)</span><span class="pop-hint mono">A3</span></button>
-              <button id="btn-export-png" type="button" class="pop-menu-item" role="menuitem"><span>Gambar PNG HD (Siap WhatsApp)</span><span class="pop-hint mono">PNG</span></button>
-              <button id="btn-export-svg" type="button" class="pop-menu-item" role="menuitem"><span>Vektor Cetak Presisi</span><span class="pop-hint mono">SVG</span></button>
-              <button id="btn-export-dxf" type="button" class="pop-menu-item" role="menuitem"><span>AutoCAD DXF R12</span><span class="pop-hint mono">DXF</span></button>
-              <button id="btn-export-ifc" type="button" class="pop-menu-item" role="menuitem"><span>Open-BIM IFC4 (Revit/ArchiCAD)</span><span class="pop-hint mono">IFC</span></button>
-              <button id="btn-export-xlsx" type="button" class="pop-menu-item" role="menuitem"><span>Excel RAB + Interior 6-Sheet Berumus</span><span class="pop-hint mono">XLSX</span></button>
-              <button id="btn-export-gallery" type="button" class="pop-menu-item" role="menuitem"><span>Galeri Render 3D 4 Sudut (HD)</span><span class="pop-hint mono">4x PNG</span></button>
-              <button id="btn-export-showcase" type="button" class="pop-menu-item" role="menuitem"><span>Client Showcase Mandiri (Offline)</span><span class="pop-hint mono">HTML</span></button>
-              <button id="btn-export-csv" type="button" class="pop-menu-item" role="menuitem"><span>Tabel RAB &amp; Bukaan (CSV)</span><span class="pop-hint mono">CSV</span></button>
+              <div class="pop-section-lbl mono">GAMBAR KERJA &amp; BIM</div>
+              <button id="btn-open-blueprint-menu" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="blueprint" data-sz="14"></span><span>Blueprint Studio (2D + Garis 3D)</span></span><span class="pop-hint mono">BP</span></button>
+              <button id="btn-export-pdf-a3" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="sheetPack" data-sz="14"></span><span>PDF 12 Lembar (A3 Landscape)</span></span><span class="pop-hint mono">A3</span></button>
+              <button id="btn-export-svg" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="vector" data-sz="14"></span><span>Vektor Cetak Presisi</span></span><span class="pop-hint mono">SVG</span></button>
+              <button id="btn-export-dxf" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="dxfCad" data-sz="14"></span><span>AutoCAD DXF R12</span></span><span class="pop-hint mono">DXF</span></button>
+              <button id="btn-export-ifc" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="bimIfc" data-sz="14"></span><span>Open-BIM IFC4 (Revit/ArchiCAD)</span></span><span class="pop-hint mono">IFC</span></button>
+              <div class="pop-divider"></div>
+              <div class="pop-section-lbl mono">VISUAL &amp; PRESENTASI KLIEN</div>
+              <button id="btn-export-gallery" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="gallery4" data-sz="14"></span><span>Galeri Render 3D 4 Sudut (HD)</span></span><span class="pop-hint mono">4x PNG</span></button>
+              <button id="btn-export-showcase" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="showcase360" data-sz="14"></span><span>Client Showcase Mandiri (Offline)</span></span><span class="pop-hint mono">HTML</span></button>
+              <button id="btn-export-png" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="imageHd" data-sz="14"></span><span>Gambar PNG HD (Siap WhatsApp)</span></span><span class="pop-hint mono">PNG</span></button>
+              <div class="pop-divider"></div>
+              <div class="pop-section-lbl mono">BIAYA &amp; DATA</div>
+              <button id="btn-export-xlsx" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="xlsx" data-sz="14"></span><span>Excel RAB + Interior 6-Sheet</span></span><span class="pop-hint mono">XLSX</span></button>
+              <button id="btn-export-csv" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="csv" data-sz="14"></span><span>Tabel RAB &amp; Bukaan</span></span><span class="pop-hint mono">CSV</span></button>
               <div class="pop-divider"></div>
               <label class="pop-scale-row">
-                <span>Skala Cetak</span>
+                <span class="pop-item-main"><span class="pop-ico" data-ico="rulerScale" data-sz="14"></span><span>Skala Cetak</span></span>
                 <select id="scale-select" aria-label="Pilih skala cetak">
                   <option value="100" selected>1:100</option>
                   <option value="50">1:50</option>
@@ -289,32 +314,32 @@
           <div class="options-right">
             <div id="tool-extra-controls" class="tool-extra"></div>
             <div class="view-strip" role="group" aria-label="Mode tampilan">
-              <button id="view-2d" type="button" class="layer-btn active" title="Mode Drafting 2D (2)">2D</button>
-              <button id="view-elev" type="button" class="layer-btn" title="Tampak 4 Sisi dan Potongan A-A / B-B (4)">Tampak</button>
-              <button id="view-iso" type="button" class="layer-btn" title="Preview Isometrik 2.5D (3)">ISO</button>
-              <button id="view-3d" type="button" class="layer-btn" title="Viewport 3D Real-Time WebGL dan Walkthrough (5)">3D</button>
-              <button id="view-split" type="button" class="layer-btn" title="Layar Belah Live 2D + 3D Real-Time Sync (6)">2D+3D</button>
+              <button id="view-2d" type="button" class="layer-btn btn-with-ico active" title="Mode Drafting 2D (2)"><span data-ico="view2d" data-sz="13"></span><span>2D</span></button>
+              <button id="view-elev" type="button" class="layer-btn btn-with-ico" title="Tampak 4 Sisi dan Potongan A-A / B-B (4)"><span data-ico="viewElev" data-sz="13"></span><span>Tampak</span></button>
+              <button id="view-iso" type="button" class="layer-btn btn-with-ico" title="Preview Isometrik 2.5D (3)"><span data-ico="viewIso" data-sz="13"></span><span>ISO</span></button>
+              <button id="view-3d" type="button" class="layer-btn btn-with-ico" title="Viewport 3D Real-Time WebGL dan Walkthrough (5)"><span data-ico="view3d" data-sz="13"></span><span>3D</span></button>
+              <button id="view-split" type="button" class="layer-btn btn-with-ico" title="Layar Belah Live 2D + 3D Real-Time Sync (6)"><span data-ico="viewSplit" data-sz="13"></span><span>2D+3D</span></button>
             </div>
-            <button id="btn-blueprint-view" type="button" class="layer-quick-btn bp-toggle-btn" aria-pressed="false" title="Mode Blueprint Cyanotype: gambar teknis 2D, Tampak, ISO &amp; 3D garis tanpa perabotan">Blueprint</button>
-            <button id="btn-bp-preview-bar" type="button" class="layer-quick-btn hidden" title="Buka pratinjau lembar cetak Blueprint (PDF / SVG / PNG HD)">Pratinjau Lembar</button>
+            <button id="btn-blueprint-view" type="button" class="layer-quick-btn btn-with-ico bp-toggle-btn" aria-pressed="false" title="Mode Blueprint Cyanotype: gambar teknis 2D, Tampak, ISO &amp; 3D garis tanpa perabotan"><span data-ico="blueprint" data-sz="13"></span><span>Blueprint</span></button>
+            <button id="btn-bp-preview-bar" type="button" class="layer-quick-btn btn-with-ico hidden" title="Buka pratinjau lembar cetak Blueprint (PDF / SVG / PNG HD)"><span data-ico="sheetPack" data-sz="13"></span><span>Pratinjau Lembar</span></button>
             <div id="layer-vis-strip" class="layer-controls" aria-label="Visibilitas layer">
-              <button id="layer-climate" type="button" class="layer-quick-btn" title="Simulasi Pencahayaan Alami (WFR) dan Ventilasi Silang Tropis">Iklim</button>
+              <button id="layer-climate" type="button" class="layer-quick-btn btn-with-ico" title="Simulasi Pencahayaan Alami (WFR) dan Ventilasi Silang Tropis"><span data-ico="climate" data-sz="13"></span><span>Iklim</span></button>
               <div class="popover-anchor">
-                <button id="btn-menu-layers" type="button" class="layer-quick-btn" aria-expanded="false" aria-controls="menu-layers-pop">Layer <span id="layer-active-count" class="mono">8/12</span> ▾</button>
+                <button id="btn-menu-layers" type="button" class="layer-quick-btn btn-with-ico" aria-expanded="false" aria-controls="menu-layers-pop"><span data-ico="layers" data-sz="13"></span><span>Layer</span> <span id="layer-active-count" class="mono">8/12</span><span class="ico-caret" data-ico="chevronDown" data-sz="11"></span></button>
                 <div id="menu-layers-pop" class="swiss-popover layers-pop hidden" role="dialog" aria-label="Pengaturan visibilitas layer">
-                  <div class="pop-section-lbl">LAYER GAMBAR 2D</div>
+                  <div class="pop-section-lbl mono">LAYER GAMBAR 2D</div>
                   <div class="layers-grid">
-                    <button id="layer-sgrid" type="button" class="layer-item active">Grid As (A-1)</button>
-                    <button id="layer-fond" type="button" class="layer-item">Denah Fondasi</button>
-                    <button id="layer-roof" type="button" class="layer-item">Rencana Atap</button>
-                    <button id="layer-rcp" type="button" class="layer-item">Plafon (RCP)</button>
-                    <button id="layer-cols" type="button" class="layer-item active">Kolom Struktur</button>
-                    <button id="layer-mep" type="button" class="layer-item active">MEP Listrik &amp; Air</button>
-                    <button id="layer-furn" type="button" class="layer-item active">Furnitur</button>
-                    <button id="layer-dims" type="button" class="layer-item active">Dimensi Otomatis</button>
-                    <button id="layer-notes" type="button" class="layer-item active">Elevasi &amp; Catatan</button>
-                    <button id="layer-hatch" type="button" class="layer-item active">Arsiran Dinding</button>
-                    <button id="layer-audit" type="button" class="layer-item active">Tanda Audit</button>
+                    <button id="layer-sgrid" type="button" class="layer-item active"><span data-ico="layerGrid" data-sz="13"></span><span>Grid As (A-1)</span></button>
+                    <button id="layer-fond" type="button" class="layer-item"><span data-ico="layerFond" data-sz="13"></span><span>Denah Fondasi</span></button>
+                    <button id="layer-roof" type="button" class="layer-item"><span data-ico="layerRoof" data-sz="13"></span><span>Rencana Atap</span></button>
+                    <button id="layer-rcp" type="button" class="layer-item"><span data-ico="layerRcp" data-sz="13"></span><span>Plafon (RCP)</span></button>
+                    <button id="layer-cols" type="button" class="layer-item active"><span data-ico="layerCol" data-sz="13"></span><span>Kolom Struktur</span></button>
+                    <button id="layer-mep" type="button" class="layer-item active"><span data-ico="layerMep" data-sz="13"></span><span>MEP Listrik &amp; Air</span></button>
+                    <button id="layer-furn" type="button" class="layer-item active"><span data-ico="layerFurn" data-sz="13"></span><span>Furnitur</span></button>
+                    <button id="layer-dims" type="button" class="layer-item active"><span data-ico="layerDim" data-sz="13"></span><span>Dimensi Otomatis</span></button>
+                    <button id="layer-notes" type="button" class="layer-item active"><span data-ico="layerNote" data-sz="13"></span><span>Elevasi &amp; Catatan</span></button>
+                    <button id="layer-hatch" type="button" class="layer-item active"><span data-ico="layerHatch" data-sz="13"></span><span>Arsiran Dinding</span></button>
+                    <button id="layer-audit" type="button" class="layer-item active"><span data-ico="layerAudit" data-sz="13"></span><span>Tanda Audit</span></button>
                   </div>
                 </div>
               </div>
@@ -411,11 +436,11 @@
       <!-- Right Swiss Editorial Inspector -->
       <aside class="inspector" aria-label="Inspektor RAB, Linter, dan Properti">
         <div class="tabs" role="tablist">
-          <button type="button" role="tab" aria-selected="true" class="tab-btn active" data-tab="rab">RAB</button>
-          <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="sched">Jadwal</button>
-          <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="assets">Aset</button>
-          <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="lint">Audit <span id="lint-badge" class="tab-count mono">0</span></button>
-          <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="props">Info</button>
+          <button type="button" role="tab" aria-selected="true" class="tab-btn active" data-tab="rab"><span data-ico="rab" data-sz="13"></span><span>RAB</span></button>
+          <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="sched"><span data-ico="schedule" data-sz="13"></span><span>Jadwal</span></button>
+          <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="assets"><span data-ico="assets" data-sz="13"></span><span>Aset</span></button>
+          <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="lint"><span data-ico="layerAudit" data-sz="13"></span><span>Audit</span><span id="lint-badge" class="tab-count mono">0</span></button>
+          <button type="button" role="tab" aria-selected="false" class="tab-btn" data-tab="props"><span data-ico="info" data-sz="13"></span><span>Info</span></button>
         </div>
 
         <!-- TAB 1: Live Parametric RAB -->
@@ -430,8 +455,8 @@
             </div>
             <div id="rab-interior-break" class="rab-sub mono hidden" style="margin-top:4px;font-size:10px"></div>
             <div class="rab-subtoggle mono" style="margin-top:8px" role="group" aria-label="Cakupan RAB Bangunan vs Paket Interior">
-              <button id="rab-mode-bldg" type="button" class="active">Bangunan Saja</button>
-              <button id="rab-mode-full" type="button">+ Paket Interior 1:1</button>
+              <button id="rab-mode-bldg" type="button" class="btn-with-ico active"><span data-ico="building" data-sz="12"></span><span>Bangunan Saja</span></button>
+              <button id="rab-mode-full" type="button" class="btn-with-ico"><span data-ico="interior" data-sz="12"></span><span>+ Interior 1:1</span></button>
             </div>
             <dl class="rab-kpi-grid">
               <div>
@@ -463,9 +488,9 @@
           </div>
 
           <div class="rab-subtoggle mono" role="tablist" aria-label="Mode Tampilan RAB">
-            <button id="rab-view-boq" type="button" class="active">Rincian RAB</button>
-            <button id="rab-view-shop" type="button">Belanja Material</button>
-            <button id="rab-view-fin" type="button">Budget &amp; KPR</button>
+            <button id="rab-view-boq" type="button" class="btn-with-ico active"><span data-ico="rab" data-sz="12"></span><span>Rincian RAB</span></button>
+            <button id="rab-view-shop" type="button" class="btn-with-ico"><span data-ico="shopping" data-sz="12"></span><span>Belanja</span></button>
+            <button id="rab-view-fin" type="button" class="btn-with-ico"><span data-ico="finance" data-sz="12"></span><span>KPR</span></button>
           </div>
 
           <div id="rab-pane-boq">
@@ -579,8 +604,8 @@
         <!-- TAB 1c: Curated 1:1 Modular 3D Asset Catalog + Custom 3D Massing Builder (#076) -->
         <div id="tab-assets" class="tab-pane" role="tabpanel">
           <div class="rab-subtoggle mono" role="tablist" aria-label="Mode Katalog Aset vs Buat Objek Custom 3D" style="margin:8px 12px 4px">
-            <button id="assets-view-catalog" type="button" class="active">Katalog 50 Aset</button>
-            <button id="assets-view-custom" type="button">Buat Custom 3D</button>
+            <button id="assets-view-catalog" type="button" class="btn-with-ico active"><span data-ico="assets" data-sz="12"></span><span>Katalog 50 Aset</span></button>
+            <button id="assets-view-custom" type="button" class="btn-with-ico"><span data-ico="custom3d" data-sz="12"></span><span>Buat Custom 3D</span></button>
           </div>
 
           <div id="assets-pane-catalog">
@@ -1108,7 +1133,7 @@
     <!-- Bottom Swiss Telemetry & Command Line -->
     <footer class="cmdbar">
       <div class="cmd-input-wrap">
-        <button id="btn-copilot" type="button" class="btn-copilot" title="Smart Copilot: perintah bahasa alami dengan preview Diff dan Delta RAB (Ctrl+K)">Copilot <kbd class="mono">Ctrl+K</kbd></button>
+        <button id="btn-copilot" type="button" class="btn-copilot btn-with-ico" title="Smart Copilot: perintah bahasa alami dengan preview Diff dan Delta RAB (Ctrl+K)"><span data-ico="copilot" data-sz="13"></span><span>Copilot</span><kbd class="mono">Ctrl+K</kbd></button>
         <label for="cmd-input" class="cmd-prompt mono">CMD &gt;</label>
         <input
           id="cmd-input"
@@ -1124,10 +1149,10 @@
       <div class="status-strip mono">
         <span id="status-coords" class="status-readout">X: 0  Y: 0 mm</span>
         <span id="status-snap" class="status-readout">SNAP: -</span>
-        <button id="toggle-ortho" type="button" class="status-toggle active" title="F8 Ortho Lock (0/90 derajat)">F8 ORTHO: ON</button>
-        <button id="toggle-polar" type="button" class="status-toggle" title="F10 Polar Tracking (15/30/45/60/90 derajat)">F10 POLAR: OFF</button>
-        <button id="toggle-osnap" type="button" class="status-toggle active" title="F3 Object Snap">F3 OSNAP: ON</button>
-        <button id="toggle-grid" type="button" class="status-toggle active" title="G Grid">GRID: ON</button>
+        <button id="toggle-ortho" type="button" class="status-toggle btn-with-ico active" title="F8 Ortho Lock (0/90 derajat)"><span data-ico="ortho" data-sz="12"></span><span>F8 ORTHO: ON</span></button>
+        <button id="toggle-polar" type="button" class="status-toggle btn-with-ico" title="F10 Polar Tracking (15/30/45/60/90 derajat)"><span data-ico="polar" data-sz="12"></span><span>F10 POLAR: OFF</span></button>
+        <button id="toggle-osnap" type="button" class="status-toggle btn-with-ico active" title="F3 Object Snap"><span data-ico="osnap" data-sz="12"></span><span>F3 OSNAP: ON</span></button>
+        <button id="toggle-grid" type="button" class="status-toggle btn-with-ico active" title="G Grid"><span data-ico="grid" data-sz="12"></span><span>GRID: ON</span></button>
       </div>
     </footer>
 
@@ -1135,9 +1160,12 @@
     <div id="gen-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gen-modal-title">
       <div class="modal-box">
         <div class="modal-head">
-          <div>
-            <div class="micro-label mono">PARAMETRIC ARCHITECTURAL ENGINE</div>
-            <h2 id="gen-modal-title" class="modal-title">Auto-Layout Generator (3 Variasi Denah)</h2>
+          <div class="modal-head-title">
+            <span class="modal-head-ico" data-ico="autoGrid" data-sz="18"></span>
+            <div>
+              <div class="micro-label mono">PARAMETRIC ARCHITECTURAL ENGINE</div>
+              <h2 id="gen-modal-title" class="modal-title">Auto-Layout Generator (3 Variasi Denah)</h2>
+            </div>
           </div>
           <button id="btn-gen-close" type="button" class="btn-close-x" aria-label="Tutup modal" title="Tutup (Esc)">×</button>
         </div>
@@ -1182,9 +1210,12 @@
     <div id="projects-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="projects-modal-title">
       <div class="modal-box">
         <div class="modal-head">
-          <div>
-            <div class="micro-label mono">LOCAL WORKSPACE &amp; VERSIONING</div>
-            <h2 id="projects-modal-title" class="modal-title">Manajer Proyek &amp; Riwayat Revisi</h2>
+          <div class="modal-head-title">
+            <span class="modal-head-ico" data-ico="projects" data-sz="18"></span>
+            <div>
+              <div class="micro-label mono">LOCAL WORKSPACE &amp; VERSIONING</div>
+              <h2 id="projects-modal-title" class="modal-title">Manajer Proyek &amp; Riwayat Revisi</h2>
+            </div>
           </div>
           <button id="btn-proj-close" type="button" class="btn-close-x" aria-label="Tutup modal proyek" title="Tutup (Esc)">×</button>
         </div>
@@ -1209,9 +1240,12 @@
     <div id="copilot-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="copilot-modal-title">
       <div class="modal-box">
         <div class="modal-head">
-          <div>
-            <div class="micro-label mono">DETERMINISTIC ARCHITECTURAL COPILOT</div>
-            <h2 id="copilot-modal-title" class="modal-title">Smart Copilot: Bahasa Alami ke Diff &amp; Delta RAB</h2>
+          <div class="modal-head-title">
+            <span class="modal-head-ico" data-ico="copilot" data-sz="18"></span>
+            <div>
+              <div class="micro-label mono">DETERMINISTIC ARCHITECTURAL COPILOT</div>
+              <h2 id="copilot-modal-title" class="modal-title">Smart Copilot: Bahasa Alami ke Diff &amp; Delta RAB</h2>
+            </div>
           </div>
           <button id="btn-copilot-close" type="button" class="btn-close-x" aria-label="Tutup Copilot" title="Tutup (Esc)">×</button>
         </div>
@@ -1237,9 +1271,12 @@
     <div id="blueprint-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="bp-modal-title">
       <div class="modal-box bp-modal-box">
         <div class="modal-head">
-          <div>
-            <div class="micro-label mono">BLUEPRINT STUDIO · TANPA PERABOTAN LEPAS</div>
-            <h2 id="bp-modal-title" class="modal-title">Pratinjau &amp; Ekspor Paket Blueprint</h2>
+          <div class="modal-head-title">
+            <span class="modal-head-ico" data-ico="blueprint" data-sz="18"></span>
+            <div>
+              <div class="micro-label mono">BLUEPRINT STUDIO · TANPA PERABOTAN LEPAS</div>
+              <h2 id="bp-modal-title" class="modal-title">Pratinjau &amp; Ekspor Paket Blueprint</h2>
+            </div>
           </div>
           <button id="btn-bp-close" type="button" class="btn-close-x" aria-label="Tutup Blueprint Studio" title="Tutup (Esc)">×</button>
         </div>
@@ -1304,9 +1341,9 @@
         <div class="bp-modal-foot">
           <span id="bp-foot-hint" class="bp-foot-hint mono">Lembar aktif: BP-01 Denah Arsitektur 2D · Format vektor presisi</span>
           <div class="bp-foot-actions">
-            <button id="btn-bp-dl-svg" type="button" class="btn-outline mono">Unduh Lembar SVG</button>
-            <button id="btn-bp-dl-png" type="button" class="btn-outline mono">Unduh Lembar PNG HD</button>
-            <button id="btn-bp-dl-pdf" type="button" class="btn-vermilion mono">Unduh Paket PDF</button>
+            <button id="btn-bp-dl-svg" type="button" class="btn-outline btn-with-ico mono"><span data-ico="vector" data-sz="13"></span><span>Unduh SVG</span></button>
+            <button id="btn-bp-dl-png" type="button" class="btn-outline btn-with-ico mono"><span data-ico="imageHd" data-sz="13"></span><span>Unduh PNG HD</span></button>
+            <button id="btn-bp-dl-pdf" type="button" class="btn-vermilion btn-with-ico mono"><span data-ico="pdfExport" data-sz="13"></span><span>Unduh Paket PDF</span></button>
           </div>
         </div>
       </div>
@@ -1316,9 +1353,12 @@
     <div id="gallery-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gallery-modal-title">
       <div class="modal-box gallery-modal-box">
         <div class="modal-head">
-          <div>
-            <div class="micro-label mono">BATCH RENDER STUDIO 3D PBR</div>
-            <h2 id="gallery-modal-title" class="modal-title">Galeri Render 4 Sudut Klien</h2>
+          <div class="modal-head-title">
+            <span class="modal-head-ico" data-ico="gallery4" data-sz="18"></span>
+            <div>
+              <div class="micro-label mono">BATCH RENDER STUDIO 3D PBR</div>
+              <h2 id="gallery-modal-title" class="modal-title">Galeri Render 4 Sudut Klien</h2>
+            </div>
           </div>
           <button id="btn-gallery-close" type="button" class="btn-close-x" aria-label="Tutup galeri render" title="Tutup (Esc)">×</button>
         </div>
@@ -1328,8 +1368,8 @@
         <div class="bp-modal-foot">
           <span class="bp-foot-hint mono">4 sudut dirender otomatis dari proyek aktif (siap kirim ke klien)</span>
           <div class="bp-foot-actions">
-            <button id="btn-gallery-refresh" type="button" class="btn-outline mono">Render Ulang</button>
-            <button id="btn-gallery-sheet-dl" type="button" class="btn-vermilion mono">Unduh Lembar 2x2 HD (PNG)</button>
+            <button id="btn-gallery-refresh" type="button" class="btn-outline btn-with-ico mono"><span data-ico="refresh" data-sz="13"></span><span>Render Ulang</span></button>
+            <button id="btn-gallery-sheet-dl" type="button" class="btn-vermilion btn-with-ico mono"><span data-ico="download" data-sz="13"></span><span>Unduh Lembar 2x2 HD (PNG)</span></button>
           </div>
         </div>
       </div>
@@ -1339,9 +1379,12 @@
     <div id="download-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="dl-modal-title">
       <div class="modal-box modal-compact">
         <div class="modal-head">
-          <div>
-            <div class="micro-label mono">KONFIRMASI UNDUHAN BERKAS</div>
-            <h2 id="dl-modal-title" class="modal-title">Simpan File ke Perangkat?</h2>
+          <div class="modal-head-title">
+            <span class="modal-head-ico" data-ico="download" data-sz="18"></span>
+            <div>
+              <div class="micro-label mono">KONFIRMASI UNDUHAN BERKAS</div>
+              <h2 id="dl-modal-title" class="modal-title">Simpan File ke Perangkat?</h2>
+            </div>
           </div>
           <button id="btn-dl-close" type="button" class="btn-close-x" aria-label="Batal unduh" title="Tutup (Esc)">×</button>
         </div>

@@ -1,6 +1,7 @@
 import { OrthoEngine, PlanDoc, EvalSnapshot, PtMm, SnapResult, GeneratedVariantOut, CustomSolid, CustomSolidKind } from "./wasm_bridge"
 import { OrthoViewer3D, FootprintOverlay3D, FlyTourWaypoint } from "./viewer3d"
 import { CopilotPlanResult, formatCopilotDelta, simulateCopilotAutoFix, simulateCopilotPrompt } from "./copilot"
+import { ico, hydrateIcons, categoryIcon } from "./icons"
 import {
   AssetCatalogItem,
   CollisionCheckResult,
@@ -2800,13 +2801,13 @@ function render3DMatBar() {
     ]
     bar.innerHTML = `
       <div class="v3d-mat-head mono">
-        <span>KUAS MATERIAL 3D · ${brush3DEyedropper ? "MODE EYEDROPPER (KLIK SAMPEL)" : `KLIK ${brush3DTarget === "wall" ? "DINDING" : "LANTAI"} BERUNTUN`}</span>
+        <span class="btn-with-ico">${ico("brush3d", 13)} <span>KUAS MATERIAL 3D · ${brush3DEyedropper ? "EYEDROPPER (KLIK SAMPEL)" : `KLIK ${brush3DTarget === "wall" ? "DINDING" : "LANTAI"} BERUNTUN`}</span></span>
         <button id="v3d-mat-close" type="button" class="btn-close-x compact" aria-label="Tutup Kuas 3D" title="Tutup Kuas 3D (Esc)">×</button>
       </div>
       <div class="v3d-mat-row mono">
-        <button id="v3d-brush-wall" type="button" class="v3d-fin-btn ${brush3DTarget === "wall" ? "active" : ""}">Cat Dinding</button>
-        <button id="v3d-brush-floor" type="button" class="v3d-fin-btn ${brush3DTarget === "floor" ? "active" : ""}">Ganti Lantai</button>
-        <button id="v3d-brush-eye" type="button" class="v3d-fin-btn ${brush3DEyedropper ? "active" : ""}" title="Ambil material dari dinding atau lantai yang diklik">Ambil (Eyedropper)</button>
+        <button id="v3d-brush-wall" type="button" class="v3d-fin-btn btn-with-ico ${brush3DTarget === "wall" ? "active" : ""}">${ico("building", 12)} <span>Cat Dinding</span></button>
+        <button id="v3d-brush-floor" type="button" class="v3d-fin-btn btn-with-ico ${brush3DTarget === "floor" ? "active" : ""}">${ico("layerGrid", 12)} <span>Ganti Lantai</span></button>
+        <button id="v3d-brush-eye" type="button" class="v3d-fin-btn btn-with-ico ${brush3DEyedropper ? "active" : ""}" title="Ambil material dari dinding atau lantai yang diklik">${ico("eyedropper", 12)} <span>Ambil</span></button>
       </div>
       ${brush3DTarget === "wall" ? `
         <div class="v3d-mat-row mono" style="margin-top:2px">
@@ -3686,7 +3687,7 @@ function renderAssetCatalog() {
 
   const cats = ["Semua", ...Array.from(new Set(assetCatalog.map(a => a.category)))]
   catEl.innerHTML = cats.map(c =>
-    `<button type="button" class="asset-cat-btn ${c === activeAssetCategory ? "active" : ""}" data-acat="${c}">${c}</button>`
+    `<button type="button" class="asset-cat-btn btn-with-ico ${c === activeAssetCategory ? "active" : ""}" data-acat="${c}">${ico(categoryIcon(c), 12)}<span>${c}</span></button>`
   ).join("")
   catEl.querySelectorAll<HTMLButtonElement>(".asset-cat-btn").forEach(btn => {
     btn.onclick = () => {
@@ -3910,42 +3911,42 @@ function renderToolOptions() {
         ${bmkOpts ? `<optgroup label="Bookmark Kamera Proyek">${bmkOpts}</optgroup>` : ""}
         ${roomCamOpts ? `<optgroup label="Kamera Interior Ruang (1-Klik)">${roomCamOpts}</optgroup>` : ""}
       </select>
-      <button id="btn-3d-walk" type="button" class="${isWalk ? "btn-vermilion" : "btn-outline"} mono">${isWalk ? "Orbit" : "Walk"}</button>
-      <button id="btn-3d-xray" type="button" class="${v3?.xrayMode ? "btn-vermilion" : "btn-outline"} mono" title="Mode 3D X-Ray Struktur (Fondasi, Kolom, Sloof, Baja Ringan) &amp; Jalur Pipa/Kabel MEP">X-Ray</button>
+      <button id="btn-3d-walk" type="button" class="${isWalk ? "btn-vermilion" : "btn-outline"} btn-with-ico mono">${ico(isWalk ? "orbit" : "walk", 13)}<span>${isWalk ? "Orbit" : "Walk"}</span></button>
+      <button id="btn-3d-xray" type="button" class="${v3?.xrayMode ? "btn-vermilion" : "btn-outline"} btn-with-ico mono" title="Mode 3D X-Ray Struktur (Fondasi, Kolom, Sloof, Baja Ringan) &amp; Jalur Pipa/Kabel MEP">${ico("xray", 13)}<span>X-Ray</span></button>
       ${v3?.blueprintMode ? `
-        <button id="btn-bp-shell" type="button" class="${v3.blueprintXrayShell ? "btn-ink" : "btn-outline"} mono" title="Dinding semi-transparan + garis dalam tembus pandang (Hidden Lines)">Tembus</button>
-        <button id="btn-bp-struct" type="button" class="${v3.blueprintShowXray ? "btn-ink" : "btn-outline"} mono" title="Tampilkan rangka Fondasi, Sloof, Kolom KP/K1/K2, Ring Balok &amp; Kuda-Kuda C75">Struktur</button>
-        <button id="btn-bp-mep" type="button" class="${v3.blueprintShowMep ? "btn-ink" : "btn-outline"} mono" title="Tampilkan jalur pipa Air Bersih/Kotor &amp; Conduit Kabel Listrik 3D">MEP</button>
-        <button id="btn-bp-explode" type="button" class="${v3.blueprintExploded ? "btn-vermilion" : "btn-outline"} mono" title="Bedah Tektonik 4-Lapis (Exploded Axonometric ISO 5456): Fondasi, Dinding/Kolom, Kuda-Kuda C75, Atap">Bedah 3D</button>
-        <button id="btn-bp-ortho" type="button" class="${v3.blueprintOrtho ? "btn-ink" : "btn-outline"} mono" title="Proyeksi Paralel Ortografik (ISO 5456) vs Perspektif">${v3.blueprintOrtho ? "Ortho" : "Persp"}</button>
-        <button id="btn-bp-grid" type="button" class="${v3.blueprintShowGrid ? "btn-ink" : "btn-outline"} mono" title="Grid drafting 3D, dimensi luar &amp; tiang elevasi">Grid</button>
+        <button id="btn-bp-shell" type="button" class="${v3.blueprintXrayShell ? "btn-ink" : "btn-outline"} btn-with-ico mono" title="Dinding semi-transparan + garis dalam tembus pandang (Hidden Lines)">${ico("bpShell", 12)}<span>Tembus</span></button>
+        <button id="btn-bp-struct" type="button" class="${v3.blueprintShowXray ? "btn-ink" : "btn-outline"} btn-with-ico mono" title="Tampilkan rangka Fondasi, Sloof, Kolom KP/K1/K2, Ring Balok &amp; Kuda-Kuda C75">${ico("layerCol", 12)}<span>Struktur</span></button>
+        <button id="btn-bp-mep" type="button" class="${v3.blueprintShowMep ? "btn-ink" : "btn-outline"} btn-with-ico mono" title="Tampilkan jalur pipa Air Bersih/Kotor &amp; Conduit Kabel Listrik 3D">${ico("layerMep", 12)}<span>MEP</span></button>
+        <button id="btn-bp-explode" type="button" class="${v3.blueprintExploded ? "btn-vermilion" : "btn-outline"} btn-with-ico mono" title="Bedah Tektonik 4-Lapis (Exploded Axonometric ISO 5456): Fondasi, Dinding/Kolom, Kuda-Kuda C75, Atap">${ico("bpExplode", 12)}<span>Bedah 3D</span></button>
+        <button id="btn-bp-ortho" type="button" class="${v3.blueprintOrtho ? "btn-ink" : "btn-outline"} btn-with-ico mono" title="Proyeksi Paralel Ortografik (ISO 5456) vs Perspektif">${ico("bpOrtho", 12)}<span>${v3.blueprintOrtho ? "Ortho" : "Persp"}</span></button>
+        <button id="btn-bp-grid" type="button" class="${v3.blueprintShowGrid ? "btn-ink" : "btn-outline"} btn-with-ico mono" title="Grid drafting 3D, dimensi luar &amp; tiang elevasi">${ico("grid", 12)}<span>Grid</span></button>
       ` : ""}
       ${v3?.xrayMode ? `
-        <button id="btn-xray-struct" type="button" class="${v3.xrayLayers.struct ? "btn-ink" : "btn-outline"} mono" title="Tampilkan/sembunyikan Fondasi, Sloof, Kolom, Ring Balok &amp; Rangka Atap">Struktur</button>
-        <button id="btn-xray-water" type="button" class="${v3.xrayLayers.water ? "btn-ink" : "btn-outline"} mono" title="Tampilkan/sembunyikan Pipa Air Bersih (Biru) &amp; Air Kotor/Septictank (Hijau)">Pipa Air</button>
-        <button id="btn-xray-elec" type="button" class="${v3.xrayLayers.electric ? "btn-ink" : "btn-outline"} mono" title="Tampilkan/sembunyikan Conduit Kabel Listrik, MCB &amp; Titik Lampu (Oranye)">Listrik</button>
+        <button id="btn-xray-struct" type="button" class="${v3.xrayLayers.struct ? "btn-ink" : "btn-outline"} btn-with-ico mono" title="Tampilkan/sembunyikan Fondasi, Sloof, Kolom, Ring Balok &amp; Rangka Atap">${ico("layerCol", 12)}<span>Struktur</span></button>
+        <button id="btn-xray-water" type="button" class="${v3.xrayLayers.water ? "btn-ink" : "btn-outline"} btn-with-ico mono" title="Tampilkan/sembunyikan Pipa Air Bersih (Biru) &amp; Air Kotor/Septictank (Hijau)">${ico("catBath", 12)}<span>Pipa Air</span></button>
+        <button id="btn-xray-elec" type="button" class="${v3.xrayLayers.electric ? "btn-ink" : "btn-outline"} btn-with-ico mono" title="Tampilkan/sembunyikan Conduit Kabel Listrik, MCB &amp; Titik Lampu (Oranye)">${ico("bulb", 12)}<span>Listrik</span></button>
       ` : ""}
-      <button id="btn-3d-measure" type="button" class="${measure3DMode ? "btn-vermilion" : "btn-outline"} mono" title="Alat Ukur Laser 3D: klik 2 titik di ruang 3D untuk mengukur jarak &amp; beda tinggi">Ukur 3D</button>
-      <button id="btn-3d-brush" type="button" class="${brush3DMode ? "btn-vermilion" : "btn-outline"} mono" title="Kuas Material 3D + Eyedropper: cat banyak dinding atau lantai secara beruntun langsung di 3D">Kuas 3D</button>
-      <button id="btn-3d-cut" type="button" class="btn-outline mono" title="Ganti potongan: Atap Penuh, Tanpa Atap, Potong Lt.1">${cutTxt}</button>
+      <button id="btn-3d-measure" type="button" class="${measure3DMode ? "btn-vermilion" : "btn-outline"} btn-with-ico mono" title="Alat Ukur Laser 3D: klik 2 titik di ruang 3D untuk mengukur jarak &amp; beda tinggi">${ico("measure3d", 13)}<span>Ukur 3D</span></button>
+      <button id="btn-3d-brush" type="button" class="${brush3DMode ? "btn-vermilion" : "btn-outline"} btn-with-ico mono" title="Kuas Material 3D + Eyedropper: cat banyak dinding atau lantai secara beruntun langsung di 3D">${ico("brush3d", 13)}<span>Kuas 3D</span></button>
+      <button id="btn-3d-cut" type="button" class="btn-outline btn-with-ico mono" title="Ganti potongan: Atap Penuh, Tanpa Atap, Potong Lt.1">${ico("cutRoof", 13)}<span>${cutTxt}</span></button>
       <div class="popover-anchor">
-        <button id="btn-3d-studio" type="button" class="btn-outline mono" aria-expanded="false" title="Mode Clay, Section Box 3D, Suasana, Lampu, Kompas, warna kusen &amp; lingkungan">Studio ▾</button>
+        <button id="btn-3d-studio" type="button" class="btn-outline btn-with-ico mono" aria-expanded="false" title="Mode Clay, Section Box 3D, Suasana, Lampu, Kompas, warna kusen &amp; lingkungan">${ico("sliders", 13)}<span>Studio</span>${ico("chevronDown", 11, "ico-caret")}</button>
         <div id="v3d-studio-pop" class="swiss-popover hidden" role="dialog" aria-label="Pengaturan Studio 3D">
-          <div class="pop-section-lbl mono">TEMA GAYA ARSITEKTUR (1-KLIK)</div>
+          <div class="pop-section-lbl mono">${ico("building", 12)}<span>TEMA GAYA ARSITEKTUR</span></div>
           <div class="pop-btn-row">
             <button type="button" class="pop-opt" data-3d-theme="tropis_bali">Tropis Bali</button>
             <button type="button" class="pop-opt" data-3d-theme="japandi">Japandi</button>
             <button type="button" class="pop-opt" data-3d-theme="industrial">Industrial</button>
             <button type="button" class="pop-opt" data-3d-theme="skandinavia">Skandinavia</button>
           </div>
-          <div class="pop-section-lbl mono" style="margin-top:10px">MODE PRESENTASI</div>
+          <div class="pop-section-lbl mono" style="margin-top:10px">${ico("view3d", 12)}<span>MODE VISUAL 3D</span></div>
           <div class="pop-btn-row">
             <button type="button" class="pop-opt ${!v3?.clayMode && !v3?.xrayMode && !v3?.blueprintMode ? "active" : ""}" data-3d-clay="0">PBR Realistis</button>
             <button type="button" class="pop-opt ${v3?.clayMode && !v3?.xrayMode && !v3?.blueprintMode ? "active" : ""}" data-3d-clay="1">Maket Clay</button>
             <button type="button" class="pop-opt ${v3?.xrayMode ? "active" : ""}" data-3d-xray-pop="1">X-Ray MEP</button>
             <button type="button" class="pop-opt ${v3?.blueprintMode ? "active" : ""}" data-3d-bp-pop="1">Blueprint 3D</button>
           </div>
-          <div class="pop-section-lbl mono" style="margin-top:10px">SUASANA &amp; SUHU LAMPU INTERIOR</div>
+          <div class="pop-section-lbl mono" style="margin-top:10px">${ico("bulb", 12)}<span>SUASANA &amp; LAMPU INTERIOR</span></div>
           <div class="pop-btn-row">
             <button type="button" class="pop-opt ${Math.abs(isoSunHour - 8.5) < 0.6 ? "active" : ""}" data-3d-mood="8.5">Pagi 08:30</button>
             <button type="button" class="pop-opt ${Math.abs(isoSunHour - 12.5) < 0.6 ? "active" : ""}" data-3d-mood="12.5">Siang 12:30</button>
@@ -3953,11 +3954,11 @@ function renderToolOptions() {
             <button type="button" class="pop-opt ${isoSunHour >= 19.0 ? "active" : ""}" data-3d-mood="20.0">Malam 20:00</button>
           </div>
           <div class="pop-btn-row" style="margin-top:4px">
-            <button type="button" class="pop-opt ${(!v3 || v3.lampKelvin === 2700) ? "active" : ""}" data-3d-kelvin="2700">Lampu 2700K</button>
+            <button type="button" class="pop-opt ${(!v3 || v3.lampKelvin === 2700) ? "active" : ""}" data-3d-kelvin="2700">2700K Warm</button>
             <button type="button" class="pop-opt ${v3?.lampKelvin === 4000 ? "active" : ""}" data-3d-kelvin="4000">4000K Netral</button>
             <button type="button" class="pop-opt ${v3?.lampKelvin === 6000 ? "active" : ""}" data-3d-kelvin="6000">6000K Putih</button>
           </div>
-          <div class="pop-section-lbl mono" style="margin-top:10px">KOMPAS HADAP RUMAH &amp; MUSIM MATAHARI</div>
+          <div class="pop-section-lbl mono" style="margin-top:10px">${ico("compass", 12)}<span>KOMPAS &amp; MUSIM MATAHARI</span></div>
           <div class="pop-btn-row">
             <button type="button" class="pop-opt ${isoNorthDeg === 0 ? "active" : ""}" data-3d-north="0">Utara 0°</button>
             <button type="button" class="pop-opt ${isoNorthDeg === 90 ? "active" : ""}" data-3d-north="90">Timur 90°</button>
@@ -3965,57 +3966,52 @@ function renderToolOptions() {
             <button type="button" class="pop-opt ${isoNorthDeg === 270 ? "active" : ""}" data-3d-north="270">Barat 270°</button>
           </div>
           <div class="pop-btn-row" style="margin-top:4px">
-            <button type="button" class="pop-opt ${(!v3 || v3.sunSeason === "jun") ? "active" : ""}" data-3d-season="jun">Juni (Matahari Utara)</button>
+            <button type="button" class="pop-opt ${(!v3 || v3.sunSeason === "jun") ? "active" : ""}" data-3d-season="jun">Juni (Utara)</button>
             <button type="button" class="pop-opt ${v3?.sunSeason === "dec" ? "active" : ""}" data-3d-season="dec">Desember (Selatan)</button>
           </div>
-          <div class="pop-section-lbl mono" style="margin-top:10px">LINGKUNGAN 3D</div>
+          <div class="pop-section-lbl mono" style="margin-top:10px">${ico("catExterior", 12)}<span>LINGKUNGAN, PLAFON &amp; EKSTERIOR</span></div>
           <div class="pop-btn-row">
             <button type="button" class="pop-opt ${v3?.envPreset !== "studio" ? "active" : ""}" data-3d-env="garden">Taman Tropis</button>
             <button type="button" class="pop-opt ${v3?.envPreset === "studio" ? "active" : ""}" data-3d-env="studio">Studio Putih</button>
           </div>
-          <div class="pop-section-lbl mono" style="margin-top:10px">PLAFON &amp; LED COVE (RCP)</div>
-          <div class="pop-btn-row">
+          <div class="pop-btn-row" style="margin-top:4px">
             <button type="button" class="pop-opt ${(!v3 || v3.ceilingStyle === "drop_cove") ? "active" : ""}" data-3d-ceil="drop_cove">Drop + LED</button>
-            <button type="button" class="pop-opt ${v3?.ceilingStyle === "wood" ? "active" : ""}" data-3d-ceil="wood">Kayu Jati</button>
-            <button type="button" class="pop-opt ${v3?.ceilingStyle === "flat" ? "active" : ""}" data-3d-ceil="flat">Minimalis</button>
+            <button type="button" class="pop-opt ${v3?.ceilingStyle === "wood" ? "active" : ""}" data-3d-ceil="wood">Plafon Kayu</button>
+            <button type="button" class="pop-opt ${v3?.ceilingStyle === "flat" ? "active" : ""}" data-3d-ceil="flat">Plafon Rata</button>
           </div>
-          <div class="pop-section-lbl mono" style="margin-top:10px">WARNA KUSEN &amp; LISTPLANK</div>
-          <div class="pop-btn-row">
-            <button type="button" class="pop-opt" data-3d-frame="charcoal">Charcoal</button>
+          <div class="pop-btn-row" style="margin-top:4px">
+            <button type="button" class="pop-opt" data-3d-frame="charcoal">Kusen Charcoal</button>
             <button type="button" class="pop-opt" data-3d-frame="white">Putih</button>
             <button type="button" class="pop-opt" data-3d-frame="teak">Jati</button>
             <button type="button" class="pop-opt" data-3d-frame="bronze">Bronze</button>
           </div>
-          <div class="pop-section-lbl mono" style="margin-top:10px">PAGAR DEPAN (1-KLIK)</div>
-          <div class="pop-btn-row">
-            <button type="button" class="pop-opt ${(doc.fence_style || "wood_slats") === "wood_slats" ? "active" : ""}" data-3d-fence="wood_slats">Kisi Kayu</button>
+          <div class="pop-btn-row" style="margin-top:4px">
+            <button type="button" class="pop-opt ${(doc.fence_style || "wood_slats") === "wood_slats" ? "active" : ""}" data-3d-fence="wood_slats">Pagar Kayu</button>
             <button type="button" class="pop-opt ${doc.fence_style === "stone" ? "active" : ""}" data-3d-fence="stone">Andesit</button>
             <button type="button" class="pop-opt ${doc.fence_style === "roster" ? "active" : ""}" data-3d-fence="roster">Roster</button>
             <button type="button" class="pop-opt ${doc.fence_style === "none" ? "active" : ""}" data-3d-fence="none">Terbuka</button>
           </div>
-          <div class="pop-section-lbl mono" style="margin-top:10px">CARPORT &amp; HALAMAN (1-KLIK)</div>
-          <div class="pop-btn-row">
-            <button type="button" class="pop-opt ${(doc.driveway_style || "stone") === "stone" ? "active" : ""}" data-3d-drive="stone">Andesit</button>
+          <div class="pop-btn-row" style="margin-top:4px">
+            <button type="button" class="pop-opt ${(doc.driveway_style || "stone") === "stone" ? "active" : ""}" data-3d-drive="stone">Carport Andesit</button>
             <button type="button" class="pop-opt ${doc.driveway_style === "paving" ? "active" : ""}" data-3d-drive="paving">Paving</button>
             <button type="button" class="pop-opt ${doc.driveway_style === "concrete" ? "active" : ""}" data-3d-drive="concrete">Beton</button>
-            <button type="button" class="pop-opt ${doc.driveway_style === "grass" ? "active" : ""}" data-3d-drive="grass">Grass Block</button>
+            <button type="button" class="pop-opt ${doc.driveway_style === "grass" ? "active" : ""}" data-3d-drive="grass">Grass</button>
           </div>
-          <div class="pop-section-lbl mono" style="margin-top:10px">MODE RENOVASI 3D (SEBELUM VS SESUDAH)</div>
+          <div class="pop-section-lbl mono" style="margin-top:10px">${ico("reno", 12)}<span>RENOVASI &amp; LIVE SECTION BOX</span></div>
           <div class="pop-btn-row">
             <button type="button" class="pop-opt ${(doc.reno_view || "after") === "after" ? "active" : ""}" data-3d-reno="after">Hasil Renov</button>
             <button type="button" class="pop-opt ${doc.reno_view === "before" ? "active" : ""}" data-3d-reno="before">Kondisi Lama</button>
             <button type="button" class="pop-opt ${doc.reno_view === "all" ? "active" : ""}" data-3d-reno="all">Semua Fase</button>
           </div>
           <button id="btn-3d-reno-existing" type="button" class="btn-outline full mono" style="margin-top:4px">Tandai Lantai Aktif = Eksisting</button>
-          <div class="pop-section-lbl mono" style="margin-top:10px">LIVE SECTION BOX (POTONG 3D)</div>
-          <label class="pop-slider mono"><span>Tinggi Z: <strong id="v3d-clipy-lbl">${(v3?.sectionClipY ?? 99) > 12 ? "Penuh" : `${(v3?.sectionClipY ?? 9).toFixed(1)}m`}</strong></span>
+          <label class="pop-slider mono"><span>Potong Tinggi Z: <strong id="v3d-clipy-lbl">${(v3?.sectionClipY ?? 99) > 12 ? "Penuh" : `${(v3?.sectionClipY ?? 9).toFixed(1)}m`}</strong></span>
             <input id="v3d-clipy" type="range" min="1.0" max="10.0" step="0.2" value="${Math.min(10, v3?.sectionClipY ?? 10)}" />
           </label>
-          <label class="pop-slider mono"><span>Potong X: <strong id="v3d-clipx-lbl">${(v3?.sectionClipX ?? 99) > 14 ? "Penuh" : `${(v3?.sectionClipX ?? 15).toFixed(1)}m`}</strong></span>
+          <label class="pop-slider mono"><span>Potong Sisi X: <strong id="v3d-clipx-lbl">${(v3?.sectionClipX ?? 99) > 14 ? "Penuh" : `${(v3?.sectionClipX ?? 15).toFixed(1)}m`}</strong></span>
             <input id="v3d-clipx" type="range" min="1.5" max="15.0" step="0.25" value="${Math.min(15, v3?.sectionClipX ?? 15)}" />
           </label>
-          <button id="btn-3d-clip-reset" type="button" class="btn-outline full mono" style="margin-top:8px">Reset Section Box</button>
-          <div class="pop-section-lbl mono" style="margin-top:10px">BOOKMARK KAMERA PROYEK (${(doc.camera_bookmarks || []).length}/6)</div>
+          <button id="btn-3d-clip-reset" type="button" class="btn-outline full mono" style="margin-top:6px">Reset Section Box</button>
+          <div class="pop-section-lbl mono" style="margin-top:10px">${ico("bookmark", 12)}<span>BOOKMARK KAMERA (${(doc.camera_bookmarks || []).length}/6)</span></div>
           <div style="display:flex;gap:4px;margin-bottom:6px">
             <input id="v3d-bmk-name" type="text" placeholder="Nama sudut (mis. Fasad Sore)" style="flex:1;min-width:0;font-size:11px;padding:4px 6px" />
             <button id="btn-3d-save-cam" type="button" class="btn-vermilion mono" style="padding:4px 7px;font-size:10px">+ Simpan</button>
@@ -4023,25 +4019,26 @@ function renderToolOptions() {
           ${(doc.camera_bookmarks || []).length > 0 ? `<div class="pop-btn-row" style="margin-bottom:4px">${(doc.camera_bookmarks || []).map(bm =>
             `<button type="button" class="pop-opt" data-3d-del-bmk="${bm.id}" title="Klik untuk hapus bookmark '${bm.name}'">${bm.name} ×</button>`
           ).join("")}</div>` : ""}
-          <div class="pop-section-lbl mono" style="margin-top:10px">PRESENTASI &amp; KOMPARASI A/B</div>
+          <div class="pop-section-lbl mono" style="margin-top:10px">${ico("camera", 12)}<span>RENDER &amp; EKSPOR 3D</span></div>
           <div class="pop-btn-row">
-            <button id="btn-3d-snap-a" type="button" class="pop-opt">Simpan A</button>
-            <button id="btn-3d-split-toggle" type="button" class="pop-opt ${splitCompare3DActive ? "active" : ""}">${splitCompare3DActive ? "Tutup Split" : "Split A/B"}</button>
+            <button id="btn-3d-snap-a" type="button" class="pop-opt btn-with-ico">${ico("camera", 11)}<span>Simpan A</span></button>
+            <button id="btn-3d-split-toggle" type="button" class="pop-opt btn-with-ico ${splitCompare3DActive ? "active" : ""}">${ico("compareAb", 11)}<span>${splitCompare3DActive ? "Tutup Split" : "Split A/B"}</span></button>
           </div>
-          <button id="btn-3d-pano360" type="button" class="btn-ink full mono" style="margin-top:6px">Ekspor Panorama 360° VR (PNG)</button>
-          <button id="btn-3d-gallery" type="button" class="btn-vermilion full mono" style="margin-top:6px">Galeri Render 4 Sudut (4x HD)</button>
+          <button id="btn-3d-gallery" type="button" class="btn-vermilion btn-with-ico full mono" style="margin-top:6px">${ico("gallery4", 13)}<span>Galeri Render 4 Sudut (4x HD)</span></button>
+          <button id="btn-3d-pano360" type="button" class="btn-ink btn-with-ico full mono" style="margin-top:6px">${ico("pano360", 13)}<span>Ekspor Panorama 360° VR</span></button>
           <div class="pop-btn-row" style="margin-top:6px">
-            <button id="btn-3d-video" type="button" class="pop-opt" title="Rekam Video Tur 360 derajat (.webm)">Video 360°</button>
-            <button id="btn-export-glb-3d" type="button" class="pop-opt" title="Unduh Model 3D PBR (.glb)">Ekspor GLB</button>
+            <button id="btn-3d-video" type="button" class="pop-opt btn-with-ico" title="Rekam Video Tur 360 derajat (.webm)">${ico("video", 12)}<span>Video 360°</span></button>
+            <button id="btn-export-glb-3d" type="button" class="pop-opt btn-with-ico" title="Unduh Model 3D PBR (.glb)">${ico("bimIfc", 12)}<span>Ekspor GLB</span></button>
           </div>
         </div>
       </div>
       <label style="display:flex;align-items:center;gap:4px" class="mono" title="Simulasi waktu 06:00-22:00 (Malam otomatis menyalakan Lampu MEP)">
-        <span>${hh >= 18 || hh < 6 ? "MALAM" : "SUN"} ${timeStr}</span>
-        <input id="v3d-sun-slider" type="range" min="6" max="22" step="0.5" value="${isoSunHour}" style="width:60px" />
+        ${ico(hh >= 18 || hh < 6 ? "moon" : "sun", 13)}
+        <span>${timeStr}</span>
+        <input id="v3d-sun-slider" type="range" min="6" max="22" step="0.5" value="${isoSunHour}" style="width:58px" />
       </label>
-      <button id="btn-3d-present" type="button" class="btn-ink mono" title="Mode Presentasi Klien Layar Penuh + Tur Kamera Otomatis">Presentasi</button>
-      <button id="btn-3d-photo" type="button" class="btn-vermilion mono" title="Render Foto HD 1920x1080 PNG">Foto HD</button>
+      <button id="btn-3d-present" type="button" class="btn-ink btn-with-ico mono" title="Mode Presentasi Klien Layar Penuh + Tur Kamera Otomatis">${ico("present", 13)}<span>Presentasi</span></button>
+      <button id="btn-3d-photo" type="button" class="btn-vermilion btn-with-ico mono" title="Render Foto HD 1920x1080 PNG">${ico("camera", 13)}<span>Foto HD</span></button>
     `
     $<HTMLSelectElement>("v3d-cam-preset").onchange = e => {
       const val = (e.target as HTMLSelectElement).value
@@ -5840,7 +5837,12 @@ function applyTheme(next: "light" | "dark") {
   document.documentElement.dataset.theme = next
   try { localStorage.setItem("ortho_theme_v1", next) } catch {}
   const btn = $("btn-theme")
-  if (btn) btn.textContent = next === "dark" ? "Terang" : "Gelap"
+  if (btn) {
+    const label = next === "dark" ? "Ganti ke Tema Terang" : "Ganti ke Tema Gelap"
+    btn.innerHTML = ico(next === "dark" ? "sun" : "moon", 15)
+    btn.title = label
+    btn.setAttribute("aria-label", label)
+  }
   if (viewer3d) { viewer3d.darkMode = next === "dark"; if (is3DVisible()) viewer3d.render() }
   if (snap) renderCanvas()
 }
@@ -8691,16 +8693,16 @@ function triggerExportGlb() {
 function syncStatusChips() {
   const o = $("toggle-ortho")
   o.classList.toggle("active", orthoLock)
-  o.textContent = `F8 ORTHO: ${orthoLock ? "ON" : "OFF"}`
+  o.innerHTML = `${ico("ortho", 12)}<span>F8 ORTHO: ${orthoLock ? "ON" : "OFF"}</span>`
   const p = $("toggle-polar")
   p.classList.toggle("active", polarLock)
-  p.textContent = `F10 POLAR: ${polarLock ? "ON" : "OFF"}`
+  p.innerHTML = `${ico("polar", 12)}<span>F10 POLAR: ${polarLock ? "ON" : "OFF"}</span>`
   const s = $("toggle-osnap")
   s.classList.toggle("active", osnapEnabled)
-  s.textContent = `F3 OSNAP: ${osnapEnabled ? "ON" : "OFF"}`
+  s.innerHTML = `${ico("osnap", 12)}<span>F3 OSNAP: ${osnapEnabled ? "ON" : "OFF"}</span>`
   const g = $("toggle-grid")
   g.classList.toggle("active", showGrid)
-  g.textContent = `GRID: ${showGrid ? "ON" : "OFF"}`
+  g.innerHTML = `${ico("grid", 12)}<span>GRID: ${showGrid ? "ON" : "OFF"}</span>`
 
   $("layer-sgrid").classList.toggle("active", showStructGrid)
   $("layer-fond").classList.toggle("active", showFoundation)
@@ -11482,6 +11484,7 @@ function switchTab(name: string) {
 
 async function boot() {
   try {
+    hydrateIcons(document)
     setFeedback("Memuat mesin Blood WebAssembly (ortho.wasm)...")
     engine = await OrthoEngine.load("/ortho.wasm")
     const shared = await decodeShareHash(window.location.hash)
@@ -11534,7 +11537,7 @@ async function boot() {
     }
     setFeedback(readOnlyShareMode
       ? "Mode Pratinjau Klien (Read-Only) dimuat dari link share."
-      : "Ortho v4.6.0 siap (Blood 0.0.26 Wasm + Roof/Courtyard Engine + 50 Aset 1:1 GLB + Custom 3D + Laser 3D + Panorama 360 Offline).")
+      : "Ortho v5.0 siap (Blood 0.0.26 Wasm, Dual 2D+3D, Blueprint Studio, Kuas 3D, Galeri 4 Sudut, & 50 Aset 1:1).")
   } catch (err) {
     setFeedback(`Gagal memuat ortho.wasm: ${err}`, true)
     console.error(err)

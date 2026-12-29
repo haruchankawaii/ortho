@@ -304,7 +304,7 @@ button:active { transform: translateY(0.5px); }
   color: var(--ink);
   border-color: var(--rule);
 }
-.menu-pop { padding: var(--sp-2); min-width: 272px; }
+.menu-pop { padding: var(--sp-2); min-width: 308px; }
 .layers-pop { min-width: 310px; }
 .pop-section-lbl {
   font-size: var(--text-xs);
@@ -337,6 +337,8 @@ button:active { transform: translateY(0.5px); }
   font-size: var(--text-xs);
   color: var(--muted);
   font-weight: 500;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .pop-scale-row {
   display: flex;
@@ -2602,6 +2604,157 @@ body.present-mode #cad-canvas-3d {
 }
 @media (max-width: 760px) {
   .gallery-grid { grid-template-columns: 1fr; }
+}
+
+/* =========================================================================
+ * ORTHO DRAFTING GLYPHS - SWISS ARCHITECTURAL ICON SYSTEM
+ * ========================================================================= */
+.ortho-ico {
+  display: block;
+  flex-shrink: 0;
+  pointer-events: none;
+}
+
+.btn-with-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.btn-with-ico > [data-ico],
+.pop-ico,
+.ctrl-ico,
+.modal-head-ico,
+.btn-ico-only > [data-ico],
+.tab-btn > [data-ico],
+.layer-item > [data-ico] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.ico-caret {
+  opacity: 0.72;
+  margin-left: 1px;
+}
+
+.ctrl-ico {
+  color: var(--muted);
+  margin-right: -2px;
+}
+
+.util-icon-group {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--rule);
+  background: var(--surface-alt);
+}
+
+.btn-ico-only {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-soft);
+  border: none;
+  border-right: 1px solid var(--rule);
+  background: transparent;
+}
+.btn-ico-only:last-child {
+  border-right: none;
+}
+.btn-ico-only:hover {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.pop-section-lbl {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pop-item-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.pop-ico {
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--rule);
+  background: var(--surface-alt);
+  color: var(--ink-soft);
+  transition: background-color 110ms ease, color 110ms ease, border-color 110ms ease;
+}
+
+.pop-menu-item {
+  padding: 6px 8px;
+}
+
+.pop-menu-item:hover .pop-ico {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
+}
+
+.layer-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.tab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.modal-head-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.modal-head-ico {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--rule-strong);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.status-toggle.btn-with-ico {
+  gap: 5px;
+}
+
+.asset-cat-btn.btn-with-ico {
+  gap: 4px;
+}
+
+:root[data-theme="dark"] .btn-ico-only:hover {
+  background: #F2F2EE;
+  color: #111214;
+}
+
+:root[data-theme="dark"] .pop-ico {
+  background: #1D1F23;
+  border-color: #32353D;
+  color: #D6D6CE;
+}
+
+:root[data-theme="dark"] .pop-menu-item:hover .pop-ico {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFFFFF;
 }
 
 @media (max-width: 1560px) {
