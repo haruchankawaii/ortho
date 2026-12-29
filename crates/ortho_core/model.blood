@@ -107,6 +107,8 @@ pub struct Wall {
     /// Optional 24-bit custom wall paint encoded as `0x01_RRGGBB` (`0` = use `finish` default).
     pub paint_rgb: u32 = 0
     pub phase: BuildPhase = .New
+    /// Signed circular-arc sagitta (bulge) in mm perpendicular to chord `a -> b` (`0` = straight wall) (#102).
+    pub arc_bulge_mm: i64 = 0
 }
 
 /// Architectural opening hosted on a wall segment.

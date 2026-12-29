@@ -40,6 +40,25 @@ pub fn build_wall_polygons(doc: ortho_core.PlanDoc) -> Vec<WallSegmentPoly> {
         let ny = ux
         let half_t = w.thickness_mm.to_f64() * 0.5
 
+        // Curved Wall Arc: emit 10 smooth mitered 4-corner segments sharing radial joints (#102)
+        if w.arc_bulge_mm.abs() >= 10 {
+            let pts = wall_arc_samples(pa, pb, w.arc_bulge_mm, 10u64)
+            if pts.len() >= 2 {
+                for si in 0..(pts.len() - 1) {
+                    let p0 = pts[si]
+                    let p1 = pts[si + 1]
+                    let corners: Vec<ortho_core.PtMm> = [
+                        ortho_core.PtMm.new(std.f64.round(p0.0 - p0.2 * half_t).to_i64(), std.f64.round(p0.1 - p0.3 * half_t).to_i64()),
+                        ortho_core.PtMm.new(std.f64.round(p1.0 - p1.2 * half_t).to_i64(), std.f64.round(p1.1 - p1.3 * half_t).to_i64()),
+                        ortho_core.PtMm.new(std.f64.round(p1.0 + p1.2 * half_t).to_i64(), std.f64.round(p1.1 + p1.3 * half_t).to_i64()),
+                        ortho_core.PtMm.new(std.f64.round(p0.0 + p0.2 * half_t).to_i64(), std.f64.round(p0.1 + p0.3 * half_t).to_i64()),
+                    ]
+                    result.push(WallSegmentPoly { wall_id: w.id, kind: w.kind, corners })
+                }
+                continue
+            }
+        }
+
         // Collect openings on this wall sorted by offset_mm
         let gaps: Vec<(i64, i64)> = []
         for o in doc.openings {

@@ -264,10 +264,58 @@ pub fn wall_endpoints(doc: ortho_core.PlanDoc, w: ortho_core.Wall) -> Option<(or
     .Some((pa, pb))
 }
 
-/// Wall length in rounded millimeters.
+/// Exact circular-arc length in mm for chord `pa -> pb` with signed sagitta `bulge_mm` (#102).
+pub fn wall_arc_length_mm(pa: ortho_core.PtMm, pb: ortho_core.PtMm, bulge_mm: i64) -> i64 {
+    let chord = dist_mm(pa, pb)
+    if chord <= 1 || bulge_mm.abs() < 10 { return chord }
+    let l = chord.to_f64()
+    let a = std.num.min<f64>(l * 0.49, bulge_mm.abs().to_f64())
+    let r = (l * l) / (8.0 * a) + a * 0.5
+    let half_ang = 2.0 * std.f64.atan2(2.0 * a, l)
+    std.f64.round(2.0 * r * half_ang).to_i64()
+}
+
+/// Sample a curved wall circular arc into `segs + 1` tuples `(x_mm, y_mm, nx, ny)`
+/// with consistent outward unit normal `(+nx, +ny)` aligned to chord left normal (#102).
+pub fn wall_arc_samples(
+    pa: ortho_core.PtMm,
+    pb: ortho_core.PtMm,
+    bulge_mm: i64,
+    segs: u64,
+) -> Vec<(f64, f64, f64, f64)> {
+    let n_segs = if segs < 2 { 2u64 } else { segs }
+    let ax = pa.x.to_f64(); let ay = pa.y.to_f64()
+    let bx = pb.x.to_f64(); let by = pb.y.to_f64()
+    let dx = bx - ax; let dy = by - ay
+    let l = std.f64.sqrt(dx * dx + dy * dy)
+    if l < 1.0 { return [] }
+    let ux = dx / l; let uy = dy / l
+    let nx = -uy; let ny = ux
+    if bulge_mm.abs() < 10 {
+        return [(ax, ay, nx, ny), (bx, by, nx, ny)]
+    }
+    let s: f64 = if bulge_mm > 0 { 1.0 } else { -1.0 }
+    let a = std.num.min<f64>(l * 0.49, bulge_mm.abs().to_f64())
+    let r = (l * l) / (8.0 * a) + a * 0.5
+    let dc = r - a
+    let mx = (ax + bx) * 0.5; let my = (ay + by) * 0.5
+    let cx = mx - s * dc * nx; let cy = my - s * dc * ny
+    let phi0 = std.f64.atan2(ay - cy, ax - cx)
+    let sweep = -s * 4.0 * std.f64.atan2(2.0 * a, l)
+    let out: Vec<(f64, f64, f64, f64)> = []
+    for i in 0..=n_segs {
+        let t = i.to_f64() / n_segs.to_f64()
+        let phi = phi0 + sweep * t
+        let c = std.f64.cos(phi); let sn = std.f64.sin(phi)
+        out.push((cx + r * c, cy + r * sn, s * c, s * sn))
+    }
+    out
+}
+
+/// Wall length in rounded millimeters (exact circular arc length when curved).
 pub fn wall_length_mm(doc: ortho_core.PlanDoc, w: ortho_core.Wall) -> i64 {
     match wall_endpoints(doc, w) {
-        .Some((pa, pb)) => dist_mm(pa, pb)
+        .Some((pa, pb)) => wall_arc_length_mm(pa, pb, w.arc_bulge_mm)
         .None => 0
     }
 }

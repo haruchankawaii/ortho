@@ -813,6 +813,7 @@ let wallAnchor: PtMm | null = null
 let rectStart: PtMm | null = null
 let dimStart: PtMm | null = null
 let filletFirstWallId: number | null = null
+let filletRadiusMm = 0
 let dynamicInput = ""
 let measureStart: PtMm | null = null
 let offsetSourceWallId: number | null = null
@@ -5074,8 +5075,24 @@ function renderToolOptions() {
     $<HTMLInputElement>("opt-note-text").oninput = e => { noteText = (e.target as HTMLInputElement).value; renderCanvas() }
   } else if (tool === "fillet") {
     hint.textContent = filletFirstWallId != null
-      ? `Fillet: dinding #${filletFirstWallId} dipilih. Klik dinding kedua untuk menyambungkan sudut pertemuan.`
-      : "Fillet / Extend (FI): klik dinding pertama lalu dinding kedua agar bertemu rapat di sudut perpotongan."
+      ? `Fillet: dinding #${filletFirstWallId} dipilih. Klik dinding kedua (R=${Math.round(filletRadiusMm / 10)} cm).`
+      : "Fillet / Radius (E): klik 2 dinding untuk menyambung siku (R=0) atau melengkungkan sudut (R>0)."
+    extra.innerHTML = `
+      <label class="mono">Radius (cm) <input id="opt-fillet-r" type="number" min="0" max="300" step="10" value="${Math.round(filletRadiusMm / 10)}" style="width:62px" /></label>
+      <button type="button" class="btn-outline mono ${filletRadiusMm === 0 ? "active" : ""}" data-fillet-preset="0">Siku 0</button>
+      <button type="button" class="btn-outline mono ${filletRadiusMm === 600 ? "active" : ""}" data-fillet-preset="600">R60</button>
+      <button type="button" class="btn-outline mono ${filletRadiusMm === 1000 ? "active" : ""}" data-fillet-preset="1000">R100</button>
+    `
+    $<HTMLInputElement>("opt-fillet-r").onchange = e => {
+      filletRadiusMm = Math.max(0, Math.min(3000, Math.round((Number((e.target as HTMLInputElement).value) || 0) * 10)))
+      renderToolOptions()
+    }
+    extra.querySelectorAll<HTMLButtonElement>("[data-fillet-preset]").forEach(b => {
+      b.onclick = () => {
+        filletRadiusMm = Number(b.dataset.filletPreset) || 0
+        renderToolOptions()
+      }
+    })
   } else if (tool === "mirror") {
     hint.textContent = "Mirror Denah (MI): pilih sumbu pencerminan untuk membalik seluruh denah secara instan."
     extra.innerHTML = `
@@ -5306,6 +5323,8 @@ function syncEntityEditors() {
       $<HTMLSelectElement>("wall-edit-kind").value = w.kind
       $<HTMLInputElement>("wall-edit-thick").value = String(w.thickness_mm)
       $<HTMLInputElement>("wall-edit-height").value = String(w.height_mm)
+      const wBulge = document.getElementById("wall-edit-bulge") as HTMLInputElement | null
+      if (wBulge) wBulge.value = String(Math.round((w.arc_bulge_mm || 0) / 10))
       const wPh = document.getElementById("wall-edit-phase") as HTMLSelectElement | null
       if (wPh) wPh.value = w.phase || "New"
       const curFin = w.finish || "PlasterWhite"
@@ -9413,6 +9432,10 @@ function openContextMenu2D(clientX: number, clientY: number, wpt: PtMm) {
       const mScreen = va && vb ? worldToScreen({ x: (va.pos.x + vb.pos.x) * 0.5, y: (va.pos.y + vb.pos.y) * 0.5 }) : { x: 300, y: 200 }
       openDimInlineEditor({ wallId: w.id, lenMm: Math.round(wLen), cx: mScreen.x, cy: mScreen.y, hw: 26, hh: 10 })
     })
+    const isCurved = Math.abs(w.arc_bulge_mm || 0) >= 10
+    html += item("w-arc", "fillet", isCurved ? "Luruskan Dinding Lengkung" : "Lengkungkan Dinding (+60 cm)", () => {
+      runCmd({ SetWallArc: { wall_id: w.id, bulge_mm: isCurved ? 0 : 600 } })
+    })
     html += `<div class="ctx-div"></div>`
     html += item("w-door", "door", "Pasang Pintu Tunggal (90 cm)", () => placeOnWall(900, 2100, { DoorSingle: { swing_left: false, swing_out: false } }), "D")
     html += item("w-win", "window", "Pasang Jendela Kaca (120 cm)", () => placeOnWall(1200, 1200, { Window: { sill_mm: 900 } }), "J")
@@ -10077,7 +10100,11 @@ function bindEvents() {
         renderToolOptions()
         renderCanvas()
       } else {
-        runCmd({ FilletWalls: { wall_a_id: filletFirstWallId, wall_b_id: hitW } })
+        if (filletRadiusMm > 50) {
+          runCmd({ FilletWallsRadius: { wall_a_id: filletFirstWallId, wall_b_id: hitW, radius_mm: filletRadiusMm } })
+        } else {
+          runCmd({ FilletWalls: { wall_a_id: filletFirstWallId, wall_b_id: hitW } })
+        }
         filletFirstWallId = null
         renderToolOptions()
       }
@@ -11812,7 +11839,27 @@ function bindEvents() {
         height_mm: Math.max(500, Number($<HTMLInputElement>("wall-edit-height").value) || 3000),
       },
     })
+    const bEl = document.getElementById("wall-edit-bulge") as HTMLInputElement | null
+    if (bEl) {
+      const bulgeMm = Math.round((Number(bEl.value) || 0) * 10)
+      const curW = doc.walls.find(x => x.id === selectedWallId)
+      if (curW && bulgeMm !== (curW.arc_bulge_mm || 0)) {
+        runCmd({ SetWallArc: { wall_id: selectedWallId, bulge_mm: bulgeMm } })
+      }
+    }
   }
+  const applyQuickArc = (cm: number) => {
+    if (selectedWallId == null) return
+    const bEl = document.getElementById("wall-edit-bulge") as HTMLInputElement | null
+    if (bEl) bEl.value = String(cm)
+    runCmd({ SetWallArc: { wall_id: selectedWallId, bulge_mm: cm * 10 } })
+  }
+  const btnArcFlat = document.getElementById("btn-wall-arc-flat")
+  if (btnArcFlat) btnArcFlat.onclick = () => applyQuickArc(0)
+  const btnArcPos = document.getElementById("btn-wall-arc-pos")
+  if (btnArcPos) btnArcPos.onclick = () => applyQuickArc(50)
+  const btnArcNeg = document.getElementById("btn-wall-arc-neg")
+  if (btnArcNeg) btnArcNeg.onclick = () => applyQuickArc(-50)
   $("btn-del-wall").onclick = deleteSelectedEntity
   document.querySelectorAll<HTMLButtonElement>("#wall-finish-swatches .swatch-btn").forEach(btn => {
     btn.onclick = () => {

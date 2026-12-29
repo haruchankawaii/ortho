@@ -1204,6 +1204,107 @@ pub fn apply_command(
             doc.rev += 1
             "Gaya tangga 3D diubah ke '${clean}'"
         }
+        .SetWallArc { wall_id, bulge_mm } => {
+            let .Some(wi) = doc.find_wall_idx(wall_id) else {
+                fail .NotFound { what: "wall", id: wall_id }
+            }
+            let .Some((pa, pb)) = wall_endpoints(doc, doc.walls[wi]) else {
+                fail .NotFound { what: "wall", id: wall_id }
+            }
+            let max_b = std.num.max<i64>(100, (dist_mm(pa, pb) * 48) / 100)
+            let clamped = std.num.max<i64>(-max_b, std.num.min<i64>(max_b, bulge_mm))
+            let eff = if clamped.abs() < 10 { 0 } else { clamped }
+            doc.walls[wi].arc_bulge_mm = eff
+            doc.rev += 1
+            if eff == 0 {
+                "Dinding #${wall_id} diluruskan"
+            } else {
+                "Dinding #${wall_id} dilengkungkan (bulge ${eff / 10} cm)"
+            }
+        }
+        .FilletWallsRadius { wall_a_id, wall_b_id, radius_mm } => {
+            if wall_a_id == wall_b_id {
+                fail .InvalidParam { message: "Pilih dua dinding berbeda untuk Fillet Radius" }
+            }
+            if radius_mm <= 50 {
+                let msg = apply_command(mut doc, .FilletWalls { wall_a_id, wall_b_id })?
+                return msg
+            }
+            let .Some(ia) = doc.find_wall_idx(wall_a_id) else { fail .NotFound { what: "wall", id: wall_a_id } }
+            let .Some(ib) = doc.find_wall_idx(wall_b_id) else { fail .NotFound { what: "wall", id: wall_b_id } }
+            let wa = doc.walls[ia]
+            let wb = doc.walls[ib]
+            let .Some((a0, a1)) = wall_endpoints(doc, wa) else { fail .NotFound { what: "wall", id: wall_a_id } }
+            let .Some((b0, b1)) = wall_endpoints(doc, wb) else { fail .NotFound { what: "wall", id: wall_b_id } }
+            let .Some(ix) = line_intersect_infinite(a0, a1, b0, b1) else {
+                fail .InvalidParam { message: "Kedua dinding sejajar, tidak memiliki titik temu" }
+            }
+            let da0 = dist_mm(a0, ix); let da1 = dist_mm(a1, ix)
+            let db0 = dist_mm(b0, ix); let db1 = dist_mm(b1, ix)
+            let a_far = if da0 > da1 { a0 } else { a1 }
+            let b_far = if db0 > db1 { b0 } else { b1 }
+            let la = dist_mm(a_far, ix).to_f64()
+            let lb = dist_mm(b_far, ix).to_f64()
+            if la < 200.0 || lb < 200.0 {
+                fail .InvalidParam { message: "Dinding terlalu pendek untuk Fillet Radius" }
+            }
+            let uax = (a_far.x - ix.x).to_f64() / la; let uay = (a_far.y - ix.y).to_f64() / la
+            let ubx = (b_far.x - ix.x).to_f64() / lb; let uby = (b_far.y - ix.y).to_f64() / lb
+            let dot_ab = std.num.max<f64>(-0.98, std.num.min<f64>(0.98, uax * ubx + uay * uby))
+            let gamma = std.f64.acos(dot_ab)
+            let tan_half = std.f64.tan(gamma * 0.5)
+            if tan_half < 0.05 {
+                fail .InvalidParam { message: "Sudut antar dinding terlalu tajam untuk Fillet Radius" }
+            }
+            let max_tan = std.num.min<f64>(la, lb) * 0.80
+            let eff_r = std.num.min<f64>(radius_mm.to_f64(), max_tan * tan_half)
+            let d_tan = eff_r / tan_half
+            let ta = ortho_core.PtMm.new(
+                std.f64.round(ix.x.to_f64() + uax * d_tan).to_i64(),
+                std.f64.round(ix.y.to_f64() + uay * d_tan).to_i64(),
+            )
+            let tb = ortho_core.PtMm.new(
+                std.f64.round(ix.x.to_f64() + ubx * d_tan).to_i64(),
+                std.f64.round(ix.y.to_f64() + uby * d_tan).to_i64(),
+            )
+            let va = doc.get_or_add_vertex(ta)
+            let vb = doc.get_or_add_vertex(tb)
+            if da0 <= da1 {
+                if va != wa.b { doc.walls[ia].a = va }
+            } else {
+                if va != wa.a { doc.walls[ia].b = va }
+            }
+            if db0 <= db1 {
+                if vb != wb.b { doc.walls[ib].a = vb }
+            } else {
+                if vb != wb.a { doc.walls[ib].b = vb }
+            }
+            // Exact circular sagitta pointing outward toward original corner `ix`
+            let ch_dx = (tb.x - ta.x).to_f64(); let ch_dy = (tb.y - ta.y).to_f64()
+            let ch_l = std.f64.sqrt(ch_dx * ch_dx + ch_dy * ch_dy)
+            let ch_nx = if ch_l > 1.0 { -ch_dy / ch_l } else { 0.0 }
+            let ch_ny = if ch_l > 1.0 { ch_dx / ch_l } else { 1.0 }
+            let mid_x = (ta.x + tb.x).to_f64() * 0.5; let mid_y = (ta.y + tb.y).to_f64() * 0.5
+            let dot_corner = (ix.x.to_f64() - mid_x) * ch_nx + (ix.y.to_f64() - mid_y) * ch_ny
+            let sag_abs = eff_r * (1.0 - std.f64.sin(gamma * 0.5))
+            let bulge = std.f64.round(if dot_corner >= 0.0 { sag_abs } else { -sag_abs }).to_i64()
+            let arc_id = doc.alloc_id()
+            doc.walls.push(ortho_core.Wall {
+                id: arc_id
+                a: va
+                b: vb
+                thickness_mm: wa.thickness_mm
+                height_mm: wa.height_mm
+                kind: wa.kind
+                finish: wa.finish
+                paint_rgb: wa.paint_rgb
+                phase: wa.phase
+                arc_bulge_mm: bulge
+            })
+            doc.prune_orphan_vertices()
+            doc.rev += 1
+            "Fillet Radius R=${std.f64.round(eff_r / 10.0).to_i64()}cm dibuat antara dinding #${wall_a_id} & #${wall_b_id}"
+        }
         .SetSectionCuts { cut_y_mm, cut_x_mm } => {
             if cut_y_mm >= 0 { doc.section_cut_y_mm = cut_y_mm }
             if cut_x_mm >= 0 { doc.section_cut_x_mm = cut_x_mm }

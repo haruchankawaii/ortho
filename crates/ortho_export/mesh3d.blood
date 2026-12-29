@@ -57,6 +57,34 @@ priv fn rgb_u32_to_rgba_json(rgb: u32) -> str {
     out.to_str() ?? "[0.94,0.92,0.89,1.0]"
 }
 
+/// Extrude a smooth 12-segment watertight curved wall prism from `wall_arc_samples` (#102).
+priv fn push_curved_wall_prism(
+    mut part: MeshPart,
+    pts: [(f64, f64, f64, f64)],
+    half_t: f64,
+    zb: f64,
+    zt: f64,
+) {
+    if pts.len() < 2 { return }
+    for si in 0..(pts.len() - 1) {
+        let p0 = pts[si]; let p1 = pts[si + 1]
+        let o0b = mm_to_gltf(p0.0 + p0.2 * half_t, p0.1 + p0.3 * half_t, zb)
+        let o1b = mm_to_gltf(p1.0 + p1.2 * half_t, p1.1 + p1.3 * half_t, zb)
+        let o1t = mm_to_gltf(p1.0 + p1.2 * half_t, p1.1 + p1.3 * half_t, zt)
+        let o0t = mm_to_gltf(p0.0 + p0.2 * half_t, p0.1 + p0.3 * half_t, zt)
+        let i0b = mm_to_gltf(p0.0 - p0.2 * half_t, p0.1 - p0.3 * half_t, zb)
+        let i1b = mm_to_gltf(p1.0 - p1.2 * half_t, p1.1 - p1.3 * half_t, zb)
+        let i1t = mm_to_gltf(p1.0 - p1.2 * half_t, p1.1 - p1.3 * half_t, zt)
+        let i0t = mm_to_gltf(p0.0 - p0.2 * half_t, p0.1 - p0.3 * half_t, zt)
+        push_quad(mut part, o0b, o1b, o1t, o0t)
+        push_quad(mut part, i1b, i0b, i0t, i1t)
+        push_quad(mut part, i0t, o0t, o1t, i1t)
+        push_quad(mut part, o0b, i0b, i1b, o1b)
+        if si == 0 { push_quad(mut part, i0b, o0b, o0t, i0t) }
+        if si + 2 == pts.len() { push_quad(mut part, o1b, i1b, i1t, o1t) }
+    }
+}
+
 priv fn push_painted_wall_slice(
     mut painted: Vec<MeshPart>,
     rgb: u32,
@@ -1691,6 +1719,35 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
             let ht = (if w.thickness_mm >= 50 { w.thickness_mm } else { 150 }).to_f64() * 0.5
             // CRITICAL ANTI-GAP FIX: every structural wall reaches the exact full story height (`story_h`)!
             let wh = story_h
+
+            // Smooth Curved Architectural Wall Extrusion (12-segment watertight radial arc #102)
+            if w.arc_bulge_mm.abs() >= 10 {
+                let arc_pts = ortho_geom.wall_arc_samples(pa, pb, w.arc_bulge_mm, 12u64)
+                if arc_pts.len() >= 2 {
+                    let z_top = z0 + wh
+                    if eff_paint_rgb > 0u32 {
+                        let f_idx: u64 = m_painted.len()
+                        for pi in 0..m_painted.len() {
+                            if m_painted[pi].custom_rgb == eff_paint_rgb { f_idx = pi; break }
+                        }
+                        if f_idx == m_painted.len() { m_painted.push(MeshPart.new_painted(eff_paint_rgb)) }
+                        push_curved_wall_prism(mut m_painted[f_idx], arc_pts.view_of(), ht, z0, z_top)
+                    } else {
+                        match w.finish {
+                            .WoodSlats | .FlutedPanel => push_curved_wall_prism(mut m_wood, arc_pts.view_of(), ht, z0, z_top)
+                            .TerracottaBrick => push_curved_wall_prism(mut m_brick, arc_pts.view_of(), ht, z0, z_top)
+                            .AndesiteStone => push_curved_wall_prism(mut m_stone, arc_pts.view_of(), ht, z0, z_top)
+                            .WarmCream => push_curved_wall_prism(mut m_cream, arc_pts.view_of(), ht, z0, z_top)
+                            .ExposedConcrete => push_curved_wall_prism(mut m_concrete, arc_pts.view_of(), ht, z0, z_top)
+                            _ => push_curved_wall_prism(mut m_walls, arc_pts.view_of(), ht, z0, z_top)
+                        }
+                    }
+                    if fi == 0 {
+                        push_curved_wall_prism(mut m_stone, arc_pts.view_of(), ht + 16.0, -210.0, 260.0)
+                    }
+                    continue
+                }
+            }
 
             // Compute outward-pointing unit normal relative to building center `(cx_b, cy_b)`
             let mid_wx = (pa.x + pb.x).to_f64() * 0.5

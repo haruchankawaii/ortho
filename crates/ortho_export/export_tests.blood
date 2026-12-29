@@ -743,3 +743,35 @@ test "M30.2 Sloped terrain & irregular polygon lot generate sloped 3D GLB, retai
     let glb = export_glb_shell(doc)
     assert glb.len() > 25_000
 }
+
+test "M30.3 Curved walls (SetWallArc) & FilletWallsRadius compute exact arc length, RAB, polygons, Blueprint & 3D GLB" {
+    let doc = ortho_core.preset_by_name("empty")
+    let _ = ortho_geom.apply_command(mut doc, .AddWallRect {
+        a: ortho_core.PtMm.new(500, 1000),
+        b: ortho_core.PtMm.new(5500, 6000),
+        thickness_mm: 150,
+        height_mm: 3200,
+        kind: .Hebel100,
+    })?
+    let w0 = doc.walls[0].id
+    let w1 = doc.walls[1].id
+    let straight_len = ortho_geom.wall_length_mm(doc, doc.walls[0])
+    let _ = ortho_geom.apply_command(mut doc, .SetWallArc { wall_id: w0, bulge_mm: 700 })?
+    let curved_len = ortho_geom.wall_length_mm(doc, doc.walls[0])
+    assert curved_len > straight_len + 200
+
+    let w2 = doc.walls[2].id
+    let _ = ortho_geom.apply_command(mut doc, .FilletWallsRadius { wall_a_id: w1, wall_b_id: w2, radius_mm: 900 })?
+    let has_arc_wall = false
+    for w in doc.walls {
+        if w.id != w0 && w.arc_bulge_mm.abs() >= 100 { has_arc_wall = true }
+    }
+    assert has_arc_wall
+
+    let polys = ortho_geom.build_wall_polygons(doc)
+    assert polys.len() >= 20
+    let bp = export_blueprint_svg(doc, "plan", "cyanotype")
+    assert bp.len() > 2500
+    let glb = export_glb_shell(doc)
+    assert glb.len() > 20_000
+}

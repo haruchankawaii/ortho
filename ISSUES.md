@@ -683,10 +683,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Parameter kemiringan kontur tanah (`slope_front_back_mm`) tersinkron ke permukaan tanah miring & dinding penahan (*retaining wall / talud*) di 3D PBR (`mesh3d.blood`), poligon kontur tanah miring di Tampak Samping & Potongan B-B (`elevation.blood`), serta volume galian/urugan (*Cut & Fill*) + item **Dinding Penahan Tanah / Talud Batu Kali** di RAB (`rab.blood`).
 
 ### #102 - Milestone 30.3: Dinding Lengkung & Sudut Fillet Radius (*Curved Wall CAD Engine*)
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Tambah dukungan kelengkungan (`arc_bulge_mm`) pada `Wall` di kernel Blood (`ortho_core` + `ortho_geom`) beserta alat gambar dinding lengkung & `Fillet Radius` di 2D.
-  - [ ] Sinkron penuh ke perhitungan luas ruang & volume bata/plester RAB, ekstrusi lengkung halus di 3D WebGL2, Blueprint 2D/3D, DXF, SVG, dan PDF.
+  - [x] Tambah dukungan kelengkungan (`arc_bulge_mm`) pada `Wall` di kernel Blood (`ortho_core`, `ortho_geom`: `SetWallArc`, `FilletWallsRadius`, `wall_arc_length_mm`, `wall_arc_samples`) beserta kontrol lengkung dinding di `#wall-editor`, `#ctx-menu-2d`, dan preset `Radius Fillet (Siku 0 / R60 / R100)` pada alat `FILL` di 2D.
+  - [x] Sinkron penuh ke perhitungan panjang busur eksak & volume bata/plester RAB (`wall_length_mm`), poligon 10-segmen mitered (`build_wall_polygons`) untuk 2D, Blueprint, DXF, SVG & PDF, serta ekstrusi lengkung 12-segmen *watertight* di 3D WebGL2 (`mesh3d.blood`).
 
 ### #103 - Milestone 30.4: 3D Walkthrough Pro (Mini-Map Radar, Pintu/Jendela Interaktif & Rekam Video Tur Interior)
 - **Status:** Planned

@@ -22,6 +22,7 @@ export interface Wall {
   finish?: WallFinish
   paint_rgb?: number
   phase?: BuildPhase
+  arc_bulge_mm?: number
 }
 export interface Opening {
   id: number
