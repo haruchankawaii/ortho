@@ -1,9 +1,15 @@
-# Ortho (v4.6)
+# Ortho (Fase 26)
 
-Software drafting arsitektur 2D, 2.5D & **3D Studio Pro WebGL2 PBR Watertight Zero-Lag** dengan **Roof & Courtyard Engine (Kemiringan, Overstek & Atap L/U)**, **50 Aset 3D Skala 1:1 (Blender GLB)**, **Custom 3D Object & Architectural Massing Builder (7 Bentuk Parametrik + Bukaan Arch Top + Library Rakitan Pribadi)**, **Alat Ukur Laser 3D & Bookmark Kamera Proyek**, **Panorama 360° Interaktif pada Client Showcase `.HTML` Offline**, **Tema Gaya Arsitektur 1-Klik & Gaya Pagar/Carport 1-Klik**, **Tampak Dinding Interior 4 Sisi per Ruang**, **Simulator Target Budget, KPR & Rumah Tumbuh 2 Tahap**, **Auto-Furnish 1-Klik Anti-Tabrakan**, **Mode Presentasi Klien Full-Screen + Tur Kamera Fly-Through**, **Paket PBG/IMB & Interior 12 Lembar PDF 1.7**, **Excel `.XLSX` 6-Sheet Berumus Hidup**, **Open-BIM `.IFC` Round-Trip**, dan **AI-Native MCP v4.6 (14 Tools)**, dibangun 100% menggunakan bahasa pemrograman **Blood (`v0.0.26`)**.
+Software drafting arsitektur 2D, 2.5D & **3D Studio Pro WebGL2 PBR Watertight Zero-Lag** dengan **Mode Renovasi (`BuildPhase`: Baru / Eksisting / Bongkar + RAB Bongkaran Otomatis + Tampilan Sebelum vs Sesudah)**, **3D X-Ray Struktur & MEP (Fondasi Footplat/Batu Kali, Sloof, Kolom, Ring Balok, Baja Ringan C75, Pipa Air Bersih/Kotor & Conduit Listrik)**, **Roof & Courtyard Engine (Kemiringan, Overstek & Atap L/U)**, **50 Aset 3D Skala 1:1 (Blender GLB)**, **Custom 3D Object & Architectural Massing Builder (7 Bentuk Parametrik + Bukaan Arch Top + Library Rakitan Pribadi)**, **Alat Ukur Laser 3D & Bookmark Kamera Proyek**, **Panorama 360° Interaktif pada Client Showcase `.HTML` Offline**, **Paket PBG/IMB & Interior 12 Lembar PDF 1.7**, **Excel `.XLSX` 6-Sheet Berumus Hidup**, **Open-BIM `.IFC` Round-Trip**, dan **AI-Native MCP (14 Tools)**, dibangun 100% menggunakan bahasa pemrograman **Blood (`v0.0.26`)**.
 
-## Fitur Utama (v4.6.0)
+## Fitur Terbaru (Fase 26: Mode Renovasi & 3D X-Ray Struktur/MEP)
 
+- **Mode Renovasi & RAB Bongkaran Otomatis (`#083`, `#084`):**
+  - Tandai dinding, bukaan pintu/jendela, maupun objek Custom 3D sebagai **Baru**, **Eksisting** (dipertahankan, Rp 0 bangun ulang), atau **Bongkar** (otomatis menghitung biaya **Bongkaran Dinding**, **Bongkaran Kusen**, dan **Angkutan Buang Puing** di RAB, Kurva-S, & Belanja SNI).
+  - Tersedia tombol 1-klik **Set Eksisting** untuk mengubah seluruh lantai aktif menjadi baseline renovasi, kode warna standar renovasi pada kanvas 2D & PDF Lembar 1 (abu-abu untuk `Eksisting`, merah putus-putus untuk `Bongkar`, hitam tegas untuk `Baru`), serta filter 3D **Hasil Renov** vs **Kondisi Lama** vs **Semua Fase**.
+- **3D X-Ray Struktur & Jalur MEP (`#085`, `#086`):**
+  - Generator mesh 3D X-Ray murni Blood (`export_glb_xray` / `ortho_wasm_export_glb_xray`) merender **Footplat Cakar Ayam**, **Fondasi Batu Kali**, **Sloof**, seluruh kolom **`KP/K1/K2`**, **Ring Balok**, rangka kuda-kuda **Baja Ringan C75**, pipa **Air Bersih** (biru), **Air Kotor + Bio Septictank** (hijau), dan **Conduit Listrik + Panel MCB/Titik Lampu** (oranye).
+  - Tombol **`X-Ray`** 1-klik di toolbar 3D mengubah dinding dan pelat rumah menjadi kaca transparan teknis lengkap dengan filter layer **`Struktur`**, **`Pipa Air`**, dan **`Listrik`**.
 - **Roof & Courtyard Engine (`#079`):**
   - Atur langsung **kemiringan atap** (`12°` sampai `40°`), **lebar overstek** (`30 cm` sampai `150 cm`), dan **lubang inner courtyard / taman dalam** (`Atap L/U`) lewat Studio 3D (`#v3d-mat-bar`) atau tab `Info`, tersinkron penuh ke 3D PBR, Rencana Atap 2D, Tampak 4 Sisi, dan hitungan RAB baja ringan C75/reng/genteng.
 - **Exterior & Landscape Studio: 50 Aset 3D Skala 1:1 + Gaya Pagar & Carport 1-Klik (`#080`):**

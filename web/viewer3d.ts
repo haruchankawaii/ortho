@@ -24,6 +24,7 @@ interface GlbPrim {
   isRoof: boolean
   isLawn: boolean
   isEnvContext: boolean
+  xrayLayer?: "struct" | "water" | "electric"
 }
 
 export interface AssetInstance3D {
@@ -563,6 +564,23 @@ const PBR_FS = `
       vec3 emCol = max(uColor.rgb, vec3(1.0, 0.90, 0.72)) * (1.2 + uLightBoost * 2.6);
       gl_FragColor = vec4(pow(aces(emCol), vec3(1.0 / 2.2)), 1.0);
       return;
+    } else if (mid == 92) {
+      // 3D X-Ray Opaque Engineering Skeleton (Structure, Clean/Waste Water, Electrical Conduits) (#086)
+      float ndlX = max(dot(N, L), 0.0);
+      float ndvX = max(abs(dot(N, V)), 0.05);
+      float hemiX = 0.55 + 0.45 * N.y;
+      float rimX = pow(1.0 - ndvX, 2.2) * 0.34;
+      vec3 litX = albedo * (0.58 + 0.58 * ndlX + 0.24 * hemiX) + albedo * rimX;
+      gl_FragColor = vec4(pow(aces(litX * 1.15), vec3(1.0 / 2.2)), 1.0);
+      return;
+    } else if (mid == 93) {
+      // 3D X-Ray Architectural Blueprint Ghost Shell (crisp Fresnel edge highlight, clear interior!) (#086)
+      float ndvG = max(abs(dot(N, V)), 0.0);
+      float edgeG = pow(1.0 - ndvG, 2.1);
+      vec3 ghostCol = mix(vec3(0.66, 0.76, 0.86), vec3(0.92, 0.97, 1.0), edgeG);
+      float ghostA = clamp(uColor.a + edgeG * 0.24, 0.06, 0.40);
+      gl_FragColor = vec4(ghostCol, ghostA);
+      return;
     } else if (mid == 99) {
       // Distant ground surround (lush parkland OR clean Studio White gallery sweep!)
       if (uStudioMode > 0.5 || uClayMode > 0.5) {
@@ -797,6 +815,7 @@ export class OrthoViewer3D {
   private cachedLightMvp: Float32Array = new Float32Array(16)
 
   private prims: GlbPrim[] = []
+  private xrayPrims: GlbPrim[] = []
   private assetCache = new Map<string, GlbPrim[]>()
   private assetLoading = new Set<string>()
   private assetInstances: AssetInstance3D[] = []
@@ -821,6 +840,8 @@ export class OrthoViewer3D {
   public darkMode = false
   public envPreset: "garden" | "studio" = "garden"
   public clayMode = false
+  public xrayMode = false
+  public xrayLayers: { struct: boolean; water: boolean; electric: boolean } = { struct: true, water: true, electric: true }
   public ceilingStyle: "drop_cove" | "wood" | "flat" = "drop_cove"
   public gableStyle: "paint" | "concrete" | "brick" | "wood" | "stone" = "paint"
   public gableColor: [number, number, number] = [0.94, 0.92, 0.89]
@@ -1048,7 +1069,12 @@ export class OrthoViewer3D {
         const isEmissive = isAsset && (emissive[0] + emissive[1] + emissive[2] > 0.4)
         const isWaterAsset = isAsset && typeof mat?.name === "string" && mat.name.toLowerCase().includes("water")
         const isGlassAsset = isAsset && !isWaterAsset && (mat?.alphaMode === "BLEND" || cf[3] < 0.96)
-        const matIdx = isAsset ? (isWaterAsset ? 14 : isEmissive ? 91 : isGlassAsset ? 3 : 90) : rawMatIdx
+        const matName = typeof mat?.name === "string" ? mat.name : ""
+        let xrayLayer: "struct" | "water" | "electric" | undefined
+        if (matName === "XrayStruct") xrayLayer = "struct"
+        else if (matName === "XrayWaterClean" || matName === "XrayWaterWaste") xrayLayer = "water"
+        else if (matName === "XrayElectric") xrayLayer = "electric"
+        const matIdx = xrayLayer ? 92 : isAsset ? (isWaterAsset ? 14 : isEmissive ? 91 : isGlassAsset ? 3 : 90) : rawMatIdx
 
         const isLawn = !isAsset && (mat?.name === "Lawn" || mat?.name === "Asphalt" || rawMatIdx === 11 || rawMatIdx === 13)
         const isFoliage = !isAsset && (mat?.name === "Foliage" || rawMatIdx === 12)
@@ -1083,6 +1109,7 @@ export class OrthoViewer3D {
           isRoof: !isAsset && (mat?.name === "Roof" || mat?.name === "Gable" || rawMatIdx === 4 || rawMatIdx === 16),
           isLawn,
           isEnvContext,
+          xrayLayer,
         })
       }
     }
@@ -1234,6 +1261,19 @@ export class OrthoViewer3D {
       walkYaw: this.walkYaw,
       walkPitch: this.walkPitch,
     }
+  }
+
+  public loadXrayGlb(glb: Uint8Array) {
+    const gl = this.gl
+    if (!gl || glb.length < 28) return
+    for (const p of this.xrayPrims) {
+      gl.deleteBuffer(p.posBuf)
+      gl.deleteBuffer(p.normBuf)
+      gl.deleteBuffer(p.idxBuf)
+    }
+    const parsed = this.parseGlbToPrims(glb, false)
+    this.xrayPrims = parsed.prims
+    if (this.xrayMode) this.render()
   }
 
   public loadGlb(glb: Uint8Array, _lotWidthM: number, _lotDepthM: number, resetCamera = false) {
@@ -1857,6 +1897,9 @@ export class OrthoViewer3D {
   }
 
   public getStatusText(): string {
+    if (this.xrayMode) {
+      return "3D X-RAY STRUKTUR & MEP · Struktur (Biru-Abu) · Air Bersih (Biru) · Air Kotor (Hijau) · Listrik (Oranye)"
+    }
     if (this.mode === "walk") {
       return `WALKTHROUGH PBR · Tinggi ${this.walkPos[1].toFixed(2)}m · WASD jalan · Q/E naik-turun · Drag lihat`
     }
@@ -2025,19 +2068,21 @@ export class OrthoViewer3D {
     gl.uniformMatrix4fv(uModel, false, idMat4)
     gl.uniformMatrix3fv(uNormalMat, false, idMat3)
 
-    // Extended studio/ground horizon plane (matId = 99)
-    gl.uniform4f(uColor, 0.72, 0.73, 0.70, 1.0)
-    gl.uniform1f(uMetal, 0.0)
-    gl.uniform1f(uRough, 0.95)
-    gl.uniform1f(uMatId, 99.0)
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.groundPosBuf)
-    gl.enableVertexAttribArray(locPos)
-    gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0)
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.groundNormBuf)
-    gl.enableVertexAttribArray(locNorm)
-    gl.vertexAttribPointer(locNorm, 3, gl.FLOAT, false, 0, 0)
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.groundIdxBuf)
-    gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0)
+    // Extended studio/ground horizon plane (matId = 99; translucent grid reference in X-Ray so subterranean footings are visible!)
+    if (!this.xrayMode) {
+      gl.uniform4f(uColor, 0.72, 0.73, 0.70, 1.0)
+      gl.uniform1f(uMetal, 0.0)
+      gl.uniform1f(uRough, 0.95)
+      gl.uniform1f(uMatId, 99.0)
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.groundPosBuf)
+      gl.enableVertexAttribArray(locPos)
+      gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0)
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.groundNormBuf)
+      gl.enableVertexAttribArray(locNorm)
+      gl.vertexAttribPointer(locNorm, 3, gl.FLOAT, false, 0, 0)
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.groundIdxBuf)
+      gl.drawElements(gl.TRIANGLES, 6, gl.UNSIGNED_SHORT, 0)
+    }
 
     const drawPrim = (p: GlbPrim) => {
       if (this.envPreset === "studio" && p.isEnvContext) return
@@ -2099,22 +2144,56 @@ export class OrthoViewer3D {
       gl.uniformMatrix3fv(uNormalMat, false, idMat3)
     }
 
-    // Pass A: Opaque PBR geometry (Parametric Building Shell + Curated 1:1 Blender Assets)
-    gl.disable(gl.BLEND)
-    gl.depthMask(true)
-    for (const p of this.prims) {
-      if (!p.isTransparent) drawPrim(p)
-    }
-    drawAssets(false)
+    if (this.xrayMode) {
+      // X-Ray Pass A: Opaque, color-coded 3D Structure & MEP engineering skeleton (#086)
+      gl.disable(gl.BLEND)
+      gl.depthMask(true)
+      for (const p of this.xrayPrims) {
+        if (p.xrayLayer === "struct" && !this.xrayLayers.struct) continue
+        if (p.xrayLayer === "water" && !this.xrayLayers.water) continue
+        if (p.xrayLayer === "electric" && !this.xrayLayers.electric) continue
+        drawPrim(p)
+      }
 
-    // Pass B: Physical Fresnel reflective Glass (Shell + Curated Assets)
-    gl.enable(gl.BLEND)
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
-    gl.depthMask(false)
-    for (const p of this.prims) {
-      if (p.isTransparent) drawPrim(p)
+      // X-Ray Pass B: Translucent architectural blueprint ghost shell (walls & slabs glass-tinted so interior skeleton shines!)
+      gl.enable(gl.BLEND)
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+      gl.depthMask(false)
+      for (const p of this.prims) {
+        if (p.isEnvContext) continue
+        if (p.isRoof && (!this.showRoof || this.cutawayLevel > 0 || effClipY < this.maxY - 0.1)) continue
+        const ghostAlpha = p.isRoof ? 0.06 : 0.12
+        gl.uniform4f(uColor, 0.72, 0.82, 0.92, ghostAlpha)
+        gl.uniform1f(uMetal, 0.0)
+        gl.uniform1f(uRough, 0.4)
+        gl.uniform1f(uMatId, 93.0)
+        gl.bindBuffer(gl.ARRAY_BUFFER, p.posBuf)
+        gl.enableVertexAttribArray(locPos)
+        gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0)
+        gl.bindBuffer(gl.ARRAY_BUFFER, p.normBuf)
+        gl.enableVertexAttribArray(locNorm)
+        gl.vertexAttribPointer(locNorm, 3, gl.FLOAT, false, 0, 0)
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.idxBuf)
+        gl.drawElements(gl.TRIANGLES, p.idxCount, p.idxType, 0)
+      }
+    } else {
+      // Pass A: Opaque PBR geometry (Parametric Building Shell + Curated 1:1 Blender Assets)
+      gl.disable(gl.BLEND)
+      gl.depthMask(true)
+      for (const p of this.prims) {
+        if (!p.isTransparent) drawPrim(p)
+      }
+      drawAssets(false)
+
+      // Pass B: Physical Fresnel reflective Glass (Shell + Curated Assets)
+      gl.enable(gl.BLEND)
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+      gl.depthMask(false)
+      for (const p of this.prims) {
+        if (p.isTransparent) drawPrim(p)
+      }
+      drawAssets(true)
     }
-    drawAssets(true)
 
     // Pass C: Live Red/Green Interior Collision & Selection Footprint Boxes (#059)
     if (this.footprintOverlays.length > 0 && this.overlayProg && this.overlayBuf) {

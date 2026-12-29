@@ -2913,6 +2913,37 @@ function computeShellFingerprint(d: PlanDoc): string {
   return JSON.stringify(payload)
 }
 
+function computeXrayFingerprint(d: PlanDoc): string {
+  const flHash = (fl: {
+    elevation_mm?: number
+    floor_height_mm?: number
+    vertices: any[]
+    walls: any[]
+    columns: any[]
+    mep_nodes: any[]
+    mep_runs: any[]
+  }) => ({
+    e: fl.elevation_mm || 0,
+    h: fl.floor_height_mm || 3200,
+    v: fl.vertices,
+    w: fl.walls.map(w => [w.id, w.a, w.b, w.kind, w.phase || "New"]),
+    c: fl.columns,
+    mn: fl.mep_nodes,
+    mr: fl.mep_runs,
+  })
+  return JSON.stringify({
+    rs: d.roof_style || "pelana",
+    rp: d.roof_pitch_deg || 0,
+    ro: d.roof_overhang_mm || 0,
+    rv: d.reno_view || "after",
+    fl: d.floors && d.floors.length > 1
+      ? d.floors.map((fl, idx) => idx === d.active_floor ? flHash(d) : flHash(fl))
+      : [flHash(d)],
+  })
+}
+
+let glbXrayFingerprint = ""
+
 function ensureViewer3dSynced(force = false) {
   if (!viewer3d) {
     viewer3d = new OrthoViewer3D($<HTMLCanvasElement>("cad-canvas-3d"))
@@ -3011,6 +3042,14 @@ function ensureViewer3dSynced(force = false) {
     viewer3d.loadGlb(glbShell, doc.lot_width_mm / 1000, doc.lot_depth_mm / 1000)
     glbShellFingerprint = nextShellFp
     glbDirtyRev = doc.rev
+  }
+  if (viewer3d.xrayMode) {
+    const nextXrayFp = computeXrayFingerprint(doc)
+    if (force || glbXrayFingerprint !== nextXrayFp) {
+      const glbXray = engine.exportGlbXray(doc)
+      viewer3d.loadXrayGlb(glbXray)
+      glbXrayFingerprint = nextXrayFp
+    }
   }
   // Sync curated 1:1 Blender Multi-GLB asset instances across all floors instantly (0ms shell rebuild)!
   viewer3d.setAssetInstances(buildAssetInstances3D(doc, snap.rooms, assetCatalog))
@@ -3244,6 +3283,12 @@ function renderToolOptions() {
         ${roomCamOpts ? `<optgroup label="Kamera Interior Ruang (1-Klik)">${roomCamOpts}</optgroup>` : ""}
       </select>
       <button id="btn-3d-walk" type="button" class="${isWalk ? "btn-vermilion" : "btn-outline"} mono">${isWalk ? "Orbit" : "Walk"}</button>
+      <button id="btn-3d-xray" type="button" class="${v3?.xrayMode ? "btn-vermilion" : "btn-outline"} mono" title="Mode 3D X-Ray Struktur (Fondasi, Kolom, Sloof, Baja Ringan) &amp; Jalur Pipa/Kabel MEP">X-Ray</button>
+      ${v3?.xrayMode ? `
+        <button id="btn-xray-struct" type="button" class="${v3.xrayLayers.struct ? "btn-ink" : "btn-outline"} mono" title="Tampilkan/sembunyikan Fondasi, Sloof, Kolom, Ring Balok &amp; Rangka Atap">Struktur</button>
+        <button id="btn-xray-water" type="button" class="${v3.xrayLayers.water ? "btn-ink" : "btn-outline"} mono" title="Tampilkan/sembunyikan Pipa Air Bersih (Biru) &amp; Air Kotor/Septictank (Hijau)">Pipa Air</button>
+        <button id="btn-xray-elec" type="button" class="${v3.xrayLayers.electric ? "btn-ink" : "btn-outline"} mono" title="Tampilkan/sembunyikan Conduit Kabel Listrik, MCB &amp; Titik Lampu (Oranye)">Listrik</button>
+      ` : ""}
       <button id="btn-3d-measure" type="button" class="${measure3DMode ? "btn-vermilion" : "btn-outline"} mono" title="Alat Ukur Laser 3D: klik 2 titik di ruang 3D untuk mengukur jarak &amp; beda tinggi">Ukur 3D</button>
       <button id="btn-3d-cut" type="button" class="btn-outline mono" title="Ganti potongan: Atap Penuh, Tanpa Atap, Potong Lt.1">${cutTxt}</button>
       <div class="popover-anchor">
@@ -3258,8 +3303,9 @@ function renderToolOptions() {
           </div>
           <div class="pop-section-lbl mono" style="margin-top:10px">MODE PRESENTASI</div>
           <div class="pop-btn-row">
-            <button type="button" class="pop-opt ${!v3?.clayMode ? "active" : ""}" data-3d-clay="0">PBR Realistis</button>
-            <button type="button" class="pop-opt ${v3?.clayMode ? "active" : ""}" data-3d-clay="1">Maket Clay</button>
+            <button type="button" class="pop-opt ${!v3?.clayMode && !v3?.xrayMode ? "active" : ""}" data-3d-clay="0">PBR Realistis</button>
+            <button type="button" class="pop-opt ${v3?.clayMode && !v3?.xrayMode ? "active" : ""}" data-3d-clay="1">Maket Clay</button>
+            <button type="button" class="pop-opt ${v3?.xrayMode ? "active" : ""}" data-3d-xray-pop="1">X-Ray MEP</button>
           </div>
           <div class="pop-section-lbl mono" style="margin-top:10px">LINGKUNGAN 3D</div>
           <div class="pop-btn-row">
@@ -3416,9 +3462,45 @@ function renderToolOptions() {
         }
       }
     })
+    const toggleXray3D = (nextState?: boolean) => {
+      if (!viewer3d) return
+      viewer3d.xrayMode = nextState !== undefined ? nextState : !viewer3d.xrayMode
+      if (viewer3d.xrayMode) {
+        const nextFp = computeXrayFingerprint(doc)
+        if (glbXrayFingerprint !== nextFp) {
+          viewer3d.loadXrayGlb(engine.exportGlbXray(doc))
+          glbXrayFingerprint = nextFp
+        }
+        setFeedback("Mode 3D X-Ray aktif: Struktur (Biru-Abu), Air Bersih (Biru), Air Kotor (Hijau), Listrik (Oranye).")
+      } else {
+        setFeedback("Mode 3D X-Ray ditutup (kembali ke PBR Realistis).")
+      }
+      viewer3d.render()
+      renderToolOptions()
+    }
+    const xrayBtn = document.getElementById("btn-3d-xray")
+    if (xrayBtn) xrayBtn.onclick = () => toggleXray3D()
+    const xrayPopBtn = document.querySelector<HTMLButtonElement>("[data-3d-xray-pop]")
+    if (xrayPopBtn) xrayPopBtn.onclick = () => toggleXray3D(true)
+    const bindXrayLayer = (id: string, key: "struct" | "water" | "electric", lbl: string) => {
+      const b = document.getElementById(id)
+      if (!b || !viewer3d) return
+      b.onclick = () => {
+        if (!viewer3d) return
+        viewer3d.xrayLayers[key] = !viewer3d.xrayLayers[key]
+        viewer3d.render()
+        renderToolOptions()
+        setFeedback(`Layer X-Ray ${lbl}: ${viewer3d.xrayLayers[key] ? "AKTIF" : "TERSEMBUNYI"}.`)
+      }
+    }
+    bindXrayLayer("btn-xray-struct", "struct", "Struktur (Fondasi, Kolom, Ring Balok, C75)")
+    bindXrayLayer("btn-xray-water", "water", "Pipa Air Bersih & Kotor")
+    bindXrayLayer("btn-xray-elec", "electric", "Kabel Listrik & MCB")
+
     document.querySelectorAll<HTMLButtonElement>("[data-3d-clay]").forEach(btn => {
       btn.onclick = () => {
         if (!viewer3d) return
+        viewer3d.xrayMode = false
         viewer3d.clayMode = btn.dataset["3dClay"] === "1"
         viewer3d.render()
         renderToolOptions()

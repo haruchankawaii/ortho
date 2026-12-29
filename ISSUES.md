@@ -570,9 +570,9 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Generator mesh 3D X-Ray murni Blood (`export_glb_xray` di `mesh3d.blood` + Wasm `ortho_wasm_export_glb_xray` + `OrthoEngine.exportGlbXray`): merender rangka struktur asli (footplat cakar ayam, fondasi batu kali menerus, sloof, kolom praktis/struktur `KP/K1/K2`, ring balok, kuda-kuda baja ringan `C75`) + jalur pipa air bersih (biru), pipa air kotor + septictank (hijau), dan conduit kabel listrik + titik MCB/saklar/stop kontak/lampu (oranye).
 
 ### #086 - Milestone 26.4: Mode Tampilan `X-Ray 3D` di WebGL2 Viewport & Verifikasi Menyeluruh
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Tombol **`X-Ray`** 1-klik di toolbar Viewport 3D (`web/viewer3d.ts`, `web/app.ts`) yang mengubah dinding & plat bangunan menjadi kaca transparan teknis dengan filter layer `Struktur`, `Pipa Air`, dan `Kabel Listrik`, plus verifikasi penuh (`blood check`, `blood lint`, `blood test`, E2E Wasm, WCAG AA, Antislop Delivery Gate).
+  - [x] Tombol **`X-Ray`** 1-klik di toolbar Viewport 3D (`web/viewer3d.ts`, `web/app.ts`) yang mengubah dinding & plat bangunan menjadi kaca transparan teknis (Fresnel blueprint ghost shell) sambil menampilkan rangka struktur & MEP solid dengan filter layer `Struktur`, `Pipa Air`, dan `Listrik`, plus verifikasi penuh (`blood check`, `blood lint`, `63/63 blood test`, E2E Wasm, WCAG AA, Antislop Delivery Gate).
 
 ---
 
