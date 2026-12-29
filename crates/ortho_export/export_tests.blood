@@ -371,3 +371,24 @@ test "M22.1 persistent gable/frame/ceiling styles and per-wall custom paint RGB 
     assert glb_txt.contains("\"name\":\"Frames\"")
     assert glb_txt.contains("[0.46,0.28,0.16,1.0]")
 }
+
+test "M23.1 architectural style theme switcher updates all stories & keeps 3D facade details lean" {
+    let doc = ortho_core.preset_tipe70_2lt()
+    let _ = ortho_geom.apply_command(mut doc, .ApplyArchTheme { theme: "tropis_bali" })?
+    assert doc.roof_finish == "terracotta"
+    assert doc.frame_color == "teak"
+    assert doc.ceiling_style == "wood"
+    assert doc.gable_color_hex == "#8f5438"
+
+    let glb_tropis = export_glb(doc.clone())
+    assert glb_tropis.len() > 20_000
+    assert glb_tropis.len() < 600_000
+    let txt = std.text.from_utf8_lossy(glb_tropis.view_of())
+    assert txt.contains("\"name\":\"Lamp\"")
+    assert txt.contains("\"name\":\"StoneWall\"")
+
+    let _ = ortho_geom.apply_command(mut doc, .ApplyArchTheme { theme: "industrial" })?
+    assert doc.roof_finish == "charcoal"
+    assert doc.frame_color == "charcoal"
+    assert doc.ceiling_style == "flat"
+}

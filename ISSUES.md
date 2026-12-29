@@ -466,6 +466,34 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 
 ---
 
+## Roadmap Fase 23 (v4.4 - Tema Gaya Arsitektur, 40 Aset Blender 1:1, Tampak Dinding Interior & Showcase HTML Offline)
+
+### #071 - Milestone 23.1: Tema Gaya Arsitektur 1-Klik & Upgrade Detail Fasad 3D Realistis
+- **Status:** Done
+- **Target:**
+  - [x] `EditCmd.ApplyArchTheme` murni Blood (`tropis_bali`, `japandi`, `industrial`, `skandinavia`) yang menyelaraskan dinding, aksen fasad, atap, sopie-sopie, kusen, plafon, dan lantai utama lintas lantai dalam 1 langkah Undo (tersedia di Studio 3D, tab Info, CLI, dan MCP).
+  - [x] Upgrade detail fasad 3D ringan (`< 600 KB` GLB): plint batu bawah eksterior (skirting/plinth), lis tali-air antar lantai atas, trim panel pintu utama 3D, serta lampu dinding fasad (*wall sconce* up-down 3000K) yang menyala otomatis di Mode Malam.
+
+### #072 - Milestone 23.2: Batch 3 Aset Blender 1:1 (+10 Aset -> 40 Aset) & Cat/Accent Wall 1-Klik per Ruangan
+- **Status:** Planned
+- **Target:**
+  - [ ] Produksi 10 aset Blender 3D skala 1:1 baru (`kitchen_l_set`, `sofa_l_shape`, `tv_wall_panel`, `dining_table_6`, `bunk_bed`, `foyer_shoe_bench`, `study_desk_shelf`, `indoor_dry_garden`, `mini_gazebo`, `vertical_garden`) sehingga katalog mencapai **40 aset 1:1**.
+  - [ ] Aksi **Cat Seluruh Ruangan / Pasang Accent Wall 1-Klik** pada editor ruang 2D & bar lantai 3D.
+
+### #073 - Milestone 23.3: Tampak Dinding Interior (4 Sisi per Ruang) & Simulator Budget / KPR Bertahap
+- **Status:** Planned
+- **Target:**
+  - [ ] Sub-mode **Tampak Interior (4 Sisi Ruangan)** di mode `Tampak` menampilkan elevasi furnitur, AC, TV, kitchen set, dan saklar dari lantai ke plafon untuk panduan tukang interior.
+  - [ ] **Simulator Target Budget, Penghematan SNI, KPR & Bangun 2 Tahap** di tab `RAB`.
+
+### #074 - Milestone 23.4: Ekspor Client Showcase `.HTML` Mandiri Offline & Rilis Ortho v4.4.0
+- **Status:** Planned
+- **Target:**
+  - [ ] Ekspor 1 file **Client Showcase `.HTML` Mandiri** (denah vektor, foto render 3D, rincian ruang & RAB Bangunan vs + Interior) lewat pop-up konfirmasi unduhan.
+  - [ ] Verifikasi menyeluruh (`blood check`, `blood test`, 40-aset zero-overlap audit, WCAG AA, Antislop Delivery Gate) & paket rilis **Ortho v4.4.0**.
+
+---
+
 ## Backlog Polish Visual
 
 ### #001 — Visual Polish: Swiss International UI Refinement

@@ -117,6 +117,30 @@ priv fn push_quad(mut m: MeshPart, a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
     push_tri(mut m, a, c, d)
 }
 
+/// Lean visible-only outward architectural plinth / belt strip (outer vertical face + top cap = 4 tris vs 12 tris).
+priv fn push_outward_plinth_mm(
+    mut m: MeshPart,
+    pax: f64, pay: f64, ux: f64, uy: f64, nx: f64, ny: f64,
+    s0: f64, s1: f64, n_in: f64, n_out: f64, z0: f64, z1: f64,
+) {
+    if s1 <= s0 + 10.0 || z1 <= z0 + 5.0 { return }
+    let ax = pax + ux * s0; let ay = pay + uy * s0
+    let bx = pax + ux * s1; let by = pay + uy * s1
+    let o0b = mm_to_gltf(ax + nx * n_out, ay + ny * n_out, z0)
+    let o1b = mm_to_gltf(bx + nx * n_out, by + ny * n_out, z0)
+    let o1t = mm_to_gltf(bx + nx * n_out, by + ny * n_out, z1)
+    let o0t = mm_to_gltf(ax + nx * n_out, ay + ny * n_out, z1)
+    let i0t = mm_to_gltf(ax + nx * n_in, ay + ny * n_in, z1)
+    let i1t = mm_to_gltf(bx + nx * n_in, by + ny * n_in, z1)
+    if n_out > n_in {
+        push_quad(mut m, o0b, o1b, o1t, o0t)
+        push_quad(mut m, o0t, o1t, i1t, i0t)
+    } else {
+        push_quad(mut m, o1b, o0b, o0t, o1t)
+        push_quad(mut m, i0t, i1t, o1t, o0t)
+    }
+}
+
 /// Push a horizontal triangle guaranteed to face upward (+Y) regardless of 2D polygon winding.
 priv fn push_up_tri(mut m: MeshPart, a: Vec3, b: Vec3, c: Vec3) {
     let ny = (b.z - a.z) * (c.x - a.x) - (b.x - a.x) * (c.z - a.z)
@@ -1138,6 +1162,19 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                                 let (lo_a, hi_a) = if out_sign > 0.0 { (ht - 10.0, ht + 580.0) } else { (-ht - 580.0, -ht + 10.0) }
                                 push_wall_slice_asym(mut m_wood, pax, pay, ux, uy, nx, ny, s0 - 190.0, s1 + 190.0, lo_a, hi_a - 25.0, z0 + op_top + 40.0, z0 + op_top + 80.0)
                                 push_wall_slice_asym(mut m_frames, pax, pay, ux, uy, nx, ny, s0 - 210.0, s1 + 210.0, lo_a, hi_a, z0 + op_top + 78.0, z0 + op_top + 165.0)
+                                // Exterior door kickplate trim + flanking up/down facade wall sconces (#071)
+                                push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s0 + f_bar + 45.0, s1 - f_bar - 45.0, 27.0, z0 + 18.0, z0 + 115.0)
+                                let (lo_l, hi_l) = if out_sign > 0.0 { (ht, ht + 92.0) } else { (-ht - 92.0, -ht) }
+                                if s0 >= 220.0 {
+                                    let sx = s0 - 140.0
+                                    push_wall_slice_asym(mut m_frames, pax, pay, ux, uy, nx, ny, sx - 38.0, sx + 38.0, lo_l, hi_l, z0 + 1780.0, z0 + 1980.0)
+                                    push_wall_slice_asym(mut m_lamp, pax, pay, ux, uy, nx, ny, sx - 28.0, sx + 28.0, lo_l, hi_l - 10.0, z0 + 1756.0, z0 + 2004.0)
+                                }
+                                if wlen - s1 >= 220.0 {
+                                    let sx = s1 + 140.0
+                                    push_wall_slice_asym(mut m_frames, pax, pay, ux, uy, nx, ny, sx - 38.0, sx + 38.0, lo_l, hi_l, z0 + 1780.0, z0 + 1980.0)
+                                    push_wall_slice_asym(mut m_lamp, pax, pay, ux, uy, nx, ny, sx - 28.0, sx + 28.0, lo_l, hi_l - 10.0, z0 + 1756.0, z0 + 2004.0)
+                                }
                             }
                         }
                     }
@@ -1158,6 +1195,32 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                     .WarmCream => push_wall_slice(mut m_cream, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
                     .ExposedConcrete => push_wall_slice(mut m_concrete, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
                     _ => push_wall_slice(mut m_walls, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
+                }
+            }
+            // Exterior architectural base plinth (ground floor) & inter-story belt cornice (upper stories, #071)
+            if is_ext_wall && wlen >= 400.0 {
+                let (n_in, n_out) = if out_sign > 0.0 { (ht - 2.0, ht + 16.0) } else { (-ht + 2.0, -ht - 16.0) }
+                if fi == 0 {
+                    // Add crisp stone skirting plinth along solid exterior spans, skipping floor-level doors
+                    let p_cur: f64 = -ht - 14.0
+                    for o in ops {
+                        let o_floor = match o.kind {
+                            .Window { .. } | .Vent { .. } => false
+                            _ => true
+                        }
+                        if !o_floor { continue }
+                        let s0 = std.num.max<f64>(p_cur, o.offset_mm.to_f64() - 10.0)
+                        if s0 > p_cur + 40.0 {
+                            push_outward_plinth_mm(mut m_stone, pax, pay, ux, uy, nx, ny, p_cur, s0, n_in, n_out, z0 - 10.0, z0 + 160.0)
+                        }
+                        p_cur = std.num.min<f64>(wlen + ht + 14.0, (o.offset_mm + o.width_mm).to_f64() + 10.0)
+                    }
+                    if wlen + ht + 14.0 > p_cur + 40.0 {
+                        push_outward_plinth_mm(mut m_stone, pax, pay, ux, uy, nx, ny, p_cur, wlen + ht + 14.0, n_in, n_out, z0 - 10.0, z0 + 160.0)
+                    }
+                } else {
+                    // Inter-story shadow-gap belt trim along upper story base
+                    push_outward_plinth_mm(mut m_stone, pax, pay, ux, uy, nx, ny, -ht - 14.0, wlen + ht + 14.0, n_in, n_out, z0 - 25.0, z0 + 40.0)
                 }
             }
         }

@@ -1971,7 +1971,30 @@ function ensureViewer3dSynced(force = false) {
       }
     }
   }
-  // Add warm exterior garden/facade accent lights at dusk/night (#052)
+  // Add warm exterior front-door wall sconce lights & garden accent lights at dusk/night (#052, #071)
+  if (lamps.length < 11) {
+    const vMap = new Map(doc.vertices.map(v => [v.id, v.pos]))
+    const wMap = new Map(doc.walls.map(w => [w.id, w]))
+    for (const o of doc.openings) {
+      if (lamps.length >= 11) break
+      const k = o.kind as any
+      if (!k || (!k.DoorSingle && !k.DoorDouble)) continue
+      const w = wMap.get(o.wall_id)
+      if (!w || w.kind === "SiteBoundary") continue
+      const pa = vMap.get(w.a), pb = vMap.get(w.b)
+      if (!pa || !pb) continue
+      const dx = pb.x - pa.x, dy = pb.y - pa.y
+      const len = Math.hypot(dx, dy)
+      if (len < 300) continue
+      const midY = (pa.y + pb.y) * 0.5
+      if (Math.abs(midY - (snap.bounds.min_y || 0)) > 650 && Math.abs(midY - 3500) > 400) continue
+      const ux = dx / len, uy = dy / len
+      const sMid = o.offset_mm + o.width_mm * 0.5
+      const lx = (pa.x + ux * sMid) * 0.001
+      const lz = -(pa.y + uy * sMid - 420) * 0.001
+      lamps.push({ x: lx, y: 1.92, z: lz })
+    }
+  }
   if (lamps.length < 11) {
     const lotWm = (doc.lot_width_mm || 6000) * 0.001
     lamps.push({ x: lotWm * 0.25, y: 1.95, z: -Math.max(0.8, (snap.bounds.min_y || 2500) * 0.001 - 0.55) })
@@ -2201,7 +2224,14 @@ function renderToolOptions() {
       <div class="popover-anchor">
         <button id="btn-3d-studio" type="button" class="btn-outline mono" aria-expanded="false" title="Mode Clay, Section Box 3D, warna kusen &amp; lingkungan">Studio: ${v3?.clayMode ? "Clay" : envTxt}</button>
         <div id="v3d-studio-pop" class="swiss-popover hidden" role="dialog" aria-label="Pengaturan Studio 3D">
-          <div class="pop-section-lbl mono">MODE PRESENTASI</div>
+          <div class="pop-section-lbl mono">TEMA GAYA ARSITEKTUR (1-KLIK)</div>
+          <div class="pop-btn-row">
+            <button type="button" class="pop-opt" data-3d-theme="tropis_bali">Tropis Bali</button>
+            <button type="button" class="pop-opt" data-3d-theme="japandi">Japandi</button>
+            <button type="button" class="pop-opt" data-3d-theme="industrial">Industrial</button>
+            <button type="button" class="pop-opt" data-3d-theme="skandinavia">Skandinavia</button>
+          </div>
+          <div class="pop-section-lbl mono" style="margin-top:10px">MODE PRESENTASI</div>
           <div class="pop-btn-row">
             <button type="button" class="pop-opt ${!v3?.clayMode ? "active" : ""}" data-3d-clay="0">PBR Realistis</button>
             <button type="button" class="pop-opt ${v3?.clayMode ? "active" : ""}" data-3d-clay="1">Maket Clay</button>
@@ -2285,6 +2315,16 @@ function renderToolOptions() {
       }
       renderToolOptions()
     }
+    document.querySelectorAll<HTMLButtonElement>("[data-3d-theme]").forEach(btn => {
+      btn.onclick = () => {
+        const theme = btn.dataset["3dTheme"] || "tropis_bali"
+        if (runCmd({ ApplyArchTheme: { theme } })) {
+          applyDocArchStylesToViewer()
+          ensureViewer3dSynced(true)
+          renderToolOptions()
+        }
+      }
+    })
     document.querySelectorAll<HTMLButtonElement>("[data-3d-clay]").forEach(btn => {
       btn.onclick = () => {
         if (!viewer3d) return
@@ -5835,6 +5875,21 @@ function handleCommandLine(raw: string) {
     else setFeedback("Pilih atau buat ruang tertutup terlebih dahulu untuk Auto-Furnish.", true)
     return
   }
+  if (lowRaw.startsWith("theme ") || lowRaw.startsWith("tema ")) {
+    const arg = lowRaw.split(/\s+/)[1] || "tropis_bali"
+    const key = arg.includes("trop") || arg.includes("bali")
+      ? "tropis_bali"
+      : arg.includes("jap")
+      ? "japandi"
+      : arg.includes("ind")
+      ? "industrial"
+      : "skandinavia"
+    if (runCmd({ ApplyArchTheme: { theme: key } })) {
+      applyDocArchStylesToViewer()
+      if (viewMode === "3d") ensureViewer3dSynced(true)
+    }
+    return
+  }
   if (lowRaw === "present" || lowRaw === "presentasi") {
     setPresentMode3D(true)
     return
@@ -7859,6 +7914,16 @@ function bindEvents() {
       })
     }
   }
+
+  document.querySelectorAll<HTMLButtonElement>(".arch-theme-btn").forEach(btn => {
+    btn.onclick = () => {
+      const theme = btn.dataset.archTheme || "tropis_bali"
+      if (runCmd({ ApplyArchTheme: { theme } })) {
+        applyDocArchStylesToViewer()
+        if (viewMode === "3d") ensureViewer3dSynced(true)
+      }
+    }
+  })
 
   $("btn-auto-furnish").onclick = () => {
     const r = snap.rooms.find(x => x.id === selectedRoomId)

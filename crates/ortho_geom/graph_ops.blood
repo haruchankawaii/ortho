@@ -915,6 +915,67 @@ pub fn apply_command(
             doc.rev += 1
             "Gaya arsitektur (sopie-sopie/kusen/plafon) disimpan ke dokumen"
         }
+        .ApplyArchTheme { theme } => {
+            let (base_fin, accent_fin, roof_fin, g_style, g_hex, f_col, c_style, floor_sku, label) = if theme == "tropis_bali" {
+                (ortho_core.WallFinish.WarmCream, ortho_core.WallFinish.WoodSlats, "terracotta", "custom", "#8f5438", "teak", "wood", "floor_travertine", "Tropis Bali")
+            } else if theme == "japandi" {
+                (ortho_core.WallFinish.WarmCream, ortho_core.WallFinish.FlutedPanel, "slate", "cream", "#e8d9c2", "teak", "drop_cove", "floor_vinyl_spc", "Japandi Minimalis")
+            } else if theme == "industrial" {
+                (ortho_core.WallFinish.ExposedConcrete, ortho_core.WallFinish.TerracottaBrick, "charcoal", "concrete", "#8e9499", "charcoal", "flat", "floor_terrazzo", "Industrial Modern")
+            } else {
+                (ortho_core.WallFinish.PlasterWhite, ortho_core.WallFinish.PlasterWhite, "slate", "white", "#f0ece5", "white", "drop_cove", "floor_parket_oak", "Skandinavia Bersih")
+            }
+
+            doc.roof_finish = roof_fin
+            doc.gable_style = g_style
+            doc.gable_color_hex = g_hex
+            doc.frame_color = f_col
+            doc.ceiling_style = c_style
+
+            let accent_applied = false
+            for i in 0..doc.walls.len() {
+                if !doc.walls[i].kind.is_structural() {
+                    doc.walls[i].paint_rgb = 0u32
+                    continue
+                }
+                doc.walls[i].paint_rgb = 0u32
+                let use_accent = false
+                if !accent_applied {
+                    if wall_endpoints(doc, doc.walls[i]) is .Some((pa, pb)) {
+                        let d2 = (pb.x - pa.x) * (pb.x - pa.x) + (pb.y - pa.y) * (pb.y - pa.y)
+                        if d2 >= 2_250_000 && d2 <= 12_250_000 && (pa.y - pb.y).abs() < 150 {
+                            use_accent = true
+                            accent_applied = true
+                        }
+                    }
+                }
+                doc.walls[i].finish = if use_accent { accent_fin } else { base_fin }
+            }
+            for ri in 0..doc.room_metas.len() {
+                let sk = doc.room_metas[ri].floor_sku
+                if sk != "floor_keramik_km_30" && sk != "floor_teras_batu" && sk != "floor_paving" && sk != "floor_rumput" && sk != "floor_void" {
+                    doc.room_metas[ri].floor_sku = floor_sku.clone()
+                }
+            }
+            doc.sync_active_floor()
+            for fi in 0..doc.floors.len() {
+                if fi == doc.active_floor { continue }
+                for wi in 0..doc.floors[fi].walls.len() {
+                    doc.floors[fi].walls[wi].paint_rgb = 0u32
+                    if doc.floors[fi].walls[wi].kind.is_structural() {
+                        doc.floors[fi].walls[wi].finish = base_fin
+                    }
+                }
+                for ri in 0..doc.floors[fi].room_metas.len() {
+                    let sk = doc.floors[fi].room_metas[ri].floor_sku
+                    if sk != "floor_keramik_km_30" && sk != "floor_teras_batu" && sk != "floor_paving" && sk != "floor_rumput" && sk != "floor_void" {
+                        doc.floors[fi].room_metas[ri].floor_sku = floor_sku.clone()
+                    }
+                }
+            }
+            doc.rev += 1
+            "Tema arsitektur '${label}' diterapkan ke seluruh lantai (dinding, atap, sopie-sopie, kusen, plafon & lantai utama)"
+        }
         .SetSectionCuts { cut_y_mm, cut_x_mm } => {
             if cut_y_mm >= 0 { doc.section_cut_y_mm = cut_y_mm }
             if cut_x_mm >= 0 { doc.section_cut_x_mm = cut_x_mm }
