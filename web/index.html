@@ -620,7 +620,17 @@
 
           <div id="assets-pane-catalog">
             <div class="asset-intro">
-              <div class="micro-label mono">KATALOG ASET 3D SKALA 1:1 (BLENDER GLB)</div>
+              <div class="micro-label mono">AUTO-FURNISH PRO (PAKET INTERIOR 1-KLIK)</div>
+              <div class="prop-row-2" style="margin:6px 0 6px;align-items:center">
+                <select id="autofurnish-style-select" aria-label="Pilih gaya paket interior">
+                  <option value="japandi" selected>Gaya Japandi</option>
+                  <option value="tropis">Tropis Modern</option>
+                  <option value="industrial">Industrial Loft</option>
+                  <option value="keluarga">Keluarga Lengkap</option>
+                </select>
+                <button id="btn-autofurnish-house" type="button" class="btn-vermilion btn-with-ico mono" title="Isi otomatis seluruh ruangan di lantai aktif dengan 50 Aset 1:1 bebas tabrakan"><span data-ico="interior" data-sz="12"></span><span>Isi Rumah</span></button>
+              </div>
+              <div class="micro-label mono" style="margin-top:8px">KATALOG ASET 3D SKALA 1:1 (BLENDER GLB)</div>
               <p class="asset-hint">Tarik (drag &amp; drop) kartu aset langsung ke kanvas 2D atau viewport 3D (auto-snap ke dinding, lantai &amp; plafon), atau klik untuk memasang.</p>
               <div class="asset-import-row">
                 <button id="btn-import-custom-glb" type="button" class="btn-outline full mono" title="Impor file model 3D .glb milik Anda sendiri dalam skala 1:1">+ Impor Aset .GLB Kustom (1:1)</button>

@@ -1033,6 +1033,8 @@ export function checkInteriorPlacement(
   }
 }
 
+export type AutoFurnishStyle = "japandi" | "tropis" | "industrial" | "keluarga"
+
 export interface AutoFurnishResult {
   doc: PlanDoc
   placed: string[]
@@ -1040,64 +1042,156 @@ export interface AutoFurnishResult {
   roomCategory: string
 }
 
-/** Classify a room's Indonesian/English name & area into a curated 1:1 asset kit (#068). */
-function pickAutoFurnishKit(roomName: string, areaM2: number): { category: string; assetIds: string[] } {
+export interface AutoFurnishHouseResult {
+  doc: PlanDoc
+  totalPlaced: number
+  roomsFurnished: number
+  summary: string[]
+}
+
+/** Classify a room's name, area & selected interior theme into a curated 1:1 50-asset kit (#068, #098). */
+function pickAutoFurnishKit(roomName: string, areaM2: number, style: AutoFurnishStyle = "japandi"): { category: string; assetIds: string[] } {
   const n = roomName.toLowerCase()
   if (n.includes("mandi") || n.includes("wc") || n.includes("toilet") || n.includes("bath") || n.includes("km")) {
-    return {
-      category: "Kamar Mandi",
-      assetIds: areaM2 >= 6.0
-        ? ["bathtub_freestanding", "toilet_seated", "washbasin", "water_heater"]
-        : ["toilet_seated", "shower_tray", "washbasin", "water_heater"],
-    }
+    const base = areaM2 >= 5.8
+      ? ["bathtub_freestanding", "toilet_seated", "washbasin", "water_heater"]
+      : ["toilet_seated", "shower_tray", "washbasin", "water_heater"]
+    if (style === "tropis") base.push("indoor_plant")
+    return { category: "Kamar Mandi", assetIds: base }
   }
   if (n.includes("dapur") || n.includes("kitchen") || n.includes("pantry")) {
+    if (style === "industrial") {
+      return {
+        category: "Dapur Industrial",
+        assetIds: ["kitchen_stove", "kitchen_sink", "kitchen_island", "fridge_double", "laundry_washer", "pendant_lamp"],
+      }
+    }
+    if (style === "tropis") {
+      return {
+        category: "Dapur Tropis",
+        assetIds: areaM2 >= 10.0
+          ? ["kitchen_l_set", "kitchen_island", "fridge_double", "dining_table_6", "dining_table_4", "pendant_lamp"]
+          : ["kitchen_l_set", "kitchen_stove", "kitchen_sink", "fridge_double", "dining_table_4", "pendant_lamp"],
+      }
+    }
+    if (style === "keluarga") {
+      return {
+        category: "Dapur Keluarga",
+        assetIds: ["kitchen_l_set", "kitchen_stove", "kitchen_sink", "fridge_double", "laundry_washer", "dining_table_4", "pendant_lamp"],
+      }
+    }
     return {
-      category: "Dapur",
-      assetIds: areaM2 >= 10.5
-        ? ["kitchen_stove", "kitchen_sink", "fridge_double", "kitchen_island", "pendant_lamp"]
-        : ["kitchen_stove", "kitchen_sink", "fridge_double", "dining_table_4", "pendant_lamp"],
+      category: "Dapur Japandi",
+      assetIds: areaM2 >= 9.5
+        ? ["kitchen_l_set", "kitchen_stove", "kitchen_sink", "fridge_double", "kitchen_island", "dining_table_4", "pendant_lamp"]
+        : ["kitchen_l_set", "kitchen_stove", "kitchen_sink", "fridge_double", "dining_table_4", "pendant_lamp"],
     }
   }
   if (n.includes("tidur") || n.includes("suite") || n.includes("master") || n.includes("bedroom") || /\bkt\b/.test(n)) {
-    const bedId = (n.includes("utama") || n.includes("master") || n.includes("suite") || areaM2 >= 11.5)
-      ? "bed_king"
-      : areaM2 >= 7.5
-      ? "bed_queen"
-      : "bed_single"
+    const isMaster = n.includes("utama") || n.includes("master") || n.includes("suite") || areaM2 >= 11.5
+    const isKids = n.includes("anak") || (style === "keluarga" && !isMaster && (n.includes("2") || n.includes("3") || areaM2 < 9.5))
+    if (isKids) {
+      return {
+        category: "Kamar Tidur Anak",
+        assetIds: ["bunk_bed", "bed_single", "study_desk_shelf", "wardrobe", "ac_split", "pendant_lamp"],
+      }
+    }
+    const bedId = isMaster ? "bed_king" : areaM2 >= 7.5 ? "bed_queen" : "bed_single"
+    if (style === "tropis") {
+      return {
+        category: "Kamar Tidur Tropis",
+        assetIds: [bedId, "wardrobe", "vanity_mirror", "palm_pot", "ac_split", "pendant_lamp"],
+      }
+    }
+    if (style === "industrial") {
+      return {
+        category: "Kamar Tidur Industrial",
+        assetIds: [bedId, "wardrobe", "work_desk", "bookshelf_credenza", "ac_split", "pendant_lamp"],
+      }
+    }
     return {
-      category: "Kamar Tidur",
-      assetIds: [bedId, "wardrobe", "work_desk", "ac_split", "pendant_lamp"],
+      category: "Kamar Tidur Japandi",
+      assetIds: [bedId, "wardrobe", isMaster ? "vanity_mirror" : "study_desk_shelf", "work_desk", "ac_split", "pendant_lamp"],
     }
   }
   if (n.includes("makan") || n.includes("dining")) {
     return {
       category: "Ruang Makan",
-      assetIds: ["dining_table_4", "bookshelf_credenza", "pendant_lamp", "indoor_plant"],
+      assetIds: areaM2 >= 9.0
+        ? ["dining_table_6", "dining_table_4", "bookshelf_credenza", "pendant_lamp", "indoor_plant"]
+        : ["dining_table_4", "bookshelf_credenza", "pendant_lamp", "indoor_plant"],
     }
   }
   if (n.includes("kerja") || n.includes("office") || n.includes("belajar") || n.includes("studio")) {
     return {
       category: "Ruang Kerja",
-      assetIds: ["work_desk", "bookshelf_credenza", "floor_lamp", "ac_split", "indoor_plant"],
+      assetIds: ["study_desk_shelf", "work_desk", "bookshelf_credenza", "floor_lamp", "ac_split", "indoor_plant"],
+    }
+  }
+  if (n.includes("foyer") || n.includes("serambi") || n.includes("masuk")) {
+    return {
+      category: "Foyer",
+      assetIds: ["foyer_shoe_bench", "indoor_plant", "pendant_lamp"],
     }
   }
   if (n.includes("teras") || n.includes("balkon") || n.includes("patio") || n.includes("taman") || n.includes("garden")) {
+    if (style === "tropis") {
+      return {
+        category: "Taman & Teras Tropis",
+        assetIds: ["outdoor_patio_set", "outdoor_lounge", "fish_pond_koi", "palm_pot", "vertical_garden", "garden_lamp_bollard"],
+      }
+    }
+    if (style === "industrial") {
+      return {
+        category: "Teras Industrial",
+        assetIds: ["bbq_grill_station", "outdoor_patio_set", "garden_lamp_bollard"],
+      }
+    }
     return {
       category: "Teras / Outdoor",
-      assetIds: ["outdoor_lounge", "palm_pot", "indoor_plant"],
+      assetIds: ["outdoor_lounge", "outdoor_patio_set", "palm_pot", "indoor_plant"],
     }
   }
   if (n.includes("carport") || n.includes("garasi") || n.includes("parkir")) {
     return {
       category: "Carport",
-      assetIds: ["carport_car", "scooter_motorbike"],
+      assetIds: ["car_suv_modern", "motorcycle_scooter"],
+    }
+  }
+  if (style === "tropis") {
+    return {
+      category: "Ruang Keluarga Tropis",
+      assetIds: ["sofa_3seat", "coffee_table_rug", "tv_wall_panel", "tv_console", "indoor_dry_garden", "palm_pot", "floor_lamp", "ac_split", "pendant_lamp"],
+    }
+  }
+  if (style === "industrial") {
+    return {
+      category: "Ruang Keluarga Industrial",
+      assetIds: ["sofa_l_shape", "sofa_3seat", "coffee_table_rug", "tv_console", "bookshelf_credenza", "floor_lamp", "ac_split", "pendant_lamp"],
+    }
+  }
+  if (style === "keluarga") {
+    return {
+      category: "Ruang Keluarga Lengkap",
+      assetIds: ["sofa_l_shape", "sofa_3seat", "coffee_table_rug", "tv_wall_panel", "tv_console", "dining_table_6", "dining_table_4", "foyer_shoe_bench", "ac_split", "pendant_lamp"],
     }
   }
   return {
-    category: "Ruang Tamu / Keluarga",
-    assetIds: ["sofa_3seat", "coffee_table_rug", "tv_console", "floor_lamp", "indoor_plant", "ac_split", "pendant_lamp"],
+    category: "Ruang Keluarga Japandi",
+    assetIds: ["sofa_l_shape", "sofa_3seat", "coffee_table_rug", "tv_wall_panel", "tv_console", "foyer_shoe_bench", "indoor_dry_garden", "floor_lamp", "indoor_plant", "ac_split", "pendant_lamp"],
   }
+}
+
+/** Semantic furniture role group so larger themed variants fall back cleanly to compact siblings without duplicating roles. */
+function assetRoleGroup(aid: string): string | null {
+  if (aid.startsWith("bed_") || aid === "bunk_bed") return "bed"
+  if (aid === "sofa_3seat" || aid === "sofa_l_shape" || aid === "outdoor_lounge") return "sofa"
+  if (aid === "tv_console" || aid === "tv_wall_panel") return "tv"
+  if (aid === "dining_table_4" || aid === "dining_table_6") return "dining"
+  if (aid === "kitchen_l_set" || aid === "kitchen_stove") return "cook"
+  if (aid === "work_desk" || aid === "study_desk_shelf" || aid === "vanity_mirror") return "desk"
+  if (aid === "shower_tray" || aid === "bathtub_freestanding") return "bath"
+  return null
 }
 
 function boxInsideRoomPoly(
@@ -1119,8 +1213,8 @@ function boxInsideRoomPoly(
 }
 
 /**
- * 1-Click Auto-Furnish Room (#068):
- * Automatically furnishes a room with a curated 1:1 asset kit using strict SAT OBB Area Merah/Hijau
+ * 1-Click Auto-Furnish Room Pro (#068, #098):
+ * Automatically furnishes a room with a curated themed 1:1 asset kit using strict SAT OBB Area Merah/Hijau
  * collision detection and Door Swing clearance zones so zero furniture ever overlaps or blocks doors.
  */
 export function autoFurnishRoom(
@@ -1128,9 +1222,10 @@ export function autoFurnishRoom(
   room: RoomFace,
   catalog: AssetCatalogItem[],
   applyCmd: (cur: PlanDoc, cmd: any) => { ok: boolean; doc?: PlanDoc },
+  style: AutoFurnishStyle = "japandi",
 ): AutoFurnishResult {
   const areaM2 = (room.area_m2_x100 || 0) / 100
-  const kit = pickAutoFurnishKit(room.name || "", areaM2)
+  const kit = pickAutoFurnishKit(room.name || "", areaM2, style)
   let curDoc = structuredClone(startDoc)
   const placed: string[] = []
   const skipped: string[] = []
@@ -1139,15 +1234,18 @@ export function autoFurnishRoom(
     return { doc: curDoc, placed, skipped: kit.assetIds, roomCategory: kit.category }
   }
 
-  // Detect assets already placed inside this room so Auto-Furnish complements rather than duplicates
+  // Detect assets & semantic roles already placed inside this room so Auto-Furnish complements rather than duplicates
   const existingAssetIds = new Set<string>()
-  const existingKinds = new Set<string>()
+  const existingRoles = new Set<string>()
   for (const f of curDoc.fixtures) {
     if (pointInPoly(f.pos, room.polygon)) {
       const cat = resolveCatalogForFixture(f, catalog)
-      if (cat) existingAssetIds.add(cat.id)
-      if (f.asset_id) existingAssetIds.add(f.asset_id)
-      existingKinds.add(f.kind)
+      const aid = f.asset_id || cat?.id || ""
+      if (aid) {
+        existingAssetIds.add(aid)
+        const role = assetRoleGroup(aid)
+        if (role) existingRoles.add(role)
+      }
     }
   }
 
@@ -1168,7 +1266,6 @@ export function autoFurnishRoom(
     const len = Math.hypot(dx, dy)
     if (len < 600) continue
     const ux = dx / len, uy = dy / len
-    // Pick inward normal by testing a small probe point against room.polygon
     let inX = -uy, inY = ux
     const midX = (a.x + b.x) * 0.5
     const midY = (a.y + b.y) * 0.5
@@ -1178,7 +1275,6 @@ export function autoFurnishRoom(
     }
     edges.push({ a, b, len, ux, uy, inX, inY })
   }
-  // Prefer longer walls first so primary furniture (bed/sofa/wardrobe) gets clean back-wall spans
   edges.sort((e1, e2) => e2.len - e1.len)
 
   const q50 = (v: number) => Math.round(v / 50) * 50
@@ -1187,10 +1283,11 @@ export function autoFurnishRoom(
     const item = catalog.find(c => c.id === aid)
     if (!item) continue
 
-    // Avoid duplicating a bed, sofa, wardrobe, or exact asset already inside this room
-    const isBed = aid.startsWith("bed_")
-    const hasBed = existingAssetIds.has("bed_king") || existingAssetIds.has("bed_queen") || existingAssetIds.has("bed_single")
-    if (existingAssetIds.has(aid) || (isBed && hasBed)) {
+    const role = assetRoleGroup(aid)
+    if (existingAssetIds.has(aid) || (role && existingRoles.has(role))) {
+      continue
+    }
+    if (aid === "kitchen_sink" && existingAssetIds.has("kitchen_l_set")) {
       continue
     }
 
@@ -1216,8 +1313,7 @@ export function autoFurnishRoom(
         }
       }
     } else {
-      // Free-standing items (tables, rugs, lamps, plants, vehicles)
-      const isCornerDecor = aid === "floor_lamp" || aid === "indoor_plant" || aid === "palm_pot"
+      const isCornerDecor = aid === "floor_lamp" || aid === "indoor_plant" || aid === "palm_pot" || aid === "indoor_dry_garden" || aid === "garden_lamp_bollard"
       const rots = item.width_mm === item.depth_mm ? [0] : [0, 90, 180, 270]
       const gridFracs = isCornerDecor
         ? [
@@ -1278,6 +1374,7 @@ export function autoFurnishRoom(
       }
       curDoc = nextDoc
       existingAssetIds.add(item.id)
+      if (role) existingRoles.add(role)
       placed.push(item.name)
       placedThis = true
       break
@@ -1289,4 +1386,29 @@ export function autoFurnishRoom(
   }
 
   return { doc: curDoc, placed, skipped, roomCategory: kit.category }
+}
+
+/** 1-Click Auto-Furnish Whole Active Floor across all valid rooms using the chosen interior theme (#098). */
+export function autoFurnishWholeHouse(
+  startDoc: PlanDoc,
+  rooms: RoomFace[],
+  catalog: AssetCatalogItem[],
+  applyCmd: (cur: PlanDoc, cmd: any) => { ok: boolean; doc?: PlanDoc },
+  style: AutoFurnishStyle = "japandi",
+): AutoFurnishHouseResult {
+  let curDoc = structuredClone(startDoc)
+  let totalPlaced = 0
+  let roomsFurnished = 0
+  const summary: string[] = []
+  for (const rm of rooms) {
+    if (rm.is_exterior || rm.floor_sku === "floor_void" || rm.area_mm2 < 2_000_000) continue
+    const res = autoFurnishRoom(curDoc, rm, catalog, applyCmd, style)
+    if (res.placed.length > 0) {
+      curDoc = res.doc
+      totalPlaced += res.placed.length
+      roomsFurnished += 1
+      summary.push(`${rm.name} (+${res.placed.length})`)
+    }
+  }
+  return { doc: curDoc, totalPlaced, roomsFurnished, summary }
 }

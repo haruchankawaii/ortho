@@ -4,11 +4,13 @@ import { CopilotPlanResult, formatCopilotDelta, simulateCopilotAutoFix, simulate
 import { ico, hydrateIcons, categoryIcon } from "./icons"
 import {
   AssetCatalogItem,
+  AutoFurnishStyle,
   CollisionCheckResult,
   DEFAULT_ASSET_CATALOG,
   FootprintBox,
   assetSvgPreview,
   autoFurnishRoom,
+  autoFurnishWholeHouse,
   buildAssetInstances3D,
   checkInteriorPlacement,
   computeInteriorBoq,
@@ -1656,10 +1658,12 @@ function runAutoFurnishForRoom(room: { id: number; name: string; polygon: PtMm[]
     setFeedback("Mode Read-Only aktif: tidak bisa menambahkan furnitur otomatis.", true)
     return
   }
+  const styleSel = document.getElementById("autofurnish-style-select") as HTMLSelectElement | null
+  const afStyle = ((styleSel?.value || "japandi") as AutoFurnishStyle)
   const res = autoFurnishRoom(doc, room, assetCatalog, (cur, cmd) => {
     const applied = engine.apply(cur, cmd)
     return applied.ok ? { ok: true, doc: normalizeDoc(applied.doc) } : { ok: false }
-  })
+  }, afStyle)
   if (res.placed.length > 0) {
     commitDoc(
       res.doc,
@@ -1669,6 +1673,27 @@ function runAutoFurnishForRoom(room: { id: number; name: string; polygon: PtMm[]
     setFeedback(
       `Auto-Furnish '${room.name}': ruang sudah terisi lengkap atau terlalu rapat untuk menambah aset baru tanpa memblokir pintu/Area Merah.`,
     )
+  }
+}
+
+function runAutoFurnishWholeHouse() {
+  if (readOnlyShareMode) {
+    setFeedback("Mode Read-Only aktif: klik Duplikat & Edit untuk mengisi rumah.", true)
+    return
+  }
+  const styleSel = document.getElementById("autofurnish-style-select") as HTMLSelectElement | null
+  const afStyle = ((styleSel?.value || "japandi") as AutoFurnishStyle)
+  const res = autoFurnishWholeHouse(doc, snap.rooms, assetCatalog, (cur, cmd) => {
+    const applied = engine.apply(cur, cmd)
+    return applied.ok ? { ok: true, doc: normalizeDoc(applied.doc) } : { ok: false }
+  }, afStyle)
+  if (res.totalPlaced > 0) {
+    commitDoc(
+      res.doc,
+      `Auto-Furnish Pro (${afStyle}): +${res.totalPlaced} aset 1:1 di ${res.roomsFurnished} ruangan (${res.summary.join(", ")}) bebas tabrakan.`,
+    )
+  } else {
+    setFeedback("Semua ruangan pada lantai aktif sudah terisi penuh tanpa slot kosong tambahan.", true)
   }
 }
 
@@ -11673,6 +11698,8 @@ function bindEvents() {
     }
     runAutoFurnishForRoom(r)
   }
+  const afHouseBtn = document.getElementById("btn-autofurnish-house")
+  if (afHouseBtn) afHouseBtn.onclick = () => runAutoFurnishWholeHouse()
 
   $("btn-room-paint-all").onclick = () => {
     const r = snap.rooms.find(x => x.id === selectedRoomId)

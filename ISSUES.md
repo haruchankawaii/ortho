@@ -650,10 +650,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Simbol tangga 2D & Blueprint (`BP-01`) dilengkapi garis potong diagonal, nomor anak tangga, dan panah arah **`NAIK`** yang jelas.
 
 ### #098 - Milestone 29.3: Auto-Furnish Pro 1-Klik Berbasis Tema (50 Aset 1:1 GLB) + Isi Seluruh Rumah
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Upgrade `autoFurnishRoom` (`web/assets_catalog.ts`) dengan 4 gaya interior (**Japandi**, **Tropis Modern**, **Industrial**, **Keluarga Lengkap**) memanfaatkan 50 aset 1:1 GLB (termasuk `sofa_l_shape`, `tv_wall_panel`, `kitchen_l_set`, `kitchen_island`, `bunk_bed`, `study_desk_shelf`, `bathtub_freestanding`, `foyer_shoe_bench`, `fish_pond_koi`, `pergola_louvre_alu`, `tree_frangipani`) dengan proteksi Area Hijau & bebas jalur ayun pintu.
-  - [ ] Tambah tombol **Isi Seluruh Rumah (1-Klik)** di tab `Aset` / `Info` beserta pemilih gaya interior.
+  - [x] Upgrade `autoFurnishRoom` (`web/assets_catalog.ts`) dengan 4 gaya interior (**Japandi**, **Tropis Modern**, **Industrial**, **Keluarga Lengkap**) memanfaatkan 50 aset 1:1 GLB (termasuk `sofa_l_shape`, `tv_wall_panel`, `kitchen_l_set`, `kitchen_island`, `bunk_bed`, `study_desk_shelf`, `bathtub_freestanding`, `foyer_shoe_bench`, `fish_pond_koi`, `pergola_louvre_alu`, `tree_frangipani`) dengan proteksi Area Hijau & bebas jalur ayun pintu.
+  - [x] Tambah tombol **Isi Seluruh Rumah (1-Klik)** di tab `Aset` / `Info` beserta pemilih gaya interior.
 
 ### #099 - Milestone 29.4: Penyempurnaan Lanjutan Blueprint 2D & 3D (Selesaikan Backlog `#091`) + Verifikasi Penuh
 - **Status:** Planned
