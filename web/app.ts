@@ -5262,11 +5262,23 @@ function renderCanvas() {
 }
 
 function drawEdgeRulers(w: number, h: number, pal: ReturnType<typeof getCanvasPalette>) {
-  const rs = 18
-  const stepMm = zoom > 0.08 ? 500 : zoom > 0.035 ? 1000 : 2000
+  const rs = 22
+  // Pick smallest clean metric step whose screen spacing is >= 68px so labels & ticks never collide
+  const candidates = [100, 200, 500, 1000, 2000, 5000, 10000]
+  let stepMm = 10000
+  for (const c of candidates) {
+    if (c * zoom >= 68) { stepMm = c; break }
+  }
   const subStep = stepMm / 2
+  const decimals = stepMm < 1000 ? 1 : 0
+  const fmtTick = (mm: number) => {
+    const m = mm / 1000
+    if (Math.abs(m) < 1e-6) return "0"
+    return decimals > 0 ? m.toFixed(decimals) : String(Math.round(m))
+  }
   const bg = themeMode === "dark" ? "#17181B" : "#FFFFFF"
   const ruleLine = themeMode === "dark" ? "#2A2C32" : "#DFDFD8"
+
   ctx.save()
   ctx.fillStyle = bg
   ctx.fillRect(0, 0, w, rs)
@@ -5278,60 +5290,80 @@ function drawEdgeRulers(w: number, h: number, pal: ReturnType<typeof getCanvasPa
   ctx.moveTo(rs + 0.5, 0); ctx.lineTo(rs + 0.5, h)
   ctx.stroke()
 
-  ctx.font = '600 8.5px "IBM Plex Mono", Consolas, monospace'
+  ctx.font = '600 9px "IBM Plex Mono", Consolas, monospace'
   ctx.fillStyle = pal.muted
   ctx.strokeStyle = pal.muted
+  ctx.textAlign = "center"
+  ctx.textBaseline = "middle"
 
+  // Top horizontal ruler (clipped cleanly to x >= rs; text lane y=0..13, tick lane y=14..22)
+  ctx.save()
+  ctx.beginPath(); ctx.rect(rs, 0, Math.max(0, w - rs), rs); ctx.clip()
   const worldLeft = Math.floor((0 - camX) / zoom / subStep) * subStep
   const worldRight = Math.ceil((w - camX) / zoom / subStep) * subStep
-  ctx.textAlign = "left"
   for (let wx = worldLeft; wx <= worldRight; wx += subStep) {
     const sx = camX + wx * zoom
-    if (sx < rs + 4 || sx > w) continue
+    if (sx < rs - 20 || sx > w + 20) continue
     const isMaj = Math.abs(wx % stepMm) < 1
+    const px = Math.round(sx) + 0.5
     ctx.beginPath()
-    ctx.moveTo(sx, isMaj ? 4 : 11)
-    ctx.lineTo(sx, rs)
+    ctx.moveTo(px, isMaj ? 14 : 18)
+    ctx.lineTo(px, rs)
     ctx.stroke()
-    if (isMaj) {
-      ctx.fillText(`${(wx / 1000).toFixed(stepMm < 1000 ? 1 : 0)}m`, sx + 2, 10)
+    if (isMaj && sx > rs + 14 && sx < w - 14) {
+      ctx.fillText(fmtTick(wx), sx, 7.5)
     }
   }
+  ctx.restore()
 
+  // Left vertical ruler (clipped cleanly to y >= rs; text lane x=0..13, tick lane x=14..22)
+  ctx.save()
+  ctx.beginPath(); ctx.rect(0, rs, rs, Math.max(0, h - rs)); ctx.clip()
   const worldBot = Math.floor((camY - h) / zoom / subStep) * subStep
   const worldTop = Math.ceil((camY - 0) / zoom / subStep) * subStep
   for (let wy = worldBot; wy <= worldTop; wy += subStep) {
     const sy = camY - wy * zoom
-    if (sy < rs + 4 || sy > h) continue
+    if (sy < rs - 20 || sy > h + 20) continue
     const isMaj = Math.abs(wy % stepMm) < 1
+    const py = Math.round(sy) + 0.5
     ctx.beginPath()
-    ctx.moveTo(isMaj ? 4 : 11, sy)
-    ctx.lineTo(rs, sy)
+    ctx.moveTo(isMaj ? 14 : 18, py)
+    ctx.lineTo(rs, py)
     ctx.stroke()
-    if (isMaj) {
+    if (isMaj && sy > rs + 14 && sy < h - 14) {
       ctx.save()
-      ctx.translate(10, sy - 2)
+      ctx.translate(7.5, sy)
       ctx.rotate(-Math.PI / 2)
-      ctx.fillText(`${(wy / 1000).toFixed(stepMm < 1000 ? 1 : 0)}m`, 0, 0)
+      ctx.fillText(fmtTick(wy), 0, 0)
       ctx.restore()
     }
   }
+  ctx.restore()
 
-  // Live vermilion cursor indicator ticks on top & left rulers
+  // Live vermilion cursor indicator ticks on top & left rulers (tick lane only, never crossing text)
   const curS = worldToScreen(currentSnap.pos)
   ctx.strokeStyle = "#C92A0E"
   ctx.lineWidth = 1.5
   if (curS.x >= rs && curS.x <= w) {
-    ctx.beginPath(); ctx.moveTo(curS.x, 0); ctx.lineTo(curS.x, rs); ctx.stroke()
+    ctx.beginPath(); ctx.moveTo(curS.x, 14); ctx.lineTo(curS.x, rs); ctx.stroke()
   }
   if (curS.y >= rs && curS.y <= h) {
-    ctx.beginPath(); ctx.moveTo(0, curS.y); ctx.lineTo(rs, curS.y); ctx.stroke()
+    ctx.beginPath(); ctx.moveTo(14, curS.y); ctx.lineTo(rs, curS.y); ctx.stroke()
   }
+
+  // Top-left unit box ("m")
   ctx.fillStyle = bg
   ctx.fillRect(0, 0, rs, rs)
+  ctx.strokeStyle = ruleLine
+  ctx.lineWidth = 1
+  ctx.beginPath()
+  ctx.moveTo(rs + 0.5, 0); ctx.lineTo(rs + 0.5, rs + 0.5)
+  ctx.lineTo(0, rs + 0.5)
+  ctx.stroke()
   ctx.fillStyle = pal.ink
   ctx.textAlign = "center"
-  ctx.fillText("m", rs * 0.5, 12)
+  ctx.textBaseline = "middle"
+  ctx.fillText("m", rs * 0.5, rs * 0.5)
   ctx.restore()
 }
 
