@@ -91,3 +91,41 @@ test "MCP v1.0 tools: plan_pbg, plan_schedule, plan_set_material, and schedule_c
         assert std.sys.Fs.exists("model.ifc")?
     }
 }
+
+test "MCP v5.0 tools: plan_renovation and blueprint_pdf / blueprint_svg / glb_xray exports" {
+    provide { std.sys.MemFs } {
+        let p = handle_tool("plan_preset", r#"{"preset":"tipe45","out_path":"reno.ortho.json"}"#)
+        assert !p.is_error()
+
+        let doc0 = ortho_core.preset_tipe45()
+        let wid0 = doc0.walls[0].id
+        let wid1 = doc0.walls[1].id
+
+        let ph_ex = handle_tool("plan_apply", "{\"path\":\"reno.ortho.json\",\"cmd\":{\"SetEntityPhase\":{\"target_kind\":\"wall\",\"entity_id\":${wid0},\"phase\":\"Existing\"}}}")
+        assert !ph_ex.is_error()
+
+        let ph_dm = handle_tool("plan_apply", "{\"path\":\"reno.ortho.json\",\"cmd\":{\"SetEntityPhase\":{\"target_kind\":\"wall\",\"entity_id\":${wid1},\"phase\":\"Demolish\"}}}")
+        assert !ph_dm.is_error()
+
+        let r_reno = handle_tool("plan_renovation", r#"{"path":"reno.ortho.json"}"#)
+        assert !r_reno.is_error()
+
+        let bp_pdf = handle_tool("plan_export", r#"{"path":"reno.ortho.json","format":"blueprint_pdf","out_path":"blueprint-ded.pdf","paper":"A3","style":"cyanotype","sheets":"plan,iso3d,renovation"}"#)
+        assert !bp_pdf.is_error()
+        assert std.sys.Fs.exists("blueprint-ded.pdf")?
+        let pdf_bytes = std.sys.Fs.read("blueprint-ded.pdf")?
+        assert pdf_bytes.len() > 500
+
+        let bp_svg = handle_tool("plan_export", r#"{"path":"reno.ortho.json","format":"blueprint_svg","out_path":"bp-iso.svg","style":"mono","sheets":"iso3d"}"#)
+        assert !bp_svg.is_error()
+        assert std.sys.Fs.exists("bp-iso.svg")?
+        let svg_txt = std.sys.Fs.read_text("bp-iso.svg")?
+        assert svg_txt.contains("<svg")
+
+        let xray = handle_tool("plan_export", r#"{"path":"reno.ortho.json","format":"glb_xray","out_path":"xray.glb"}"#)
+        assert !xray.is_error()
+        assert std.sys.Fs.exists("xray.glb")?
+        let glb_bytes = std.sys.Fs.read("xray.glb")?
+        assert glb_bytes.len() > 200
+    }
+}

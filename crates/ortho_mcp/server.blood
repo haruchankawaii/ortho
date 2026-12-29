@@ -29,6 +29,34 @@ priv struct ExportArgs {
     pub format: str
     pub out_path: str
     pub paper: str = "A4"
+    pub style: str = "cyanotype"
+    pub sheets: str = ""
+}
+
+@derive(std.Json)
+priv struct RenovationOut {
+    pub title: str
+    pub reno_view: str
+    pub zone_label: str
+    pub floor_count: u64
+    pub walls_new: u64
+    pub walls_existing: u64
+    pub walls_demolish: u64
+    pub openings_new: u64
+    pub openings_existing: u64
+    pub openings_demolish: u64
+    pub custom_solids_new: u64
+    pub custom_solids_existing: u64
+    pub custom_solids_demolish: u64
+    pub demolition_total_idr: i64
+    pub demolition_total_formatted: str
+    pub debris_removal_idr: i64
+    pub debris_removal_formatted: str
+    pub new_work_total_idr: i64
+    pub new_work_total_formatted: str
+    pub grand_total_idr: i64
+    pub grand_total_formatted: str
+    pub demolition_lines: Vec<ortho_rab.RabLine>
 }
 
 @derive(std.Json)
@@ -90,28 +118,30 @@ pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
     let s_path_mep = s_path.clone()
     let s_path_sched = s_path.clone()
     let s_path_shop = s_path.clone()
+    let s_path_reno = s_path.clone()
     let s_preset = mcp.Schema.parse(r#"{"type":"object","properties":{"preset":{"type":"string"},"out_path":{"type":"string"}},"required":["preset","out_path"]}"#)?
     let s_apply = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"cmd":{"type":"object"}},"required":["path","cmd"]}"#)?
     let s_rab = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"zone":{"type":"string"}},"required":["path"]}"#)?
     let s_mat = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"wall_id":{"type":"integer"},"finish":{"type":"string"},"roof_finish":{"type":"string"}},"required":["path"]}"#)?
-    let s_export = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"format":{"type":"string"},"out_path":{"type":"string"},"paper":{"type":"string"}},"required":["path","format","out_path"]}"#)?
+    let s_export = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"format":{"type":"string"},"out_path":{"type":"string"},"paper":{"type":"string"},"style":{"type":"string"},"sheets":{"type":"string"}},"required":["path","format","out_path"]}"#)?
     let s_gen = mcp.Schema.parse(r#"{"type":"object","properties":{"lot_width_mm":{"type":"integer"},"lot_depth_mm":{"type":"integer"},"bedrooms":{"type":"integer"},"floors":{"type":"integer"},"has_carport":{"type":"boolean"},"zone":{"type":"string"},"out_path":{"type":"string"}},"required":["out_path"]}"#)?
 
     mcp.Catalog.new(tools: [
         mcp.Tool.new("plan_preset", "Create a new Ortho floor plan file from a residential preset (tipe45, tipe70, ruko2lt, hook8x14, villa, tipe36, studio, empty).", move s_preset),
         mcp.Tool.new("plan_generate", "Generate a valid 0-error parametric residential floor plan from lot size, bedrooms, and story count.", move s_gen),
         mcp.Tool.new("plan_inspect", "Inspect an Ortho floor plan: returns active floor info, detected rooms with m2 areas, architectural/MEP lint report, and exact Rupiah RAB.", move s_path),
-        mcp.Tool.new("plan_apply", "Apply any EditCmd (AddWall, AddWallRect, AddArcWall, MoveWall, TransformSelection, FilletWalls, MirrorPlan, PlaceOpening, UpdateOpening, SetOpeningArchTop, PlaceFixture, PlaceCustomSolid, UpdateCustomSolid, DeleteCustomSolid, SaveCameraBookmark, DeleteCameraBookmark, PlaceRoomModule, AutoPlaceColumns, PlaceMepNode, AddMepRun, SetWallFinish, SetWallPaint, SetArchStyle, SetExteriorStyle, ApplyArchTheme, SetRoofFinish, SetRoofStyle, SetRoofConfig, SetLotPolygon, SetPriceOverride, AddFloor, SwitchFloor, SetRoomMeta, etc.) to an Ortho plan file.", move s_apply),
-        mcp.Tool.new("plan_lint", "Run Ortho's real-time architectural & MEP linter (ARCH001-ARCH008: door collisions, room/stair reachability, ventilation, lighting/outlets, bathroom floor drain).", move s_path_lint),
+        mcp.Tool.new("plan_apply", "Apply any EditCmd (AddWall, AddWallRect, AddArcWall, MoveWall, TransformSelection, FilletWalls, MirrorPlan, PlaceOpening including DoorBifold/DoorPivot/WindowCorner/LouverVent, UpdateOpening, SetOpeningArchTop, SetEntityPhase, SetRenoView, PlaceFixture, PlaceCustomSolid, UpdateCustomSolid, DeleteCustomSolid, SaveCameraBookmark, DeleteCameraBookmark, PlaceRoomModule, AutoPlaceColumns, PlaceMepNode, AddMepRun, SetWallFinish, SetWallPaint, SetArchStyle, SetExteriorStyle, ApplyArchTheme, SetRoofFinish, SetRoofStyle, SetRoofConfig, SetLotPolygon, SetPriceOverride, AddFloor, SwitchFloor, SetRoomMeta, etc.) to an Ortho plan file.", move s_apply),
+        mcp.Tool.new("plan_lint", "Run Ortho's real-time architectural & MEP linter (ARCH001-ARCH009, INT001: door collisions, room/stair reachability, ventilation, lighting/outlets, bathroom floor drain, interior collisions).", move s_path_lint),
         mcp.Tool.new("plan_pbg", "Run Indonesian PBG zoning compliance audit (KDB <= 60%, KLB <= 1.20, KDH >= 15%, GSB >= 3.0m) across all stories.", move s_path_pbg),
         mcp.Tool.new("plan_climate", "Run Tropical Daylight (WFR >= 10% SNI), Cross-Ventilation Airflow & West Solar Heat Comfort analysis across all rooms.", move s_path_clim),
         mcp.Tool.new("plan_structure", "Run SNI 2847 structural quick-check (STR001 floating column detection, STR002 long spans > 4.5m, STR003 corner columns, STR004 L/12 beam sizing).", move s_path_str),
         mcp.Tool.new("plan_mep_summary", "Calculate residential electrical load (VA), recommended Indonesian PLN subscription tier, PUIL MCB circuit groups, and orthogonal wire/pipe totals across all stories.", move s_path_mep),
-        mcp.Tool.new("plan_rab", "Calculate parametric BOQ & exact Rupiah RAB across all floors (foundation, structure, walls, cladding, tiling, ceiling, roof C75/reng, openings, MEP, and custom price overrides).", move s_rab),
+        mcp.Tool.new("plan_rab", "Calculate parametric BOQ & exact Rupiah RAB across all floors (foundation, structure, walls, cladding, tiling, ceiling, roof C75/reng, openings, MEP, renovation demolition, and custom price overrides).", move s_rab),
+        mcp.Tool.new("plan_renovation", "Summarize Renovation Mode phases (New, Existing, Demolish counts across all stories) plus exact demolition, debris removal, new construction, and total Rupiah RAB.", move s_path_reno),
         mcp.Tool.new("plan_shopping", "Convert RAB into an actionable SNI AHSP hardware-store shopping list (cement sacks, sand/split/hebel m3, rebar bars & kg, paint pails, tiles, gypsum, baja ringan) plus Material vs Labor split.", move s_path_shop),
         mcp.Tool.new("plan_schedule", "Generate deterministic construction timeline (7 phases, duration weeks, crew recommendation, and weekly cumulative S-Curve / Kurva-S) from the plan's RAB.", move s_path_sched),
         mcp.Tool.new("plan_set_material", "Set architectural wall finish (PlasterWhite, WarmCream, ExposedConcrete, TerracottaBrick, WoodSlats, AndesiteStone, FlutedPanel) and/or roof finish (terracotta, charcoal, slate) synced to 2D, 3D PBR & RAB.", move s_mat),
-        mcp.Tool.new("plan_export", "Export Paket Tukang & Proposal deliverables (pdf 12-sheet, xlsx 6-sheet, ifc, svg, png, dxf, csv, shopping_csv, schedule_csv, obj, glb) from an Ortho plan file.", move s_export),
+        mcp.Tool.new("plan_export", "Export Paket Tukang, Blueprint DED & Proposal deliverables (pdf 12-sheet, blueprint_pdf 6-sheet cyanotype/mono, blueprint_svg single sheet, xlsx 6-sheet, ifc, svg, png, dxf, csv, shopping_csv, schedule_csv, obj, glb, glb_xray) from an Ortho plan file.", move s_export),
     ])?
 }
 
@@ -258,6 +288,101 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
                 _ => mcp.Tool.Result.error("Failed to calculate RAB.")
             }
         }
+        "plan_renovation" => {
+            try {
+                let a = std.json.decode<PathArgs>(args_json)?
+                let doc = load_plan(a.path)?
+                let rooms = ortho_geom.detect_rooms(doc)
+                let rab = ortho_rab.estimate(doc, rooms.view_of())
+
+                let walls_new: u64 = 0
+                let walls_existing: u64 = 0
+                let walls_demolish: u64 = 0
+                let openings_new: u64 = 0
+                let openings_existing: u64 = 0
+                let openings_demolish: u64 = 0
+                let custom_solids_new: u64 = 0
+                let custom_solids_existing: u64 = 0
+                let custom_solids_demolish: u64 = 0
+
+                let floor_docs: Vec<ortho_core.PlanDoc> = []
+                if doc.floors.len() <= 1 {
+                    floor_docs.push(doc.clone())
+                } else {
+                    for fi in 0..doc.floors.len() {
+                        if fi == doc.active_floor {
+                            floor_docs.push(doc.clone())
+                        } else {
+                            floor_docs.push(doc.doc_for_layer(doc.floors[fi]))
+                        }
+                    }
+                }
+                for fd in floor_docs {
+                    for w in fd.walls {
+                        if !w.kind.is_structural() { continue }
+                        match w.phase {
+                            .New => { walls_new += 1 }
+                            .Existing => { walls_existing += 1 }
+                            .Demolish => { walls_demolish += 1 }
+                        }
+                    }
+                    for o in fd.openings {
+                        match o.phase {
+                            .New => { openings_new += 1 }
+                            .Existing => { openings_existing += 1 }
+                            .Demolish => { openings_demolish += 1 }
+                        }
+                    }
+                    for s in fd.custom_solids {
+                        match s.phase {
+                            .New => { custom_solids_new += 1 }
+                            .Existing => { custom_solids_existing += 1 }
+                            .Demolish => { custom_solids_demolish += 1 }
+                        }
+                    }
+                }
+
+                let demo_total_idr: i64 = 0
+                let debris_idr: i64 = 0
+                let demo_lines: Vec<ortho_rab.RabLine> = []
+                for line in rab.lines {
+                    if line.sku == "demo_wall" || line.sku == "demo_opening" || line.sku == "demo_debris" {
+                        demo_total_idr += line.subtotal_idr
+                        if line.sku == "demo_debris" { debris_idr += line.subtotal_idr }
+                        demo_lines.push(line.clone())
+                    }
+                }
+                let new_work_idr = if rab.total_idr > demo_total_idr { rab.total_idr - demo_total_idr } else { 0 }
+
+                let out = RenovationOut {
+                    title: doc.title
+                    reno_view: doc.reno_view
+                    zone_label: rab.zone_label
+                    floor_count: rab.floor_count
+                    walls_new
+                    walls_existing
+                    walls_demolish
+                    openings_new
+                    openings_existing
+                    openings_demolish
+                    custom_solids_new
+                    custom_solids_existing
+                    custom_solids_demolish
+                    demolition_total_idr: demo_total_idr
+                    demolition_total_formatted: ortho_rab.format_idr(demo_total_idr)
+                    debris_removal_idr: debris_idr
+                    debris_removal_formatted: ortho_rab.format_idr(debris_idr)
+                    new_work_total_idr: new_work_idr
+                    new_work_total_formatted: ortho_rab.format_idr(new_work_idr)
+                    grand_total_idr: rab.total_idr
+                    grand_total_formatted: rab.total_formatted
+                    demolition_lines: move demo_lines
+                }
+                mcp.Tool.Result.text(std.json.encode<RenovationOut>(out))
+            } catch {
+                _ => mcp.Tool.Result.error("Failed to summarize renovation phases and demolition RAB.")
+            }
+        }
         "plan_shopping" => {
             try {
                 let a = std.json.decode<PathArgs>(args_json)?
@@ -338,6 +463,21 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
                         std.sys.Fs.write(a.out_path, bytes)?
                         mcp.Tool.Result.text("Exported vector PDF (${a.paper}) to ${a.out_path}.")
                     }
+                    "blueprint_pdf" => {
+                        let paper = if a.paper == "A3" { ortho_export.PaperSize.A3Landscape } else { ortho_export.PaperSize.A4Landscape }
+                        let style = if a.style == "mono" { "mono" } else { "cyanotype" }
+                        let sheets = if a.sheets.is_empty() { "plan,iso3d,elevations,structure,mep,renovation" } else { a.sheets }
+                        let bytes = ortho_export.export_blueprint_pdf(doc, sheets, style, paper)
+                        std.sys.Fs.write(a.out_path, bytes)?
+                        mcp.Tool.Result.text("Exported Blueprint DED PDF (${style}, ${a.paper}) to ${a.out_path}.")
+                    }
+                    "blueprint_svg" => {
+                        let style = if a.style == "mono" { "mono" } else { "cyanotype" }
+                        let sheet = if a.sheets.is_empty() { "plan" } else { a.sheets }
+                        let text = ortho_export.export_blueprint_svg(doc, sheet, style)
+                        std.sys.write_text(a.out_path, text)?
+                        mcp.Tool.Result.text("Exported Blueprint DED SVG (${sheet}, ${style}) to ${a.out_path}.")
+                    }
                     "svg" => {
                         let text = ortho_export.export_svg(doc, rooms.view_of(), rab, false)
                         std.sys.write_text(a.out_path, text)?
@@ -385,12 +525,17 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
                         std.sys.Fs.write(a.out_path, bytes)?
                         mcp.Tool.Result.text("Exported 3D glTF 2.0 GLB to ${a.out_path}.")
                     }
+                    "glb_xray" => {
+                        let bytes = ortho_export.export_glb_xray(doc)
+                        std.sys.Fs.write(a.out_path, bytes)?
+                        mcp.Tool.Result.text("Exported 3D X-Ray Structure & MEP GLB to ${a.out_path}.")
+                    }
                     "ifc" => {
                         let text = ortho_export.export_ifc(doc)
                         std.sys.write_text(a.out_path, text)?
                         mcp.Tool.Result.text("Exported Open-BIM IFC4 STEP model to ${a.out_path}.")
                     }
-                    _ => mcp.Tool.Result.error("Unsupported format '${a.format}'. Use pdf, svg, png, dxf, csv, xlsx, schedule_csv, shopping_csv, obj, glb, or ifc.")
+                    _ => mcp.Tool.Result.error("Unsupported format '${a.format}'. Use pdf, blueprint_pdf, blueprint_svg, svg, png, dxf, csv, xlsx, schedule_csv, shopping_csv, obj, glb, glb_xray, or ifc.")
                 }
             } catch {
                 _ => mcp.Tool.Result.error("Failed to export plan.")
@@ -404,7 +549,7 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
 pub fn run_stdio() -> u8 needs { std.sys.Stdio, std.sys.Fs } {
     try {
         let catalog = build_catalog()?
-        let session = mcp.Session.new(mcp.Session.Config.new("ortho", "4.6.0"), move catalog)?
+        let session = mcp.Session.new(mcp.Session.Config.new("ortho", "5.0.0"), move catalog)?
         let runner = mcp.stdio.Runner.new()
         while runner.next(mut session)? is .Some(event) {
             match move event {

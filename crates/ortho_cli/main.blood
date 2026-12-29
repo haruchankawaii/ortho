@@ -2,14 +2,14 @@ namespace ortho_cli
 
 priv fn print_usage() needs { std.sys.Stdio } {
     let _ = try std.sys.Stdio.write_out(
-        "Ortho v4.6.0 - Architectural Drafting, 3D Studio Pro (Roof/Courtyard Engine, 50 Aset 1:1 GLB, Custom 3D, Laser 3D, Panorama 360), 12-Sheet PDF, 6-Sheet XLSX & AI MCP (Blood 0.0.26)\n\n"
+        "Ortho v5.0.0 - Dual-Viewport 2D+3D Studio Pro, Blueprint DED 6-Sheet, 4 Pro Openings, Kuas 3D, 50 Aset 1:1 GLB, 12-Sheet PDF, 6-Sheet XLSX & AI MCP v5.0 (Blood 0.0.26)\n\n"
     )
     let _ = try std.sys.Stdio.write_out("Usage:\n")
     let _ = try std.sys.Stdio.write_out("  ortho preset <tipe45|tipe70|ruko2lt|hook8x14|villa|tipe36|studio|empty> <out.ortho.json>\n")
     let _ = try std.sys.Stdio.write_out("  ortho inspect <file.ortho.json>\n")
     let _ = try std.sys.Stdio.write_out("  ortho lint <file.ortho.json>\n")
     let _ = try std.sys.Stdio.write_out("  ortho rab <file.ortho.json> [region]\n")
-    let _ = try std.sys.Stdio.write_out("  ortho export <file.ortho.json> <pdf|svg|png|dxf|csv|xlsx|obj|glb|ifc> <out_file> [A4|A3]\n")
+    let _ = try std.sys.Stdio.write_out("  ortho export <file.ortho.json> <pdf|blueprint_pdf|blueprint_svg|svg|png|dxf|csv|xlsx|obj|glb|glb_xray|ifc> <out_file> [A4|A3|sheet] [cyanotype|mono] [sheets]\n")
     let _ = try std.sys.Stdio.write_out("  ortho import-dxf <in.dxf> <out.ortho.json>\n")
     let _ = try std.sys.Stdio.write_out("  ortho import-ifc <in.ifc> <out.ortho.json>\n")
     let _ = try std.sys.Stdio.write_out("  ortho generate <lot_w_m> <lot_d_m> <bedrooms> <floors> <out.ortho.json>\n")
@@ -169,7 +169,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         }
         "export" => {
             if args.len() < 4 {
-                std.sys.Stdio.eprintln("usage: ortho export <file.ortho.json> <pdf|svg|png|dxf> <out_file> [A4|A3]")
+                std.sys.Stdio.eprintln("usage: ortho export <file.ortho.json> <pdf|blueprint_pdf|blueprint_svg|svg|png|dxf|csv|xlsx|obj|glb|glb_xray|ifc> <out_file> [A4|A3|sheet] [cyanotype|mono] [sheets]")
                 return 2u8
             }
             let fmt = args[2]
@@ -184,6 +184,22 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
                         let bytes = ortho_export.export_pdf(doc, rooms.view_of(), rab, paper)
                         std.sys.Fs.write(out_path, bytes)?
                         std.sys.Stdio.write_out("Exported PDF -> ${out_path} (${bytes.len()} bytes)\n")?
+                        0u8
+                    }
+                    "blueprint_pdf" => {
+                        let style = if args.len() >= 6 && args[5] == "mono" { "mono" } else { "cyanotype" }
+                        let sheets = if args.len() >= 7 && !args[6].is_empty() { args[6] } else { "plan,iso3d,elevations,structure,mep,renovation" }
+                        let bytes = ortho_export.export_blueprint_pdf(doc, sheets, style, paper)
+                        std.sys.Fs.write(out_path, bytes)?
+                        std.sys.Stdio.write_out("Exported Blueprint DED PDF (${style}) -> ${out_path} (${bytes.len()} bytes)\n")?
+                        0u8
+                    }
+                    "blueprint_svg" => {
+                        let sheet = if args.len() >= 5 && !args[4].is_empty() { args[4] } else { "plan" }
+                        let style = if args.len() >= 6 && args[5] == "mono" { "mono" } else { "cyanotype" }
+                        let svg_s = ortho_export.export_blueprint_svg(doc, sheet, style)
+                        std.sys.write_text(out_path, svg_s)?
+                        std.sys.Stdio.write_out("Exported Blueprint DED SVG (${sheet}, ${style}) -> ${out_path} (${svg_s.len()} bytes)\n")?
                         0u8
                     }
                     "svg" => {
@@ -228,6 +244,12 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
                         std.sys.Stdio.write_out("Exported 3D glTF 2.0 GLB -> ${out_path} (${glb_b.len()} bytes)\n")?
                         0u8
                     }
+                    "glb_xray" => {
+                        let glb_b = ortho_export.export_glb_xray(doc)
+                        std.sys.Fs.write(out_path, glb_b)?
+                        std.sys.Stdio.write_out("Exported 3D X-Ray Structure & MEP GLB -> ${out_path} (${glb_b.len()} bytes)\n")?
+                        0u8
+                    }
                     "ifc" => {
                         let ifc_s = ortho_export.export_ifc(doc)
                         std.sys.write_text(out_path, ifc_s)?
@@ -235,7 +257,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
                         0u8
                     }
                     _ => {
-                        std.sys.Stdio.eprintln("Unknown format '${fmt}'. Expected pdf, svg, png, dxf, csv, xlsx, obj, glb, or ifc.")
+                        std.sys.Stdio.eprintln("Unknown format '${fmt}'. Expected pdf, blueprint_pdf, blueprint_svg, svg, png, dxf, csv, xlsx, obj, glb, glb_xray, or ifc.")
                         2u8
                     }
                 }

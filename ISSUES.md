@@ -628,10 +628,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Fitur **Galeri Render 4 Sudut (`Galeri 4x`, `#gallery-modal`)**: render otomatis 4 sudut arsitektur (*Fasad Hero*, *Sudut 3/4*, *Bird-Eye*, *Ruang Utama Interior*), pratinjau grid 2x2, unduh lembar kontak 2x2 HD (`1920x1080` PNG) maupun foto satuan via `#download-modal`, serta tanam otomatis ke **Client Showcase `.HTML`**.
 
 ### #095 - Milestone 28.4: Upgrade AI-Native MCP v5.0 & CLI Blueprint/X-Ray/Renovasi + Verifikasi Penuh
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Perluas CLI `ortho export` & MCP `plan_export` mendukung format **`blueprint_pdf`**, **`blueprint_svg`**, dan **`glb_xray`** (dengan opsi tema `cyanotype`/`mono` & pilihan lembar), plus tool MCP ke-15 **`plan_renovation`** untuk ringkasan fase renovasi & biaya bongkaran/puing.
-  - [ ] Uji menyeluruh (`blood check --all-errors`, `blood lint`, `blood test`, live browser E2E, WCAG AA, & 4-Block Antislop Delivery Gate) serta pembaruan `README.md` & `MCP.md`.
+  - [x] Perluas CLI `ortho export` & MCP `plan_export` mendukung format **`blueprint_pdf`**, **`blueprint_svg`**, dan **`glb_xray`** (dengan opsi tema `cyanotype`/`mono` & pilihan lembar), plus tool MCP ke-15 **`plan_renovation`** untuk ringkasan fase renovasi & biaya bongkaran/puing.
+  - [x] Uji menyeluruh (`blood check --all-errors`, `blood lint`, `blood test`, live browser E2E, WCAG AA, & 4-Block Antislop Delivery Gate) serta pembaruan `README.md` & `MCP.md`.
 
 ---
 
