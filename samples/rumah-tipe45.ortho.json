@@ -374,7 +374,8 @@
           "swing_left": false,
           "swing_out": false
         }
-      }
+      },
+      "arch_top": false
     },
     {
       "id": 40,
@@ -387,7 +388,8 @@
         "Window": {
           "sill_mm": 800
         }
-      }
+      },
+      "arch_top": false
     },
     {
       "id": 41,
@@ -400,7 +402,8 @@
         "Window": {
           "sill_mm": 800
         }
-      }
+      },
+      "arch_top": false
     },
     {
       "id": 42,
@@ -413,7 +416,8 @@
         "Vent": {
           "sill_mm": 2100
         }
-      }
+      },
+      "arch_top": false
     },
     {
       "id": 43,
@@ -427,7 +431,8 @@
           "swing_left": true,
           "swing_out": false
         }
-      }
+      },
+      "arch_top": false
     },
     {
       "id": 44,
@@ -441,7 +446,8 @@
           "swing_left": false,
           "swing_out": false
         }
-      }
+      },
+      "arch_top": false
     },
     {
       "id": 45,
@@ -455,7 +461,8 @@
           "swing_left": false,
           "swing_out": false
         }
-      }
+      },
+      "arch_top": false
     },
     {
       "id": 46,
@@ -464,7 +471,8 @@
       "width_mm": 1800,
       "height_mm": 2400,
       "code": "A1",
-      "kind": "Archway"
+      "kind": "Archway",
+      "arch_top": false
     },
     {
       "id": 47,
@@ -477,7 +485,8 @@
         "Window": {
           "sill_mm": 900
         }
-      }
+      },
+      "arch_top": false
     },
     {
       "id": 48,
@@ -491,7 +500,8 @@
           "swing_left": true,
           "swing_out": false
         }
-      }
+      },
+      "arch_top": false
     },
     {
       "id": 49,
@@ -504,7 +514,8 @@
         "Window": {
           "sill_mm": 1100
         }
-      }
+      },
+      "arch_top": false
     }
   ],
   "fixtures": [
@@ -613,6 +624,7 @@
       "asset_id": ""
     }
   ],
+  "custom_solids": [],
   "room_metas": [
     {
       "anchor": {

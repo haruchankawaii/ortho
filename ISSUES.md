@@ -515,10 +515,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Fitur **Simpan Objek Custom ke Library Pribadi** (`localStorage` `ortho_custom_lib_v1` + impor/ekspor `.json` via `#download-modal`) agar pengguna bisa menggabungkan beberapa `CustomSolid` (mis. kanopi + pilar + kisi-kisi) dan memakainya ulang dalam 1 klik (1 langkah Undo) di proyek rumah lain.
 
 ### #078 - Milestone 24.4: Integrasi MCP/RAB Custom Massing, Audit Menyeluruh & Rilis Ortho v4.5.0
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Estimasi volume beton/kayu/kaca `CustomSolid` opsional di RAB + dukungan `PlaceCustomSolid` lewat AI MCP (`plan_apply`) agar AI Copilot juga bisa merancang fasad & furnitur custom unik.
-  - [ ] Uji penuh (`blood check`, `blood test`, validasi `.GLB` `< 600 KB`, `.XLSX` 6-sheet, `.PDF` 12-sheet, WCAG AA, Antislop Delivery Gate) & paket rilis **Ortho v4.5.0**.
+  - [x] Estimasi volume beton/batu/plester (`m3`), kayu/kisi-kisi (`m2`), skylight kaca (`m2`), dan relung LED (`unit`) untuk `CustomSolid` secara opsional di RAB kategori `Custom 3D` (`crates/ortho_rab/rab.blood`, 100% sinkron dengan Kurva-S & Belanja AHSP SNI) + dukungan AI MCP (`plan_apply` `PlaceCustomSolid` / `UpdateCustomSolid` / `DeleteCustomSolid` / `SetOpeningArchTop`, `plan_inspect` `custom_solid_count`).
+  - [x] Uji penuh (`blood check --all-errors`, `57/57 blood test`, validasi E2E Wasm 7 bentuk custom + Arch Top + RAB `Custom 3D`, `.GLB` `< 600 KB`, `.XLSX` 6-sheet, `.PDF` 12-sheet, WCAG AA `contrast-check.py`, Antislop Delivery Gate) & paket rilis **Ortho v4.5.0** (`release/ortho-v4.5.0-windows-x64.zip`).
 
 ---
 

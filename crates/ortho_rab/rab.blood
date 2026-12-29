@@ -848,6 +848,73 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         })
     }
 
+    // 10. Custom 3D Objects & Architectural Massing Volume/Area Costing (#078)
+    let cs_conc_cm3: i64 = 0
+    let cs_wood_mm2: i64 = 0
+    let cs_glass_mm2: i64 = 0
+    let cs_niche_cnt: i64 = 0
+    for fi in 0..floor_count {
+        for s in floor_docs[fi].custom_solids {
+            if (s.kind is .Skylight) || s.material == "glass" {
+                cs_glass_mm2 += s.width_mm * s.depth_mm
+            } else if (s.kind is .WallNiche) || s.material == "lamp" {
+                cs_niche_cnt += 1
+            } else if (s.kind is .Slats) || s.material == "wood" {
+                cs_wood_mm2 += s.width_mm * std.num.max<i64>(s.height_mm, s.depth_mm)
+            } else {
+                let w_cm = std.num.max<i64>(1, s.width_mm / 10)
+                let d_cm = std.num.max<i64>(1, s.depth_mm / 10)
+                let h_cm = std.num.max<i64>(1, s.height_mm / 10)
+                cs_conc_cm3 += w_cm * d_cm * h_cm
+            }
+        }
+    }
+    if cs_conc_cm3 > 0 {
+        let vol_m3_x100 = std.num.max<i64>(5, (cs_conc_cm3 + 5_000) / 10_000)
+        let qty = decimal.Decimal.from_i64(vol_m3_x100).div_rounded(hundred, 2u8, .HalfEven) catch { _ => decimal.Decimal.ONE }
+        let (it, df, ov) = resolve_item(doc, "custom_solid_concrete", zone)
+        let sub = calc_idr(qty, it.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(sub))
+        lines.push(RabLine {
+            category: it.category, sku: it.sku, label: it.label, qty_display: qty.to_str(),
+            unit: it.unit, unit_price_idr: it.unit_price_idr, default_unit_price_idr: df,
+            is_overridden: ov, subtotal_idr: sub, subtotal_formatted: format_idr(sub),
+        })
+    }
+    if cs_wood_mm2 > 0 {
+        let qty = decimal.Decimal.from_i64(cs_wood_mm2).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ONE }
+        let (it, df, ov) = resolve_item(doc, "custom_solid_wood", zone)
+        let sub = calc_idr(qty, it.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(sub))
+        lines.push(RabLine {
+            category: it.category, sku: it.sku, label: it.label, qty_display: qty.to_str(),
+            unit: it.unit, unit_price_idr: it.unit_price_idr, default_unit_price_idr: df,
+            is_overridden: ov, subtotal_idr: sub, subtotal_formatted: format_idr(sub),
+        })
+    }
+    if cs_glass_mm2 > 0 {
+        let qty = decimal.Decimal.from_i64(cs_glass_mm2).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ONE }
+        let (it, df, ov) = resolve_item(doc, "custom_solid_skylight", zone)
+        let sub = calc_idr(qty, it.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(sub))
+        lines.push(RabLine {
+            category: it.category, sku: it.sku, label: it.label, qty_display: qty.to_str(),
+            unit: it.unit, unit_price_idr: it.unit_price_idr, default_unit_price_idr: df,
+            is_overridden: ov, subtotal_idr: sub, subtotal_formatted: format_idr(sub),
+        })
+    }
+    if cs_niche_cnt > 0 {
+        let qty = decimal.Decimal.from_i64(cs_niche_cnt)
+        let (it, df, ov) = resolve_item(doc, "custom_solid_niche", zone)
+        let sub = calc_idr(qty, it.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(sub))
+        lines.push(RabLine {
+            category: it.category, sku: it.sku, label: it.label, qty_display: "${cs_niche_cnt}",
+            unit: it.unit, unit_price_idr: it.unit_price_idr, default_unit_price_idr: df,
+            is_overridden: ov, subtotal_idr: sub, subtotal_formatted: format_idr(sub),
+        })
+    }
+
     let grand_dec = decimal.Decimal.sum(line_totals.view_of()) catch { _ => decimal.Decimal.ZERO }
     let total_idr = grand_dec.to_i64_trunc() catch { _ => 0 }
 

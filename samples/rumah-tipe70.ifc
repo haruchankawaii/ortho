@@ -1,14 +1,14 @@
 ISO-10303-21;
 HEADER;
 FILE_DESCRIPTION(('ViewDefinition [ReferenceView_V1.2]'),'2;1');
-FILE_NAME('ortho-model.ifc','2026-12-29T10:30:00',('Studio Ortho'),('Ortho Studio'),'Ortho 4.4','Ortho Blood BIM Kernel','');
+FILE_NAME('ortho-model.ifc','2026-12-29T10:30:00',('Studio Ortho'),('Ortho Studio'),'Ortho 4.5','Ortho Blood BIM Kernel','');
 FILE_SCHEMA(('IFC4'));
 ENDSEC;
 DATA;
 #1=IFCPERSON($,'Studio Ortho',$,$,$,$,$,$);
 #2=IFCORGANIZATION($,'Ortho Studio',$,$,$);
 #3=IFCPERSONANDORGANIZATION(#1,#2,$);
-#4=IFCAPPLICATION(#2,'4.4','Ortho','OrthoBIM');
+#4=IFCAPPLICATION(#2,'4.5','Ortho','OrthoBIM');
 #5=IFCOWNERHISTORY(#3,#4,$,.ADDED.,$,$,$,1798459200);
 #6=IFCDIRECTION((1.,0.,0.));
 #7=IFCDIRECTION((0.,1.,0.));

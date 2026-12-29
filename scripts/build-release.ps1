@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-  Build, test, and package a portable Ortho v4.4.0 Windows x64 release bundle.
+  Build, test, and package a portable Ortho v4.5.0 Windows x64 release bundle.
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
 #>
 param(
-    [string]$Version = "4.4.0",
+    [string]$Version = "4.5.0",
     [switch]$SkipSamples
 )
 

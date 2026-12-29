@@ -266,6 +266,22 @@ pub fn lookup_item(sku: str, zone: str) -> PriceItem {
             sku: "site_drainage", category: "Site Plan", label: "Saluran Drainase Keliling & Bak Kontrol Site Plan",
             unit: "m'", unit_price_idr: 185_000, waste_pct: 0, pack_cov_cm2: 1,
         }
+        "custom_solid_concrete" => PriceItem {
+            sku: "custom_solid_concrete", category: "Custom 3D", label: "Pekerjaan Beton / Batu / Plester Custom 3D (Cor & Finishing)",
+            unit: "m3", unit_price_idr: 3_650_000, waste_pct: 5, pack_cov_cm2: 1,
+        }
+        "custom_solid_wood" => PriceItem {
+            sku: "custom_solid_wood", category: "Custom 3D", label: "Pekerjaan Kayu / Kisi-Kisi Fasad Custom 3D",
+            unit: "m2", unit_price_idr: 1_150_000, waste_pct: 5, pack_cov_cm2: 10_000,
+        }
+        "custom_solid_skylight" => PriceItem {
+            sku: "custom_solid_skylight", category: "Custom 3D", label: "Skylight Kaca Tempered + Rangka Custom 3D",
+            unit: "m2", unit_price_idr: 1_850_000, waste_pct: 0, pack_cov_cm2: 10_000,
+        }
+        "custom_solid_niche" => PriceItem {
+            sku: "custom_solid_niche", category: "Custom 3D", label: "Relung Dinding Dekoratif (Wall Niche) + LED 3000K",
+            unit: "unit", unit_price_idr: 1_650_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
         _ => PriceItem {
             sku: sku.clone(), category: "Lainnya", label: "Material Standar",
             unit: "m2", unit_price_idr: 150_000, waste_pct: 10, pack_cov_cm2: 10_000,

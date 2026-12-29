@@ -141,3 +141,46 @@ test "SNI AHSP hardware shopping list splits material vs labor cleanly and deriv
     assert shop.rebar_total_kg >= 500
     assert shop.items.len() >= 12
 }
+
+test "M24.4 CustomSolid volume, area and LED niche costing integrates deterministically into RAB & S-Curve" {
+    let doc = ortho_core.preset_tipe45()
+    let rooms = ortho_geom.detect_rooms(doc)
+    let base = estimate(doc, rooms.view_of())
+
+    let _ = ortho_geom.apply_command(mut doc, .PlaceCustomSolid {
+        pos: ortho_core.PtMm.new(3000, 3200), width_mm: 2200, depth_mm: 900, height_mm: 200, z_mm: 2400,
+        rot_deg: 0, kind: .Box, material: "concrete", color_rgb: 0u32, label: "Kanopi Beton",
+    })?
+    let _ = ortho_geom.apply_command(mut doc, .PlaceCustomSolid {
+        pos: ortho_core.PtMm.new(5000, 3200), width_mm: 1600, depth_mm: 120, height_mm: 2400, z_mm: 300,
+        rot_deg: 0, kind: .Slats, material: "wood", color_rgb: 0u32, label: "Kisi Fasad",
+    })?
+    let _ = ortho_geom.apply_command(mut doc, .PlaceCustomSolid {
+        pos: ortho_core.PtMm.new(4000, 6000), width_mm: 1600, depth_mm: 1200, height_mm: 140, z_mm: 3150,
+        rot_deg: 0, kind: .Skylight, material: "glass", color_rgb: 0u32, label: "Skylight Tengah",
+    })?
+    let _ = ortho_geom.apply_command(mut doc, .PlaceCustomSolid {
+        pos: ortho_core.PtMm.new(4000, 8200), width_mm: 1200, depth_mm: 240, height_mm: 1400, z_mm: 900,
+        rot_deg: 0, kind: .WallNiche, material: "cream", color_rgb: 0u32, label: "Relung LED",
+    })?
+
+    let after = estimate(doc, rooms.view_of())
+    assert after.total_idr > base.total_idr
+
+    let sum: i64 = 0
+    let has_c = false; let has_w = false; let has_s = false; let has_n = false
+    for l in after.lines {
+        sum += l.subtotal_idr
+        if l.sku == "custom_solid_concrete" { has_c = true }
+        if l.sku == "custom_solid_wood" { has_w = true }
+        if l.sku == "custom_solid_skylight" { has_s = true }
+        if l.sku == "custom_solid_niche" { has_n = true }
+    }
+    assert sum == after.total_idr
+    assert has_c && has_w && has_s && has_n
+
+    let shop = build_shopping_list(after.clone())
+    assert shop.material_total_idr + shop.labor_total_idr == after.total_idr
+    let sched = build_schedule(after)
+    assert sched.scurve[sched.scurve.len() - 1].cumulative_pct_x10 == 1000
+}

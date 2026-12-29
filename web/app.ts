@@ -913,7 +913,7 @@ function buildClientShowcaseHtml(): string {
   </section>
 
   <footer class="mono">
-    <span>Dihasilkan offline oleh Ortho v4.4.0 (Blood Architectural Kernel)</span>
+    <span>Dihasilkan offline oleh Ortho v4.5.0 (Blood Architectural Kernel)</span>
     <span>Dokumen presentasi klien mandiri (tanpa koneksi internet)</span>
   </footer>
 </div>
@@ -9898,7 +9898,7 @@ async function boot() {
     }
     setFeedback(readOnlyShareMode
       ? "Mode Pratinjau Klien (Read-Only) dimuat dari link share."
-      : "Ortho v4.4.0 siap (Blood Wasm + 40 Aset 1:1 GLB + Tema Gaya Arsitektur + Tampak Interior 4 Sisi + Simulator Budget/KPR + Showcase HTML Offline).")
+      : "Ortho v4.5.0 siap (Blood Wasm + Custom 3D Massing Builder & Arch Top + Library Rakitan + 40 Aset 1:1 GLB + Showcase HTML Offline).")
   } catch (err) {
     setFeedback(`Gagal memuat ortho.wasm: ${err}`, true)
     console.error(err)
