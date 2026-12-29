@@ -594,10 +594,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
     - Di **3D WebGL2**: render *hidden-line technical blueprint* (permukaan terisi warna latar biru Cyanotype agar garis di balik dinding tidak tumpang tindih, tepi dinding/bukaan/kolom/atap/tangga digaris putih tajam beresolusi tinggi, bisa di-orbit 360°, dipotong Section Box, dan dipadukan dengan garis putus-putus Struktur/MEP X-Ray).
 
 ### #089 - Milestone 27.3: Blueprint Sheet Previewer Interaktif & Ekspor Paket Blueprint (PDF / PNG / SVG)
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Modal **Pratinjau Lembar Blueprint (`Blueprint Studio`)** langsung di aplikasi untuk meninjau susunan lembar kerja lengkap dengan kop gambar, skala cetak (`1:50` / `1:100`), stempel studio, dan daftar lembar sebelum diekspor.
-  - [ ] Pilih tema cetak (**Biru Cyanotype** vs **Hitam-Putih Teknis**) dan pilih lembar spesifik yang ingin diekspor (Denah Tanpa Furnitur, Tampak 4 Sisi, Potongan A-A/B-B, Fondasi & Grid As, Rencana Atap, MEP, Renovasi Bongkar-Pasang, serta **Lembar Isometrik Garis 3D**), lalu unduh ke **PDF / PNG HD / SVG** melalui konfirmasi `#download-modal`.
+  - [x] Modal **Pratinjau Lembar Blueprint (`Blueprint Studio`)** langsung di aplikasi untuk meninjau susunan lembar kerja lengkap dengan kop gambar, skala cetak (`1:50` / `1:100`), stempel studio, dan daftar lembar sebelum diekspor.
+  - [x] Pilih tema cetak (**Biru Cyanotype** vs **Hitam-Putih Teknis**) dan pilih lembar spesifik yang ingin diekspor (Denah Tanpa Furnitur, Tampak 4 Sisi, Potongan A-A/B-B, Fondasi & Grid As, Rencana Atap, MEP, Renovasi Bongkar-Pasang, serta **Lembar Isometrik Garis 3D**), lalu unduh ke **PDF / PNG HD / SVG** melalui konfirmasi `#download-modal`.
 
 ### #090 - Milestone 27.4: Direct 3D Architectural Editing, Kompas Matahari Tropis & Verifikasi Penuh
 - **Status:** Planned

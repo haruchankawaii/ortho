@@ -70,6 +70,7 @@
         </div>
 
         <button id="btn-generator" type="button" class="btn-flat" title="Buat 3 variasi denah otomatis dari ukuran lahan">Auto Denah</button>
+        <button id="btn-open-blueprint-top" type="button" class="btn-flat" title="Buka Blueprint Studio: Pratinjau &amp; ekspor 6 lembar Blueprint 2D dan garis 3D tanpa perabotan">Blueprint Studio</button>
         <span class="sep-v" aria-hidden="true"></span>
         <button id="btn-undo" type="button" class="btn-flat" title="Undo (Ctrl+Z)">Undo</button>
         <button id="btn-redo" type="button" class="btn-flat" title="Redo (Ctrl+Y)">Redo</button>
@@ -86,6 +87,7 @@
             <button id="btn-menu-export" type="button" class="btn-ink export-caret" aria-expanded="false" aria-controls="menu-export-pop" aria-label="Opsi ekspor lainnya" title="Format ekspor lainnya (A3, PNG, SVG, DXF, IFC, XLSX, CSV, Skala)">▾</button>
             <div id="menu-export-pop" class="swiss-popover menu-pop hidden" role="menu" aria-label="Format ekspor dokumen">
               <div class="pop-section-lbl">PAKET CETAK &amp; VEKTOR</div>
+              <button id="btn-open-blueprint-menu" type="button" class="pop-menu-item" role="menuitem"><span>Blueprint Studio (2D + Garis 3D)</span><span class="pop-hint mono">BP</span></button>
               <button id="btn-export-pdf-a3" type="button" class="pop-menu-item" role="menuitem"><span>PDF 12 Lembar (A3 Landscape)</span><span class="pop-hint mono">A3</span></button>
               <button id="btn-export-png" type="button" class="pop-menu-item" role="menuitem"><span>Gambar PNG HD (Siap WhatsApp)</span><span class="pop-hint mono">PNG</span></button>
               <button id="btn-export-svg" type="button" class="pop-menu-item" role="menuitem"><span>Vektor Cetak Presisi</span><span class="pop-hint mono">SVG</span></button>
@@ -292,6 +294,7 @@
               <button id="view-3d" type="button" class="layer-btn" title="Viewport 3D Real-Time WebGL dan Walkthrough (5)">3D</button>
             </div>
             <button id="btn-blueprint-view" type="button" class="layer-quick-btn bp-toggle-btn" aria-pressed="false" title="Mode Blueprint Cyanotype: gambar teknis 2D, Tampak, ISO &amp; 3D garis tanpa perabotan">Blueprint</button>
+            <button id="btn-bp-preview-bar" type="button" class="layer-quick-btn hidden" title="Buka pratinjau lembar cetak Blueprint (PDF / SVG / PNG HD)">Pratinjau Lembar</button>
             <div id="layer-vis-strip" class="layer-controls" aria-label="Visibilitas layer">
               <button id="layer-climate" type="button" class="layer-quick-btn" title="Simulasi Pencahayaan Alami (WFR) dan Ventilasi Silang Tropis">Iklim</button>
               <div class="popover-anchor">
@@ -1218,6 +1221,85 @@
         </div>
 
         <div id="copilot-preview" class="copilot-preview"></div>
+      </div>
+    </div>
+
+    <!-- Blueprint Studio: Live 6-Sheet 2D & 3D Wireframe Previewer & Selective Exporter (#089) -->
+    <div id="blueprint-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="bp-modal-title">
+      <div class="modal-box bp-modal-box">
+        <div class="modal-head">
+          <div>
+            <div class="micro-label mono">BLUEPRINT STUDIO · TANPA PERABOTAN LEPAS</div>
+            <h2 id="bp-modal-title" class="modal-title">Pratinjau &amp; Ekspor Paket Blueprint</h2>
+          </div>
+          <button id="btn-bp-close" type="button" class="btn-close-x" aria-label="Tutup Blueprint Studio" title="Tutup (Esc)">×</button>
+        </div>
+
+        <div class="bp-modal-grid">
+          <div class="bp-sidebar">
+            <div class="bp-ctrl-group">
+              <div class="micro-label mono">TEMA CETAK BLUEPRINT</div>
+              <div class="bp-seg-row mono" role="group" aria-label="Pilih tema warna cetak blueprint">
+                <button id="btn-bp-style-cyan" type="button" class="bp-seg-btn active">Biru Cyanotype</button>
+                <button id="btn-bp-style-mono" type="button" class="bp-seg-btn">Hitam-Putih</button>
+              </div>
+            </div>
+
+            <div class="bp-ctrl-group">
+              <label class="bp-paper-field">
+                <span class="micro-label mono">UKURAN KERTAS PDF</span>
+                <select id="bp-paper-select" aria-label="Ukuran kertas PDF Blueprint">
+                  <option value="A4" selected>A4 Landscape</option>
+                  <option value="A3">A3 Landscape</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="bp-ctrl-group">
+              <div class="micro-label mono">LEMBAR KERJA (CENTANG UNTUK PDF)</div>
+              <div id="bp-sheet-list" class="bp-sheet-list" role="listbox" aria-label="Daftar lembar Blueprint">
+                <div class="bp-sheet-row active" data-bp-row="plan">
+                  <input type="checkbox" class="bp-sheet-chk" value="plan" checked aria-label="Sertakan BP-01 Denah Arsitektur 2D" />
+                  <button type="button" class="bp-sheet-btn" data-bp-sheet="plan"><span class="mono bp-code">BP-01</span><span>Denah Arsitektur 2D</span></button>
+                </div>
+                <div class="bp-sheet-row" data-bp-row="iso3d">
+                  <input type="checkbox" class="bp-sheet-chk" value="iso3d" checked aria-label="Sertakan BP-02 Isometrik Garis 3D" />
+                  <button type="button" class="bp-sheet-btn" data-bp-sheet="iso3d"><span class="mono bp-code">BP-02</span><span>Isometrik Garis 3D</span></button>
+                </div>
+                <div class="bp-sheet-row" data-bp-row="elevations">
+                  <input type="checkbox" class="bp-sheet-chk" value="elevations" checked aria-label="Sertakan BP-03 Tampak dan Potongan" />
+                  <button type="button" class="bp-sheet-btn" data-bp-sheet="elevations"><span class="mono bp-code">BP-03</span><span>Tampak &amp; Potongan</span></button>
+                </div>
+                <div class="bp-sheet-row" data-bp-row="structure">
+                  <input type="checkbox" class="bp-sheet-chk" value="structure" checked aria-label="Sertakan BP-04 Fondasi dan Rencana Atap" />
+                  <button type="button" class="bp-sheet-btn" data-bp-sheet="structure"><span class="mono bp-code">BP-04</span><span>Fondasi &amp; Atap</span></button>
+                </div>
+                <div class="bp-sheet-row" data-bp-row="mep">
+                  <input type="checkbox" class="bp-sheet-chk" value="mep" checked aria-label="Sertakan BP-05 Instalasi MEP" />
+                  <button type="button" class="bp-sheet-btn" data-bp-sheet="mep"><span class="mono bp-code">BP-05</span><span>Instalasi MEP</span></button>
+                </div>
+                <div class="bp-sheet-row" data-bp-row="renovation">
+                  <input type="checkbox" class="bp-sheet-chk" value="renovation" checked aria-label="Sertakan BP-06 Denah Renovasi" />
+                  <button type="button" class="bp-sheet-btn" data-bp-sheet="renovation"><span class="mono bp-code">BP-06</span><span>Denah Renovasi</span></button>
+                </div>
+              </div>
+              <div id="bp-selected-meta" class="bp-selected-meta mono">6/6 lembar dipilih · 0 perabotan lepas</div>
+            </div>
+          </div>
+
+          <div class="bp-preview-stage">
+            <div id="bp-preview-frame" class="bp-preview-frame" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <div class="bp-modal-foot">
+          <span id="bp-foot-hint" class="bp-foot-hint mono">Lembar aktif: BP-01 Denah Arsitektur 2D · Format vektor presisi</span>
+          <div class="bp-foot-actions">
+            <button id="btn-bp-dl-svg" type="button" class="btn-outline mono">Unduh Lembar SVG</button>
+            <button id="btn-bp-dl-png" type="button" class="btn-outline mono">Unduh Lembar PNG HD</button>
+            <button id="btn-bp-dl-pdf" type="button" class="btn-vermilion mono">Unduh Paket PDF</button>
+          </div>
+        </div>
       </div>
     </div>
 

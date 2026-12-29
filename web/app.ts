@@ -158,6 +158,92 @@ let splitCompare3DSnapA: string | null = null
 let splitCompare3DActive = false
 let presentMode3D = false
 let blueprintViewMode = false
+let bpModalSheet = "plan"
+let bpModalStyle: "cyanotype" | "mono" = "cyanotype"
+
+const BP_SHEET_LABELS: Record<string, string> = {
+  plan: "BP-01 Denah Arsitektur 2D",
+  iso3d: "BP-02 Isometrik Garis 3D",
+  elevations: "BP-03 Tampak & Potongan",
+  structure: "BP-04 Fondasi & Atap",
+  mep: "BP-05 Instalasi MEP",
+  renovation: "BP-06 Denah Renovasi",
+}
+
+function getSelectedBpSheets(): string[] {
+  const out: string[] = []
+  document.querySelectorAll<HTMLInputElement>("#bp-sheet-list .bp-sheet-chk").forEach(chk => {
+    if (chk.checked) out.push(chk.value)
+  })
+  return out
+}
+
+function renderBlueprintModalPreview() {
+  const frame = document.getElementById("bp-preview-frame")
+  if (!frame) return
+  const svgStr = engine.exportBlueprintSvg(doc, bpModalSheet, bpModalStyle)
+  frame.style.background = bpModalStyle === "cyanotype" ? "#0A3678" : "#FFFFFF"
+  frame.innerHTML = svgStr
+
+  $("btn-bp-style-cyan").classList.toggle("active", bpModalStyle === "cyanotype")
+  $("btn-bp-style-mono").classList.toggle("active", bpModalStyle === "mono")
+  document.querySelectorAll<HTMLElement>("#bp-sheet-list .bp-sheet-row").forEach(row => {
+    row.classList.toggle("active", row.dataset.bpRow === bpModalSheet)
+  })
+  const sel = getSelectedBpSheets()
+  const meta = document.getElementById("bp-selected-meta")
+  if (meta) meta.textContent = `${sel.length}/6 lembar dipilih · 0 perabotan lepas`
+  const hintEl = document.getElementById("bp-foot-hint")
+  if (hintEl) {
+    const styTxt = bpModalStyle === "cyanotype" ? "Biru Cyanotype" : "Hitam-Putih Teknis"
+    hintEl.textContent = `Lembar aktif: ${BP_SHEET_LABELS[bpModalSheet] || bpModalSheet} · ${styTxt}`
+  }
+}
+
+function openBlueprintModal(initialSheet?: string) {
+  closeAllPopovers()
+  if (initialSheet) bpModalSheet = initialSheet
+  else if (viewMode === "3d" || viewMode === "iso") bpModalSheet = "iso3d"
+  else if (viewMode === "elev") bpModalSheet = "elevations"
+  else bpModalSheet = "plan"
+  $("blueprint-modal").classList.remove("hidden")
+  renderBlueprintModalPreview()
+}
+
+function closeBlueprintModal() {
+  $("blueprint-modal").classList.add("hidden")
+}
+
+async function exportBlueprintCurrentPng() {
+  const svgStr = engine.exportBlueprintSvg(doc, bpModalSheet, bpModalStyle)
+  const svgBlob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" })
+  const url = URL.createObjectURL(svgBlob)
+  try {
+    const img = new Image()
+    await new Promise<void>((resolve, reject) => {
+      img.onload = () => resolve()
+      img.onerror = () => reject(new Error("Gagal memuat vektor SVG Blueprint"))
+      img.src = url
+    })
+    const cw = 2376
+    const ch = 1680
+    const off = document.createElement("canvas")
+    off.width = cw
+    off.height = ch
+    const octx = off.getContext("2d")
+    if (!octx) return
+    octx.fillStyle = bpModalStyle === "cyanotype" ? "#0A3678" : "#FFFFFF"
+    octx.fillRect(0, 0, cw, ch)
+    octx.drawImage(img, 0, 0, cw, ch)
+    const pngBlob = await new Promise<Blob | null>(res => off.toBlob(res, "image/png"))
+    if (pngBlob) {
+      downloadBlob(pngBlob, `ortho-blueprint-${bpModalSheet}-${bpModalStyle}.png`, "image/png")
+      setFeedback(`Blueprint PNG HD (${BP_SHEET_LABELS[bpModalSheet] || bpModalSheet}) siap diunduh.`)
+    }
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
 
 function setBlueprintViewMode(next: boolean) {
   blueprintViewMode = next
@@ -166,6 +252,8 @@ function setBlueprintViewMode(next: boolean) {
     btn.classList.toggle("active", next)
     btn.setAttribute("aria-pressed", String(next))
   }
+  const prevBar = document.getElementById("btn-bp-preview-bar")
+  if (prevBar) prevBar.classList.toggle("hidden", !next)
   if (viewer3d) {
     viewer3d.blueprintMode = next
     if (next) {
@@ -8923,6 +9011,10 @@ function bindEvents() {
         $("projects-modal").classList.add("hidden")
         return
       }
+      if (!$("blueprint-modal").classList.contains("hidden")) {
+        closeBlueprintModal()
+        return
+      }
       if (picked3DTarget) {
         picked3DTarget = null
         viewer3d?.setFootprintOverlays([])
@@ -9124,6 +9216,46 @@ function bindEvents() {
   $("view-3d").onclick = () => setViewMode("3d")
   const bpBtn = document.getElementById("btn-blueprint-view")
   if (bpBtn) bpBtn.onclick = () => setBlueprintViewMode(!blueprintViewMode)
+  const bpPrevBar = document.getElementById("btn-bp-preview-bar")
+  if (bpPrevBar) bpPrevBar.onclick = () => openBlueprintModal()
+  const bpOpenTop = document.getElementById("btn-open-blueprint-top")
+  if (bpOpenTop) bpOpenTop.onclick = () => openBlueprintModal()
+  const bpOpenMenu = document.getElementById("btn-open-blueprint-menu")
+  if (bpOpenMenu) bpOpenMenu.onclick = () => openBlueprintModal()
+  $("btn-bp-close").onclick = closeBlueprintModal
+  $("blueprint-modal").onclick = e => { if (e.target === $("blueprint-modal")) closeBlueprintModal() }
+  $("btn-bp-style-cyan").onclick = () => { bpModalStyle = "cyanotype"; renderBlueprintModalPreview() }
+  $("btn-bp-style-mono").onclick = () => { bpModalStyle = "mono"; renderBlueprintModalPreview() }
+  document.querySelectorAll<HTMLButtonElement>("#bp-sheet-list .bp-sheet-btn").forEach(b => {
+    b.onclick = () => {
+      bpModalSheet = b.dataset.bpSheet || "plan"
+      renderBlueprintModalPreview()
+    }
+  })
+  document.querySelectorAll<HTMLInputElement>("#bp-sheet-list .bp-sheet-chk").forEach(chk => {
+    chk.onchange = () => {
+      const sel = getSelectedBpSheets()
+      const meta = document.getElementById("bp-selected-meta")
+      if (meta) meta.textContent = `${sel.length}/6 lembar dipilih · 0 perabotan lepas`
+    }
+  })
+  $("btn-bp-dl-svg").onclick = () => {
+    const svg = engine.exportBlueprintSvg(doc, bpModalSheet, bpModalStyle)
+    downloadBlob(svg, `ortho-blueprint-${bpModalSheet}-${bpModalStyle}.svg`, "image/svg+xml;charset=utf-8")
+    setFeedback(`Blueprint SVG (${BP_SHEET_LABELS[bpModalSheet] || bpModalSheet}) siap diunduh.`)
+  }
+  $("btn-bp-dl-png").onclick = () => { void exportBlueprintCurrentPng() }
+  $("btn-bp-dl-pdf").onclick = () => {
+    const sheets = getSelectedBpSheets()
+    if (sheets.length === 0) {
+      setFeedback("Pilih minimal 1 lembar kerja untuk diekspor ke PDF Blueprint.")
+      return
+    }
+    const paper = $<HTMLSelectElement>("bp-paper-select").value === "A3" ? "A3" : "A4"
+    const pdfBytes = engine.exportBlueprintPdf(doc, bpModalStyle, paper, sheets)
+    downloadBlob(pdfBytes, `ortho-blueprint-${bpModalStyle}-${paper.toLowerCase()}.pdf`, "application/pdf")
+    setFeedback(`Paket Blueprint PDF ${sheets.length} lembar (${paper} ${bpModalStyle === "cyanotype" ? "Cyanotype" : "Hitam-Putih"}) siap diunduh (${(pdfBytes.length / 1024).toFixed(1)} KB).`)
+  }
 
   $("layer-sgrid").onclick = () => { showStructGrid = !showStructGrid; syncStatusChips(); renderCanvas() }
   $("layer-fond").onclick = () => { showFoundation = !showFoundation; syncStatusChips(); renderCanvas() }

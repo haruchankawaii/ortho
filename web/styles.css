@@ -2327,6 +2327,154 @@ body.present-mode #cad-canvas-3d {
 .track-var-ok { color: var(--ok); font-weight: 700; }
 .track-var-over { color: var(--accent-fg); font-weight: 700; }
 
+/* Blueprint Studio Sheet Previewer Modal (#089) */
+.bp-modal-box {
+  width: min(1120px, 95vw);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+.bp-modal-grid {
+  display: grid;
+  grid-template-columns: 248px minmax(0, 1fr);
+  gap: var(--sp-4);
+  min-height: 0;
+  flex: 1;
+}
+.bp-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.bp-ctrl-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bp-seg-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--rule-strong);
+}
+.bp-seg-btn {
+  padding: 7px 6px;
+  font-size: 11px;
+  font-weight: 700;
+  border: none;
+  background: var(--surface);
+  color: var(--ink);
+}
+.bp-seg-btn + .bp-seg-btn { border-left: 1px solid var(--rule); }
+.bp-seg-btn.active { background: #0A3678; color: #F4F8FF; }
+#btn-bp-style-mono.active { background: var(--ink); color: #FFFFFF; }
+.bp-paper-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.bp-paper-field select {
+  width: 100%;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--rule-strong);
+  padding: 7px 8px;
+  font-size: var(--text-sm);
+}
+.bp-sheet-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--rule-strong);
+  background: var(--surface);
+}
+.bp-sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--rule);
+}
+.bp-sheet-row:last-child { border-bottom: none; }
+.bp-sheet-row.active { background: var(--paper); box-shadow: inset 3px 0 0 #0A3678; }
+.bp-sheet-chk {
+  width: 15px;
+  height: 15px;
+  accent-color: #0A3678;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.bp-sheet-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 2px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+}
+.bp-code {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.bp-sheet-row.active .bp-code { color: var(--ink); }
+.bp-selected-meta {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+.bp-preview-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--paper);
+  border: 1px solid var(--rule-strong);
+  padding: 12px;
+  min-height: 360px;
+  overflow: auto;
+}
+.bp-preview-frame {
+  width: 100%;
+  max-width: 820px;
+  aspect-ratio: 1188 / 840;
+  border: 1px solid var(--rule-strong);
+  background: #0A3678;
+  overflow: hidden;
+}
+.bp-preview-frame svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.bp-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--rule);
+  flex-wrap: wrap;
+}
+.bp-foot-hint {
+  font-size: 11px;
+  color: var(--muted);
+}
+.bp-foot-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+@media (max-width: 900px) {
+  .bp-modal-grid { grid-template-columns: 1fr; }
+}
+
 @media (max-width: 1560px) {
   .brand { padding: 0 10px; gap: 6px; }
   .ctrl-lbl { display: none; }
