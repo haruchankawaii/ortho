@@ -70,9 +70,11 @@
           <div id="menu-file-pop" class="swiss-popover menu-pop hidden" role="menu" aria-label="Menu file dan proyek">
             <div class="pop-section-lbl mono">DOKUMEN PROYEK</div>
             <button id="btn-save-json" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="save" data-sz="14"></span><span>Simpan ke Disk (.ortho.json)</span></span><kbd class="mono">Ctrl+S</kbd></button>
-            <button id="btn-load-json" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="open" data-sz="14"></span><span>Buka .ortho.json / Impor .dxf / .ifc</span></span><span class="pop-hint">Lokal</span></button>
+            <button id="btn-export-zip" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="zipPack" data-sz="14"></span><span>Simpan Bundel Portabel (.ortho.zip)</span></span><span class="pop-hint mono">ZIP</span></button>
+            <button id="btn-load-json" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="open" data-sz="14"></span><span>Buka .ortho.json / .ortho.zip / .dxf / .ifc</span></span><span class="pop-hint">Lokal</span></button>
             <div class="pop-divider"></div>
             <div class="pop-section-lbl mono">WORKSPACE &amp; KOLABORASI</div>
+            <button id="btn-open-snapshots" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="history" data-sz="14"></span><span>Riwayat Revisi &amp; Visual Diff 2D</span></span><span class="pop-hint mono">A vs B</span></button>
             <button id="btn-projects" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="projects" data-sz="14"></span><span>Manajer Proyek &amp; Revisi</span></span><span class="pop-hint">Workspace</span></button>
             <button id="btn-share-link" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="shareLink" data-sz="14"></span><span>Bagikan Link Klien (Read-Only)</span></span><span class="pop-hint">Offline</span></button>
           </div>
@@ -92,9 +94,10 @@
           <button id="btn-redo" type="button" class="btn-ico-only" title="Redo (Ctrl+Y)" aria-label="Redo (Ctrl+Y)"><span data-ico="redo" data-sz="15"></span></button>
           <button id="btn-fit" type="button" class="btn-ico-only" title="Pas ke Layar (Z)" aria-label="Pas ke Layar (Z)"><span data-ico="fit" data-sz="15"></span></button>
           <button id="btn-theme" type="button" class="btn-ico-only" title="Ganti ke Tema Gelap" aria-label="Ganti ke Tema Gelap"><span data-ico="moon" data-sz="15"></span></button>
+          <button id="btn-toggle-sidebar" type="button" class="btn-ico-only" title="Sembunyikan Panel Kanan (Ctrl+B)" aria-label="Sembunyikan Panel Kanan (Ctrl+B)" aria-pressed="false"><span data-ico="panelRight" data-sz="15"></span></button>
         </div>
 
-        <input id="file-open-input" type="file" accept=".json,.ortho.json,.dxf,.ifc" hidden />
+        <input id="file-open-input" type="file" accept=".json,.ortho.json,.zip,.ortho.zip,.dxf,.ifc" hidden />
         <input id="trace-file-input" type="file" accept="image/*" hidden />
 
         <div class="export-split">
@@ -359,6 +362,11 @@
           <div id="split-resizer" class="split-resizer hidden" role="separator" aria-orientation="vertical" aria-label="Geser rasio layar 2D dan 3D" title="Seret kiri/kanan untuk mengatur rasio 2D vs 3D"></div>
           <canvas id="cad-canvas-3d" class="hidden" aria-label="Viewport 3D WebGL interaktif"></canvas>
           <canvas id="cad-canvas-3d-hud" class="cad-3d-hud hidden" aria-hidden="true"></canvas>
+          <!-- 2D Visual Diff Overlay Banner (#109) -->
+          <div id="diff-banner-2d" class="diff-banner-2d hidden mono" role="status">
+            <span id="diff-banner-text">DIFF 2D AKTIF: Merah = Dihapus, Hijau = Baru</span>
+            <button id="btn-diff-close" type="button" class="walk-mm-btn mono">Tutup Diff</button>
+          </div>
         </div>
 
         <!-- 3D Before/After Split-Screen Comparison Curtain (#053) -->
@@ -391,14 +399,23 @@
         <!-- Floating 3D Click-to-Select Material Picker Bar -->
         <div id="v3d-mat-bar" class="v3d-mat-bar hidden" aria-label="Pemilih Material 3D Langsung"></div>
 
-        <!-- 3D Walk View Interactive Mini-Map Radar (#103) -->
+        <!-- 3D Walk View Interactive Mini-Map Radar (#103, #106) -->
         <div id="walk-minimap-wrap" class="walk-minimap-wrap hidden" aria-label="Mini-Map Radar Walk View">
           <div class="walk-mm-head mono">
             <span id="walk-mm-floor">RADAR LT.1</span>
-            <button id="btn-walk-doors" type="button" class="walk-mm-btn mono" title="Buka atau tutup seluruh pintu 3D sekaligus">Buka Pintu</button>
+            <div style="display:flex;gap:3px">
+              <button id="btn-walk-lights" type="button" class="walk-mm-btn mono" title="Nyalakan atau matikan lampu interior ruangan">Lampu</button>
+              <button id="btn-walk-doors" type="button" class="walk-mm-btn mono" title="Buka atau tutup seluruh pintu 3D sekaligus">Buka Pintu</button>
+            </div>
           </div>
           <canvas id="walk-minimap" width="192" height="154" title="Klik ruangan untuk langsung berpindah kamera Walk"></canvas>
         </div>
+
+        <!-- Edge Restore Handle when Right Sidebar is Collapsed -->
+        <button id="btn-restore-sidebar" type="button" class="btn-restore-sidebar mono" title="Tampilkan kembali Panel Kanan (Ctrl+B)" aria-label="Tampilkan kembali Panel Kanan">
+          <span data-ico="panelRightOpen" data-sz="14"></span>
+          <span>Panel</span>
+        </button>
 
         <!-- Full-Screen Client Presentation Mode HUD (#070) -->
         <div id="v3d-present-hud" class="v3d-present-hud hidden" aria-label="Mode Presentasi Klien 3D">
@@ -623,9 +640,10 @@
 
         <!-- TAB 1c: Curated 1:1 Modular 3D Asset Catalog + Custom 3D Massing Builder (#076) -->
         <div id="tab-assets" class="tab-pane" role="tabpanel">
-          <div class="rab-subtoggle mono" role="tablist" aria-label="Mode Katalog Aset vs Buat Objek Custom 3D" style="margin:8px 12px 4px">
-            <button id="assets-view-catalog" type="button" class="btn-with-ico active"><span data-ico="assets" data-sz="12"></span><span>Katalog 50 Aset</span></button>
-            <button id="assets-view-custom" type="button" class="btn-with-ico"><span data-ico="custom3d" data-sz="12"></span><span>Buat Custom 3D</span></button>
+          <div class="rab-subtoggle mono" role="tablist" aria-label="Mode Katalog Aset, Built-in Millwork, atau Custom 3D" style="margin:8px 12px 4px">
+            <button id="assets-view-catalog" type="button" class="btn-with-ico active"><span data-ico="assets" data-sz="12"></span><span>50 Aset</span></button>
+            <button id="assets-view-millwork" type="button" class="btn-with-ico"><span data-ico="millwork" data-sz="12"></span><span>Built-in m'</span></button>
+            <button id="assets-view-custom" type="button" class="btn-with-ico"><span data-ico="custom3d" data-sz="12"></span><span>Custom 3D</span></button>
           </div>
 
           <div id="assets-pane-catalog">
@@ -649,6 +667,59 @@
             </div>
             <div id="asset-cat-strip" class="asset-cat-strip mono" role="group" aria-label="Filter kategori aset"></div>
             <div id="asset-catalog-grid" class="asset-grid"></div>
+          </div>
+
+          <!-- Parametric Built-In Millwork Builder (m') (#107) -->
+          <div id="assets-pane-millwork" class="hidden">
+            <div class="section-hdr">Parametric Built-In Millwork (Harga per m')</div>
+            <div class="prop-form" style="padding:8px 12px">
+              <label>
+                <span class="mono">JENIS BUILT-IN</span>
+                <select id="mw-kind">
+                  <option value="KitchenSet">Kitchen Set (Bawah + Top Granit + Backsplash)</option>
+                  <option value="Wardrobe">Lemari Plafon Penuh (Wardrobe Built-In)</option>
+                  <option value="TvBackdrop">Backdrop TV Kisi Fluted + Credenza + LED</option>
+                </select>
+              </label>
+              <label>
+                <span class="mono">FINISHING MATERIAL</span>
+                <select id="mw-finish">
+                  <option value="HplOak">HPL Kayu Oak Natural</option>
+                  <option value="HplWalnut">HPL Walnut Tua (+18%)</option>
+                  <option value="DucoWhite">Cat Duco Putih Matte (+18%)</option>
+                  <option value="SlateDark">HPL Charcoal / Slate Gelap</option>
+                </select>
+              </label>
+              <div class="fin-kpr-inputs">
+                <label><span class="mono">PANJANG (CM)</span><input id="mw-len" type="number" min="80" max="800" step="10" value="260" /></label>
+                <label><span class="mono">DALAM (CM)</span><input id="mw-dep" type="number" min="35" max="85" step="5" value="60" /></label>
+                <label><span class="mono">TINGGI (CM)</span><input id="mw-h" type="number" min="85" max="300" step="5" value="240" /></label>
+              </div>
+              <div class="prop-row-2" style="align-items:center">
+                <label>
+                  <span class="mono">ROTASI (°)</span>
+                  <select id="mw-rot">
+                    <option value="0">0° (Horizontal)</option>
+                    <option value="90">90° (Vertikal)</option>
+                    <option value="180">180° (Balik)</option>
+                    <option value="270">270° (Vertikal Balik)</option>
+                  </select>
+                </label>
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:12px">
+                  <input id="mw-upper" type="checkbox" checked />
+                  <span class="mono">KABINET ATAS + LED</span>
+                </label>
+              </div>
+              <label>
+                <span class="mono">LABEL ITEM</span>
+                <input id="mw-label" type="text" value="Kitchen Set Custom 2.6m" />
+              </label>
+              <div id="mw-est-preview" class="pbg-badge mono">Estimasi: 2.60 m' (masuk RAB Interior Built-in)</div>
+              <button id="btn-mw-place" type="button" class="btn-vermilion full mono">+ Pasang di Tengah Lantai Aktif</button>
+              <p class="asset-hint" style="margin:2px 0 0">Tip: Klik kanan dinding mana saja di 2D untuk memasang Kitchen Set / Wardrobe / Backdrop TV menempel otomatis sesuai panjang dinding.</p>
+            </div>
+            <div class="section-hdr">Millwork Terpasang (<span id="mw-count">0</span>)</div>
+            <div id="mw-installed-list" class="ledger-list" style="padding:0 12px 12px"></div>
           </div>
 
           <div id="assets-pane-custom" class="hidden">
@@ -747,6 +818,7 @@
             <button type="button" data-audit-pane="summary" class="active">Ringkas</button>
             <button type="button" data-audit-pane="pbg">PBG</button>
             <button type="button" data-audit-pane="climate">Iklim</button>
+            <button type="button" data-audit-pane="lighting">Cahaya</button>
             <button type="button" data-audit-pane="struct">Struktur</button>
             <button type="button" data-audit-pane="mep">Listrik</button>
           </div>
@@ -766,6 +838,11 @@
           <div id="audit-pane-climate" class="hidden">
             <div class="section-hdr">Iklim Tropis (WFR &amp; Ventilasi)</div>
             <div id="climate-panel" class="pbg-panel"></div>
+          </div>
+
+          <div id="audit-pane-lighting" class="hidden">
+            <div class="section-hdr">Audit Pencahayaan SNI 03-6575 (Lux) &amp; Plafon</div>
+            <div id="lighting-panel" class="pbg-panel"></div>
           </div>
 
           <div id="audit-pane-struct" class="hidden">
@@ -1021,6 +1098,16 @@
               <span class="mono">ELEVASI SPLIT-LEVEL (CM)</span>
               <input id="room-edit-elev" type="number" step="5" value="0" />
             </label>
+            <label>
+              <span class="mono">DESAIN PLAFON RUANG (3D + LUX + RAB)</span>
+              <select id="room-edit-ceiling">
+                <option value="">Ikuti Pengaturan Proyek</option>
+                <option value="drop_cove">Drop Ceiling + LED Cove 3000K</option>
+                <option value="coffered">Plafon Coffered Bertingkat + LED</option>
+                <option value="wood">Plafon Kisi Kayu Jati / WPC</option>
+                <option value="flat">Plafon Gypsum Rata (Flat)</option>
+              </select>
+            </label>
             <button id="btn-save-room" type="button" class="btn-vermilion full">Simpan Perubahan Ruang</button>
             <button id="btn-auto-furnish" type="button" class="btn-ink full mono" style="margin-top:4px">Isi Ruang Otomatis (Auto-Furnish 1:1)</button>
             <div class="section-hdr mono" style="margin-top:8px">CAT &amp; ACCENT WALL RUANG (1-KLIK)</div>
@@ -1169,7 +1256,23 @@
                 <option value="industrial">Baja Hitam + Kayu Industrial</option>
               </select>
             </label>
+            <label>
+              <span class="mono">GAYA KANOPI CARPORT (3D)</span>
+              <select id="prop-canopy-style">
+                <option value="hollow_glass">Hollow Hitam + Kaca Tempered + Kisi Kayu</option>
+                <option value="alderon">Hollow Hitam + Atap Alderon UPVC Putih</option>
+                <option value="pergola_wood">Pergola Kisi Kayu Tropis Terbuka</option>
+              </select>
+            </label>
             <button id="btn-apply-props" type="button" class="btn-ink full">Terapkan Info Proyek</button>
+          </div>
+
+          <div class="section-hdr">Site &amp; Outdoor Living Pro (1-Klik)</div>
+          <div class="module-btn-grid" style="padding:0 12px 10px">
+            <button id="btn-site-add-pool" type="button" class="btn-outline mono" title="Pasang Kolam Renang + Air Reflektif + RAB">+ Kolam Renang</button>
+            <button id="btn-site-add-canopy" type="button" class="btn-outline mono" title="Pasang Kanopi Carport Dinamis sesuai gaya aktif">+ Kanopi Carport</button>
+            <button id="btn-site-add-gate" type="button" class="btn-outline mono" title="Pasang Gerbang Geser Depan Besi + Kayu">+ Gerbang Geser</button>
+            <button id="btn-site-add-stepping" type="button" class="btn-outline mono" title="Pasang Jalan Setapak Batu Andesit + Koral">+ Jalan Setapak</button>
           </div>
 
           <div class="section-hdr">Daftar Ruangan</div>
@@ -1438,6 +1541,40 @@
           <div class="bp-foot-actions">
             <button id="btn-gallery-refresh" type="button" class="btn-outline btn-with-ico mono"><span data-ico="refresh" data-sz="13"></span><span>Render Ulang</span></button>
             <button id="btn-gallery-sheet-dl" type="button" class="btn-vermilion btn-with-ico mono"><span data-ico="download" data-sz="13"></span><span>Unduh Lembar 2x2 HD (PNG)</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Project Revision Snapshots & Visual Diff 2D Modal (#109) -->
+    <div id="snapshots-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="snap-modal-title">
+      <div class="modal-box" style="max-width:640px">
+        <div class="modal-head">
+          <div class="modal-head-title">
+            <span class="modal-head-ico" data-ico="history" data-sz="18"></span>
+            <div>
+              <div class="micro-label mono">RIWAYAT REVISI &amp; VISUAL DIFF 2D</div>
+              <h2 id="snap-modal-title" class="modal-title">Snapshot Desain (Opsi A vs B)</h2>
+            </div>
+          </div>
+          <button id="btn-snap-close" type="button" class="btn-close-x" aria-label="Tutup riwayat revisi" title="Tutup (Esc)">×</button>
+        </div>
+
+        <div class="prop-form" style="padding:12px 16px 8px">
+          <div style="display:flex;gap:8px">
+            <input id="snap-name-input" type="text" placeholder="Nama revisi (mis. Rev 1 - 2 Kamar + Taman)" style="flex:1" />
+            <button id="btn-snap-save" type="button" class="btn-vermilion mono">+ Simpan Revisi</button>
+          </div>
+          <div class="asset-hint" style="margin:4px 0 0">Bandingkan revisi secara visual di kanvas 2D (Merah putus-putus = dihapus, Hijau = baru) sekaligus selisih RAB &amp; Audit, atau kemas seluruh revisi ke dalam 1 file <code>.ortho.zip</code>.</div>
+        </div>
+
+        <div id="snap-list" class="ledger-list" style="max-height:360px;overflow-y:auto;padding:0 16px 12px"></div>
+
+        <div class="bp-modal-foot">
+          <span id="snap-foot-info" class="bp-foot-hint mono">0 revisi tersimpan untuk proyek ini</span>
+          <div class="bp-foot-actions">
+            <button id="btn-snap-export-zip" type="button" class="btn-ink btn-with-ico mono"><span data-ico="zipPack" data-sz="13"></span><span>Ekspor .ortho.zip</span></button>
+            <button id="btn-snap-clear-diff" type="button" class="btn-outline mono">Matikan Diff 2D</button>
           </div>
         </div>
       </div>

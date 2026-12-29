@@ -270,6 +270,30 @@ pub fn lookup_item(sku: str, zone: str) -> PriceItem {
             sku: "fixture_gate", category: "Finishing", label: "Gerbang Geser Besi Hollow + Woodplank Conwood",
             unit: "m2", unit_price_idr: 1_450_000, waste_pct: 0, pack_cov_cm2: 10_000,
         }
+        "fixture_stepping" => PriceItem {
+            sku: "fixture_stepping", category: "Lansekap", label: "Jalan Setapak Batu Andesit (Stepping Stones) + Koral Taman",
+            unit: "m2", unit_price_idr: 365_000, waste_pct: 5, pack_cov_cm2: 10_000,
+        }
+        "ceiling_drop_cove" => PriceItem {
+            sku: "ceiling_drop_cove", category: "Plafon", label: "Drop Ceiling Gypsum Bertingkat + LED Cove Strip 3000K",
+            unit: "m'", unit_price_idr: 195_000, waste_pct: 5, pack_cov_cm2: 1,
+        }
+        "ceiling_wood_slat" => PriceItem {
+            sku: "ceiling_wood_slat", category: "Plafon", label: "Plafon Kisi Kayu Jati / WPC Interior + Rangka Hollow",
+            unit: "m2", unit_price_idr: 485_000, waste_pct: 5, pack_cov_cm2: 10_000,
+        }
+        "millwork_kitchen_m" => PriceItem {
+            sku: "millwork_kitchen_m", category: "Interior Built-in", label: "Kitchen Set Custom HPL/Duco + Top Granit + Backsplash",
+            unit: "m'", unit_price_idr: 3_850_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "millwork_wardrobe_m" => PriceItem {
+            sku: "millwork_wardrobe_m", category: "Interior Built-in", label: "Lemari Built-In Plafon Penuh (Wardrobe Custom)",
+            unit: "m'", unit_price_idr: 2_950_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "millwork_tv_m" => PriceItem {
+            sku: "millwork_tv_m", category: "Interior Built-in", label: "Backdrop TV Kisi Fluted + Credenza Gantung + LED",
+            unit: "m'", unit_price_idr: 2_450_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
         "site_cut_earth" => PriceItem {
             sku: "site_cut_earth", category: "Site Plan", label: "Galian Perataan Kontur Lahan (Cut Tanah)",
             unit: "m3", unit_price_idr: 115_000, waste_pct: 0, pack_cov_cm2: 1,

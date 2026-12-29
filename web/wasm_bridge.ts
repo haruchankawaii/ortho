@@ -67,7 +67,28 @@ export interface Fixture {
   kind: string
   asset_id?: string
 }
-export interface RoomMeta { anchor: PtMm; name: string; floor_sku: string; elevation_mm?: number }
+export type MillworkKind = "KitchenSet" | "Wardrobe" | "TvBackdrop"
+export type MillworkFinish = "HplOak" | "HplWalnut" | "DucoWhite" | "SlateDark"
+export interface Millwork {
+  id: number
+  pos: PtMm
+  length_mm: number
+  depth_mm: number
+  height_mm: number
+  rot_deg: number
+  kind: MillworkKind
+  finish: MillworkFinish
+  has_upper: boolean
+  label: string
+  phase?: BuildPhase
+}
+export interface RoomMeta {
+  anchor: PtMm
+  name: string
+  floor_sku: string
+  elevation_mm?: number
+  ceiling_style?: string
+}
 export interface Column {
   id: number
   pos: PtMm
@@ -125,6 +146,7 @@ export interface FloorLayer {
   openings: Opening[]
   fixtures: Fixture[]
   custom_solids?: CustomSolid[]
+  millworks?: Millwork[]
   room_metas: RoomMeta[]
   columns: Column[]
   manual_dims: ManualDim[]
@@ -165,6 +187,7 @@ export interface PlanDoc {
   ceiling_style?: string
   fence_style?: string
   driveway_style?: string
+  canopy_style?: "hollow_glass" | "alderon" | "pergola_wood"
   stair_style?: "concrete" | "floating" | "industrial"
   reno_view?: "after" | "before" | "all"
   section_cut_y_mm?: number
@@ -184,6 +207,7 @@ export interface PlanDoc {
   openings: Opening[]
   fixtures: Fixture[]
   custom_solids?: CustomSolid[]
+  millworks?: Millwork[]
   room_metas: RoomMeta[]
   columns: Column[]
   manual_dims: ManualDim[]
@@ -200,6 +224,7 @@ export interface RoomFace {
   name: string
   floor_sku: string
   elevation_mm?: number
+  ceiling_style?: string
   polygon: PtMm[]
   wall_ids: number[]
   centroid: PtMm
@@ -459,6 +484,27 @@ export interface BbsReport {
   rows: BbsRow[]
 }
 
+export interface RoomLightingInfo {
+  room_id: number
+  room_name: string
+  area_m2_x100: number
+  ceiling_style: string
+  light_points: number
+  estimated_lux: number
+  target_lux: number
+  pass: boolean
+  recommendation: string
+}
+
+export interface LightingReport {
+  standard: string
+  rooms: RoomLightingInfo[]
+  total_light_points: number
+  avg_lux: number
+  pass_count: number
+  fail_count: number
+}
+
 export interface EvalSnapshot {
   rev: number
   bounds: { min_x: number; min_y: number; max_x: number; max_y: number }
@@ -479,6 +525,7 @@ export interface EvalSnapshot {
     thickness_mm: number
   }[]
   fixture_symbols: { fixture_id: number; segments: SegMm[] }[]
+  millwork_symbols?: { millwork_id: number; segments: SegMm[] }[]
   underlay_wall_polys: { wall_id: number; kind: string; corners: PtMm[] }[]
   underlay_columns: Column[]
   floors_iso: FloorIsoData[]
@@ -504,6 +551,7 @@ export interface EvalSnapshot {
   climate: ClimateReport
   structure?: StructReport
   mep_power?: MepPowerReport
+  lighting?: LightingReport
   rab: {
     zone: string
     zone_label: string

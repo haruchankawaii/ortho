@@ -197,6 +197,7 @@ pub enum FixtureKind {
     AcSplit
     PendantLamp
     IndoorPlant
+    SteppingPath
 }
 
 pub fn FixtureKind.default_size_mm(k: FixtureKind) -> (i64, i64) {
@@ -227,13 +228,14 @@ pub fn FixtureKind.default_size_mm(k: FixtureKind) -> (i64, i64) {
         .AcSplit => (900, 220)
         .PendantLamp => (420, 420)
         .IndoorPlant => (500, 500)
+        .SteppingPath => (900, 3200)
     }
 }
 
 /// True when this fixture has a dedicated 1:1 curated Blender `.GLB` asset in `web/assets/models/`.
 pub fn FixtureKind.has_curated_glb(k: FixtureKind) -> bool {
     match k {
-        .StairsStraight | .StairsL | .StairsU | .CanopyCarport | .BalconyRailing | .RosterWall | .SwimmingPool | .SlidingGate => false
+        .StairsStraight | .StairsL | .StairsU | .CanopyCarport | .BalconyRailing | .RosterWall | .SwimmingPool | .SlidingGate | .SteppingPath => false
         _ => true
     }
 }
@@ -258,6 +260,7 @@ pub struct RoomMeta {
     pub name: str
     pub floor_sku: str
     pub elevation_mm: i64 = 0
+    pub ceiling_style: str = ""
 }
 
 /// Derived closed room polygon detected automatically from the wall graph.
@@ -267,6 +270,7 @@ pub struct RoomFace {
     pub name: str
     pub floor_sku: str
     pub elevation_mm: i64 = 0
+    pub ceiling_style: str = ""
     pub polygon: Vec<PtMm>
     pub wall_ids: Vec<u64>
     pub centroid: PtMm
@@ -444,6 +448,39 @@ pub struct CustomSolid {
     pub phase: BuildPhase = .New
 }
 
+/// Parametric custom built-in millwork category (#107).
+@derive(Copy, Eq, Hash, Show, std.Json)
+pub enum MillworkKind {
+    KitchenSet
+    Wardrobe
+    TvBackdrop
+}
+
+/// Surface finish palette for built-in parametric millwork (#107).
+@derive(Copy, Eq, Hash, Show, std.Json)
+pub enum MillworkFinish {
+    HplOak
+    HplWalnut
+    DucoWhite
+    SlateDark
+}
+
+/// Dynamic length-scalable built-in millwork priced per linear meter (`m'`) in RAB (#107).
+@derive(Eq, Show, std.Json)
+pub struct Millwork {
+    pub id: u64
+    pub pos: PtMm
+    pub length_mm: i64 = 2400
+    pub depth_mm: i64 = 600
+    pub height_mm: i64 = 2400
+    pub rot_deg: i32 = 0
+    pub kind: MillworkKind = .KitchenSet
+    pub finish: MillworkFinish = .HplOak
+    pub has_upper: bool = true
+    pub label: str = "Kitchen Set Custom"
+    pub phase: BuildPhase = .New
+}
+
 /// Snapshot of a single building floor story (`Lantai 1`, `Lantai 2`, etc.).
 @derive(Eq, Show, std.Json)
 pub struct FloorLayer {
@@ -455,6 +492,7 @@ pub struct FloorLayer {
     pub openings: Vec<Opening> = []
     pub fixtures: Vec<Fixture> = []
     pub custom_solids: Vec<CustomSolid> = []
+    pub millworks: Vec<Millwork> = []
     pub room_metas: Vec<RoomMeta> = []
     pub columns: Vec<Column> = []
     pub manual_dims: Vec<ManualDim> = []
@@ -499,6 +537,7 @@ pub struct PlanDoc {
     pub ceiling_style: str = "drop_cove"
     pub fence_style: str = "wood_slats"
     pub driveway_style: str = "stone"
+    pub canopy_style: str = "hollow_glass"
     pub stair_style: str = "concrete"
     pub reno_view: str = "after"
     pub section_cut_y_mm: i64 = 0
@@ -518,6 +557,7 @@ pub struct PlanDoc {
     pub openings: Vec<Opening> = []
     pub fixtures: Vec<Fixture> = []
     pub custom_solids: Vec<CustomSolid> = []
+    pub millworks: Vec<Millwork> = []
     pub room_metas: Vec<RoomMeta> = []
     pub columns: Vec<Column> = []
     pub manual_dims: Vec<ManualDim> = []
@@ -612,6 +652,33 @@ pub fn PlanDoc.find_custom_solid_idx(doc: PlanDoc, id: u64) -> Option<u64> {
         if doc.custom_solids[i].id == id { return .Some(i) }
     }
     .None
+}
+
+pub fn PlanDoc.find_millwork_idx(doc: PlanDoc, id: u64) -> Option<u64> {
+    for i in 0..doc.millworks.len() {
+        if doc.millworks[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+pub fn PlanDoc.add_millwork_raw(
+    mut doc: PlanDoc,
+    pos: PtMm,
+    length_mm: i64,
+    depth_mm: i64,
+    height_mm: i64,
+    rot_deg: i32,
+    kind: MillworkKind,
+    finish: MillworkFinish,
+    has_upper: bool,
+    label: str,
+) -> u64 {
+    let id = doc.alloc_id()
+    doc.millworks.push(Millwork {
+        id, pos, length_mm, depth_mm, height_mm, rot_deg, kind, finish, has_upper, label: label.clone(), phase: .New,
+    })
+    doc.rev += 1
+    id
 }
 
 pub fn PlanDoc.find_column_idx(doc: PlanDoc, id: u64) -> Option<u64> {
@@ -801,12 +868,15 @@ pub fn PlanDoc.set_room_meta(mut doc: PlanDoc, anchor: PtMm, name: str, floor_sk
         let dx = (m.anchor.x - anchor.x).abs()
         let dy = (m.anchor.y - anchor.y).abs()
         if dx <= 300 && dy <= 300 {
-            doc.room_metas[i] = RoomMeta { anchor, name: name.clone(), floor_sku: floor_sku.clone(), elevation_mm: m.elevation_mm }
+            doc.room_metas[i] = RoomMeta {
+                anchor, name: name.clone(), floor_sku: floor_sku.clone(),
+                elevation_mm: m.elevation_mm, ceiling_style: m.ceiling_style.clone(),
+            }
             doc.rev += 1
             return
         }
     }
-    doc.room_metas.push(RoomMeta { anchor, name: name.clone(), floor_sku: floor_sku.clone(), elevation_mm: 0 })
+    doc.room_metas.push(RoomMeta { anchor, name: name.clone(), floor_sku: floor_sku.clone(), elevation_mm: 0, ceiling_style: "" })
     doc.rev += 1
 }
 
@@ -822,7 +892,29 @@ pub fn PlanDoc.set_room_elevation(mut doc: PlanDoc, anchor: PtMm, elevation_mm: 
             return
         }
     }
-    doc.room_metas.push(RoomMeta { anchor, name: "Ruang", floor_sku: "floor_granit_60", elevation_mm: clamped })
+    doc.room_metas.push(RoomMeta { anchor, name: "Ruang", floor_sku: "floor_granit_60", elevation_mm: clamped, ceiling_style: "" })
+    doc.rev += 1
+}
+
+pub fn PlanDoc.set_room_ceiling(mut doc: PlanDoc, anchor: PtMm, ceiling_style: str) {
+    let clean = match ceiling_style {
+        "flat" => "flat"
+        "drop_cove" => "drop_cove"
+        "coffered" => "coffered"
+        "wood" => "wood"
+        _ => ""
+    }
+    for i in 0..doc.room_metas.len() {
+        let m = doc.room_metas[i]
+        let dx = (m.anchor.x - anchor.x).abs()
+        let dy = (m.anchor.y - anchor.y).abs()
+        if dx <= 300 && dy <= 300 {
+            doc.room_metas[i].ceiling_style = clean.clone()
+            doc.rev += 1
+            return
+        }
+    }
+    doc.room_metas.push(RoomMeta { anchor, name: "Ruang", floor_sku: "floor_granit_60", elevation_mm: 0, ceiling_style: clean.clone() })
     doc.rev += 1
 }
 
@@ -853,6 +945,7 @@ pub fn PlanDoc.snapshot_active_layer(doc: PlanDoc) -> FloorLayer {
         openings: doc.openings.clone()
         fixtures: doc.fixtures.clone()
         custom_solids: doc.custom_solids.clone()
+        millworks: doc.millworks.clone()
         room_metas: doc.room_metas.clone()
         columns: doc.columns.clone()
         manual_dims: doc.manual_dims.clone()
@@ -871,6 +964,7 @@ pub fn PlanDoc.load_layer(mut doc: PlanDoc, layer: FloorLayer) {
     doc.openings = layer.openings.clone()
     doc.fixtures = layer.fixtures.clone()
     doc.custom_solids = layer.custom_solids.clone()
+    doc.millworks = layer.millworks.clone()
     doc.room_metas = layer.room_metas.clone()
     doc.columns = layer.columns.clone()
     doc.manual_dims = layer.manual_dims.clone()
@@ -914,6 +1008,7 @@ pub fn PlanDoc.doc_for_layer(doc: PlanDoc, layer: FloorLayer) -> PlanDoc {
         openings: layer.openings.clone()
         fixtures: layer.fixtures.clone()
         custom_solids: layer.custom_solids.clone()
+        millworks: layer.millworks.clone()
         room_metas: layer.room_metas.clone()
         columns: layer.columns.clone()
         manual_dims: layer.manual_dims.clone()
@@ -959,6 +1054,7 @@ pub fn PlanDoc.add_floor(mut doc: PlanDoc, name: str, copy_structure: bool) -> u
     doc.openings = []
     doc.fixtures = []
     doc.custom_solids = []
+    doc.millworks = []
     doc.room_metas = []
     doc.columns = []
     doc.manual_dims = []

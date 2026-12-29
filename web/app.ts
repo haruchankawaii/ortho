@@ -1,7 +1,8 @@
-import { OrthoEngine, PlanDoc, EvalSnapshot, PtMm, SnapResult, GeneratedVariantOut, CustomSolid, CustomSolidKind } from "./wasm_bridge"
+import { OrthoEngine, PlanDoc, EvalSnapshot, PtMm, SnapResult, GeneratedVariantOut, CustomSolid, CustomSolidKind, Millwork, MillworkKind, MillworkFinish } from "./wasm_bridge"
 import { OrthoViewer3D, FootprintOverlay3D, FlyTourWaypoint, InteractiveDoor3D } from "./viewer3d"
 import { CopilotPlanResult, formatCopilotDelta, simulateCopilotAutoFix, simulateCopilotPrompt } from "./copilot"
 import { ico, hydrateIcons, categoryIcon } from "./icons"
+import { packOrthoZip, unpackOrthoZip } from "./zip_bundle"
 import {
   AssetCatalogItem,
   AutoFurnishStyle,
@@ -2331,6 +2332,7 @@ function setViewMode(next: "2d" | "elev" | "iso" | "3d" | "split") {
     c3d.classList.add("hidden")
     document.getElementById("cad-canvas-3d-hud")?.classList.add("hidden")
     document.getElementById("walk-minimap-wrap")?.classList.add("hidden")
+    document.body.classList.remove("walk-minimap-open")
     c2d.classList.remove("hidden")
     $("v3d-mat-bar").classList.add("hidden")
     viewer3d?.stopLoop()
@@ -3823,6 +3825,7 @@ function renderWalkMinimap(info: { mode: "orbit" | "walk"; walkPos: [number, num
   if (!wrap || !cv) return
   const show = is3DVisible() && info.mode === "walk" && !presentMode3D
   wrap.classList.toggle("hidden", !show)
+  document.body.classList.toggle("walk-minimap-open", show)
   if (!show) return
 
   const flEl = document.getElementById("walk-mm-floor")
@@ -3832,6 +3835,12 @@ function renderWalkMinimap(info: { mode: "orbit" | "walk"; walkPos: [number, num
     const isOpen = viewer3d.areMostDoorsOpen()
     doorBtn.textContent = isOpen ? "Tutup Pintu" : "Buka Pintu"
     doorBtn.classList.toggle("active", isOpen)
+  }
+  const lightBtn = document.getElementById("btn-walk-lights")
+  if (lightBtn && viewer3d) {
+    const lit = viewer3d.interiorLightsOn === true || (viewer3d.interiorLightsOn === null && isoSunHour >= 17.5)
+    lightBtn.textContent = lit ? "Lampu ON" : "Lampu"
+    lightBtn.classList.toggle("active", lit)
   }
 
   const cw = 192, ch = 154
@@ -4525,6 +4534,11 @@ function renderToolOptions() {
             <button type="button" class="pop-opt ${v3?.lampKelvin === 4000 ? "active" : ""}" data-3d-kelvin="4000">4000K Netral</button>
             <button type="button" class="pop-opt ${v3?.lampKelvin === 6000 ? "active" : ""}" data-3d-kelvin="6000">6000K Putih</button>
           </div>
+          <div class="pop-btn-row" style="margin-top:4px" role="group" aria-label="Saklar lampu interior 3D">
+            <button type="button" class="pop-opt ${v3?.interiorLightsOn === null || !v3 ? "active" : ""}" data-3d-lights="auto">Lampu Auto</button>
+            <button type="button" class="pop-opt ${v3?.interiorLightsOn === true ? "active" : ""}" data-3d-lights="on">Lampu Nyala</button>
+            <button type="button" class="pop-opt ${v3?.interiorLightsOn === false ? "active" : ""}" data-3d-lights="off">Lampu Mati</button>
+          </div>
           <div class="pop-section-lbl mono" style="margin-top:10px">${ico("compass", 12)}<span>KOMPAS &amp; MUSIM MATAHARI</span></div>
           <div class="pop-btn-row">
             <button type="button" class="pop-opt ${isoNorthDeg === 0 ? "active" : ""}" data-3d-north="0">Utara 0°</button>
@@ -4576,13 +4590,28 @@ function renderToolOptions() {
             <button type="button" class="pop-opt ${doc.reno_view === "all" ? "active" : ""}" data-3d-reno="all">Semua Fase</button>
           </div>
           <button id="btn-3d-reno-existing" type="button" class="btn-outline full mono" style="margin-top:4px">Tandai Lantai Aktif = Eksisting</button>
+          <div class="pop-btn-row" style="margin-top:6px" role="group" aria-label="Preset potongan Section Box 3D">
+            <button type="button" class="pop-opt" data-3d-sec-preset="lt1" title="Potong horizontal setinggi +2.3m (Lantai 1)">Potong Lt.1</button>
+            <button type="button" class="pop-opt" data-3d-sec-preset="lt2" title="Potong horizontal setinggi +5.5m (Lantai 2)">Potong Lt.2</button>
+            <button type="button" class="pop-opt" data-3d-sec-preset="aa" title="Belah melintang tengah (Potongan A-A)">Belah A-A</button>
+            <button type="button" class="pop-opt" data-3d-sec-preset="bb" title="Belah memanjang tengah (Potongan B-B)">Belah B-B</button>
+          </div>
           <label class="pop-slider mono"><span>Potong Tinggi Z: <strong id="v3d-clipy-lbl">${(v3?.sectionClipY ?? 99) > 12 ? "Penuh" : `${(v3?.sectionClipY ?? 9).toFixed(1)}m`}</strong></span>
-            <input id="v3d-clipy" type="range" min="1.0" max="10.0" step="0.2" value="${Math.min(10, v3?.sectionClipY ?? 10)}" />
+            <input id="v3d-clipy" type="range" min="0.8" max="10.0" step="0.1" value="${Math.min(10, v3?.sectionClipY ?? 10)}" />
           </label>
-          <label class="pop-slider mono"><span>Potong Sisi X: <strong id="v3d-clipx-lbl">${(v3?.sectionClipX ?? 99) > 14 ? "Penuh" : `${(v3?.sectionClipX ?? 15).toFixed(1)}m`}</strong></span>
-            <input id="v3d-clipx" type="range" min="1.5" max="15.0" step="0.25" value="${Math.min(15, v3?.sectionClipX ?? 15)}" />
+          <label class="pop-slider mono"><span>Potong Sumbu X (Kanan): <strong id="v3d-clipx-lbl">${(v3?.sectionClipX ?? 99) > 14 ? "Penuh" : `${(v3?.sectionClipX ?? 15).toFixed(2)}m`}</strong></span>
+            <input id="v3d-clipx" type="range" min="0.5" max="15.0" step="0.2" value="${Math.min(15, v3?.sectionClipX ?? 15)}" />
           </label>
-          <button id="btn-3d-clip-reset" type="button" class="btn-outline full mono" style="margin-top:6px">Reset Section Box</button>
+          <label class="pop-slider mono"><span>Potong Kedalaman Y (Belakang): <strong id="v3d-clipz-lbl">${(v3?.sectionClipZ ?? 99) > 16 ? "Penuh" : `${(v3?.sectionClipZ ?? 17).toFixed(2)}m`}</strong></span>
+            <input id="v3d-clipz" type="range" min="0.5" max="17.0" step="0.2" value="${Math.min(17, v3?.sectionClipZ ?? 17)}" />
+          </label>
+          <label class="pop-slider mono"><span>Potong Depan Y (Min): <strong id="v3d-clipzmin-lbl">${(v3?.sectionClipMinZ ?? -99) < -10 ? "0.0m" : `${(v3?.sectionClipMinZ ?? 0).toFixed(2)}m`}</strong></span>
+            <input id="v3d-clipzmin" type="range" min="0" max="12.0" step="0.2" value="${Math.max(0, v3?.sectionClipMinZ ?? 0)}" />
+          </label>
+          <div class="pop-btn-row" style="margin-top:6px">
+            <button id="btn-3d-clip-sync" type="button" class="pop-opt btn-with-ico" title="Buka Tampak/Potongan 2D sesuai orientasi potongan 3D">${ico("sectionBox", 11)}<span>Buka Potongan 2D</span></button>
+            <button id="btn-3d-clip-reset" type="button" class="pop-opt">Reset Section Box</button>
+          </div>
           <div class="pop-section-lbl mono" style="margin-top:10px">${ico("bookmark", 12)}<span>BOOKMARK KAMERA (${(doc.camera_bookmarks || []).length}/6)</span></div>
           <div style="display:flex;gap:4px;margin-bottom:6px">
             <input id="v3d-bmk-name" type="text" placeholder="Nama sudut (mis. Fasad Sore)" style="flex:1;min-width:0;font-size:11px;padding:4px 6px" />
@@ -4937,30 +4966,87 @@ function renderToolOptions() {
         renderToolOptions()
       }
     }
+    document.querySelectorAll<HTMLButtonElement>("[data-3d-lights]").forEach(btn => {
+      btn.onclick = () => {
+        if (!viewer3d) return
+        const mode = btn.dataset["3dLights"]
+        viewer3d.interiorLightsOn = mode === "on" ? true : mode === "off" ? false : null
+        viewer3d.scheduleRender(false)
+        renderToolOptions()
+        setFeedback(`Lampu interior 3D: ${mode === "on" ? "Dinyalakan" : mode === "off" ? "Dimatikan" : "Otomatis mengikuti waktu"}.`)
+      }
+    })
+    document.querySelectorAll<HTMLButtonElement>("[data-3d-sec-preset]").forEach(btn => {
+      btn.onclick = () => {
+        if (!viewer3d) return
+        const preset = btn.dataset["3dSecPreset"]
+        const [bx0, bx1, _by0, _by1, bz0, bz1] = viewer3d.getHouseBounds()
+        const midX = (bx0 + bx1) * 0.5
+        const midD = (-bz0 + -bz1) * 0.5
+        viewer3d.resetSectionBox()
+        if (preset === "lt1") {
+          viewer3d.sectionClipY = 2.3
+          setFeedback("Section Box 3D: Potongan horizontal Lantai 1 (+2.3m).")
+        } else if (preset === "lt2") {
+          viewer3d.sectionClipY = 5.5
+          setFeedback("Section Box 3D: Potongan horizontal Lantai 2 (+5.5m).")
+        } else if (preset === "aa") {
+          viewer3d.sectionClipZ = Math.max(1.5, midD)
+          setFeedback(`Section Box 3D: Belah melintang A-A (Y=${midD.toFixed(1)}m).`)
+        } else if (preset === "bb") {
+          viewer3d.sectionClipX = Math.max(1.5, midX)
+          setFeedback(`Section Box 3D: Belah memanjang B-B (X=${midX.toFixed(1)}m).`)
+        }
+        viewer3d.invalidateShadows()
+        viewer3d.render()
+        renderToolOptions()
+      }
+    })
     $<HTMLInputElement>("v3d-clipy").oninput = e => {
       if (!viewer3d) return
       const v = Number((e.target as HTMLInputElement).value) || 10
       viewer3d.sectionClipY = v >= 9.9 ? 99.0 : v
       $("v3d-clipy-lbl").textContent = viewer3d.sectionClipY > 12 ? "Penuh" : `${v.toFixed(1)}m`
       viewer3d.invalidateShadows()
-      viewer3d.render()
+      viewer3d.scheduleRender(true)
     }
     $<HTMLInputElement>("v3d-clipx").oninput = e => {
       if (!viewer3d) return
       const v = Number((e.target as HTMLInputElement).value) || 15
       viewer3d.sectionClipX = v >= 14.9 ? 99.0 : v
-      $("v3d-clipx-lbl").textContent = viewer3d.sectionClipX > 14 ? "Penuh" : `${v.toFixed(1)}m`
+      $("v3d-clipx-lbl").textContent = viewer3d.sectionClipX > 14 ? "Penuh" : `${v.toFixed(2)}m`
       viewer3d.invalidateShadows()
-      viewer3d.render()
+      viewer3d.scheduleRender(true)
+    }
+    $<HTMLInputElement>("v3d-clipz").oninput = e => {
+      if (!viewer3d) return
+      const v = Number((e.target as HTMLInputElement).value) || 17
+      viewer3d.sectionClipZ = v >= 16.9 ? 99.0 : v
+      $("v3d-clipz-lbl").textContent = viewer3d.sectionClipZ > 16 ? "Penuh" : `${v.toFixed(2)}m`
+      viewer3d.invalidateShadows()
+      viewer3d.scheduleRender(true)
+    }
+    $<HTMLInputElement>("v3d-clipzmin").oninput = e => {
+      if (!viewer3d) return
+      const v = Number((e.target as HTMLInputElement).value) || 0
+      viewer3d.sectionClipMinZ = v <= 0.05 ? -99.0 : v
+      $("v3d-clipzmin-lbl").textContent = viewer3d.sectionClipMinZ < -10 ? "0.0m" : `${v.toFixed(2)}m`
+      viewer3d.invalidateShadows()
+      viewer3d.scheduleRender(true)
+    }
+    $("btn-3d-clip-sync").onclick = () => {
+      if (!viewer3d) return
+      const slicedX = viewer3d.sectionClipX < 50 || viewer3d.sectionClipMinX > -50
+      elevSubView = slicedX ? "section_b" : "section"
+      closeAllPopovers()
+      setViewMode("elev")
+      setFeedback(`Disinkronkan ke ${slicedX ? "Potongan B-B (Memanjang)" : "Potongan A-A (Melintang)"} sesuai Section Box 3D.`)
     }
     $("btn-3d-clip-reset").onclick = () => {
       if (!viewer3d) return
-      viewer3d.sectionClipY = 99.0
-      viewer3d.sectionClipX = 99.0
-      viewer3d.sectionClipZ = 99.0
-      viewer3d.invalidateShadows()
-      viewer3d.render()
+      viewer3d.resetSectionBox()
       renderToolOptions()
+      setFeedback("Section Box 3D direset ke ukuran penuh.")
     }
     $("btn-3d-snap-a").onclick = () => {
       if (!viewer3d) return
@@ -5618,15 +5704,17 @@ function syncEntityEditors() {
       $<HTMLInputElement>("room-edit-name").value = r.name
       $<HTMLSelectElement>("room-edit-sku").value = r.floor_sku
       $<HTMLInputElement>("room-edit-elev").value = String(Math.round((r.elevation_mm || 0) / 10))
+      const ceilSel = document.getElementById("room-edit-ceiling") as HTMLSelectElement | null
+      if (ceilSel) ceilSel.value = r.ceiling_style || ""
     }
   }
 }
 
-let activeAuditPane: "summary" | "pbg" | "climate" | "struct" | "mep" = "summary"
+let activeAuditPane: "summary" | "pbg" | "climate" | "lighting" | "struct" | "mep" = "summary"
 
-function setAuditPane(pane: "summary" | "pbg" | "climate" | "struct" | "mep") {
+function setAuditPane(pane: "summary" | "pbg" | "climate" | "lighting" | "struct" | "mep") {
   activeAuditPane = pane
-  const panes: ("summary" | "pbg" | "climate" | "struct" | "mep")[] = ["summary", "pbg", "climate", "struct", "mep"]
+  const panes: ("summary" | "pbg" | "climate" | "lighting" | "struct" | "mep")[] = ["summary", "pbg", "climate", "lighting", "struct", "mep"]
   for (const p of panes) {
     document.getElementById(`audit-pane-${p}`)?.classList.toggle("hidden", p !== pane)
   }
@@ -6045,6 +6133,44 @@ function updatePanels() {
     }
   }
 
+  // SNI 03-6575 Illuminance (Lux) & Per-Room Ceiling Audit Panel (#106)
+  if (snap.lighting) {
+    const lt = snap.lighting
+    const lEl = document.getElementById("lighting-panel")
+    if (lEl) {
+      const okAll = lt.fail_count === 0
+      lEl.innerHTML = `
+        <div class="pbg-badge mono ${okAll ? "ok" : "warn"}">${lt.standard} · RATA-RATA ${lt.avg_lux} LUX · ${lt.pass_count}/${lt.rooms.length} PASS</div>
+        ${lt.rooms.map(rm => {
+          const rf = snap.rooms.find(x => x.id === rm.room_id)
+          const ceils: [string, string][] = [["drop_cove", "Drop+LED"], ["coffered", "Coffered"], ["wood", "Kayu"], ["flat", "Rata"]]
+          return `
+            <div class="lux-card">
+              <div class="lux-head">
+                <span>${rm.room_name} (${(rm.area_m2_x100 / 100).toFixed(1)} m2)</span>
+                <span class="lux-pill mono ${rm.pass ? "ok" : "warn"}">${rm.estimated_lux}/${rm.target_lux} LUX</span>
+              </div>
+              <div class="climate-sub mono">${rm.light_points} titik lampu · ${rm.recommendation}</div>
+              ${rf ? `<div class="lux-ceil-row mono">${ceils.map(([cv, cl]) =>
+                `<button type="button" class="lux-ceil-btn ${rm.ceiling_style === cv ? "active" : ""}" data-lux-rm="${rm.room_id}" data-lux-ceil="${cv}">${cl}</button>`
+              ).join("")}</div>` : ""}
+            </div>
+          `
+        }).join("")}
+      `
+      lEl.querySelectorAll<HTMLButtonElement>("[data-lux-ceil]").forEach(btn => {
+        btn.onclick = () => {
+          const rid = Number(btn.dataset.luxRm)
+          const style = btn.dataset.luxCeil || "drop_cove"
+          const rf = snap.rooms.find(x => x.id === rid)
+          if (!rf) return
+          runCmd({ SetRoomCeiling: { anchor: rf.centroid, ceiling_style: style } })
+          if (is3DVisible()) ensureViewer3dSynced(true)
+        }
+      })
+    }
+  }
+
   // Structural Linter SNI Panel (Compact KPI + Issues)
   if (snap.structure) {
     const st = snap.structure
@@ -6231,6 +6357,9 @@ function updatePanels() {
   if (dvSel) dvSel.value = doc.driveway_style || "stone"
   const stSel = document.getElementById("prop-stair-style") as HTMLSelectElement | null
   if (stSel) stSel.value = doc.stair_style || "concrete"
+  const cnSel = document.getElementById("prop-canopy-style") as HTMLSelectElement | null
+  if (cnSel) cnSel.value = doc.canopy_style || "hollow_glass"
+  renderMillworksList()
   $<HTMLSelectElement>("zone-select").value = doc.zone
   $<HTMLSelectElement>("scale-select").value = String(doc.scale_denom)
 
@@ -6505,6 +6634,29 @@ function applyTheme(next: "light" | "dark") {
   }
   if (viewer3d) { viewer3d.darkMode = next === "dark"; if (is3DVisible()) viewer3d.render() }
   if (snap) renderCanvas()
+}
+
+let inspectorCollapsed = false
+
+function setInspectorCollapsed(collapsed: boolean, persist = true) {
+  inspectorCollapsed = collapsed
+  document.body.classList.toggle("inspector-collapsed", collapsed)
+  if (persist) {
+    try { localStorage.setItem("ortho_inspector_collapsed", collapsed ? "1" : "0") } catch {}
+  }
+  const btn = document.getElementById("btn-toggle-sidebar")
+  if (btn) {
+    const lbl = collapsed ? "Tampilkan Panel Kanan (Ctrl+B)" : "Sembunyikan Panel Kanan (Ctrl+B)"
+    btn.innerHTML = ico(collapsed ? "panelRightOpen" : "panelRight", 15)
+    btn.title = lbl
+    btn.setAttribute("aria-label", lbl)
+    btn.setAttribute("aria-pressed", String(collapsed))
+    btn.classList.toggle("active", collapsed)
+  }
+  requestAnimationFrame(() => {
+    if (snap) renderCanvas()
+    if (viewer3d && is3DVisible()) viewer3d.render()
+  })
 }
 
 function renderCanvas() {
@@ -7065,6 +7217,81 @@ function renderCanvas() {
         ctx.restore()
       }
     }
+  }
+
+  // Parametric Built-In Millwork 2D Architectural Symbols (#107)
+  if (showFurn && !blueprintViewMode && snap.millwork_symbols && snap.millwork_symbols.length > 0) {
+    for (const ms of snap.millwork_symbols) {
+      const mwDoc = (doc.millworks || []).find(x => x.id === ms.millwork_id)
+      ctx.save()
+      ctx.strokeStyle = pal.winBlue
+      ctx.lineWidth = 1.35
+      ctx.beginPath()
+      for (const seg of ms.segments) {
+        const a = worldToScreen({ x: seg.x0, y: seg.y0 })
+        const b = worldToScreen({ x: seg.x1, y: seg.y1 })
+        ctx.moveTo(a.x, a.y)
+        ctx.lineTo(b.x, b.y)
+      }
+      ctx.stroke()
+      if (mwDoc && zoom >= 0.03) {
+        const cPt = worldToScreen(mwDoc.pos)
+        const tag = mwDoc.kind === "KitchenSet" ? "KS" : mwDoc.kind === "Wardrobe" ? "WR" : "TV"
+        ctx.fillStyle = pal.winBlue
+        ctx.font = "700 8.5px IBM Plex Mono, Consolas, monospace"
+        ctx.textAlign = "center"
+        ctx.textBaseline = "middle"
+        ctx.fillText(`${tag} ${(mwDoc.length_mm / 1000).toFixed(1)}m`, cPt.x, cPt.y)
+      }
+      ctx.restore()
+    }
+  }
+
+  // Visual Diff 2D Overlay (Revision A vs Current B: Red Dashed = Removed, Green = Added) (#109)
+  if (activeDiffSnapshot) {
+    const keySeg = (ax: number, ay: number, bx: number, by: number) => {
+      const p1 = `${Math.round(ax / 20)},${Math.round(ay / 20)}`
+      const p2 = `${Math.round(bx / 20)},${Math.round(by / 20)}`
+      return p1 < p2 ? `${p1}|${p2}` : `${p2}|${p1}`
+    }
+    const wallSegs = (d: PlanDoc) => {
+      const vmap = new Map<number, PtMm>()
+      for (const v of d.vertices) vmap.set(v.id, v.pos)
+      const list: { key: string; a: PtMm; b: PtMm }[] = []
+      for (const w of d.walls) {
+        const a = vmap.get(w.a), b = vmap.get(w.b)
+        if (a && b) list.push({ key: keySeg(a.x, a.y, b.x, b.y), a, b })
+      }
+      return list
+    }
+    const oldSegs = wallSegs(activeDiffSnapshot.doc)
+    const curSegs = wallSegs(doc)
+    const oldSet = new Set(oldSegs.map(s => s.key))
+    const curSet = new Set(curSegs.map(s => s.key))
+    ctx.save()
+    // Removed walls from Snapshot A -> crisp Red dashed overlay
+    ctx.strokeStyle = "#DC2626"
+    ctx.lineWidth = 3.2
+    ctx.setLineDash([7, 4])
+    ctx.beginPath()
+    for (const s of oldSegs) {
+      if (curSet.has(s.key)) continue
+      const pa = worldToScreen(s.a), pb = worldToScreen(s.b)
+      ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y)
+    }
+    ctx.stroke()
+    // Newly added walls in Current B -> crisp Emerald green highlight
+    ctx.strokeStyle = "#16A34A"
+    ctx.lineWidth = 3.4
+    ctx.setLineDash([])
+    ctx.beginPath()
+    for (const s of curSegs) {
+      if (oldSet.has(s.key)) continue
+      const pa = worldToScreen(s.a), pb = worldToScreen(s.b)
+      ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y)
+    }
+    ctx.stroke()
+    ctx.restore()
   }
 
   // 4. Walls + 45-degree Architectural Cut-Wall Hatching
@@ -9654,6 +9881,35 @@ function openContextMenu2D(clientX: number, clientY: number, wpt: PtMm) {
     html += item("w-win", "window", "Pasang Jendela Kaca (120 cm)", () => placeOnWall(1200, 1200, { Window: { sill_mm: 900 } }), "J")
     html += item("w-bifold", "door", "Pasang Pintu Lipat Taman (240 cm)", () => placeOnWall(2400, 2150, "DoorBifold"))
     html += item("w-pivot", "door", "Pasang Pintu Pivot Utama (150 cm)", () => placeOnWall(1500, 2200, { DoorPivot: { swing_out: false } }))
+    const placeMillworkOnWall = (kind: MillworkKind, depthMm: number, heightMm: number, lbl: string) => {
+      if (!va || !vb) return
+      const dx = vb.pos.x - va.pos.x, dy = vb.pos.y - va.pos.y
+      const len = Math.max(800, Math.min(8000, Math.round((wLen - 180) / 50) * 50))
+      const ux = dx / (wLen || 1), uy = dy / (wLen || 1)
+      const nx = -uy, ny = ux
+      // Offset inward toward the room side of the click point
+      const mx = (va.pos.x + vb.pos.x) * 0.5, my = (va.pos.y + vb.pos.y) * 0.5
+      const side = ((wpt.x - mx) * nx + (wpt.y - my) * ny) >= 0 ? 1 : -1
+      const shift = w.thickness_mm * 0.5 + depthMm * 0.5 + 10
+      const rotDeg = Math.round((Math.atan2(dy, dx) * 180) / Math.PI)
+      runCmd({
+        PlaceMillwork: {
+          pos: { x: Math.round(mx + nx * side * shift), y: Math.round(my + ny * side * shift) },
+          length_mm: len,
+          depth_mm: depthMm,
+          height_mm: heightMm,
+          rot_deg: side > 0 ? rotDeg : (rotDeg + 180) % 360,
+          kind,
+          finish: "HplOak",
+          has_upper: kind === "KitchenSet",
+          label: `${lbl} ${(len / 1000).toFixed(1)}m`,
+        },
+      })
+    }
+    html += `<div class="ctx-div"></div>`
+    html += item("w-mw-kit", "millwork", `Pasang Kitchen Set di Dinding (${(Math.max(800, wLen - 180) / 1000).toFixed(1)}m)`, () => placeMillworkOnWall("KitchenSet", 600, 2400, "Kitchen Set"))
+    html += item("w-mw-ward", "millwork", `Pasang Wardrobe Plafon Penuh (${(Math.max(800, wLen - 180) / 1000).toFixed(1)}m)`, () => placeMillworkOnWall("Wardrobe", 600, 2800, "Wardrobe Built-In"))
+    html += item("w-mw-tv", "millwork", `Pasang Backdrop TV Fluted (${(Math.max(800, wLen - 180) / 1000).toFixed(1)}m)`, () => placeMillworkOnWall("TvBackdrop", 420, 2600, "Backdrop TV"))
     html += `<div class="ctx-div"></div>`
     html += item("w-offs", "offset", "Offset Dinding Sejajar", () => {
       setTool("offset")
@@ -9675,6 +9931,18 @@ function openContextMenu2D(clientX: number, clientY: number, wpt: PtMm) {
     html += item("rm-edit", "info", "Edit Nama & Material Lantai", () => selectEntity("room", hitRoom.id, true))
     html += item("rm-furn", "interior", "Isi Ruang Otomatis (Auto-Furnish 1:1)", () => runAutoFurnishForRoom(hitRoom))
     html += item("rm-3d", "view3d", "Fokus Kamera 3D ke Ruang Ini", () => focus3DCameraOnRoom(hitRoom))
+    const curCeil = hitRoom.ceiling_style || doc.ceiling_style || "drop_cove"
+    actions.set("rm-ceil-drop", () => { runCmd({ SetRoomCeiling: { anchor: hitRoom.centroid, ceiling_style: "drop_cove" } }); if (is3DVisible()) ensureViewer3dSynced(true) })
+    actions.set("rm-ceil-cof", () => { runCmd({ SetRoomCeiling: { anchor: hitRoom.centroid, ceiling_style: "coffered" } }); if (is3DVisible()) ensureViewer3dSynced(true) })
+    actions.set("rm-ceil-wood", () => { runCmd({ SetRoomCeiling: { anchor: hitRoom.centroid, ceiling_style: "wood" } }); if (is3DVisible()) ensureViewer3dSynced(true) })
+    actions.set("rm-ceil-flat", () => { runCmd({ SetRoomCeiling: { anchor: hitRoom.centroid, ceiling_style: "flat" } }); if (is3DVisible()) ensureViewer3dSynced(true) })
+    html += `<div class="ctx-div"></div><div class="ctx-pill-row mono" aria-label="Desain plafon ruang">
+      <button type="button" class="ctx-pill ${curCeil === "drop_cove" ? "active" : ""}" data-ctx-id="rm-ceil-drop">Drop+LED</button>
+      <button type="button" class="ctx-pill ${curCeil === "coffered" ? "active" : ""}" data-ctx-id="rm-ceil-cof">Coffered</button>
+      <button type="button" class="ctx-pill ${curCeil === "wood" ? "active" : ""}" data-ctx-id="rm-ceil-wood">Kayu</button>
+      <button type="button" class="ctx-pill ${curCeil === "flat" ? "active" : ""}" data-ctx-id="rm-ceil-flat">Rata</button>
+    </div>`
+    html += `<div class="ctx-div"></div>`
     html += item("rm-pin", "pin", "Tambah Pin Review di Titik Ini", () => {
       pendingPinPos = { ...wpt }
       $("pin-pop-coords").textContent = `PIN REVIEW #${reviewPins.length + 1} · X:${(wpt.x / 10).toFixed(0)} Y:${(wpt.y / 10).toFixed(0)} cm`
@@ -10910,6 +11178,7 @@ function bindEvents() {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") { e.preventDefault(); doUndo(); return }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); doRedo(); return }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); void saveProjectToDisk(e.shiftKey); return }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") { e.preventDefault(); setInspectorCollapsed(!inspectorCollapsed); return }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
       e.preventDefault()
       $("copilot-modal").classList.remove("hidden")
@@ -10944,6 +11213,10 @@ function bindEvents() {
       }
       if (!$("gallery-modal").classList.contains("hidden")) {
         $("gallery-modal").classList.add("hidden")
+        return
+      }
+      if (!document.getElementById("snapshots-modal")?.classList.contains("hidden")) {
+        document.getElementById("snapshots-modal")?.classList.add("hidden")
         return
       }
       if (brush3DMode) {
@@ -11246,6 +11519,16 @@ function bindEvents() {
       setFeedback(`Kamera Walk dipindahkan ke (${(wxMm / 1000).toFixed(2)}m, ${(wyMm / 1000).toFixed(2)}m).`)
     }
   }
+  const btnWalkLights = document.getElementById("btn-walk-lights")
+  if (btnWalkLights) {
+    btnWalkLights.onclick = () => {
+      if (!viewer3d) return
+      const curLit = viewer3d.interiorLightsOn === true || (viewer3d.interiorLightsOn === null && isoSunHour >= 17.5)
+      viewer3d.interiorLightsOn = !curLit
+      viewer3d.scheduleRender(false)
+      setFeedback(`Lampu ruangan 3D ${!curLit ? "dinyalakan" : "dimatikan"}.`)
+    }
+  }
   const btnWalkDoors = document.getElementById("btn-walk-doors")
   if (btnWalkDoors) {
     btnWalkDoors.onclick = () => {
@@ -11343,6 +11626,10 @@ function bindEvents() {
   }
 
   $("btn-theme").onclick = () => applyTheme(themeMode === "dark" ? "light" : "dark")
+  const btnToggleSb = document.getElementById("btn-toggle-sidebar")
+  if (btnToggleSb) btnToggleSb.onclick = () => setInspectorCollapsed(!inspectorCollapsed)
+  const btnRestoreSb = document.getElementById("btn-restore-sidebar")
+  if (btnRestoreSb) btnRestoreSb.onclick = () => setInspectorCollapsed(false)
   $("btn-undo").onclick = doUndo
   $("btn-redo").onclick = doRedo
   $("btn-fit").onclick = fitToView
@@ -11399,16 +11686,68 @@ function bindEvents() {
   $("rab-view-shop").onclick = () => switchRabSubtab("shop")
   $("rab-view-fin").onclick = () => switchRabSubtab("fin")
 
-  // Tab Aset sub-tabs: Katalog 40 Aset vs Buat Custom 3D (#076)
-  const switchAssetsSubtab = (which: "catalog" | "custom") => {
+  // Tab Aset sub-tabs: 50 Aset vs Built-in Millwork (m') vs Custom 3D (#076, #107)
+  const switchAssetsSubtab = (which: "catalog" | "millwork" | "custom") => {
     $("assets-view-catalog").classList.toggle("active", which === "catalog")
+    document.getElementById("assets-view-millwork")?.classList.toggle("active", which === "millwork")
     $("assets-view-custom").classList.toggle("active", which === "custom")
     $("assets-pane-catalog").classList.toggle("hidden", which !== "catalog")
+    document.getElementById("assets-pane-millwork")?.classList.toggle("hidden", which !== "millwork")
     $("assets-pane-custom").classList.toggle("hidden", which !== "custom")
     if (which === "custom") renderCustomSolidsList()
+    if (which === "millwork") renderMillworksList()
   }
   $("assets-view-catalog").onclick = () => switchAssetsSubtab("catalog")
+  const mwTabBtn = document.getElementById("assets-view-millwork")
+  if (mwTabBtn) mwTabBtn.onclick = () => switchAssetsSubtab("millwork")
   $("assets-view-custom").onclick = () => switchAssetsSubtab("custom")
+
+  const updateMillworkPreview = () => {
+    const kind = ($<HTMLSelectElement>("mw-kind")?.value || "KitchenSet") as MillworkKind
+    const finish = ($<HTMLSelectElement>("mw-finish")?.value || "HplOak") as MillworkFinish
+    const lenCm = Math.max(80, Math.min(800, Number($<HTMLInputElement>("mw-len")?.value) || 260))
+    const hasUpper = Boolean((document.getElementById("mw-upper") as HTMLInputElement | null)?.checked)
+    const baseRate = kind === "KitchenSet" ? 3_850_000 : kind === "Wardrobe" ? 2_950_000 : 2_450_000
+    const finMul = (finish === "DucoWhite" || finish === "HplWalnut") ? 1.18 : 1.0
+    const upMul = (kind === "KitchenSet" && hasUpper) ? 1.35 : 1.0
+    const est = Math.round((lenCm / 100) * baseRate * finMul * upMul)
+    const el = document.getElementById("mw-est-preview")
+    if (el) el.textContent = `Estimasi: ${(lenCm / 100).toFixed(2)} m' ≈ Rp ${est.toLocaleString("id-ID")}`
+  }
+  for (const id of ["mw-kind", "mw-finish", "mw-len", "mw-upper"]) {
+    document.getElementById(id)?.addEventListener("change", updateMillworkPreview)
+    document.getElementById(id)?.addEventListener("input", updateMillworkPreview)
+  }
+  updateMillworkPreview()
+  const btnMwPlace = document.getElementById("btn-mw-place")
+  if (btnMwPlace) {
+    btnMwPlace.onclick = () => {
+      const kind = ($<HTMLSelectElement>("mw-kind")?.value || "KitchenSet") as MillworkKind
+      const finish = ($<HTMLSelectElement>("mw-finish")?.value || "HplOak") as MillworkFinish
+      const lenMm = Math.max(800, Math.min(8000, Math.round((Number($<HTMLInputElement>("mw-len")?.value) || 260) * 10)))
+      const depMm = Math.max(300, Math.min(900, Math.round((Number($<HTMLInputElement>("mw-dep")?.value) || 60) * 10)))
+      const hMm = Math.max(600, Math.min(3200, Math.round((Number($<HTMLInputElement>("mw-h")?.value) || 240) * 10)))
+      const rotDeg = Number($<HTMLSelectElement>("mw-rot")?.value) || 0
+      const hasUpper = Boolean((document.getElementById("mw-upper") as HTMLInputElement | null)?.checked)
+      const label = $<HTMLInputElement>("mw-label")?.value.trim() || `${kind} ${(lenMm / 1000).toFixed(1)}m`
+      const anchor = snap.rooms.length > 0 ? snap.rooms[0].centroid : { x: Math.round(doc.lot_width_mm * 0.5), y: Math.round(doc.lot_depth_mm * 0.5) }
+      runCmd({
+        PlaceMillwork: {
+          pos: anchor,
+          length_mm: lenMm,
+          depth_mm: depMm,
+          height_mm: hMm,
+          rot_deg: rotDeg,
+          kind,
+          finish,
+          has_upper: hasUpper,
+          label,
+        },
+      })
+      renderMillworksList()
+      if (is3DVisible()) ensureViewer3dSynced(true)
+    }
+  }
   document.querySelectorAll<HTMLButtonElement>(".cs-tpl-btn").forEach(btn => {
     btn.onclick = () => {
       const tpl = CUSTOM_SOLID_TEMPLATES[btn.dataset.csTpl || "canopy"]
@@ -12021,31 +12360,74 @@ function bindEvents() {
   }
 
   $("btn-save-json").onclick = () => { void saveProjectToDisk(false) }
+  document.getElementById("btn-export-zip")?.addEventListener("click", () => {
+    closeAllPopovers()
+    void exportPortableOrthoZip()
+  })
+  document.getElementById("btn-open-snapshots")?.addEventListener("click", () => {
+    closeAllPopovers()
+    openSnapshotsModal()
+  })
+  document.getElementById("btn-snap-close")?.addEventListener("click", () => document.getElementById("snapshots-modal")?.classList.add("hidden"))
+  document.getElementById("snapshots-modal")?.addEventListener("click", e => {
+    if (e.target === document.getElementById("snapshots-modal")) document.getElementById("snapshots-modal")?.classList.add("hidden")
+  })
+  document.getElementById("btn-snap-save")?.addEventListener("click", () => saveRevisionSnapshot())
+  document.getElementById("btn-snap-export-zip")?.addEventListener("click", () => { void exportPortableOrthoZip() })
+  document.getElementById("btn-snap-clear-diff")?.addEventListener("click", () => setVisualDiffSnapshot(null))
+  document.getElementById("btn-diff-close")?.addEventListener("click", () => setVisualDiffSnapshot(null))
   $("btn-load-json").onclick = () => { void openProjectFromDisk() }
   $<HTMLInputElement>("file-open-input").onchange = async e => {
     const file = (e.target as HTMLInputElement).files?.[0]
     if (!file) return
     try {
-      const txt = await file.text()
       const lowName = file.name.toLowerCase()
-      if (lowName.endsWith(".dxf")) {
-        const imported = normalizeDoc(engine.importDxf(txt))
+      if (lowName.endsWith(".zip")) {
+        const bytes = new Uint8Array(await file.arrayBuffer())
+        const files = unpackOrthoZip(bytes)
+        const dec = new TextDecoder("utf-8")
+        const projBytes = files.get("project.ortho.json")
+        if (!projBytes) throw new Error("project.ortho.json tidak ditemukan dalam bundel ZIP.")
+        const parsed = normalizeDoc(JSON.parse(dec.decode(projBytes)) as PlanDoc)
+        const snapBytes = files.get("snapshots.json")
+        if (snapBytes) {
+          try {
+            const loadedSnaps = JSON.parse(dec.decode(snapBytes)) as RevisionSnapshot[]
+            saveRevisionSnapshotsList(loadedSnaps)
+          } catch {}
+        }
+        let restoredGlbs = 0
+        for (const [fname, data] of files.entries()) {
+          if (fname.startsWith("models/") && fname.endsWith(".glb")) {
+            const aid = fname.slice("models/".length, -".glb".length)
+            viewer3d?.registerAssetGlb(aid, data)
+            restoredGlbs += 1
+          }
+        }
         clearSelection()
-        commitDoc(imported, `Impor DXF '${file.name}' berhasil (${imported.walls.length} dinding).`)
-        fitToView()
-      } else if (lowName.endsWith(".ifc")) {
-        const imported = normalizeDoc(engine.importIfc(txt))
-        clearSelection()
-        commitDoc(imported, `Impor Open-BIM IFC4 '${file.name}' berhasil (${imported.walls.length} dinding, ${imported.columns.length} kolom).`)
+        commitDoc(parsed, `Bundel '${file.name}' dibuka (${parsed.walls.length} dinding${restoredGlbs > 0 ? `, ${restoredGlbs} aset GLB` : ""}).`)
         fitToView()
       } else {
-        const parsed = normalizeDoc(JSON.parse(txt) as PlanDoc)
-        clearSelection()
-        commitDoc(parsed, `Membuka ${file.name}`)
-        fitToView()
+        const txt = await file.text()
+        if (lowName.endsWith(".dxf")) {
+          const imported = normalizeDoc(engine.importDxf(txt))
+          clearSelection()
+          commitDoc(imported, `Impor DXF '${file.name}' berhasil (${imported.walls.length} dinding).`)
+          fitToView()
+        } else if (lowName.endsWith(".ifc")) {
+          const imported = normalizeDoc(engine.importIfc(txt))
+          clearSelection()
+          commitDoc(imported, `Impor Open-BIM IFC4 '${file.name}' berhasil (${imported.walls.length} dinding, ${imported.columns.length} kolom).`)
+          fitToView()
+        } else {
+          const parsed = normalizeDoc(JSON.parse(txt) as PlanDoc)
+          clearSelection()
+          commitDoc(parsed, `Membuka ${file.name}`)
+          fitToView()
+        }
       }
     } catch {
-      setFeedback("File .ortho.json / .dxf / .ifc tidak valid.", true)
+      setFeedback("File .ortho.json / .ortho.zip / .dxf / .ifc tidak valid.", true)
     }
     ;(e.target as HTMLInputElement).value = ""
   }
@@ -12139,9 +12521,36 @@ function bindEvents() {
   const pfn = document.getElementById("prop-fence-style")
   const pdv = document.getElementById("prop-driveway-style")
   const pst = document.getElementById("prop-stair-style") as HTMLSelectElement | null
+  const pcn = document.getElementById("prop-canopy-style") as HTMLSelectElement | null
   if (pfn) pfn.onchange = applyPropExteriorStyle
   if (pdv) pdv.onchange = applyPropExteriorStyle
   if (pst) pst.onchange = () => runCmd({ SetStairStyle: { style: pst.value || "concrete" } })
+  if (pcn) pcn.onchange = () => { runCmd({ SetCanopyStyle: { style: pcn.value || "hollow_glass" } }); if (is3DVisible()) ensureViewer3dSynced(true) }
+
+  // Site & Outdoor Living Pro 1-Click Quick-Place Buttons (#108)
+  document.getElementById("btn-site-add-pool")?.addEventListener("click", () => {
+    const px = Math.round(doc.lot_width_mm * 0.5)
+    const py = Math.max(1500, doc.lot_depth_mm - 1400)
+    const pw = Math.min(4800, Math.max(2400, doc.lot_width_mm - 1400))
+    runCmd({ PlaceFixture: { pos: { x: px, y: py }, width_mm: pw, depth_mm: 2200, rot_deg: 0, label: "Kolam Renang", kind: "SwimmingPool" } })
+    if (is3DVisible()) ensureViewer3dSynced(true)
+  })
+  document.getElementById("btn-site-add-canopy")?.addEventListener("click", () => {
+    const px = Math.round(doc.lot_width_mm * 0.72)
+    const py = 2200
+    runCmd({ PlaceFixture: { pos: { x: px, y: py }, width_mm: 3000, depth_mm: 4600, rot_deg: 0, label: "Kanopi Carport", kind: "CanopyCarport" } })
+    if (is3DVisible()) ensureViewer3dSynced(true)
+  })
+  document.getElementById("btn-site-add-gate")?.addEventListener("click", () => {
+    const px = Math.round(doc.lot_width_mm * 0.72)
+    runCmd({ PlaceFixture: { pos: { x: px, y: 120 }, width_mm: 3000, depth_mm: 160, rot_deg: 0, label: "Gerbang Geser Depan", kind: "SlidingGate" } })
+    if (is3DVisible()) ensureViewer3dSynced(true)
+  })
+  document.getElementById("btn-site-add-stepping")?.addEventListener("click", () => {
+    const px = Math.round(doc.lot_width_mm * 0.25)
+    runCmd({ PlaceFixture: { pos: { x: px, y: 1600 }, width_mm: 900, depth_mm: 2800, rot_deg: 0, label: "Jalan Setapak Batu", kind: "SteppingPath" } })
+    if (is3DVisible()) ensureViewer3dSynced(true)
+  })
 
   const opArchCb = document.getElementById("op-edit-arch-top") as HTMLInputElement | null
   if (opArchCb) {
@@ -12333,6 +12742,7 @@ function bindEvents() {
     if (!r) return
     const elevCm = Math.round(Number($<HTMLInputElement>("room-edit-elev").value) || 0)
     const elevMm = elevCm * 10
+    const ceilVal = (document.getElementById("room-edit-ceiling") as HTMLSelectElement | null)?.value ?? ""
     runCmd({
       SetRoomMeta: {
         anchor: r.centroid,
@@ -12347,6 +12757,15 @@ function bindEvents() {
           elevation_mm: elevMm,
         },
       })
+    }
+    if (ceilVal !== (r.ceiling_style || "")) {
+      runCmd({
+        SetRoomCeiling: {
+          anchor: r.centroid,
+          ceiling_style: ceilVal,
+        },
+      })
+      if (is3DVisible()) ensureViewer3dSynced(true)
     }
   }
 
@@ -12789,6 +13208,185 @@ function renderFieldTracker() {
   })
 }
 
+function renderMillworksList() {
+  const listEl = document.getElementById("mw-installed-list")
+  const cntEl = document.getElementById("mw-count")
+  const items = doc.millworks || []
+  if (cntEl) cntEl.textContent = String(items.length)
+  if (!listEl) return
+  if (items.length === 0) {
+    listEl.innerHTML = `<div class="asset-hint">Belum ada Millwork built-in di lantai aktif.</div>`
+    return
+  }
+  listEl.innerHTML = items.map(mw => `
+    <div class="ledger-item">
+      <div>
+        <div style="font-weight:700">${mw.label}</div>
+        <div class="mono" style="font-size:10px;color:var(--ink-soft)">${mw.kind} · ${(mw.length_mm / 1000).toFixed(2)}m x ${Math.round(mw.depth_mm / 10)}cm · ${mw.finish}${mw.has_upper ? " + Atas" : ""}</div>
+      </div>
+      <button type="button" class="btn-outline mono" data-mw-del="${mw.id}" style="padding:3px 7px;font-size:10px">Hapus</button>
+    </div>
+  `).join("")
+  listEl.querySelectorAll<HTMLButtonElement>("[data-mw-del]").forEach(btn => {
+    btn.onclick = () => {
+      const id = Number(btn.dataset.mwDel)
+      runCmd({ DeleteMillwork: { millwork_id: id } })
+      renderMillworksList()
+      if (is3DVisible()) ensureViewer3dSynced(true)
+    }
+  })
+}
+
+interface RevisionSnapshot {
+  id: string
+  name: string
+  savedAt: string
+  floorM2: number
+  rabIdr: number
+  lintErrors: number
+  wallCount: number
+  doc: PlanDoc
+}
+
+const SNAP_STORAGE_KEY = "ortho_diff_snapshots_v1"
+let activeDiffSnapshot: RevisionSnapshot | null = null
+
+function loadRevisionSnapshotsList(): RevisionSnapshot[] {
+  try {
+    const raw = localStorage.getItem(SNAP_STORAGE_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? (parsed as RevisionSnapshot[]).filter(x => x && typeof x === "object" && x.doc) : []
+  } catch {
+    return []
+  }
+}
+
+function saveRevisionSnapshotsList(list: RevisionSnapshot[]) {
+  try {
+    localStorage.setItem(SNAP_STORAGE_KEY, JSON.stringify(list.slice(0, 20)))
+  } catch {}
+}
+
+function setVisualDiffSnapshot(s: RevisionSnapshot | null) {
+  activeDiffSnapshot = s
+  const banner = document.getElementById("diff-banner-2d")
+  const txt = document.getElementById("diff-banner-text")
+  if (banner) banner.classList.toggle("hidden", !s)
+  if (s && txt) {
+    const dRab = snap.rab.total_idr - s.rabIdr
+    const sign = dRab >= 0 ? "+" : "-"
+    txt.textContent = `DIFF 2D vs '${s.name}': Merah=Dihapus · Hijau=Baru · RAB ${sign}Rp ${Math.abs(dRab).toLocaleString("id-ID")}`
+  }
+  if (s && viewMode !== "2d" && viewMode !== "split") setViewMode("2d")
+  renderCanvas()
+}
+
+function saveRevisionSnapshot() {
+  const inp = document.getElementById("snap-name-input") as HTMLInputElement | null
+  const list = loadRevisionSnapshotsList()
+  const name = inp?.value.trim() || `Rev ${list.length + 1} - ${doc.title}`
+  const item: RevisionSnapshot = {
+    id: `rev_${Date.now()}`,
+    name,
+    savedAt: new Date().toLocaleString("id-ID", { dateStyle: "short", timeStyle: "short" }),
+    floorM2: Number((snap.rab.total_floor_m2_x100 / 100).toFixed(2)),
+    rabIdr: snap.rab.total_idr,
+    lintErrors: snap.lint.error_count,
+    wallCount: doc.walls.length,
+    doc: JSON.parse(JSON.stringify(doc)) as PlanDoc,
+  }
+  list.unshift(item)
+  saveRevisionSnapshotsList(list)
+  if (inp) inp.value = ""
+  renderSnapshotsModalList()
+  setFeedback(`Revisi '${name}' disimpan (Rp ${item.rabIdr.toLocaleString("id-ID")}).`)
+}
+
+function renderSnapshotsModalList() {
+  const list = loadRevisionSnapshotsList()
+  const el = document.getElementById("snap-list")
+  const info = document.getElementById("snap-foot-info")
+  if (info) info.textContent = `${list.length} revisi tersimpan untuk proyek ini`
+  if (!el) return
+  if (list.length === 0) {
+    el.innerHTML = `<div class="asset-hint" style="padding:12px 0">Belum ada snapshot revisi. Simpan revisi saat ini untuk membandingkan Visual Diff 2D &amp; selisih RAB.</div>`
+    return
+  }
+  el.innerHTML = list.map(s => {
+    const sRab = Number(s.rabIdr ?? 0)
+    const sM2 = Number(s.floorM2 ?? 0)
+    const sErr = Number(s.lintErrors ?? 0)
+    const sWalls = Number(s.wallCount ?? (s.doc?.walls?.length || 0))
+    const dRab = snap.rab.total_idr - sRab
+    const dSign = dRab >= 0 ? "+" : "-"
+    const dWall = doc.walls.length - sWalls
+    const isDiff = activeDiffSnapshot?.id === s.id
+    return `
+      <div class="snap-card">
+        <div class="snap-card-head">
+          <strong>${s.name || "Revisi"}</strong>
+          <span class="mono" style="font-size:10px;color:var(--ink-soft)">${s.savedAt || ""}</span>
+        </div>
+        <div class="snap-delta mono">
+          ${sM2.toFixed(2)} m2 · Rp ${sRab.toLocaleString("id-ID")} · ${sErr} ERR
+          <br />Selisih Sekarang: <strong>${dSign}Rp ${Math.abs(dRab).toLocaleString("id-ID")}</strong> · Dinding ${dWall >= 0 ? "+" : ""}${dWall}
+        </div>
+        <div class="snap-actions">
+          <button type="button" class="${isDiff ? "btn-vermilion" : "btn-ink"} mono" data-snap-diff="${s.id}" style="padding:4px 8px;font-size:10.5px">${isDiff ? "Matikan Diff" : "Visual Diff 2D"}</button>
+          <button type="button" class="btn-outline mono" data-snap-restore="${s.id}" style="padding:4px 8px;font-size:10.5px">Pulihkan</button>
+          <button type="button" class="btn-outline mono" data-snap-del="${s.id}" style="padding:4px 8px;font-size:10.5px">Hapus</button>
+        </div>
+      </div>
+    `
+  }).join("")
+
+  el.querySelectorAll<HTMLButtonElement>("[data-snap-diff]").forEach(btn => {
+    btn.onclick = () => {
+      const s = list.find(x => x.id === btn.dataset.snapDiff)
+      if (!s) return
+      setVisualDiffSnapshot(activeDiffSnapshot?.id === s.id ? null : s)
+      document.getElementById("snapshots-modal")?.classList.add("hidden")
+    }
+  })
+  el.querySelectorAll<HTMLButtonElement>("[data-snap-restore]").forEach(btn => {
+    btn.onclick = () => {
+      const s = list.find(x => x.id === btn.dataset.snapRestore)
+      if (!s) return
+      setVisualDiffSnapshot(null)
+      clearSelection()
+      commitDoc(normalizeDoc(JSON.parse(JSON.stringify(s.doc)) as PlanDoc), `Revisi '${s.name}' dipulihkan.`)
+      document.getElementById("snapshots-modal")?.classList.add("hidden")
+      fitToView()
+    }
+  })
+  el.querySelectorAll<HTMLButtonElement>("[data-snap-del]").forEach(btn => {
+    btn.onclick = () => {
+      const id = btn.dataset.snapDel
+      const next = list.filter(x => x.id !== id)
+      saveRevisionSnapshotsList(next)
+      if (activeDiffSnapshot?.id === id) setVisualDiffSnapshot(null)
+      renderSnapshotsModalList()
+    }
+  })
+}
+
+function openSnapshotsModal() {
+  renderSnapshotsModalList()
+  document.getElementById("snapshots-modal")?.classList.remove("hidden")
+}
+
+async function exportPortableOrthoZip() {
+  const enc = new TextEncoder()
+  const entries: { name: string; data: Uint8Array }[] = [
+    { name: "project.ortho.json", data: enc.encode(JSON.stringify(doc, null, 2)) },
+    { name: "snapshots.json", data: enc.encode(JSON.stringify(loadRevisionSnapshotsList(), null, 2)) },
+  ]
+  const zipBytes = packOrthoZip(entries)
+  const slug = (doc.title || "ortho-proyek").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "ortho-proyek"
+  downloadBlob(zipBytes, `${slug}.ortho.zip`, "application/zip")
+  setFeedback(`Bundel portabel '${slug}.ortho.zip' siap diunduh (${(zipBytes.length / 1024).toFixed(1)} KB).`)
+}
+
 function switchTab(name: string) {
   document.querySelectorAll<HTMLButtonElement>(".tab-btn").forEach(b => {
     const active = b.dataset.tab === name
@@ -12829,6 +13427,9 @@ async function boot() {
     try {
       const savedTheme = localStorage.getItem("ortho_theme_v1")
       if (savedTheme === "dark" || savedTheme === "light") applyTheme(savedTheme)
+    } catch {}
+    try {
+      if (localStorage.getItem("ortho_inspector_collapsed") === "1") setInspectorCollapsed(true, false)
     } catch {}
     try {
       const savedBase = localStorage.getItem("ortho_rab_baseline_v1")

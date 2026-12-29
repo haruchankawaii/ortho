@@ -704,6 +704,41 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 
 ---
 
+## Roadmap Fase 31 (Lighting Fix, Collapsible Sidebar, Live Section Box Pro, Ceilings & Lux SNI, Millwork `m'`, Site Pro & `.ortho.zip`)
+
+### #105 - Milestone 31.0 & 31.1: Perbaikan Overexposure 3D, Collapsible Sidebar Kanan & Live 3D Section Box 6-Sisi
+- **Status:** Done
+- **Area:** `web/viewer3d.ts`, `web/app.ts`, `web/index.html`, `web/styles.css`, `web/icons.ts`
+- **Target:**
+  - [x] **Perbaikan Pencahayaan 3D Idle vs Bergerak:** Kalibrasi ulang ambang bloom `POST_FS` (`0.87..0.955`) + *soft highlight shoulder* dan kurva redaman *point-light* interior `PBR_FS` sehingga transisi bergerak ke diam bebas *white blowout* serta bebas tabrakan antara `#v3d-mat-bar` dan `#walk-minimap-wrap` (`body.walk-minimap-open`).
+  - [x] **Minimize / Sembunyikan Sidebar Kanan (`Ctrl+B`):** Tombol utilitas `#btn-toggle-sidebar` di topbar + handle tepi kanan `#btn-restore-sidebar` (tersimpan di `localStorage`) yang memperluas kanvas ke layar penuh (`1376px` pada `1440px`) tanpa klipping.
+  - [x] **Live 3D Section Box 6-Sisi (`uClipBox` + `uClipMin`):** Bidang potong bidireksional X/Y/Z dengan sorotan tepi potongan merah arsitektural, preset 1-klik (`Potong Lt.1`, `Potong Lt.2`, `Belah A-A`, `Belah B-B`, `Reset`), dan sinkronisasi 1-klik ke `Potongan A-A / B-B` (`BP-03`).
+
+### #106 - Milestone 31.2: Plafon Bertingkat Per Ruang (*Drop/Coffered/Wood*) & Audit Pencahayaan SNI 03-6575 (Lux)
+- **Status:** Done
+- **Target:**
+  - [x] Tambah `ceiling_style` per ruang pada `RoomMeta` / `RoomFace` (`SetRoomCeiling`: `drop_cove`, `coffered`, `wood`, `flat`) tersinkron ke mesh 3D PBR (`mesh3d.blood`), RAB otomatis (`ceiling_drop_cove` m', `ceiling_wood_slat` m2), Room Editor, dan klik kanan ruang 2D.
+  - [x] Modul pure-Blood **`crates/ortho_lint/lighting.blood`** menghitung estimasi **Lux SNI 03-6575** per ruangan (dari `LightPoint` + `PendantLamp` + bonus Cove LED), menghasilkan advisory `LUX001`, sub-tab `Audit -> Cahaya`, serta saklar `Lampu` 1-klik di `Studio 3D` dan `RADAR` Walk View.
+
+### #107 - Milestone 31.3: Parametric Millwork Builder (Kitchen Set, Wardrobe & Backdrop TV Dinamis `m'`)
+- **Status:** Done
+- **Target:**
+  - [x] Entitas pure-Blood `Millwork` (`KitchenSet`, `Wardrobe`, `TvBackdrop` x 4 finishing `HplOak`, `HplWalnut`, `DucoWhite`, `SlateDark`) beserta `PlaceMillwork` / `DeleteMillwork`, simbol 2D arsitektural (`symbols.blood`), ekstrusi 3D PBR multi-material + LED (`mesh3d.blood`), dan kalkulasi RAB otomatis per meter lari (`m'`).
+  - [x] Sub-tab **`Built-in m'`** di tab `Aset` dengan pratinjau estimasi RAB langsung + menu klik kanan dinding 2D yang otomatis menempelkan panjang millwork mengikuti panjang dinding.
+
+### #108 - Milestone 31.4: Site & Outdoor Living Pro (Kanopi 3 Gaya, Kolam Renang, Gerbang & Jalan Setapak)
+- **Status:** Done
+- **Target:**
+  - [x] Tambah `canopy_style` (`hollow_glass`, `alderon`, `pergola_wood`, perintah `SetCanopyStyle`) dan `FixtureKind.SteppingPath` (simbol 2D + 3D batu andesit/koral + RAB `fixture_stepping`) serta panel pasang cepat 1-klik di tab `Info` (`+ Kolam Renang`, `+ Kanopi Carport`, `+ Gerbang Geser`, `+ Jalan Setapak`).
+
+### #109 - Milestone 31.5: Riwayat Revisi Proyek (*Visual Diff 2D*), Bundel Portabel `.ortho.zip` & AI MCP v5.1 (16 Tools)
+- **Status:** Done
+- **Target:**
+  - [x] Modal **Riwayat Revisi (`#snapshots-modal`)** untuk menyimpan snapshot berlabel, menghitung selisih RAB/dinding/audit, pulihkan revisi, dan menampilkan **Visual Diff 2D** langsung di kanvas (merah putus-putus = dihapus, hijau = baru).
+  - [x] Bundler PKZIP mandiri zero-dependency (`web/zip_bundle.ts`) untuk ekspor & buka 1 berkas portabel **`.ortho.zip`** (mengemas `project.ortho.json`, `snapshots.json`, dan aset `.GLB` kustom) + tool MCP ke-16 **`plan_lighting`** (`72/72 blood test`, live E2E `0` error).
+
+---
+
 ## Backlog Polish & Penyempurnaan Masa Depan
 
 ### #091 - Backlog Masa Depan: Penyempurnaan Lanjutan Blueprint 2D & 3D (ISO 128 / 5456 / DED)

@@ -111,9 +111,11 @@ const OVERLAY_FS = `
   precision highp float;
   uniform vec4 uColor;
   uniform vec3 uClipBox;
+  uniform vec3 uClipMin;
   varying vec3 vWorldPos;
   void main() {
     if (vWorldPos.y > uClipBox.y || vWorldPos.x > uClipBox.x || vWorldPos.z < -uClipBox.z) discard;
+    if (vWorldPos.y < uClipMin.y || vWorldPos.x < uClipMin.x || vWorldPos.z > -uClipMin.z) discard;
     gl_FragColor = uColor;
   }
 `
@@ -141,7 +143,7 @@ const POST_FS = `
     vec3 bloom = vec3(0.0);
     float bloomW = 0.0;
 
-    // 8 golden-angle directions for smooth isotropic AO & warm Bloom halo
+    // 8 golden-angle directions for smooth isotropic contact AO & physically restrained Bloom
     for (int i = 0; i < 8; i++) {
       float ang = float(i) * 0.78539816;
       vec2 dir = vec2(cos(ang), sin(ang));
@@ -149,37 +151,40 @@ const POST_FS = `
       // Tight crevice AO tap (1.8 px) for crisp furniture-floor & wall-corner grounding (#081)
       vec3 s1 = texture2D(uSceneTex, vUv + dir * uTexel * 1.8).rgb;
       float d1 = luma(s1) - cL;
-      occ += clamp(d1 * 1.75, 0.0, 0.42);
+      occ += clamp(d1 * 1.55, 0.0, 0.36);
 
       // Medium architectural corner AO tap (4.5 px)
       vec3 s2 = texture2D(uSceneTex, vUv + dir * uTexel * 4.5).rgb;
       float d2 = luma(s2) - cL;
-      occ += clamp(d2 * 1.05, 0.0, 0.30);
+      occ += clamp(d2 * 0.90, 0.0, 0.24);
 
-      // Wide Bloom halo taps (6px & 12px) targeting warm night lamps & crisp sun highlights
-      vec3 b1 = texture2D(uSceneTex, vUv + dir * uTexel * 6.5).rgb;
-      vec3 b2 = texture2D(uSceneTex, vUv + dir * uTexel * 13.0).rgb;
-      float th = mix(0.84, 0.42, uNightMix);
-      vec3 e1 = max(b1 - vec3(th), vec3(0.0));
-      vec3 e2 = max(b2 - vec3(th), vec3(0.0));
-      // Boost warm golden tones at night so MEP interior lights glow cinematically
-      float warm1 = clamp(b1.r - b1.b * 0.6, 0.0, 1.0);
-      float warm2 = clamp(b2.r - b2.b * 0.6, 0.0, 1.0);
-      bloom += e1 * (1.0 + warm1 * uNightMix * 1.8) + e2 * (0.65 + warm2 * uNightMix * 1.6);
-      bloomW += 1.65;
+      // Restrained highlight-only Bloom taps (strictly targeting emissive lamps/LEDs > 0.87..0.95, never blowing out white walls!)
+      vec3 b1 = texture2D(uSceneTex, vUv + dir * uTexel * 5.0).rgb;
+      vec3 b2 = texture2D(uSceneTex, vUv + dir * uTexel * 10.5).rgb;
+      float th = mix(0.955, 0.87, uNightMix);
+      float k1 = smoothstep(th, 1.0, luma(b1));
+      float k2 = smoothstep(th, 1.0, luma(b2));
+      vec3 e1 = max(b1 - vec3(th), vec3(0.0)) * k1;
+      vec3 e2 = max(b2 - vec3(th), vec3(0.0)) * k2;
+      float warm1 = clamp(b1.r - b1.b * 0.65, 0.0, 1.0);
+      float warm2 = clamp(b2.r - b2.b * 0.65, 0.0, 1.0);
+      bloom += e1 * (1.0 + warm1 * uNightMix * 0.55) + e2 * (0.55 + warm2 * uNightMix * 0.45);
+      bloomW += 1.55;
     }
 
     // Protect bright sky gradient from AO darkening
     float skyMask = smoothstep(0.94, 0.66, vUv.y);
-    float ao = 1.0 - clamp(occ * 0.28 * skyMask, 0.0, 0.38);
+    float ao = 1.0 - clamp(occ * 0.24 * skyMask, 0.0, 0.32);
 
     vec3 outCol = center * ao;
-    float bloomGain = mix(0.28, 0.92, uNightMix);
+    float bloomGain = mix(0.08, 0.24, uNightMix);
     outCol += (bloom / max(bloomW, 1.0)) * bloomGain;
+    // Soft highlight shoulder prevents white blowout on sunlit walls & white sofas when idle vs moving
+    outCol = outCol / (vec3(1.0) + max(outCol - vec3(0.92), vec3(0.0)) * 0.65);
 
     // Subtle editorial lens vignette (keeps architectural center crisp & focused)
     vec2 dv = vUv - vec2(0.5);
-    float vig = 1.0 - dot(dv, dv) * 0.14;
+    float vig = 1.0 - dot(dv, dv) * 0.10;
     outCol *= vig;
 
     gl_FragColor = vec4(clamp(outCol, 0.0, 1.0), 1.0);
@@ -297,6 +302,7 @@ const SHADOW_VS = `
 const SHADOW_FS = `
   precision highp float;
   uniform vec3 uClipBox;
+  uniform vec3 uClipMin;
   varying vec3 vWorldPos;
 
   vec4 packDepth(float d) {
@@ -309,6 +315,7 @@ const SHADOW_FS = `
 
   void main() {
     if (vWorldPos.y > uClipBox.y || vWorldPos.x > uClipBox.x || vWorldPos.z < -uClipBox.z) discard;
+    if (vWorldPos.y < uClipMin.y || vWorldPos.x < uClipMin.x || vWorldPos.z > -uClipMin.z) discard;
     gl_FragColor = packDepth(gl_FragCoord.z);
   }
 `
@@ -342,6 +349,7 @@ const PBR_FS = `
   uniform vec3 uSunDir;
   uniform float uNightMix;
   uniform vec3 uClipBox;
+  uniform vec3 uClipMin;
   uniform float uDarkMode;
   uniform float uStudioMode;
   uniform float uClayMode;
@@ -409,6 +417,7 @@ const PBR_FS = `
 
   void main() {
     if (vWorldPos.y > uClipBox.y || vWorldPos.x > uClipBox.x || vWorldPos.z < -uClipBox.z) discard;
+    if (vWorldPos.y < uClipMin.y || vWorldPos.x < uClipMin.x || vWorldPos.z > -uClipMin.z) discard;
 
     vec3 N = normalize(vNorm);
     vec3 V = normalize(uCamPos - vWorldPos);
@@ -584,10 +593,10 @@ const PBR_FS = `
       gl_FragColor = vec4(pow(aces(wCol), vec3(1.0 / 2.2)), 0.84);
       return;
     } else if (mid == 15) {
-      // Architectural Recessed LED Ceiling Downlights & Drop-Ceiling Cove Strips (2700K / 4000K / 6000K) (#061, #090)
+      // Architectural Recessed LED Ceiling Downlights & Drop-Ceiling Cove Strips (2700K / 4000K / 6000K) (#061, #090, #106)
       vec3 ledCol = uCeilingMode > 1.5
-        ? mix(uLampTint, vec3(1.0), 0.35) * (1.12 + uLightBoost * 2.4)
-        : uLampTint * (1.38 + uLightBoost * 4.2);
+        ? mix(uLampTint, vec3(1.0), 0.35) * (0.86 + uLightBoost * 1.45)
+        : uLampTint * (0.92 + uLightBoost * 2.15);
       gl_FragColor = vec4(pow(aces(ledCol), vec3(1.0 / 2.2)), 1.0);
       return;
     } else if (mid == 90) {
@@ -598,8 +607,8 @@ const PBR_FS = `
       float contactAo = mix(0.68, 1.0, smoothstep(0.0, 0.075, objFloorY));
       albedo *= (0.98 + micro) * contactAo;
     } else if (mid == 91) {
-      // Emissive Blender Asset Material (pendant lamp bulb / vehicle headlights)
-      vec3 emCol = max(uColor.rgb, vec3(1.0, 0.90, 0.72)) * (1.2 + uLightBoost * 2.6);
+      // Emissive Blender Asset Material (pendant/floor lamp shade: natural daytime diffuser, cozy glow when lights ON!)
+      vec3 emCol = max(uColor.rgb, vec3(0.95, 0.88, 0.76)) * (0.82 + uLightBoost * 1.35);
       gl_FragColor = vec4(pow(aces(emCol), vec3(1.0 / 2.2)), 1.0);
       return;
     } else if (mid == 92) {
@@ -725,28 +734,44 @@ const PBR_FS = `
     vec3 Fenv = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - ndv, 4.0);
     amb += envRefl * Fenv * (1.0 - rough) * 0.72;
 
-    // Real-time Interior MEP Point Lights (2700K / 4000K / 6000K diffuse + glossy floor/furniture specular!)
+    // Real-time Interior MEP Point Lights (2700K / 4000K / 6000K, physically calibrated with soft knee to prevent white blowout #106)
     vec3 interiorLit = vec3(0.0);
     if (uLightBoost > 0.01) {
-      vec3 warmCol = uLampTint * (1.92 * uLightBoost);
-      float specPow = mix(10.0, 72.0, clamp(1.0 - rough, 0.0, 1.0));
+      vec3 warmCol = uLampTint * (1.18 * uLightBoost);
+      float specPow = mix(12.0, 68.0, clamp(1.0 - rough, 0.0, 1.0));
       for (int i = 0; i < 12; i++) {
         if (i >= uPointLightCount) break;
         vec3 toL = uPointLights[i] - wp;
         float d2 = dot(toL, toL);
-        if (d2 > 36.0) continue;
+        if (d2 > 22.0) continue;
         float dist = sqrt(d2);
-        vec3 pDir = toL / max(dist, 0.05);
-        float pNdl = max(dot(N, pDir), 0.10);
-        float smoothCut = smoothstep(36.0, 6.0, d2);
-        float atten = smoothCut / (1.0 + 0.45 * dist + 0.24 * d2);
+        vec3 pDir = toL / max(dist, 0.06);
+        float pNdl = max(dot(N, pDir), 0.03);
+        float smoothCut = smoothstep(22.0, 4.0, d2);
+        float atten = smoothCut / (1.0 + 0.55 * dist + 0.42 * d2);
         vec3 pH = normalize(pDir + V);
-        float pSpec = pow(max(dot(N, pH), 0.0), specPow) * (1.0 - rough) * 0.45;
+        float pSpec = pow(max(dot(N, pH), 0.0), specPow) * (1.0 - rough) * 0.28;
         interiorLit += (albedo * pNdl + vec3(pSpec)) * warmCol * atten;
       }
+      // Soft shoulder prevents stacked room lights from clipping white walls/sofas to pure white
+      interiorLit = interiorLit / (vec3(1.0) + interiorLit * 0.45);
     }
 
     vec3 color = amb + direct + interiorLit;
+
+    // Live 3D Section Box Architectural Cut-Edge Highlight (#105): crisp Swiss vermilion rim on sliced walls/slabs
+    if (mid < 89) {
+      float cutEdge = 0.0;
+      if (uClipBox.x < 50.0) cutEdge = max(cutEdge, 1.0 - smoothstep(0.0, 0.036, abs(uClipBox.x - wp.x)));
+      if (uClipBox.y < 50.0) cutEdge = max(cutEdge, 1.0 - smoothstep(0.0, 0.036, abs(uClipBox.y - wp.y)));
+      if (uClipBox.z < 50.0) cutEdge = max(cutEdge, 1.0 - smoothstep(0.0, 0.036, abs(uClipBox.z + wp.z)));
+      if (uClipMin.x > -50.0) cutEdge = max(cutEdge, 1.0 - smoothstep(0.0, 0.036, abs(wp.x - uClipMin.x)));
+      if (uClipMin.y > -50.0) cutEdge = max(cutEdge, 1.0 - smoothstep(0.0, 0.036, abs(wp.y - uClipMin.y)));
+      if (uClipMin.z > -50.0) cutEdge = max(cutEdge, 1.0 - smoothstep(0.0, 0.036, abs(-wp.z - uClipMin.z)));
+      if (cutEdge > 0.01) {
+        color = mix(color, vec3(0.74, 0.14, 0.05), cutEdge * 0.92);
+      }
+    }
 
     // Gentle far-distance atmospheric haze (zero fog washout on the house itself; smooth horizon fade!)
     float camDist = length(uCamPos - wp);
@@ -1018,9 +1043,13 @@ export class OrthoViewer3D {
   public gableStyle: "paint" | "concrete" | "brick" | "wood" | "stone" = "paint"
   public gableColor: [number, number, number] = [0.94, 0.92, 0.89]
   public frameColor: [number, number, number] | null = null
-  public sectionClipY = 99.0  // Live 3D Section Box height clip (m)
-  public sectionClipX = 99.0  // Live 3D Section Box X clip (m)
-  public sectionClipZ = 99.0  // Live 3D Section Box depth clip (m)
+  public sectionClipY = 99.0     // Live 3D Section Box Max Height clip (m)
+  public sectionClipX = 99.0     // Live 3D Section Box Max X clip (m)
+  public sectionClipZ = 99.0     // Live 3D Section Box Max Depth clip (m)
+  public sectionClipMinY = -99.0 // Live 3D Section Box Min Height clip (m) (#105)
+  public sectionClipMinX = -99.0 // Live 3D Section Box Min X clip (m) (#105)
+  public sectionClipMinZ = -99.0 // Live 3D Section Box Min Depth clip (m) (#105)
+  public interiorLightsOn: boolean | null = null // null=auto, true=forced ON, false=forced OFF (#106)
   public pointLights: PointLight3D[] = []
   private waterTimer: number | null = null
   private hasWater = false
@@ -1095,7 +1124,7 @@ export class OrthoViewer3D {
     if (this.pbrProg) {
       for (const n of [
         "uModel", "uNormalMat", "uMvp", "uLightMvp", "uColor", "uMetallic", "uRoughness", "uMatId",
-        "uCamPos", "uSunDir", "uNightMix", "uClipBox", "uDarkMode", "uStudioMode", "uClayMode",
+        "uCamPos", "uSunDir", "uNightMix", "uClipBox", "uClipMin", "uDarkMode", "uStudioMode", "uClayMode",
         "uCeilingMode", "uGableStyle", "uTime", "uShadowMap", "uShadowEnabled",
         "uPointLights", "uPointLightCount", "uLightBoost", "uLampTint", "uFastMotion",
       ]) this.pbrLocs[n] = gl.getUniformLocation(this.pbrProg, n)
@@ -1115,17 +1144,32 @@ export class OrthoViewer3D {
       this.postAttrQuad = gl.getAttribLocation(this.postProg, "aQuad")
     }
     if (this.shadowProg) {
-      for (const n of ["uModel", "uLightMvp", "uClipBox"]) {
+      for (const n of ["uModel", "uLightMvp", "uClipBox", "uClipMin"]) {
         this.shadowLocs[n] = gl.getUniformLocation(this.shadowProg, n)
       }
       this.shadowAttrPos = gl.getAttribLocation(this.shadowProg, "aPos")
     }
     if (this.overlayProg) {
-      for (const n of ["uModel", "uMvp", "uClipBox", "uColor"]) {
+      for (const n of ["uModel", "uMvp", "uClipBox", "uClipMin", "uColor"]) {
         this.ovLocs[n] = gl.getUniformLocation(this.overlayProg, n)
       }
       this.ovAttrPos = gl.getAttribLocation(this.overlayProg, "aPos")
     }
+  }
+
+  public getHouseBounds(): [number, number, number, number, number, number] {
+    return [...this.houseBounds] as [number, number, number, number, number, number]
+  }
+
+  public resetSectionBox() {
+    this.sectionClipX = 99.0
+    this.sectionClipY = 99.0
+    this.sectionClipZ = 99.0
+    this.sectionClipMinX = -99.0
+    this.sectionClipMinY = -99.0
+    this.sectionClipMinZ = -99.0
+    this.shadowDirty = true
+    this.scheduleRender(false)
   }
 
   public getPerfStats() {
@@ -2442,6 +2486,7 @@ export class OrthoViewer3D {
     gl.uniformMatrix4fv(uModelS, false, this.idMat4)
     gl.uniformMatrix4fv(this.shadowLocs.uLightMvp, false, this.cachedLightMvp)
     gl.uniform3f(this.shadowLocs.uClipBox, clipBox[0], clipBox[1], clipBox[2])
+    gl.uniform3f(this.shadowLocs.uClipMin, this.sectionClipMinX, this.sectionClipMinY, this.sectionClipMinZ)
     const locPos = this.shadowAttrPos
 
     for (const p of this.prims) {
@@ -2631,6 +2676,9 @@ export class OrthoViewer3D {
       const shellDy = (p: GlbPrim) => (!this.blueprintExploded ? 0 : p.isRoof ? 3.15 : 0)
       const xrayDy = (xp: GlbPrim) => (!this.blueprintExploded ? 0 : xp.xrayTier === "foundation" ? -1.45 : xp.xrayTier === "truss" ? 1.70 : 0)
       const bpClip: [number, number, number] = this.blueprintExploded ? [999, 999, 999] : clipBox
+      const bpClipMin: [number, number, number] = this.blueprintExploded
+        ? [-999, -999, -999]
+        : [this.sectionClipMinX, this.sectionClipMinY, this.sectionClipMinZ]
 
       // Pass BP-0: 3D Engineering Drafting Grid (0.5m minor / 1.0m major), Outer Dimension Brackets, Elevation Pole & Exploded Registration Lines
       if (this.blueprintShowGrid && this.overlayProg && this.overlayBuf) {
@@ -2638,6 +2686,7 @@ export class OrthoViewer3D {
         gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uModel"), false, idMat4)
         gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uMvp"), false, mvp)
         gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipBox"), 999.0, 999.0, 999.0)
+        gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipMin"), -999.0, -999.0, -999.0)
         const uOvCol = gl.getUniformLocation(this.overlayProg, "uColor")
         const locOvPos = gl.getAttribLocation(this.overlayProg, "aPos")
         gl.bindBuffer(gl.ARRAY_BUFFER, this.overlayBuf)
@@ -2730,6 +2779,7 @@ export class OrthoViewer3D {
         gl.useProgram(this.overlayProg)
         gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uMvp"), false, mvp)
         gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipBox"), bpClip[0], bpClip[1], bpClip[2])
+        gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipMin"), bpClipMin[0], bpClipMin[1], bpClipMin[2])
         const uOvModel = gl.getUniformLocation(this.overlayProg, "uModel")
         const uOvCol = gl.getUniformLocation(this.overlayProg, "uColor")
         const locOvPos = gl.getAttribLocation(this.overlayProg, "aPos")
@@ -2756,6 +2806,7 @@ export class OrthoViewer3D {
       gl.uniformMatrix3fv(gl.getUniformLocation(this.pbrProg, "uNormalMat"), false, idMat3)
       gl.uniform3f(gl.getUniformLocation(this.pbrProg, "uCamPos"), eye[0], eye[1], eye[2])
       gl.uniform3f(gl.getUniformLocation(this.pbrProg, "uClipBox"), bpClip[0], bpClip[1], bpClip[2])
+      gl.uniform3f(gl.getUniformLocation(this.pbrProg, "uClipMin"), bpClipMin[0], bpClipMin[1], bpClipMin[2])
       const uBpModel = gl.getUniformLocation(this.pbrProg, "uModel")
       const uBpMatId = gl.getUniformLocation(this.pbrProg, "uMatId")
       const uBpColor = gl.getUniformLocation(this.pbrProg, "uColor")
@@ -2846,6 +2897,7 @@ export class OrthoViewer3D {
           gl.useProgram(this.overlayProg)
           gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uMvp"), false, mvp)
           gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipBox"), bpClip[0], bpClip[1], bpClip[2])
+          gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipMin"), bpClipMin[0], bpClipMin[1], bpClipMin[2])
           const uOvModel = gl.getUniformLocation(this.overlayProg, "uModel")
           const uOvCol = gl.getUniformLocation(this.overlayProg, "uColor")
           const locOvPos = gl.getAttribLocation(this.overlayProg, "aPos")
@@ -2892,6 +2944,7 @@ export class OrthoViewer3D {
         gl.useProgram(this.overlayProg)
         gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uMvp"), false, mvp)
         gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipBox"), bpClip[0], bpClip[1], bpClip[2])
+        gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipMin"), bpClipMin[0], bpClipMin[1], bpClipMin[2])
         const uOvModel = gl.getUniformLocation(this.overlayProg, "uModel")
         const uOvCol = gl.getUniformLocation(this.overlayProg, "uColor")
         const locOvPos = gl.getAttribLocation(this.overlayProg, "aPos")
@@ -2920,6 +2973,7 @@ export class OrthoViewer3D {
         if (this.measureLine3D && this.overlayBuf) {
           gl.uniformMatrix4fv(uOvModel, false, idMat4)
           gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipBox"), 999.0, 999.0, 999.0)
+          gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipMin"), -999.0, -999.0, -999.0)
           gl.bindBuffer(gl.ARRAY_BUFFER, this.overlayBuf)
           gl.enableVertexAttribArray(locOvPos)
           gl.vertexAttribPointer(locOvPos, 3, gl.FLOAT, false, 0, 0)
@@ -2993,6 +3047,7 @@ export class OrthoViewer3D {
     gl.uniform3f(this.pbrLocs.uSunDir, sunDir[0], sunDir[1], sunDir[2])
     gl.uniform1f(this.pbrLocs.uNightMix, nightMix)
     gl.uniform3f(this.pbrLocs.uClipBox, clipBox[0], clipBox[1], clipBox[2])
+    gl.uniform3f(this.pbrLocs.uClipMin, this.sectionClipMinX, this.sectionClipMinY, this.sectionClipMinZ)
     gl.uniform1f(this.pbrLocs.uDarkMode, this.darkMode ? 1.0 : 0.0)
     gl.uniform1f(this.pbrLocs.uStudioMode, studioF)
     gl.uniform1f(this.pbrLocs.uClayMode, this.clayMode ? 1.0 : 0.0)
@@ -3019,8 +3074,9 @@ export class OrthoViewer3D {
       gl.uniform1f(this.pbrLocs.uShadowEnabled, 0.0)
     }
 
-    // Upload MEP interior point lights (reusing pre-allocated flatLights buffer #100)
-    const lightBoost = this.sunHour >= 16.5 ? Math.min(1.0, (this.sunHour - 16.0) / 2.2) : 0.08
+    // Upload MEP interior point lights (supports Auto / ON / OFF toggle #106, zero white blowout!)
+    const autoBoost = this.sunHour >= 16.5 ? Math.min(0.88, (this.sunHour - 16.0) / 2.6) : 0.06
+    const lightBoost = this.interiorLightsOn === true ? 0.85 : this.interiorLightsOn === false ? 0.0 : autoBoost
     const pCount = Math.min(12, this.pointLights.length)
     for (let i = 0; i < pCount; i++) {
       this.flatLights[i * 3] = this.pointLights[i].x
@@ -3307,6 +3363,7 @@ export class OrthoViewer3D {
       gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uModel"), false, idMat4)
       gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uMvp"), false, mvp)
       gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipBox"), 999.0, 999.0, 999.0)
+      gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipMin"), -999.0, -999.0, -999.0)
       const uOvCol = gl.getUniformLocation(this.overlayProg, "uColor")
       const locOvPos = gl.getAttribLocation(this.overlayProg, "aPos")
       gl.bindBuffer(gl.ARRAY_BUFFER, this.overlayBuf)
@@ -3367,6 +3424,7 @@ export class OrthoViewer3D {
       gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uModel"), false, idMat4)
       gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uMvp"), false, mvp)
       gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipBox"), 999.0, 999.0, 999.0)
+      gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipMin"), -999.0, -999.0, -999.0)
       const uOvCol = gl.getUniformLocation(this.overlayProg, "uColor")
       const locOvPos = gl.getAttribLocation(this.overlayProg, "aPos")
       gl.bindBuffer(gl.ARRAY_BUFFER, this.overlayBuf)

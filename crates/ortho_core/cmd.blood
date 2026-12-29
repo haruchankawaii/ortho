@@ -29,6 +29,7 @@ pub enum EditCmd {
     DeleteNote { note_id: u64 }
     SetRoomMeta { anchor: PtMm, name: str, floor_sku: str }
     SetRoomElevation { anchor: PtMm, elevation_mm: i64 }
+    SetRoomCeiling { anchor: PtMm, ceiling_style: str }
     SetProjectInfo { title: str, client_name: str, architect_name: str, scale_denom: u32, zone: str }
     SetStudioBadge { badge: str }
     SetLotSize { width_mm: i64, depth_mm: i64 }
@@ -94,6 +95,19 @@ pub enum EditCmd {
     SetEntityPhase { target_kind: str, entity_id: u64, phase: BuildPhase }
     SetRenoView { mode: str }
     SetStairStyle { style: str }
+    SetCanopyStyle { style: str }
+    PlaceMillwork {
+        pos: PtMm
+        length_mm: i64
+        depth_mm: i64
+        height_mm: i64
+        rot_deg: i32
+        kind: MillworkKind
+        finish: MillworkFinish
+        has_upper: bool
+        label: str
+    }
+    DeleteMillwork { millwork_id: u64 }
     SetWallArc { wall_id: u64, bulge_mm: i64 }
     FilletWallsRadius { wall_a_id: u64, wall_b_id: u64, radius_mm: i64 }
     SetSectionCuts { cut_y_mm: i64, cut_x_mm: i64 }

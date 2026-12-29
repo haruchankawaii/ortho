@@ -1,0 +1,119 @@
+namespace ortho_lint
+
+/// Per-room SNI 03-6575 residential illuminance (Lux) & ceiling evaluation (#106).
+@derive(Eq, Show, std.Json)
+pub struct RoomLightingInfo {
+    pub room_id: u64
+    pub room_name: str
+    pub area_m2_x100: i64
+    pub ceiling_style: str
+    pub light_points: u64
+    pub estimated_lux: i64
+    pub target_lux: i64
+    pub pass: bool
+    pub recommendation: str
+}
+
+/// Complete SNI 03-6575 interior lighting audit across active floor rooms (#106).
+@derive(Eq, Show, std.Json)
+pub struct LightingReport {
+    pub standard: str
+    pub rooms: Vec<RoomLightingInfo>
+    pub total_light_points: u64
+    pub avg_lux: i64
+    pub pass_count: u64
+    pub fail_count: u64
+}
+
+priv fn sni_target_lux(room_name: str) -> i64 {
+    let ln = ascii_lower(room_name)
+    if ln.contains("kerja") || ln.contains("studi") || ln.contains("kantor") { return 250 }
+    if ln.contains("dapur") || ln.contains("kitchen") || ln.contains("pantry") { return 200 }
+    if ln.contains("tamu") || ln.contains("keluarga") || ln.contains("makan") || ln.contains("living") || ln.contains("toko") { return 150 }
+    if ln.contains("kamar mandi") || ln.contains("wc") || ln.contains("toilet") || ln.contains("bath") { return 100 }
+    if ln.contains("kamar") || ln.contains("tidur") || ln.contains("bed") { return 120 }
+    if ln.contains("gudang") || ln.contains("teras") || ln.contains("carport") || ln.contains("balkon") { return 60 }
+    120
+}
+
+/// Compute deterministic SNI 03-6575 Lux estimate per room from placed `LightPoint` fixtures
+/// and ceiling cove LED strips (`drop_cove` / `coffered`).
+pub fn analyze_lighting(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> LightingReport {
+    let out: Vec<RoomLightingInfo> = []
+    let total_pts: u64 = 0
+    let sum_lux: i64 = 0
+    let pass_cnt: u64 = 0
+    let fail_cnt: u64 = 0
+
+    for r in rooms {
+        if r.floor_sku == "floor_void" || r.floor_sku == "floor_rumput" { continue }
+        let eff_ceil = if !r.ceiling_style.is_empty() {
+            r.ceiling_style.clone()
+        } else if !doc.ceiling_style.is_empty() {
+            doc.ceiling_style.clone()
+        } else {
+            "drop_cove"
+        }
+
+        let pts: u64 = 0
+        for n in doc.mep_nodes {
+            if n.kind is .LightPoint && ortho_geom.point_in_polygon(n.pos, r.polygon.view_of()) {
+                pts += 1
+            }
+        }
+        // Also count decorative ceiling PendantLamp fixtures inside the room
+        for f in doc.fixtures {
+            if f.kind is .PendantLamp && ortho_geom.point_in_polygon(f.pos, r.polygon.view_of()) {
+                pts += 1
+            }
+        }
+
+        let area_m2_x100 = std.num.max<i64>(100, r.area_mm2 / 10_000)
+        // Standard 12W LED downlight (~1150 lm, UF=0.62, MF=0.85 -> ~606 effective lumens/point)
+        // lux = (pts * 606 * 100) / area_m2_x100
+        let direct_lux = (pts.to_i64() * 60_600) / area_m2_x100
+        let cove_bonus: i64 = if eff_ceil == "drop_cove" || eff_ceil == "coffered" {
+            42
+        } else if eff_ceil == "wood" {
+            18
+        } else {
+            0
+        }
+        let est_lux = direct_lux + cove_bonus
+        let target = sni_target_lux(r.name)
+        let ok = est_lux >= target
+        if ok { pass_cnt += 1 } else { fail_cnt += 1 }
+        total_pts += pts
+        sum_lux += est_lux
+
+        let rec = if ok {
+            "Memenuhi standar SNI 03-6575 (${est_lux}/${target} lux)."
+        } else {
+            let deficit = target - est_lux
+            let need_more = std.num.max<i64>(1, (deficit * area_m2_x100 + 60_599) / 60_600)
+            "Tambah ${need_more} titik LED 12W atau aktifkan Drop+LED Cove (target ${target} lux)."
+        }
+
+        out.push(RoomLightingInfo {
+            room_id: r.id
+            room_name: r.name.clone()
+            area_m2_x100
+            ceiling_style: eff_ceil
+            light_points: pts
+            estimated_lux: est_lux
+            target_lux: target
+            pass: ok
+            recommendation: rec
+        })
+    }
+
+    let avg = if !out.is_empty() { sum_lux / out.len().to_i64() } else { 0 }
+    LightingReport {
+        standard: "SNI 03-6575-2000"
+        rooms: move out
+        total_light_points: total_pts
+        avg_lux: avg
+        pass_count: pass_cnt
+        fail_count: fail_cnt
+    }
+}

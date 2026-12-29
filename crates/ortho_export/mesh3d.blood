@@ -904,6 +904,7 @@ priv fn push_fixture_3d(
     z0: f64,
     story_h: f64,
     stair_style: str,
+    canopy_style: str,
 ) {
     let fx = f.pos.x.to_f64()
     let fy = f.pos.y.to_f64()
@@ -1085,13 +1086,33 @@ priv fn push_fixture_3d(
             push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, hd - beam_w, hw, hd, h_col, h_col + 140.0)
             push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, -hd + beam_w, -hw + beam_w, hd - beam_w, h_col, h_col + 140.0)
             push_local_box(mut m_frames, fx, fy, c, s, z0, hw - beam_w, -hd + beam_w, hw, hd - beam_w, h_col, h_col + 140.0)
-            // Interior warm teak ceiling slats cleanly tucked inside perimeter steel beams (zero overlap!)
-            for pi in 1..8i64 {
-                let py = -hd + beam_w + (pi.to_f64() / 8.0) * (2.0 * (hd - beam_w))
-                push_local_box(mut m_wood, fx, fy, c, s, z0, -hw + beam_w + 4.0, py - 18.0, hw - beam_w - 4.0, py + 18.0, h_col + 14.0, h_col + 82.0)
+            if canopy_style == "alderon" {
+                // Insulated white UPVC Alderon double-layer ribbed roof panels over hollow steel purlins (#108)
+                for pi in 1..6i64 {
+                    let py = -hd + beam_w + (pi.to_f64() / 6.0) * (2.0 * (hd - beam_w))
+                    push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + beam_w, py - 22.0, hw - beam_w, py + 22.0, h_col + 20.0, h_col + 80.0)
+                }
+                let ribs: i64 = std.num.max<i64>(6, ((2.0 * (hw - beam_w)) / 240.0).to_i64())
+                let rw = (2.0 * (hw - beam_w)) / ribs.to_f64()
+                for ri in 0..ribs {
+                    let rx0 = -hw + beam_w + ri.to_f64() * rw
+                    push_local_box(mut m_ceramic, fx, fy, c, s, z0, rx0 + 4.0, -hd + beam_w + 2.0, rx0 + rw - 4.0, hd - beam_w - 2.0, h_col + 82.0, h_col + 126.0)
+                }
+            } else if canopy_style == "pergola_wood" {
+                // Tropical open teak timber pergola louvers with rhythmic sun-shadow spacing (#108)
+                let slats: i64 = std.num.max<i64>(10, ((2.0 * (hd - beam_w)) / 180.0).to_i64())
+                for si in 1..slats {
+                    let py = -hd + beam_w + (si.to_f64() / slats.to_f64()) * (2.0 * (hd - beam_w))
+                    push_local_box(mut m_wood, fx, fy, c, s, z0, -hw + beam_w + 4.0, py - 26.0, hw - beam_w - 4.0, py + 26.0, h_col + 18.0, h_col + 124.0)
+                }
+            } else {
+                // Default hollow_glass: interior warm teak ceiling slats + tempered skylight glass
+                for pi in 1..8i64 {
+                    let py = -hd + beam_w + (pi.to_f64() / 8.0) * (2.0 * (hd - beam_w))
+                    push_local_box(mut m_wood, fx, fy, c, s, z0, -hw + beam_w + 4.0, py - 18.0, hw - beam_w - 4.0, py + 18.0, h_col + 14.0, h_col + 82.0)
+                }
+                push_local_box(mut m_glass, fx, fy, c, s, z0, -hw + beam_w + 2.0, -hd + beam_w + 2.0, hw - beam_w - 2.0, hd - beam_w - 2.0, h_col + 100.0, h_col + 124.0)
             }
-            // Tempered skylight roof glass cleanly recessed inside perimeter steel rebate (zero z-fighting)
-            push_local_box(mut m_glass, fx, fy, c, s, z0, -hw + beam_w + 2.0, -hd + beam_w + 2.0, hw - beam_w - 2.0, hd - beam_w - 2.0, h_col + 100.0, h_col + 124.0)
         }
         .BalconyRailing => {
             let posts: i64 = 4
@@ -1228,6 +1249,132 @@ priv fn push_fixture_3d(
         .IndoorPlant => {
             push_local_box(mut m_ceramic, fx, fy, c, s, z0, -150.0, -150.0, 150.0, 150.0, 140.0, 480.0)
             push_local_box(mut m_wood, fx, fy, c, s, z0, -170.0, -170.0, 170.0, 170.0, 0.0, 160.0)
+        }
+        .SteppingPath => {
+            // Natural andesite stepping stone pavers inset over crushed gravel border (#108)
+            let gz = if z0 == 0.0 { -185.0 } else { 0.0 }
+            push_local_box(mut m_concrete, fx, fy, c, s, z0 + gz, -hw, -hd, hw, hd, 0.0, 26.0)
+            let span = 2.0 * hd
+            let pads: i64 = std.num.max<i64>(2, (span / 620.0).to_i64())
+            let step = span / pads.to_f64()
+            let pw = hw * 0.72
+            let pd = step * 0.34
+            for pi in 0..pads {
+                let cy = -hd + (pi.to_f64() + 0.5) * step
+                push_local_box(mut m_stone, fx, fy, c, s, z0 + gz, -pw, cy - pd, pw, cy + pd, 26.0, 72.0)
+            }
+        }
+    }
+}
+
+/// Emit watertight 3D PBR built-in parametric millwork (Kitchen Set, Wardrobe, TV Backdrop) (#107).
+priv fn push_millwork_3d(
+    mut m_wood: MeshPart,
+    mut m_frames: MeshPart,
+    mut m_fabric: MeshPart,
+    mut m_ceramic: MeshPart,
+    mut m_stone: MeshPart,
+    mut m_lamp: MeshPart,
+    mw: ortho_core.Millwork,
+    z0: f64,
+) {
+    let rad = mw.rot_deg.to_f64() * std.f64.PI / 180.0
+    let c = std.f64.cos(rad)
+    let s = std.f64.sin(rad)
+    let fx = mw.pos.x.to_f64()
+    let fy = mw.pos.y.to_f64()
+    let hl = mw.length_mm.to_f64() * 0.5
+    let hd = mw.depth_mm.to_f64() * 0.5
+    let mh = mw.height_mm.to_f64()
+    let use_light = mw.finish is .DucoWhite
+    let use_dark = mw.finish is .SlateDark
+
+    match mw.kind {
+        .KitchenSet => {
+            // 1. Recessed toe-kick plinth (0..100mm) + lower cabinet carcass (100..820mm)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -hl + 15.0, -hd + 55.0, hl - 15.0, hd, 0.0, 100.0)
+            if use_light {
+                push_local_box(mut m_ceramic, fx, fy, c, s, z0, -hl, -hd, hl, hd, 100.0, 820.0)
+            } else if use_dark {
+                push_local_box(mut m_frames, fx, fy, c, s, z0, -hl, -hd, hl, hd, 100.0, 820.0)
+            } else {
+                push_local_box(mut m_wood, fx, fy, c, s, z0, -hl, -hd, hl, hd, 100.0, 820.0)
+            }
+            // Door division reveals & handles across lower bays
+            let bays: i64 = std.num.max<i64>(2, mw.length_mm / 600)
+            let bw = (2.0 * hl) / bays.to_f64()
+            for bi in 0..bays {
+                let bx0 = -hl + bi.to_f64() * bw
+                let bx1 = bx0 + bw
+                push_local_box(mut m_frames, fx, fy, c, s, z0, bx0 + 40.0, -hd - 24.0, bx1 - 40.0, -hd - 4.0, 725.0, 745.0)
+            }
+            // 2. Polished granite countertop (820..865mm) + ceramic backsplash (865..1480mm)
+            push_local_box(mut m_stone, fx, fy, c, s, z0, -hl - 12.0, -hd - 22.0, hl + 12.0, hd, 820.0, 865.0)
+            push_local_box(mut m_ceramic, fx, fy, c, s, z0, -hl, hd - 26.0, hl, hd, 865.0, 1480.0)
+            // Stainless sink & dark induction hob inset on countertop
+            let sx = -hl * 0.45
+            push_local_box(mut m_frames, fx, fy, c, s, z0, sx - 250.0, -hd * 0.55, sx + 250.0, hd * 0.55, 855.0, 875.0)
+            let hx = hl * 0.45
+            push_local_box(mut m_frames, fx, fy, c, s, z0, hx - 260.0, -hd * 0.52, hx + 260.0, hd * 0.52, 862.0, 882.0)
+            // 3. Optional upper wall cabinets (1480..2360mm) + warm 3000K under-cabinet task LED strip!
+            if mw.has_upper {
+                let u_top = std.num.max<f64>(2250.0, mh)
+                let u_d = std.num.min<f64>(360.0, mw.depth_mm.to_f64() * 0.62)
+                if use_light {
+                    push_local_box(mut m_ceramic, fx, fy, c, s, z0, -hl, hd - u_d, hl, hd, 1480.0, u_top)
+                } else if use_dark {
+                    push_local_box(mut m_frames, fx, fy, c, s, z0, -hl, hd - u_d, hl, hd, 1480.0, u_top)
+                } else {
+                    push_local_box(mut m_wood, fx, fy, c, s, z0, -hl, hd - u_d, hl, hd, 1480.0, u_top)
+                }
+                push_local_box(mut m_lamp, fx, fy, c, s, z0, -hl + 50.0, hd - u_d + 45.0, hl - 50.0, hd - u_d + 85.0, 1468.0, 1482.0)
+            }
+        }
+        .Wardrobe => {
+            // Full-height floor-to-ceiling wardrobe with plinth, modular bays & vertical pulls
+            let top_h = std.num.max<f64>(2200.0, mh)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -hl + 12.0, -hd + 35.0, hl - 12.0, hd, 0.0, 85.0)
+            if use_light {
+                push_local_box(mut m_ceramic, fx, fy, c, s, z0, -hl, -hd, hl, hd, 85.0, top_h)
+            } else if use_dark {
+                push_local_box(mut m_frames, fx, fy, c, s, z0, -hl, -hd, hl, hd, 85.0, top_h)
+            } else {
+                push_local_box(mut m_wood, fx, fy, c, s, z0, -hl, -hd, hl, hd, 85.0, top_h)
+            }
+            let bays: i64 = std.num.max<i64>(2, mw.length_mm / 580)
+            let bw = (2.0 * hl) / bays.to_f64()
+            for bi in 0..bays {
+                let bx0 = -hl + bi.to_f64() * bw
+                let bx1 = bx0 + bw
+                push_local_box(mut m_fabric, fx, fy, c, s, z0, bx0 + 12.0, -hd - 18.0, bx1 - 12.0, -hd + 2.0, 95.0, top_h - 45.0)
+                let h_x = if bi % 2 == 0 { bx1 - 52.0 } else { bx0 + 36.0 }
+                push_local_box(mut m_frames, fx, fy, c, s, z0, h_x, -hd - 34.0, h_x + 18.0, -hd - 14.0, 860.0, 1460.0)
+            }
+        }
+        .TvBackdrop => {
+            // Floating credenza console + stone top + full-height fluted wood slats + centered TV + backlit LED
+            let top_h = std.num.max<f64>(2400.0, mh)
+            if use_light {
+                push_local_box(mut m_ceramic, fx, fy, c, s, z0, -hl, -hd, hl, hd, 180.0, 520.0)
+            } else if use_dark {
+                push_local_box(mut m_frames, fx, fy, c, s, z0, -hl, -hd, hl, hd, 180.0, 520.0)
+            } else {
+                push_local_box(mut m_wood, fx, fy, c, s, z0, -hl, -hd, hl, hd, 180.0, 520.0)
+            }
+            push_local_box(mut m_stone, fx, fy, c, s, z0, -hl - 10.0, -hd - 12.0, hl + 10.0, hd, 520.0, 555.0)
+            // Backpanel backing slab + vertical fluted wood slats
+            push_local_box(mut m_stone, fx, fy, c, s, z0, -hl * 0.94, hd - 55.0, hl * 0.94, hd, 555.0, top_h)
+            let slats: i64 = std.num.max<i64>(6, mw.length_mm / 190)
+            let sw = (1.84 * hl) / slats.to_f64()
+            for si in 0..slats {
+                let sx0 = -hl * 0.92 + si.to_f64() * sw
+                push_local_box(mut m_wood, fx, fy, c, s, z0, sx0 + 18.0, hd - 85.0, sx0 + sw - 26.0, hd - 52.0, 560.0, top_h - 15.0)
+            }
+            // Centered flat TV screen + warm vertical LED backlit strips on both sides
+            let tv_hw = std.num.min<f64>(760.0, hl * 0.44)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -tv_hw, hd - 135.0, tv_hw, hd - 82.0, 960.0, 1780.0)
+            push_local_box(mut m_lamp, fx, fy, c, s, z0, -hl * 0.94 - 18.0, hd - 42.0, -hl * 0.94, hd - 18.0, 620.0, top_h - 80.0)
+            push_local_box(mut m_lamp, fx, fy, c, s, z0, hl * 0.94, hd - 42.0, hl * 0.94 + 18.0, hd - 18.0, 620.0, top_h - 80.0)
         }
     }
 }
@@ -2041,9 +2188,16 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
         // When `skip_catalog_fixtures` is true (Web Studio 3D shell mode), curated 1:1 Blender `.GLB` assets
         // render via Multi-GLB Instancing while dynamic structural/architectural elements stay parametric here!
         let s_style = if doc.stair_style.is_empty() { "concrete" } else { doc.stair_style }
+        let c_style = if doc.canopy_style.is_empty() { "hollow_glass" } else { doc.canopy_style }
         for f in d.fixtures {
             if skip_catalog_fixtures && (f.kind.has_curated_glb() || !f.asset_id.is_empty()) { continue }
-            push_fixture_3d(mut m_wood, mut m_frames, mut m_fabric, mut m_ceramic, mut m_glass, mut m_stone, mut m_water, mut m_concrete, f, z0, story_h, s_style)
+            push_fixture_3d(mut m_wood, mut m_frames, mut m_fabric, mut m_ceramic, mut m_glass, mut m_stone, mut m_water, mut m_concrete, f, z0, story_h, s_style, c_style)
+        }
+
+        // Parametric Built-In Millwork (Kitchen Set, Floor-to-Ceiling Wardrobe, TV Backdrop) (#107)
+        for mw in d.millworks {
+            if !phase_visible_in_reno_view(mw.phase, rview) { continue }
+            push_millwork_3d(mut m_wood, mut m_frames, mut m_fabric, mut m_ceramic, mut m_stone, mut m_lamp, mw, z0)
         }
 
         // User-crafted parametric Custom 3D Objects & Architectural Massing (#075)
@@ -2133,9 +2287,16 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                 }
             }
 
-            // 3. Recessed Architectural Gypsum Drop Ceiling Perimeter Soffit + Warm 3000K Emissive LED Cove (#061)
-            // Uses open visible-only quads (12 quads/room) for razor-thin GLB size with zero hidden back-faces!
+            // 3. Per-Room Architectural Ceiling Engine: Flat, Drop + 3000K Cove LED, Coffered Tray, or Warm Wood Slats (#061, #106)
+            let eff_ceil = if !sr.ceiling_style.is_empty() {
+                sr.ceiling_style
+            } else if !doc.ceiling_style.is_empty() {
+                doc.ceiling_style
+            } else {
+                "drop_cove"
+            }
             let is_habitable = !sr.is_exterior
+                && eff_ceil != "flat"
                 && sr.floor_sku != "floor_void"
                 && sr.floor_sku != "floor_paving"
                 && sr.floor_sku != "floor_rumput"
@@ -2146,30 +2307,53 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
             if is_habitable {
                 let ix0 = rx0 + 85.0; let ix1 = rx1 - 85.0
                 let iy0 = ry0 + 85.0; let iy1 = ry1 - 85.0
-                let sw: f64 = 380.0
-                let tx0 = ix0 + sw; let tx1 = ix1 - sw
-                let ty0 = iy0 + sw; let ty1 = iy1 - sw
-                let dz0 = ceil_z - 135.0
-                let dz1 = ceil_z + 5.0
-                // 4 downward-facing (-Y) gypsum soffit bands
-                push_quad(mut m_walls, mm_to_gltf(ix0, iy0, dz0), mm_to_gltf(ix0, ty0, dz0), mm_to_gltf(ix1, ty0, dz0), mm_to_gltf(ix1, iy0, dz0))
-                push_quad(mut m_walls, mm_to_gltf(ix0, ty1, dz0), mm_to_gltf(ix0, iy1, dz0), mm_to_gltf(ix1, iy1, dz0), mm_to_gltf(ix1, ty1, dz0))
-                push_quad(mut m_walls, mm_to_gltf(ix0, ty0, dz0), mm_to_gltf(ix0, ty1, dz0), mm_to_gltf(tx0, ty1, dz0), mm_to_gltf(tx0, ty0, dz0))
-                push_quad(mut m_walls, mm_to_gltf(tx1, ty0, dz0), mm_to_gltf(tx1, ty1, dz0), mm_to_gltf(ix1, ty1, dz0), mm_to_gltf(ix1, ty0, dz0))
-                // 4 inward-facing tray vertical riser walls
-                push_quad(mut m_walls, mm_to_gltf(tx1, ty0, dz0), mm_to_gltf(tx0, ty0, dz0), mm_to_gltf(tx0, ty0, dz1), mm_to_gltf(tx1, ty0, dz1))
-                push_quad(mut m_walls, mm_to_gltf(tx0, ty1, dz0), mm_to_gltf(tx1, ty1, dz0), mm_to_gltf(tx1, ty1, dz1), mm_to_gltf(tx0, ty1, dz1))
-                push_quad(mut m_walls, mm_to_gltf(tx0, ty0, dz0), mm_to_gltf(tx0, ty1, dz0), mm_to_gltf(tx0, ty1, dz1), mm_to_gltf(tx0, ty0, dz1))
-                push_quad(mut m_walls, mm_to_gltf(tx1, ty1, dz0), mm_to_gltf(tx1, ty0, dz0), mm_to_gltf(tx1, ty0, dz1), mm_to_gltf(tx1, ty1, dz1))
-                // 4 recessed warm 3000K LED cove strips tucked 6mm inside the tray lip
-                let lz0 = ceil_z - 88.0
-                let lz1 = ceil_z - 52.0
-                let lx0 = tx0 + 6.0; let lx1 = tx1 - 6.0
-                let ly0 = ty0 + 6.0; let ly1 = ty1 - 6.0
-                push_quad(mut m_lamp, mm_to_gltf(lx1, ly0, lz0), mm_to_gltf(lx0, ly0, lz0), mm_to_gltf(lx0, ly0, lz1), mm_to_gltf(lx1, ly0, lz1))
-                push_quad(mut m_lamp, mm_to_gltf(lx0, ly1, lz0), mm_to_gltf(lx1, ly1, lz0), mm_to_gltf(lx1, ly1, lz1), mm_to_gltf(lx0, ly1, lz1))
-                push_quad(mut m_lamp, mm_to_gltf(lx0, ly0, lz0), mm_to_gltf(lx0, ly1, lz0), mm_to_gltf(lx0, ly1, lz1), mm_to_gltf(lx0, ly0, lz1))
-                push_quad(mut m_lamp, mm_to_gltf(lx1, ly1, lz0), mm_to_gltf(lx1, ly0, lz0), mm_to_gltf(lx1, ly0, lz1), mm_to_gltf(lx1, ly1, lz1))
+                if eff_ceil == "wood" {
+                    // Warm Teak/WPC architectural wood slat ceiling battens (open bottom+side quads for ultra-lean GLB!) (#106)
+                    let slats: i64 = std.num.max<i64>(4, std.num.min<i64>(8, ((ix1 - ix0) / 420.0).to_i64()))
+                    let step = (ix1 - ix0) / slats.to_f64()
+                    let bz0 = ceil_z - 42.0
+                    let bz1 = ceil_z + 2.0
+                    for si in 0..slats {
+                        let bx0 = ix0 + si.to_f64() * step + 28.0
+                        let bx1 = ix0 + (si + 1).to_f64() * step - 28.0
+                        if bx1 > bx0 + 10.0 {
+                            push_quad(mut m_wood, mm_to_gltf(bx0, iy0, bz0), mm_to_gltf(bx0, iy1, bz0), mm_to_gltf(bx1, iy1, bz0), mm_to_gltf(bx1, iy0, bz0))
+                            push_quad(mut m_wood, mm_to_gltf(bx0, iy0, bz0), mm_to_gltf(bx0, iy0, bz1), mm_to_gltf(bx0, iy1, bz1), mm_to_gltf(bx0, iy1, bz0))
+                        }
+                    }
+                } else {
+                    let sw: f64 = 380.0
+                    let tx0 = ix0 + sw; let tx1 = ix1 - sw
+                    let ty0 = iy0 + sw; let ty1 = iy1 - sw
+                    let dz0 = ceil_z - 135.0
+                    let dz1 = ceil_z + 5.0
+                    // 4 downward-facing (-Y) gypsum soffit bands
+                    push_quad(mut m_walls, mm_to_gltf(ix0, iy0, dz0), mm_to_gltf(ix0, ty0, dz0), mm_to_gltf(ix1, ty0, dz0), mm_to_gltf(ix1, iy0, dz0))
+                    push_quad(mut m_walls, mm_to_gltf(ix0, ty1, dz0), mm_to_gltf(ix0, iy1, dz0), mm_to_gltf(ix1, iy1, dz0), mm_to_gltf(ix1, ty1, dz0))
+                    push_quad(mut m_walls, mm_to_gltf(ix0, ty0, dz0), mm_to_gltf(ix0, ty1, dz0), mm_to_gltf(tx0, ty1, dz0), mm_to_gltf(tx0, ty0, dz0))
+                    push_quad(mut m_walls, mm_to_gltf(tx1, ty0, dz0), mm_to_gltf(tx1, ty1, dz0), mm_to_gltf(ix1, ty1, dz0), mm_to_gltf(ix1, ty0, dz0))
+                    // 4 inward-facing tray vertical riser walls
+                    push_quad(mut m_walls, mm_to_gltf(tx1, ty0, dz0), mm_to_gltf(tx0, ty0, dz0), mm_to_gltf(tx0, ty0, dz1), mm_to_gltf(tx1, ty0, dz1))
+                    push_quad(mut m_walls, mm_to_gltf(tx0, ty1, dz0), mm_to_gltf(tx1, ty1, dz0), mm_to_gltf(tx1, ty1, dz1), mm_to_gltf(tx0, ty1, dz1))
+                    push_quad(mut m_walls, mm_to_gltf(tx0, ty0, dz0), mm_to_gltf(tx0, ty1, dz0), mm_to_gltf(tx0, ty1, dz1), mm_to_gltf(tx0, ty0, dz1))
+                    push_quad(mut m_walls, mm_to_gltf(tx1, ty1, dz0), mm_to_gltf(tx1, ty0, dz0), mm_to_gltf(tx1, ty0, dz1), mm_to_gltf(tx1, ty1, dz1))
+                    // Coffered cross-beams inside recessed tray when ceiling_style == "coffered" (#106)
+                    if eff_ceil == "coffered" {
+                        let mx = (tx0 + tx1) * 0.5
+                        let my = (ty0 + ty1) * 0.5
+                        push_aabb_mm(mut m_walls, mx - 75.0, ty0, mx + 75.0, ty1, dz0 + 25.0, dz1)
+                        push_aabb_mm(mut m_walls, tx0, my - 75.0, tx1, my + 75.0, dz0 + 25.0, dz1)
+                    }
+                    // 4 recessed warm 3000K LED cove strips tucked 6mm inside the tray lip
+                    let lz0 = ceil_z - 88.0
+                    let lz1 = ceil_z - 52.0
+                    let lx0 = tx0 + 6.0; let lx1 = tx1 - 6.0
+                    let ly0 = ty0 + 6.0; let ly1 = ty1 - 6.0
+                    push_quad(mut m_lamp, mm_to_gltf(lx1, ly0, lz0), mm_to_gltf(lx0, ly0, lz0), mm_to_gltf(lx0, ly0, lz1), mm_to_gltf(lx1, ly0, lz1))
+                    push_quad(mut m_lamp, mm_to_gltf(lx0, ly1, lz0), mm_to_gltf(lx1, ly1, lz0), mm_to_gltf(lx1, ly1, lz1), mm_to_gltf(lx0, ly1, lz1))
+                    push_quad(mut m_lamp, mm_to_gltf(lx0, ly0, lz0), mm_to_gltf(lx0, ly1, lz0), mm_to_gltf(lx0, ly1, lz1), mm_to_gltf(lx0, ly0, lz1))
+                    push_quad(mut m_lamp, mm_to_gltf(lx1, ly1, lz0), mm_to_gltf(lx1, ly0, lz0), mm_to_gltf(lx1, ly0, lz1), mm_to_gltf(lx1, ly1, lz1))
+                }
             }
         }
 

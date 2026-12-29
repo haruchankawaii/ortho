@@ -25,7 +25,7 @@ pub struct LintReport {
 
 priv fn is_non_blocking_fixture(k: ortho_core.FixtureKind) -> bool {
     match k {
-        .CanopyCarport | .BalconyRailing | .RosterWall | .SlidingGate | .SwimmingPool | .AcSplit | .PendantLamp => true
+        .CanopyCarport | .BalconyRailing | .RosterWall | .SlidingGate | .SwimmingPool | .SteppingPath | .AcSplit | .PendantLamp => true
         _ => false
     }
 }
@@ -195,7 +195,7 @@ pub fn check_plan(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> Lint
 
         // Check door leaf tip & sweep mid against fixtures (skip cars, overhead canopies & exterior pools/gates)
         for f in doc.fixtures {
-            if f.kind is .CarportCar | .CanopyCarport | .BalconyRailing | .SwimmingPool | .SlidingGate | .AcSplit | .PendantLamp { continue }
+            if f.kind is .CarportCar | .CanopyCarport | .BalconyRailing | .SwimmingPool | .SlidingGate | .SteppingPath | .AcSplit | .PendantLamp { continue }
             if fixture_contains(f, a.leaf_tip, 0) || fixture_contains(f, mid_a, 0) {
                 diags.push(LintDiag {
                     code: "ARCH001"
@@ -431,6 +431,24 @@ pub fn check_plan(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> Lint
                     related_id: fb.id
                 })
             }
+        }
+    }
+
+    // 11. LUX001: SNI 03-6575 Illuminance advisory when lights exist in a room but fall short of target Lux (#106)
+    let light_rep = analyze_lighting(doc, rooms)
+    for lr in light_rep.rooms {
+        if lr.light_points > 0 && !lr.pass {
+            let at_pt = ortho_core.PtMm.new(0, 0)
+            for rr in rooms {
+                if rr.id == lr.room_id { at_pt = rr.centroid; break }
+            }
+            diags.push(LintDiag {
+                code: "LUX001"
+                severity: .Info
+                message: "Pencahayaan '${lr.room_name}' ~${lr.estimated_lux} lux < standar SNI ${lr.target_lux} lux (${lr.recommendation})"
+                at: at_pt
+                related_id: lr.room_id
+            })
         }
     }
 

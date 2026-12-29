@@ -338,6 +338,78 @@ pub fn fixture_symbol_lines(f: ortho_core.Fixture) -> Vec<SegMm> {
             push_seg(mut out, xf, -hw * 0.72, -hd * 0.72, hw * 0.72, hd * 0.72)
             push_seg(mut out, xf, -hw * 0.72, hd * 0.72, hw * 0.72, -hd * 0.72)
         }
+        .SteppingPath => {
+            // Garden stepping stones path: perimeter gravel edging + rhythmic stone paver pads (#108)
+            push_rect(mut out, xf, -hw, -hd, hw, hd)
+            let span = 2.0 * hd
+            let pads: i64 = std.num.max<i64>(2, (span / 620.0).to_i64())
+            let step = span / pads.to_f64()
+            let pw = hw * 0.72
+            let pd = step * 0.34
+            for pi in 0..pads {
+                let cy = -hd + (pi.to_f64() + 0.5) * step
+                push_rect(mut out, xf, -pw, cy - pd, pw, cy + pd)
+            }
+        }
+    }
+    out
+}
+
+/// Generate crisp 2D architectural symbols for Parametric Built-In Millwork (#107).
+pub fn millwork_symbol_lines(mw: ortho_core.Millwork) -> Vec<SegMm> {
+    let rad = mw.rot_deg.to_f64() * std.f64.PI / 180.0
+    let xf = LocalXform {
+        cx: mw.pos.x.to_f64()
+        cy: mw.pos.y.to_f64()
+        cos_r: std.f64.cos(rad)
+        sin_r: std.f64.sin(rad)
+    }
+    let hl = mw.length_mm.to_f64() * 0.5
+    let hd = mw.depth_mm.to_f64() * 0.5
+    let out: Vec<SegMm> = []
+    push_rect(mut out, xf, -hl, -hd, hl, hd)
+    match mw.kind {
+        .KitchenSet => {
+            // Upper cabinet projection line (350mm depth) + sink bowl + 2-burner hob + bay divisions
+            if mw.has_upper {
+                push_seg(mut out, xf, -hl, hd - 350.0, hl, hd - 350.0)
+            }
+            let bays: i64 = std.num.max<i64>(2, mw.length_mm / 600)
+            let bw = (2.0 * hl) / bays.to_f64()
+            for bi in 1..bays {
+                let x = -hl + bi.to_f64() * bw
+                push_seg(mut out, xf, x, -hd, x, hd)
+            }
+            // Sink rectangle on left third
+            let sx = -hl * 0.45
+            push_rect(mut out, xf, sx - 260.0, -hd * 0.55, sx + 260.0, hd * 0.55)
+            // Cooktop burners on right third
+            let hx = hl * 0.45
+            push_oval(mut out, xf, hx - 110.0, 0.0, 75.0, 75.0, 10)
+            push_oval(mut out, xf, hx + 110.0, 0.0, 75.0, 75.0, 10)
+        }
+        .Wardrobe => {
+            // Full-height wardrobe bays with architectural diagonal X leaf symbols
+            let bays: i64 = std.num.max<i64>(2, mw.length_mm / 600)
+            let bw = (2.0 * hl) / bays.to_f64()
+            for bi in 0..bays {
+                let x0 = -hl + bi.to_f64() * bw
+                let x1 = x0 + bw
+                if bi > 0 { push_seg(mut out, xf, x0, -hd, x0, hd) }
+                push_seg(mut out, xf, x0, -hd, x1, hd)
+            }
+        }
+        .TvBackdrop => {
+            // Credenza cabinet + recessed wall-mounted fluted panel + centered TV screen bar
+            push_seg(mut out, xf, -hl, hd - 90.0, hl, hd - 90.0)
+            push_rect(mut out, xf, -hl * 0.42, hd - 165.0, hl * 0.42, hd - 90.0)
+            let slats: i64 = std.num.max<i64>(4, mw.length_mm / 220)
+            let sw = (2.0 * hl) / slats.to_f64()
+            for si in 1..slats {
+                let x = -hl + si.to_f64() * sw
+                push_seg(mut out, xf, x, hd - 90.0, x, hd)
+            }
+        }
     }
     out
 }

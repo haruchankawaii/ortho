@@ -129,3 +129,49 @@ test "MCP v5.0 tools: plan_renovation and blueprint_pdf / blueprint_svg / glb_xr
         assert glb_bytes.len() > 200
     }
 }
+
+test "MCP v5.1 Fase 31: per-room Drop/Cove ceiling, SNI Lux plan_lighting, Parametric Millwork m' RAB & Site Pro" {
+    provide { std.sys.MemFs } {
+        let p = handle_tool("plan_preset", r#"{"preset":"tipe45","out_path":"f31.ortho.json"}"#)
+        assert !p.is_error()
+
+        let doc0 = ortho_core.preset_tipe45()
+        let rooms0 = ortho_geom.detect_rooms(doc0)
+        assert !rooms0.is_empty()
+        let rab_before = ortho_rab.estimate(doc0, rooms0.view_of())
+
+        // 1. Set per-room Drop/Cove ceiling & verify SNI 03-6575 lighting audit via MCP tool #16
+        let c0 = rooms0[0].centroid
+        let sc = handle_tool("plan_apply", "{\"path\":\"f31.ortho.json\",\"cmd\":{\"SetRoomCeiling\":{\"anchor\":{\"x\":${c0.x},\"y\":${c0.y}},\"ceiling_style\":\"coffered\"}}}")
+        assert !sc.is_error()
+        let lt = handle_tool("plan_lighting", r#"{"path":"f31.ortho.json"}"#)
+        assert !lt.is_error()
+
+        // 2. Place Parametric Millwork (KitchenSet 3.0m + Wardrobe 2.4m + TvBackdrop 2.6m) & Site Pro (Canopy style + SteppingPath)
+        let mw1 = handle_tool("plan_apply", r#"{"path":"f31.ortho.json","cmd":{"PlaceMillwork":{"pos":{"x":4200,"y":9600},"length_mm":3000,"depth_mm":600,"height_mm":2400,"rot_deg":0,"kind":"KitchenSet","finish":"HplOak","has_upper":true,"label":"Kitchen Set 3m"}}}"#)
+        assert !mw1.is_error()
+        let mw2 = handle_tool("plan_apply", r#"{"path":"f31.ortho.json","cmd":{"PlaceMillwork":{"pos":{"x":1600,"y":5600},"length_mm":2400,"depth_mm":600,"height_mm":2800,"rot_deg":90,"kind":"Wardrobe","finish":"DucoWhite","has_upper":false,"label":"Wardrobe Utama"}}}"#)
+        assert !mw2.is_error()
+        let mw3 = handle_tool("plan_apply", r#"{"path":"f31.ortho.json","cmd":{"PlaceMillwork":{"pos":{"x":4500,"y":5800},"length_mm":2600,"depth_mm":450,"height_mm":2600,"rot_deg":0,"kind":"TvBackdrop","finish":"HplWalnut","has_upper":false,"label":"Backdrop TV"}}}"#)
+        assert !mw3.is_error()
+
+        let can = handle_tool("plan_apply", r#"{"path":"f31.ortho.json","cmd":{"SetCanopyStyle":{"style":"alderon"}}}"#)
+        assert !can.is_error()
+        let stp = handle_tool("plan_apply", r#"{"path":"f31.ortho.json","cmd":{"PlaceFixture":{"pos":{"x":1200,"y":1600},"width_mm":900,"depth_mm":2800,"rot_deg":0,"label":"Jalan Setapak Taman","kind":"SteppingPath"}}}"#)
+        assert !stp.is_error()
+
+        // 3. Verify RAB reflects ceiling_drop_cove + millwork_* + fixture_stepping and 3D GLB builds cleanly
+        let raw = std.sys.Fs.read_text("f31.ortho.json")?
+        let doc1 = ortho_core.PlanDoc.from_json(raw)?
+        let rooms1 = ortho_geom.detect_rooms(doc1)
+        let rab_after = ortho_rab.estimate(doc1, rooms1.view_of())
+        assert rab_after.total_idr > rab_before.total_idr
+        assert doc1.millworks.len() == 3
+        assert doc1.canopy_style == "alderon"
+
+        let glb_res = handle_tool("plan_export", r#"{"path":"f31.ortho.json","format":"glb","out_path":"f31.glb"}"#)
+        assert !glb_res.is_error()
+        let glb_bytes = std.sys.Fs.read("f31.glb")?
+        assert glb_bytes.len() > 500
+    }
+}

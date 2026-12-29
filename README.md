@@ -4,11 +4,11 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Kernel-Blood_0.0.26-111111?style=flat-square" alt="Blood 0.0.26" />
-  <img src="https://img.shields.io/badge/Tests-71%2F71_Passing-1B6B44?style=flat-square" alt="71/71 Blood Tests Passing" />
+  <img src="https://img.shields.io/badge/Tests-72%2F72_Passing-1B6B44?style=flat-square" alt="72/72 Blood Tests Passing" />
   <img src="https://img.shields.io/badge/Runtime-WebAssembly_%2B_WebGL2-0A3678?style=flat-square" alt="WebAssembly + WebGL2" />
   <img src="https://img.shields.io/badge/Assets-50_GLB_1%3A1-111111?style=flat-square" alt="50 1:1 GLB Assets" />
   <img src="https://img.shields.io/badge/Blueprint_DED-7_Sheets_ISO-0A3678?style=flat-square" alt="7-Sheet ISO Blueprint DED" />
-  <img src="https://img.shields.io/badge/AI_Copilot-MCP_v5.0_(15_Tools)-E63312?style=flat-square" alt="MCP v5.0 15 Tools" />
+  <img src="https://img.shields.io/badge/AI_Copilot-MCP_v5.1_(16_Tools)-E63312?style=flat-square" alt="MCP v5.1 16 Tools" />
 </p>
 
 <p align="center">
@@ -92,7 +92,8 @@ Setiap perubahan pada denah langsung memperbarui model 3D WebGL2, estimasi biaya
 | **Mesin Optimasi Walk View 60 FPS** | Frame coalescing `requestAnimationFrame`, Frustum Culling per aset GLB, pengurutan Early-Z depan-ke-belakang, pre-cache uniform WebGL tanpa alokasi matriks per frame, Adaptive DPR saat bergerak (`0.76x` + bayangan 1-tap, pulih tajam + SSAO/Bloom dalam `130ms` saat diam), serta profil grafis `Tinggi`, `Seimbang 60 FPS`, dan `Cepat`. |
 | **50 Aset 1:1 Blender `.GLB` + Auto-Furnish Pro** | Katalog 50 model 1:1 berthumbnail studio asli dengan validasi area kosong (Hijau/Merah) agar furnitur tidak saling menembus. Fitur Auto-Furnish Pro menyediakan 4 tema (`Japandi`, `Tropis Modern`, `Industrial`, `Keluarga Lengkap`) dengan tombol `Isi Rumah` 1-klik. |
 | **3D Walkthrough Pro & Video Tur** | Mini-Map Radar 2D di sudut kanan-bawah lengkap dengan kerucut pandang 56 derajat, status pintu, dan klik ruang untuk teleportasi. Pintu 3D terbuka otomatis saat diklik atau didekati (`< 2.25 m`) pada 60 FPS tanpa rebuild Wasm, ditambah perekam video tur interior `.WEBM`. |
-| **Direct 3D Editing & Kuas Material** | Pasang/edit bukaan dan fase renovasi langsung pada dinding 3D, ubah material dinding/lantai beruntun lewat `Kuas 3D` + Eyedropper, simulasi Kompas Matahari Tropis (`Pagi / Siang / Golden Hour / Malam`), serta render `Galeri 4x` HD dan Client Showcase `.HTML` offline (Panorama 360 derajat). |
+| **Direct 3D Editing, Section Box & Kuas Material** | Pasang/edit bukaan dan fase renovasi langsung di dinding 3D, **Live 3D Section Box 6-sisi** (X/Y/Z dengan rim potongan & sinkronisasi ke Potongan 2D), ubah material dinding/lantai lewat `Kuas 3D`, desain **plafon bertingkat per ruang** (*Drop+LED*, *Coffered*, *Kayu*, *Rata*) + saklar lampu ruangan, simulasi Kompas Matahari Tropis, serta render `Galeri 4x` HD dan Client Showcase `.HTML` offline. |
+| **Parametric Built-In Millwork (`m'`) & Site Pro** | Builder *built-in* dinamis (`Kitchen Set`, `Wardrobe Plafon Penuh`, `Backdrop TV Fluted`) yang menyesuaikan panjang dinding (`0.8..8.0 m`) dengan harga RAB per meter lari (`m'`), ditambah **Site & Outdoor Living Pro** (Kolam Renang, Kanopi Carport 3 gaya, Gerbang Geser, dan Jalan Setapak Batu Andesit). |
 
 ### 3. Blueprint Studio DED 7 Lembar & Ekspor Multi-Format
 
@@ -108,7 +109,8 @@ Setiap perubahan pada denah langsung memperbarui model 3D WebGL2, estimasi biaya
 | Modul | Rincian Teknis |
 |---|---|
 | **Kalkulasi RAB Parametrik** | Perhitungan biaya bangunan dan `+ Interior 1:1` berbasis koefisien wilayah Indonesia (Jabodetabek, Jawa Barat, Jawa Tengah, Jawa Timur, Bali, dll.), override harga satuan per item, perbandingan Baseline Opsi A vs B, serta pemisahan otomatis antara Material dan Upah Tukang. |
-| **Audit Real-Time Terpadu** | Linter arsitektur (`ARCH001`..`ARCH009`), struktur SNI 2847 (`STR001`..`STR004`: *floating column*, bentang > `4.5 m`, sudut tanpa kolom, tinggi balok `L/12`), tata ruang PBG (`KDB`, `KLB`, `KDH`, `GSB`), iklim tropis (`WFR >= 10%`, ventilasi silang, paparan panas Barat), kapasitas daya PLN (`900`..`7700 VA`) + grup MCB PUIL, serta deteksi tabrakan interior (`INT001`). |
+| **Audit Real-Time Terpadu** | Linter arsitektur (`ARCH001`..`ARCH009`), struktur SNI 2847 (`STR001`..`STR004`: *floating column*, bentang > `4.5 m`, sudut tanpa kolom, tinggi balok `L/12`), tata ruang PBG (`KDB`, `KLB`, `KDH`, `GSB`), iklim tropis (`WFR >= 10%`, ventilasi silang, paparan panas Barat), pencahayaan ruang **SNI 03-6575 (Lux / `LUX001`)**, kapasitas daya PLN (`900`..`7700 VA`) + grup MCB PUIL, serta deteksi tabrakan interior (`INT001`). |
+| **Riwayat Revisi, Diff 2D & `.ortho.zip`** | Simpan snapshot revisi berlabel, bandingkan **Visual Diff 2D** (merah putus-putus = dihapus, hijau = baru) + selisih RAB & audit, serta kemas proyek, revisi, dan aset `.GLB` kustom ke dalam 1 berkas portabel **`.ortho.zip`**. |
 | **Mode Renovasi & Bongkaran** | Penandaan elemen `New`, `Existing`, atau `Demolish` untuk memisahkan pekerjaan eksisting, pekerjaan baru, biaya bongkaran, dan angkutan puing di kalkulasi RAB maupun lembar `BP-06`. |
 
 ---
@@ -222,7 +224,7 @@ dist\ortho.exe import-dxf denah.dxf hasil-dxf.ortho.json
 dist\ortho.exe import-ifc model.ifc hasil-ifc.ortho.json
 ```
 
-Untuk menghubungkan Ortho ke klien AI (**Claude Desktop**, **Cursor**, **Antigravity**) melalui **15 tool MCP v5.0** (`plan_preset`, `plan_generate`, `plan_apply`, `plan_pbg`, `plan_climate`, `plan_structure`, `plan_renovation`, `plan_export`, dll.), lihat panduan lengkap di **[MCP.md](MCP.md)**.
+Untuk menghubungkan Ortho ke klien AI (**Claude Desktop**, **Cursor**, **Antigravity**) melalui **16 tool MCP v5.1** (`plan_preset`, `plan_generate`, `plan_apply`, `plan_pbg`, `plan_climate`, `plan_lighting`, `plan_structure`, `plan_renovation`, `plan_export`, dll.), lihat panduan lengkap di **[MCP.md](MCP.md)**.
 
 ---
 
@@ -239,7 +241,7 @@ Untuk menghubungkan Ortho ke klien AI (**Claude Desktop**, **Cursor**, **Antigra
 | **Klik Kanan (2D)** | Buka menu kontekstual sesuai target (Dinding, Bukaan, Furnitur, Ruang, Kanvas) |
 | **Klik Kanan Tahan / Klik-Tengah / 2 Jari Touchpad** | Geser (*pan*) kamera kanvas 2D secara langsung |
 | `W` `A` `S` `D` + `Q` `E` (Mode `Walk` 3D) | Jalan, geser samping, naik/turun ketinggian mata; klik pintu 3D atau ruang di `RADAR` |
-| `Ctrl+K` / `Ctrl+Z` / `Ctrl+Y` | Buka panel AI Copilot, Undo, dan Redo |
+| `Ctrl+K` / `Ctrl+B` / `Ctrl+Z` / `Ctrl+Y` | Buka panel AI Copilot, Sembunyikan/Tampilkan Sidebar Kanan, Undo, dan Redo |
 
 ---
 

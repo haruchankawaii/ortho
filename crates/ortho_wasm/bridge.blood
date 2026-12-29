@@ -7,6 +7,12 @@ pub struct FixtureSymbolRender {
 }
 
 @derive(std.Json)
+pub struct MillworkSymbolRender {
+    pub millwork_id: u64
+    pub segments: Vec<ortho_export.SegMm>
+}
+
+@derive(std.Json)
 pub struct FloorIsoData {
     pub name: str
     pub elevation_mm: i64
@@ -39,6 +45,7 @@ pub struct EvalSnapshot {
     pub wall_hatches: Vec<ortho_export.SegMm>
     pub opening_renders: Vec<ortho_geom.OpeningRender>
     pub fixture_symbols: Vec<FixtureSymbolRender>
+    pub millwork_symbols: Vec<MillworkSymbolRender>
     pub underlay_wall_polys: Vec<ortho_geom.WallSegmentPoly>
     pub underlay_columns: Vec<ortho_core.Column>
     pub floors_iso: Vec<FloorIsoData>
@@ -52,6 +59,7 @@ pub struct EvalSnapshot {
     pub climate: ortho_lint.ClimateReport
     pub structure: ortho_lint.StructReport
     pub mep_power: ortho_lint.MepPowerReport
+    pub lighting: ortho_lint.LightingReport
     pub rab: ortho_rab.RabReport
     pub shopping: ortho_rab.ShoppingListReport
     pub bbs: ortho_rab.BbsReport
@@ -154,6 +162,13 @@ pub fn wasm_evaluate(mut out: [u8], doc_bytes: [u8]) -> u32 {
             segments: ortho_export.fixture_symbol_lines(f)
         })
     }
+    let millwork_symbols: Vec<MillworkSymbolRender> = []
+    for mw in doc.millworks {
+        millwork_symbols.push(MillworkSymbolRender {
+            millwork_id: mw.id
+            segments: ortho_export.millwork_symbol_lines(mw)
+        })
+    }
     let opening_renders = ortho_geom.build_opening_renders(doc)
 
     // Ghost underlay from the floor directly below (when editing upper floors)
@@ -219,6 +234,7 @@ pub fn wasm_evaluate(mut out: [u8], doc_bytes: [u8]) -> u32 {
         wall_hatches: move wall_hatches
         opening_renders: move opening_renders
         fixture_symbols: move fixture_symbols
+        millwork_symbols: move millwork_symbols
         underlay_wall_polys: move underlay_wall_polys
         underlay_columns: move underlay_columns
         floors_iso: move floors_iso
@@ -231,6 +247,7 @@ pub fn wasm_evaluate(mut out: [u8], doc_bytes: [u8]) -> u32 {
         climate: ortho_lint.analyze_climate(doc, rooms.view_of())
         structure: ortho_lint.check_structure(doc)
         mep_power: ortho_lint.analyze_mep_power(doc)
+        lighting: ortho_lint.analyze_lighting(doc, rooms.view_of())
         rab: move rab
         shopping: move shopping
         bbs: move bbs

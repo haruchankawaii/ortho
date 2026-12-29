@@ -334,6 +334,35 @@ const GLYPHS: Record<string, string> = {
   distribute:
     '<path d="M2.5 2.5V13.5M13.5 2.5V13.5" stroke="currentColor" stroke-width="1.5"/>' +
     '<rect x="6.3" y="4.5" width="3.4" height="7" fill="currentColor"/>',
+  panelRight:
+    '<rect x="2" y="2.5" width="12" height="11" stroke="currentColor" stroke-width="1.5"/>' +
+    '<line x1="10" y1="2.5" x2="10" y2="13.5" stroke="currentColor" stroke-width="1.5"/>' +
+    '<path d="M5.5 6.2L7.5 8L5.5 9.8" stroke="currentColor" stroke-width="1.3"/>',
+  panelRightOpen:
+    '<rect x="2" y="2.5" width="12" height="11" stroke="currentColor" stroke-width="1.5"/>' +
+    '<line x1="10" y1="2.5" x2="10" y2="13.5" stroke="currentColor" stroke-width="1.5"/>' +
+    '<path d="M7.5 6.2L5.5 8L7.5 9.8" stroke="currentColor" stroke-width="1.3"/>',
+  sectionBox:
+    '<path d="M2.5 5.2L8 2.2L13.5 5.2V10.8L8 13.8L2.5 10.8V5.2Z" stroke="currentColor" stroke-width="1.4"/>' +
+    '<path d="M2 8H14" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.4 1.6"/>',
+  ceiling:
+    '<rect x="2" y="3" width="12" height="10" stroke="currentColor" stroke-width="1.5"/>' +
+    '<rect x="4.5" y="5.5" width="7" height="5" stroke="currentColor" stroke-width="1.2"/>' +
+    '<circle cx="8" cy="8" r="1.2" fill="currentColor"/>',
+  millwork:
+    '<rect x="2" y="3" width="12" height="10" stroke="currentColor" stroke-width="1.5"/>' +
+    '<path d="M2 7.5H14M6 7.5V13M10 7.5V13M8 3V7.5" stroke="currentColor" stroke-width="1.2"/>',
+  pool:
+    '<rect x="2" y="3" width="12" height="10" stroke="currentColor" stroke-width="1.5"/>' +
+    '<path d="M4 6.5C5.3 5.5 6.7 7.5 8 6.5C9.3 5.5 10.7 7.5 12 6.5" stroke="currentColor" stroke-width="1.2"/>' +
+    '<path d="M4 9.8C5.3 8.8 6.7 10.8 8 9.8C9.3 8.8 10.7 10.8 12 9.8" stroke="currentColor" stroke-width="1.2"/>',
+  history:
+    '<path d="M3.2 8A4.8 4.8 0 1 0 4.8 4.4" stroke="currentColor" stroke-width="1.5"/>' +
+    '<path d="M2.2 3.2V5.6H4.6" stroke="currentColor" stroke-width="1.4"/>' +
+    '<path d="M8 5.2V8.2L10.2 9.5" stroke="currentColor" stroke-width="1.4"/>',
+  zipPack:
+    '<path d="M3 2H10L13 5V14H3V2Z" stroke="currentColor" stroke-width="1.5"/>' +
+    '<path d="M7.5 4.5H9M6.5 6.8H8M7.5 9.1H9M6.5 11.4H8" stroke="currentColor" stroke-width="1.3"/>',
 }
 
 export type IconName = keyof typeof GLYPHS
