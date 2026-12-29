@@ -1237,10 +1237,12 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                         carport_on_left = true
                     }
                 }
-                let pad: f64 = 160.0
-                push_aabb_mm(mut m_slabs, sx0 - pad, sy0 - pad, sx1 + pad, sy1 + pad, -185.0, 0.0)
-                // Dark stone perimeter plinth skirt grounding the house cleanly to the earth
-                push_aabb_mm(mut m_stone, sx0 - pad - 20.0, sy0 - pad - 20.0, sx1 + pad + 20.0, sy1 + pad + 20.0, -210.0, -80.0)
+                // Keep interior tiled floor slab strictly tucked inside exterior walls (zero slab bleed outside facade!)
+                let pad_slab: f64 = 38.0
+                let pad: f64 = 82.0
+                push_aabb_mm(mut m_slabs, sx0 - pad_slab, sy0 - pad_slab, sx1 + pad_slab, sy1 + pad_slab, -185.0, 0.0)
+                // Unified dark stone foundation plinth grounding the house flush under exterior walls (-210..0mm)
+                push_aabb_mm(mut m_stone, sx0 - pad, sy0 - pad, sx1 + pad, sy1 + pad, -210.0, -4.0)
 
                 // Front yard carport stone driveway + garden walkway + planter box + organic trees!
                 if sy0 > 1200.0 {
@@ -1295,7 +1297,7 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
             let deck_z0 = z0 + story_h - 150.0
             let deck_z1 = z0 + story_h
             let is_top_story = (fi + 1 >= stories.len())
-            let deck_pad: f64 = if is_top_story { 72.0 } else { 115.0 }
+            let deck_pad: f64 = if is_top_story { 42.0 } else { 48.0 }
             let dx0 = sx0 - deck_pad; let dx1 = sx1 + deck_pad
             let dy0 = sy0 - deck_pad; let dy1 = sy1 + deck_pad
 
@@ -1696,12 +1698,12 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                         if !o_floor { continue }
                         let s0 = std.num.max<f64>(p_cur, o.offset_mm.to_f64() - 10.0)
                         if s0 > p_cur + 40.0 {
-                            push_outward_plinth_mm(mut m_stone, pax, pay, ux, uy, nx, ny, p_cur, s0, n_in, n_out, z0 - 10.0, z0 + 160.0)
+                            push_outward_plinth_mm(mut m_stone, pax, pay, ux, uy, nx, ny, p_cur, s0, n_in, n_out, z0 - 185.0, z0 + 160.0)
                         }
                         p_cur = std.num.min<f64>(wlen + ht + 14.0, (o.offset_mm + o.width_mm).to_f64() + 10.0)
                     }
                     if wlen + ht + 14.0 > p_cur + 40.0 {
-                        push_outward_plinth_mm(mut m_stone, pax, pay, ux, uy, nx, ny, p_cur, wlen + ht + 14.0, n_in, n_out, z0 - 10.0, z0 + 160.0)
+                        push_outward_plinth_mm(mut m_stone, pax, pay, ux, uy, nx, ny, p_cur, wlen + ht + 14.0, n_in, n_out, z0 - 185.0, z0 + 160.0)
                     }
                 } else {
                     // Inter-story shadow-gap belt trim along upper story base

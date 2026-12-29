@@ -550,6 +550,32 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 
 ---
 
+## Roadmap Fase 26 (Mode Renovasi & 3D X-Ray Struktur/MEP)
+
+### #083 - Milestone 26.1: Kernel Blood Status Renovasi (`BuildPhase`) & RAB Renovasi Otomatis
+- **Status:** Planned
+- **Target:**
+  - [ ] Tambah enum `BuildPhase` (`New`, `Existing`, `Demolish`) pada `Wall`, `Opening`, dan `CustomSolid` (`crates/ortho_core/model.blood`) beserta `EditCmd.SetEntityPhase` (dengan default `New` agar 100% kompatibel dengan proyek lama).
+  - [ ] Integrasi otomatis ke **RAB Renovasi (`crates/ortho_rab/rab.blood`)**: kecualikan elemen `Existing` dari biaya bangun ulang, hitung biaya **Bongkaran Dinding/Bukaan & Buang Puing (`demo_wall`, `demo_opening`, `demo_debris`)** untuk elemen `Demolish`, dan hitung konstruksi penuh hanya untuk elemen `New`.
+
+### #084 - Milestone 26.2: Visualisasi Mode Renovasi di 2D, 3D (Sebelum vs Sesudah) & PDF
+- **Status:** Planned
+- **Target:**
+  - [ ] Kode warna standar gambar renovasi pada kanvas 2D (`Existing` abu-abu netral, `Demolish` merah putus-putus, `New` hitam tegas) dan editor status fase cepat di tab `Info` (`#wall-editor`, `#opening-editor`, `#custom-solid-editor`) serta floating bar 3D (`#v3d-mat-bar`).
+  - [ ] Filter **Tampilan Renovasi 3D** (`Hasil Renovasi`, `Kondisi Lama`, `Semua Fase`) sehingga pengguna bisa melihat rumah sebelum vs sesudah renovasi dalam 1 klik.
+
+### #085 - Milestone 26.3: Engine 3D X-Ray Struktur & Jalur MEP Pure-Blood
+- **Status:** Planned
+- **Target:**
+  - [ ] Generator mesh 3D X-Ray murni Blood (`export_glb_xray` di `mesh3d.blood` + Wasm `ortho_wasm_export_glb_xray`): merender rangka struktur asli (footplat cakar ayam, fondasi batu kali menerus, sloof, kolom praktis/struktur `KP/K1/K2`, ring balok, kuda-kuda baja ringan `C75`) + jalur pipa air bersih (biru), pipa air kotor (hijau), dan conduit kabel listrik + titik MCB/lampu (oranye).
+
+### #086 - Milestone 26.4: Mode Tampilan `X-Ray 3D` di WebGL2 Viewport & Verifikasi Menyeluruh
+- **Status:** Planned
+- **Target:**
+  - [ ] Tombol **`X-Ray`** 1-klik di toolbar Viewport 3D (`web/viewer3d.ts`, `web/app.ts`) yang mengubah dinding & plat bangunan menjadi kaca transparan teknis dengan filter layer `Struktur`, `Pipa Air`, dan `Kabel Listrik`, plus verifikasi penuh (`blood check`, `blood lint`, `blood test`, E2E Wasm, WCAG AA, Antislop Delivery Gate).
+
+---
+
 ## Backlog Polish Visual
 
 ### #001 — Visual Polish: Swiss International UI Refinement
