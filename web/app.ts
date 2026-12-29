@@ -3607,6 +3607,7 @@ function computeShellFingerprint(d: PlanDoc): string {
     rcy: Boolean(d.roof_courtyard_cut),
     fn: d.fence_style || "wood_slats",
     dv: d.driveway_style || "stone",
+    st: d.stair_style || "concrete",
     rv: d.reno_view || "after",
     road: d.road_side || "front",
     slope: d.slope_front_back_mm || 0,
@@ -4076,6 +4077,11 @@ function renderToolOptions() {
             <button type="button" class="pop-opt ${doc.driveway_style === "concrete" ? "active" : ""}" data-3d-drive="concrete">Beton</button>
             <button type="button" class="pop-opt ${doc.driveway_style === "grass" ? "active" : ""}" data-3d-drive="grass">Grass</button>
           </div>
+          <div class="pop-btn-row" style="margin-top:4px">
+            <button type="button" class="pop-opt ${(doc.stair_style || "concrete") === "concrete" ? "active" : ""}" data-3d-stair="concrete">Tangga Beton</button>
+            <button type="button" class="pop-opt ${doc.stair_style === "floating" ? "active" : ""}" data-3d-stair="floating">Melayang</button>
+            <button type="button" class="pop-opt ${doc.stair_style === "industrial" ? "active" : ""}" data-3d-stair="industrial">Industrial</button>
+          </div>
           <div class="pop-section-lbl mono" style="margin-top:10px">${ico("reno", 12)}<span>RENOVASI &amp; LIVE SECTION BOX</span></div>
           <div class="pop-btn-row">
             <button type="button" class="pop-opt ${(doc.reno_view || "after") === "after" ? "active" : ""}" data-3d-reno="after">Hasil Renov</button>
@@ -4404,6 +4410,13 @@ function renderToolOptions() {
       btn.onclick = () => {
         const ds = btn.dataset["3dDrive"] || "stone"
         runCmd({ SetExteriorStyle: { fence_style: "", driveway_style: ds } })
+        renderToolOptions()
+      }
+    })
+    document.querySelectorAll<HTMLButtonElement>("[data-3d-stair]").forEach(btn => {
+      btn.onclick = () => {
+        const st = btn.dataset["3dStair"] || "concrete"
+        runCmd({ SetStairStyle: { style: st } })
         renderToolOptions()
       }
     })
@@ -5671,6 +5684,8 @@ function updatePanels() {
   if (fnSel) fnSel.value = doc.fence_style || "wood_slats"
   const dvSel = document.getElementById("prop-driveway-style") as HTMLSelectElement | null
   if (dvSel) dvSel.value = doc.driveway_style || "stone"
+  const stSel = document.getElementById("prop-stair-style") as HTMLSelectElement | null
+  if (stSel) stSel.value = doc.stair_style || "concrete"
   $<HTMLSelectElement>("zone-select").value = doc.zone
   $<HTMLSelectElement>("scale-select").value = String(doc.scale_denom)
 
@@ -6445,6 +6460,49 @@ function renderCanvas() {
         ctx.lineTo(b.x, b.y)
       }
       ctx.stroke()
+
+      // Numbered architectural stair annotation: diagonal cut-line, NAIK arrow & step counts (#097)
+      const fDocSt = doc.fixtures.find(x => x.id === fs.fixture_id)
+      if (fDocSt && (fDocSt.kind === "StairsStraight" || fDocSt.kind === "StairsL" || fDocSt.kind === "StairsU")) {
+        const rad = (fDocSt.rot_deg * Math.PI) / 180
+        const cr = Math.cos(rad), sr = Math.sin(rad)
+        const hw = fDocSt.width_mm * 0.5, hd = fDocSt.depth_mm * 0.5
+        const toW = (lx: number, ly: number) => worldToScreen({
+          x: fDocSt.pos.x + lx * cr - ly * sr,
+          y: fDocSt.pos.y + lx * sr + ly * cr,
+        })
+        const p0 = toW(0, -hd * 0.78)
+        const p1 = toW(0, hd * 0.72)
+        const h1 = toW(-hw * 0.24, hd * 0.50)
+        const h2 = toW(hw * 0.24, hd * 0.50)
+        const c0 = toW(-hw * 0.96, -hd * 0.14)
+        const c1 = toW(hw * 0.96, hd * 0.18)
+        ctx.save()
+        ctx.strokeStyle = isSel ? pal.accent : (blueprintViewMode ? pal.winBlue : pal.ink)
+        ctx.lineWidth = 1.25
+        ctx.beginPath()
+        ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y)
+        ctx.moveTo(p1.x, p1.y); ctx.lineTo(h1.x, h1.y)
+        ctx.moveTo(p1.x, p1.y); ctx.lineTo(h2.x, h2.y)
+        ctx.moveTo(c0.x, c0.y); ctx.lineTo(c1.x, c1.y)
+        ctx.stroke()
+        if (zoom >= 0.032) {
+          ctx.fillStyle = isSel ? pal.accent : (blueprintViewMode ? pal.winBlue : pal.ink)
+          ctx.font = "700 8.5px IBM Plex Mono, Consolas, monospace"
+          ctx.textAlign = "center"
+          ctx.textBaseline = "middle"
+          const pLbl = toW(0, -hd * 0.48)
+          ctx.fillText("NAIK", pLbl.x, pLbl.y)
+          ctx.font = "600 8px IBM Plex Mono, Consolas, monospace"
+          const n1 = toW(-hw * 0.52, -hd * 0.78)
+          const n8 = toW(-hw * 0.52, 0)
+          const n15 = toW(-hw * 0.52, hd * 0.74)
+          ctx.fillText("1", n1.x, n1.y)
+          ctx.fillText("8", n8.x, n8.y)
+          ctx.fillText("15", n15.x, n15.y)
+        }
+        ctx.restore()
+      }
     }
   }
 
@@ -11401,8 +11459,10 @@ function bindEvents() {
   }
   const pfn = document.getElementById("prop-fence-style")
   const pdv = document.getElementById("prop-driveway-style")
+  const pst = document.getElementById("prop-stair-style") as HTMLSelectElement | null
   if (pfn) pfn.onchange = applyPropExteriorStyle
   if (pdv) pdv.onchange = applyPropExteriorStyle
+  if (pst) pst.onchange = () => runCmd({ SetStairStyle: { style: pst.value || "concrete" } })
 
   const opArchCb = document.getElementById("op-edit-arch-top") as HTMLInputElement | null
   if (opArchCb) {

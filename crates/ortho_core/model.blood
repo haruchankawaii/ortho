@@ -497,6 +497,7 @@ pub struct PlanDoc {
     pub ceiling_style: str = "drop_cove"
     pub fence_style: str = "wood_slats"
     pub driveway_style: str = "stone"
+    pub stair_style: str = "concrete"
     pub reno_view: str = "after"
     pub section_cut_y_mm: i64 = 0
     pub section_cut_x_mm: i64 = 0

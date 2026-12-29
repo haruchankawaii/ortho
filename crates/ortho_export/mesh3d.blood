@@ -638,6 +638,97 @@ priv fn push_local_box(
     push_box_quad_mm(mut m, x0, y0, x1, y1, x2, y2, x3, y3, z0 + lz0, z0 + lz1)
 }
 
+/// Push a true sloped 6-face rectangular prism in fixture local coordinates (for sloped stair stringers,
+/// glass balustrades, and continuous inclined handrails in M29.2 #097).
+priv fn push_local_sloped_beam(
+    mut m: MeshPart,
+    fx: f64, fy: f64,
+    cos_r: f64, sin_r: f64,
+    z0: f64,
+    ax: f64, ay: f64, za: f64,
+    bx: f64, by: f64, zb: f64,
+    half_w: f64,
+    h_mm: f64,
+) {
+    let dx = bx - ax
+    let dy = by - ay
+    let len = std.f64.sqrt(dx * dx + dy * dy)
+    if len < 5.0 { return }
+    let nx = -dy / len * half_w
+    let ny = dx / len * half_w
+
+    let lx0 = ax - nx; let ly0 = ay - ny
+    let lx1 = ax + nx; let ly1 = ay + ny
+    let lx2 = bx + nx; let ly2 = by + ny
+    let lx3 = bx - nx; let ly3 = by - ny
+
+    let wx0 = fx + lx0 * cos_r - ly0 * sin_r; let wy0 = fy + lx0 * sin_r + ly0 * cos_r
+    let wx1 = fx + lx1 * cos_r - ly1 * sin_r; let wy1 = fy + lx1 * sin_r + ly1 * cos_r
+    let wx2 = fx + lx2 * cos_r - ly2 * sin_r; let wy2 = fy + lx2 * sin_r + ly2 * cos_r
+    let wx3 = fx + lx3 * cos_r - ly3 * sin_r; let wy3 = fy + lx3 * sin_r + ly3 * cos_r
+
+    let b0 = mm_to_gltf(wx0, wy0, z0 + za)
+    let b1 = mm_to_gltf(wx1, wy1, z0 + za)
+    let b2 = mm_to_gltf(wx2, wy2, z0 + zb)
+    let b3 = mm_to_gltf(wx3, wy3, z0 + zb)
+
+    let t0 = mm_to_gltf(wx0, wy0, z0 + za + h_mm)
+    let t1 = mm_to_gltf(wx1, wy1, z0 + za + h_mm)
+    let t2 = mm_to_gltf(wx2, wy2, z0 + zb + h_mm)
+    let t3 = mm_to_gltf(wx3, wy3, z0 + zb + h_mm)
+
+    push_quad(mut m, t0, t1, t2, t3)
+    push_quad(mut m, b3, b2, b1, b0)
+    push_quad(mut m, b0, b1, t1, t0)
+    push_quad(mut m, b1, b2, t2, t1)
+    push_quad(mut m, b2, b3, t3, t2)
+    push_quad(mut m, b3, b0, t0, t3)
+}
+
+/// Emit a sloped architectural railing flight (glass balustrade + charcoal handrail for `concrete`,
+/// sleek floating glass/wood rail for `floating`, or twin matte-black steel bars for `industrial`).
+priv fn push_stair_railing_flight(
+    mut m_wood: MeshPart,
+    mut m_frames: MeshPart,
+    mut m_glass: MeshPart,
+    fx: f64, fy: f64, c: f64, s: f64, z0: f64,
+    ax: f64, ay: f64, za: f64,
+    bx: f64, by: f64, zb: f64,
+    stair_style: str,
+) {
+    let rail_h = 900.0
+    if stair_style == "industrial" {
+        // Vertical matte-black steel stanchions + double horizontal bars + top steel rail
+        for pi in 0..=4i64 {
+            let t = pi.to_f64() / 4.0
+            let px = ax + (bx - ax) * t
+            let py = ay + (by - ay) * t
+            let pz = za + (zb - za) * t
+            push_local_box(mut m_frames, fx, fy, c, s, z0, px - 18.0, py - 18.0, px + 18.0, py + 18.0, pz, pz + rail_h)
+        }
+        push_local_sloped_beam(mut m_frames, fx, fy, c, s, z0, ax, ay, za + rail_h - 36.0, bx, by, zb + rail_h - 36.0, 22.0, 38.0)
+        push_local_sloped_beam(mut m_frames, fx, fy, c, s, z0, ax, ay, za + rail_h * 0.56, bx, by, zb + rail_h * 0.56, 12.0, 20.0)
+        push_local_sloped_beam(mut m_frames, fx, fy, c, s, z0, ax, ay, za + rail_h * 0.28, bx, by, zb + rail_h * 0.28, 12.0, 20.0)
+    } else if stair_style == "floating" {
+        // Frameless tempered glass balustrade + warm teak continuous top handrail
+        push_local_sloped_beam(mut m_glass, fx, fy, c, s, z0, ax, ay, za + 40.0, bx, by, zb + 40.0, 8.0, rail_h - 75.0)
+        push_local_sloped_beam(mut m_wood, fx, fy, c, s, z0, ax, ay, za + rail_h - 36.0, bx, by, zb + rail_h - 36.0, 24.0, 40.0)
+        push_local_box(mut m_frames, fx, fy, c, s, z0, ax - 16.0, ay - 16.0, ax + 16.0, ay + 16.0, za, za + rail_h - 30.0)
+        push_local_box(mut m_frames, fx, fy, c, s, z0, bx - 16.0, by - 16.0, bx + 16.0, by + 16.0, zb, zb + rail_h - 30.0)
+    } else {
+        // Modern Concrete Minimalist: slim posts + tempered glass infill + matte charcoal cap handrail
+        push_local_sloped_beam(mut m_glass, fx, fy, c, s, z0, ax, ay, za + 65.0, bx, by, zb + 65.0, 8.0, rail_h - 105.0)
+        push_local_sloped_beam(mut m_frames, fx, fy, c, s, z0, ax, ay, za + rail_h - 40.0, bx, by, zb + rail_h - 40.0, 22.0, 42.0)
+        for pi in 0..=2i64 {
+            let t = pi.to_f64() / 2.0
+            let px = ax + (bx - ax) * t
+            let py = ay + (by - ay) * t
+            let pz = za + (zb - za) * t
+            push_local_box(mut m_frames, fx, fy, c, s, z0, px - 16.0, py - 16.0, px + 16.0, py + 16.0, pz, pz + rail_h - 38.0)
+        }
+    }
+}
+
 /// Push a tapered / sloped local-space frustum (for contoured car cabin, hood, & windshields).
 priv fn push_local_frustum(
     mut m: MeshPart,
@@ -771,7 +862,7 @@ priv fn is_col_in_wall(d: ortho_core.PlanDoc, col: ortho_core.Column) -> bool {
     false
 }
 
-/// Emit detailed 3D furniture, multi-step stairs, tropical facade elements, swimming pool, and contoured car.
+/// Emit detailed 3D furniture, multi-step dynamic stairs (3 architectural styles), tropical facade elements, swimming pool, and contoured car.
 priv fn push_fixture_3d(
     mut m_wood: MeshPart,
     mut m_frames: MeshPart,
@@ -780,8 +871,11 @@ priv fn push_fixture_3d(
     mut m_glass: MeshPart,
     mut m_stone: MeshPart,
     mut m_water: MeshPart,
+    mut m_concrete: MeshPart,
     f: ortho_core.Fixture,
     z0: f64,
+    story_h: f64,
+    stair_style: str,
 ) {
     let fx = f.pos.x.to_f64()
     let fy = f.pos.y.to_f64()
@@ -853,68 +947,93 @@ priv fn push_fixture_3d(
             push_local_box(mut m_ceramic, fx, fy, c, s, z0, -hw, -hd, hw, hd, 740.0, 840.0)
         }
         .StairsStraight => {
-            let steps: i64 = 13
+            let total_h = if story_h >= 2400.0 { story_h } else { 3200.0 }
+            let steps: i64 = 14
             let step_d = (hd * 2.0) / steps.to_f64()
-            let step_h = 3000.0 / steps.to_f64()
+            let step_h = total_h / steps.to_f64()
             for si in 0..steps {
                 let sy0 = -hd + si.to_f64() * step_d
-                let sy1 = sy0 + step_d + 25.0
+                let sy1 = sy0 + step_d + 18.0
                 let sz_top = (si + 1).to_f64() * step_h
-                push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, sy0, hw, sy1, sz_top - 65.0, sz_top)
-                if si % 3 == 0 || si == steps - 1 {
-                    push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + 20.0, sy0 + 40.0, -hw + 55.0, sy0 + 75.0, sz_top, sz_top + 900.0)
+                if stair_style == "concrete" {
+                    push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, sy0, hw, sy1, sz_top - step_h, sz_top)
+                } else if stair_style == "floating" {
+                    push_local_box(mut m_wood, fx, fy, c, s, z0, -hw + 20.0, sy0, hw, sy1, sz_top - 66.0, sz_top)
+                } else {
+                    push_local_box(mut m_wood, fx, fy, c, s, z0, -hw + 52.0, sy0, hw - 52.0, sy1, sz_top - 52.0, sz_top)
                 }
             }
-            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, -hd, -hw + 55.0, hd, 0.0, 240.0)
+            if stair_style == "concrete" {
+                push_local_sloped_beam(mut m_concrete, fx, fy, c, s, z0, 0.0, -hd, 0.0, 0.0, hd, total_h - 160.0, hw, 155.0)
+            } else if stair_style == "floating" {
+                push_local_sloped_beam(mut m_frames, fx, fy, c, s, z0, -hw + 32.0, -hd, 0.0, -hw + 32.0, hd, total_h - 210.0, 28.0, 210.0)
+            } else {
+                push_local_sloped_beam(mut m_frames, fx, fy, c, s, z0, -hw + 30.0, -hd, 0.0, -hw + 30.0, hd, total_h - 220.0, 30.0, 230.0)
+                push_local_sloped_beam(mut m_frames, fx, fy, c, s, z0, hw - 30.0, -hd, 0.0, hw - 30.0, hd, total_h - 220.0, 30.0, 230.0)
+            }
+            push_stair_railing_flight(mut m_wood, mut m_frames, mut m_glass, fx, fy, c, s, z0, -hw + 32.0, -hd + 35.0, step_h, -hw + 32.0, hd - 35.0, total_h, stair_style)
         }
         .StairsL => {
+            let total_h = if story_h >= 2400.0 { story_h } else { 3200.0 }
             let leg_w = hw * 0.95
             let land_y = hd - leg_w
             let v_steps: i64 = 8
             let h_steps: i64 = 7
-            let step_h = 3000.0 / (v_steps + h_steps + 1).to_f64()
+            let step_h = total_h / (v_steps + h_steps + 1).to_f64()
             let v_step_d = (land_y + hd) / v_steps.to_f64()
+            let tread_t = if stair_style == "concrete" { step_h } else { 62.0 }
             for si in 0..v_steps {
                 let sy0 = -hd + si.to_f64() * v_step_d
                 let sz_top = (si + 1).to_f64() * step_h
-                push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, sy0, -hw + leg_w, sy0 + v_step_d + 20.0, sz_top - 65.0, sz_top)
-                if si % 3 == 0 {
-                    push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + leg_w - 50.0, sy0 + 30.0, -hw + leg_w - 15.0, sy0 + 65.0, sz_top, sz_top + 900.0)
-                }
+                push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, sy0, -hw + leg_w, sy0 + v_step_d + 16.0, sz_top - tread_t, sz_top)
             }
             let land_z = (v_steps + 1).to_f64() * step_h
-            push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, land_y, -hw + leg_w, hd, land_z - 90.0, land_z)
+            push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, land_y, -hw + leg_w, hd, land_z - (if stair_style == "concrete" { 150.0 } else { 88.0 }), land_z)
             let h_step_w = (hw - (-hw + leg_w)) / h_steps.to_f64()
             for si in 0..h_steps {
                 let sx0 = -hw + leg_w + si.to_f64() * h_step_w
                 let sz_top = (v_steps + 2 + si).to_f64() * step_h
-                push_local_box(mut m_wood, fx, fy, c, s, z0, sx0, land_y, sx0 + h_step_w + 20.0, hd, sz_top - 65.0, sz_top)
-                if si % 3 == 0 || si == h_steps - 1 {
-                    push_local_box(mut m_frames, fx, fy, c, s, z0, sx0 + 30.0, land_y + 15.0, sx0 + 65.0, land_y + 50.0, sz_top, sz_top + 900.0)
-                }
+                push_local_box(mut m_wood, fx, fy, c, s, z0, sx0, land_y, sx0 + h_step_w + 16.0, hd, sz_top - tread_t, sz_top)
             }
+            if stair_style == "concrete" {
+                push_local_sloped_beam(mut m_concrete, fx, fy, c, s, z0, -hw + leg_w * 0.5, -hd, 0.0, -hw + leg_w * 0.5, land_y, land_z - 150.0, leg_w * 0.5, 145.0)
+                push_local_sloped_beam(mut m_concrete, fx, fy, c, s, z0, -hw + leg_w, (land_y + hd) * 0.5, land_z - 150.0, hw, (land_y + hd) * 0.5, total_h - 150.0, (hd - land_y) * 0.5, 145.0)
+            } else if stair_style == "industrial" {
+                push_local_sloped_beam(mut m_frames, fx, fy, c, s, z0, -hw + leg_w - 28.0, -hd, 0.0, -hw + leg_w - 28.0, land_y, land_z - 180.0, 26.0, 200.0)
+                push_local_sloped_beam(mut m_frames, fx, fy, c, s, z0, -hw + leg_w, land_y + 28.0, land_z - 120.0, hw, land_y + 28.0, total_h - 190.0, 26.0, 200.0)
+            }
+            push_stair_railing_flight(mut m_wood, mut m_frames, mut m_glass, fx, fy, c, s, z0, -hw + leg_w - 28.0, -hd + 30.0, step_h, -hw + leg_w - 28.0, land_y, land_z, stair_style)
+            push_stair_railing_flight(mut m_wood, mut m_frames, mut m_glass, fx, fy, c, s, z0, -hw + leg_w, land_y + 28.0, land_z, hw - 30.0, land_y + 28.0, total_h, stair_style)
         }
         .StairsU => {
+            let total_h = if story_h >= 2400.0 { story_h } else { 3200.0 }
             let land_y = hd - hw * 0.90
             let steps: i64 = 7
-            let step_h = 3000.0 / (steps * 2 + 1).to_f64()
+            let step_h = total_h / (steps * 2 + 1).to_f64()
             let step_d = (land_y + hd) / steps.to_f64()
+            let tread_t = if stair_style == "concrete" { step_h } else { 62.0 }
             for si in 0..steps {
                 let sy0 = -hd + si.to_f64() * step_d
                 let sz_top = (si + 1).to_f64() * step_h
-                push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, sy0, -25.0, sy0 + step_d + 20.0, sz_top - 65.0, sz_top)
+                push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, sy0, -24.0, sy0 + step_d + 16.0, sz_top - tread_t, sz_top)
             }
             let land_z = (steps + 1).to_f64() * step_h
-            push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, land_y, hw, hd, land_z - 95.0, land_z)
+            push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, land_y, hw, hd, land_z - (if stair_style == "concrete" { 150.0 } else { 90.0 }), land_z)
             for si in 0..steps {
                 let sy1 = land_y - si.to_f64() * step_d
                 let sz_top = (steps + 2 + si).to_f64() * step_h
-                push_local_box(mut m_wood, fx, fy, c, s, z0, 25.0, sy1 - step_d - 20.0, hw, sy1, sz_top - 65.0, sz_top)
+                push_local_box(mut m_wood, fx, fy, c, s, z0, 24.0, sy1 - step_d - 16.0, hw, sy1, sz_top - tread_t, sz_top)
             }
-            for pi in 0..4i64 {
-                let py = -hd + (pi.to_f64() / 3.0) * (land_y + hd)
-                push_local_box(mut m_frames, fx, fy, c, s, z0, -22.0, py - 22.0, 22.0, py + 22.0, 0.0, 3200.0)
+            if stair_style == "concrete" {
+                let flight_hw = (hw - 24.0) * 0.5
+                push_local_sloped_beam(mut m_concrete, fx, fy, c, s, z0, -24.0 - flight_hw, -hd, 0.0, -24.0 - flight_hw, land_y, land_z - 150.0, flight_hw, 145.0)
+                push_local_sloped_beam(mut m_concrete, fx, fy, c, s, z0, 24.0 + flight_hw, land_y, land_z - 150.0, 24.0 + flight_hw, -hd, total_h - 150.0, flight_hw, 145.0)
+            } else if stair_style == "industrial" {
+                push_local_sloped_beam(mut m_frames, fx, fy, c, s, z0, -34.0, -hd, 0.0, -34.0, land_y, land_z - 180.0, 24.0, 195.0)
+                push_local_sloped_beam(mut m_frames, fx, fy, c, s, z0, 34.0, land_y, land_z - 100.0, 34.0, -hd, total_h - 190.0, 24.0, 195.0)
             }
+            push_stair_railing_flight(mut m_wood, mut m_frames, mut m_glass, fx, fy, c, s, z0, -28.0, -hd + 30.0, step_h, -28.0, land_y, land_z, stair_style)
+            push_stair_railing_flight(mut m_wood, mut m_frames, mut m_glass, fx, fy, c, s, z0, 28.0, land_y, land_z, 28.0, -hd + 30.0, total_h, stair_style)
         }
         .CanopyCarport => {
             let h_col = 2780.0
@@ -1799,9 +1918,10 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
         // 3D Interior Furniture, Stairs, Swimming Pool & Tropical Facade Fixtures
         // When `skip_catalog_fixtures` is true (Web Studio 3D shell mode), curated 1:1 Blender `.GLB` assets
         // render via Multi-GLB Instancing while dynamic structural/architectural elements stay parametric here!
+        let s_style = if doc.stair_style.is_empty() { "concrete" } else { doc.stair_style }
         for f in d.fixtures {
             if skip_catalog_fixtures && (f.kind.has_curated_glb() || !f.asset_id.is_empty()) { continue }
-            push_fixture_3d(mut m_wood, mut m_frames, mut m_fabric, mut m_ceramic, mut m_glass, mut m_stone, mut m_water, f, z0)
+            push_fixture_3d(mut m_wood, mut m_frames, mut m_fabric, mut m_ceramic, mut m_glass, mut m_stone, mut m_water, mut m_concrete, f, z0, story_h, s_style)
         }
 
         // User-crafted parametric Custom 3D Objects & Architectural Massing (#075)

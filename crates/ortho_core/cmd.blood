@@ -93,6 +93,7 @@ pub enum EditCmd {
     DeleteCameraBookmark { bookmark_id: u64 }
     SetEntityPhase { target_kind: str, entity_id: u64, phase: BuildPhase }
     SetRenoView { mode: str }
+    SetStairStyle { style: str }
     SetSectionCuts { cut_y_mm: i64, cut_x_mm: i64 }
     PlaceRoomModule { origin: PtMm, module: str }
     MoveWall { wall_id: u64, dx: i64, dy: i64 }

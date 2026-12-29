@@ -164,6 +164,7 @@ export interface PlanDoc {
   ceiling_style?: string
   fence_style?: string
   driveway_style?: string
+  stair_style?: "concrete" | "floating" | "industrial"
   reno_view?: "after" | "before" | "all"
   section_cut_y_mm?: number
   section_cut_x_mm?: number

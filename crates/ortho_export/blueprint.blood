@@ -381,13 +381,39 @@ priv fn bp_draw_2d_architecture(
         sh.text(bx_s, by0 + 11.0, 8.5, 1u8, 3u8, true, "B")
     }
 
-    // 3. Structural Stairs ONLY (100% ZERO loose furniture, sofas, beds, tables, or cars!)
+    // 3. Structural Stairs ONLY (100% ZERO loose furniture!) with diagonal cut-line, step numbers & NAIK arrow (#097)
     for f in doc.fixtures {
         if f.kind is .StairsStraight | .StairsL | .StairsU {
             let segs = fixture_symbol_lines(f)
             for seg in segs {
                 sh.line(xf.x(seg.x0), xf.y(seg.y0), xf.x(seg.x1), xf.y(seg.y1), 0.85, 2u8, false)
             }
+            let cx = f.pos.x.to_f64(); let cy = f.pos.y.to_f64()
+            let rad = f.rot_deg.to_f64() * std.f64.PI / 180.0
+            let cr = std.f64.cos(rad); let sr = std.f64.sin(rad)
+            let hw = f.width_mm.to_f64() * 0.5; let hd = f.depth_mm.to_f64() * 0.5
+            // Local-to-sheet helper coords for NAIK centerline, diagonal cut-line & step numbers
+            let a0x = cx + (0.0) * cr - (-hd * 0.78) * sr; let a0y = cy + (0.0) * sr + (-hd * 0.78) * cr
+            let a1x = cx + (0.0) * cr - (hd * 0.72) * sr; let a1y = cy + (0.0) * sr + (hd * 0.72) * cr
+            sh.line(xf.x(a0x), xf.y(a0y), xf.x(a1x), xf.y(a1y), 1.0, 3u8, false)
+            // Arrowhead at top end
+            let ah1x = cx + (-hw * 0.24) * cr - (hd * 0.50) * sr; let ah1y = cy + (-hw * 0.24) * sr + (hd * 0.50) * cr
+            let ah2x = cx + (hw * 0.24) * cr - (hd * 0.50) * sr; let ah2y = cy + (hw * 0.24) * sr + (hd * 0.50) * cr
+            sh.line(xf.x(a1x), xf.y(a1y), xf.x(ah1x), xf.y(ah1y), 1.0, 3u8, false)
+            sh.line(xf.x(a1x), xf.y(a1y), xf.x(ah2x), xf.y(ah2y), 1.0, 3u8, false)
+            // Diagonal architectural cut-line across middle of stair flight
+            let c0x = cx + (-hw * 0.96) * cr - (-hd * 0.14) * sr; let c0y = cy + (-hw * 0.96) * sr + (-hd * 0.14) * cr
+            let c1x = cx + (hw * 0.96) * cr - (hd * 0.18) * sr; let c1y = cy + (hw * 0.96) * sr + (hd * 0.18) * cr
+            sh.line(xf.x(c0x), xf.y(c0y), xf.x(c1x), xf.y(c1y), 1.15, 1u8, false)
+            // NAIK callout + start/mid/top step numbers (1, 8, 15)
+            let lblx = cx + (0.0) * cr - (-hd * 0.52) * sr; let lbly = cy + (0.0) * sr + (-hd * 0.52) * cr
+            sh.text(xf.x(lblx), xf.y(lbly), 6.2, 1u8, 3u8, true, "NAIK")
+            let s1x = cx + (-hw * 0.52) * cr - (-hd * 0.80) * sr; let s1y = cy + (-hw * 0.52) * sr + (-hd * 0.80) * cr
+            let s8x = cx + (-hw * 0.52) * cr - (0.0) * sr; let s8y = cy + (-hw * 0.52) * sr + (0.0) * cr
+            let s15x = cx + (-hw * 0.52) * cr - (hd * 0.76) * sr; let s15y = cy + (-hw * 0.52) * sr + (hd * 0.76) * cr
+            sh.text(xf.x(s1x), xf.y(s1y), 5.6, 1u8, 2u8, false, "1")
+            sh.text(xf.x(s8x), xf.y(s8y), 5.6, 1u8, 2u8, false, "8")
+            sh.text(xf.x(s15x), xf.y(s15y), 5.6, 1u8, 2u8, false, "15")
         }
     }
 

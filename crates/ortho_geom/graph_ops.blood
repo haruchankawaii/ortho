@@ -1194,6 +1194,16 @@ pub fn apply_command(
             }
             "Tampilan renovasi diubah ke ${lbl}"
         }
+        .SetStairStyle { style } => {
+            let clean = match style {
+                "floating" => "floating"
+                "industrial" => "industrial"
+                _ => "concrete"
+            }
+            doc.stair_style = clean.clone()
+            doc.rev += 1
+            "Gaya tangga 3D diubah ke '${clean}'"
+        }
         .SetSectionCuts { cut_y_mm, cut_x_mm } => {
             if cut_y_mm >= 0 { doc.section_cut_y_mm = cut_y_mm }
             if cut_x_mm >= 0 { doc.section_cut_x_mm = cut_x_mm }

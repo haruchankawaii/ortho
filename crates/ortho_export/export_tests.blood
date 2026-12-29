@@ -684,3 +684,22 @@ test "M28.2 4 Pro Modern Architectural Openings (DoorBifold, DoorPivot, WindowCo
     let bp = export_blueprint_svg(doc, "plan", "cyanotype")
     assert bp.contains("PL1") && bp.contains("PP1") && bp.contains("JS1") && bp.contains("JL1")
 }
+
+test "M29.2 Dynamic 3-style 3D stairs (concrete, floating, industrial) and numbered NAIK Blueprint stairs" {
+    let doc = ortho_core.preset_by_name("tipe70")
+    let glb_conc = export_glb_shell(doc)
+    assert glb_conc.len() > 20_000
+
+    let _ = ortho_geom.apply_command(mut doc, .SetStairStyle { style: "floating" })?
+    assert doc.stair_style == "floating"
+    let glb_float = export_glb_shell(doc)
+    assert glb_float.len() > 20_000
+
+    let _ = ortho_geom.apply_command(mut doc, .SetStairStyle { style: "industrial" })?
+    assert doc.stair_style == "industrial"
+    let glb_ind = export_glb_shell(doc)
+    assert glb_ind.len() > 20_000
+
+    let bp = export_blueprint_svg(doc, "plan", "cyanotype")
+    assert bp.contains("NAIK")
+}

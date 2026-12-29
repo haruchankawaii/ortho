@@ -644,10 +644,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Alat **Ratakan (`Align`: Kiri / Tengah-X / Kanan / Atas / Tengah-Y / Bawah)** & **Sebar Merata (`Distribute X / Y`)** saat memilih 2+ furnitur/kolom di `Multi-Select`.
 
 ### #097 - Milestone 29.2: Engine Tangga 3D Dinamis (3 Gaya Arsitektur) + Railing Miring & Nomor Anak Tangga 2D/Blueprint
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Tambah 3 gaya tangga arsitektur pada model (`stair_style`: `concrete` Beton Minimalis, `floating` Kayu Melayang, `industrial` Baja + Kayu Industrial) di kernel Blood (`model.blood`, `cmd.blood`, `graph_ops.blood`) + `mesh3d.blood` lengkap dengan railing kaca/besi menyusuri kemiringan anak tangga secara otomatis.
-  - [ ] Simbol tangga 2D & Blueprint (`BP-01`) dilengkapi garis potong diagonal, nomor anak tangga, dan panah arah **`NAIK`** yang jelas.
+  - [x] Tambah 3 gaya tangga arsitektur pada model (`stair_style`: `concrete` Beton Minimalis, `floating` Kayu Melayang, `industrial` Baja + Kayu Industrial) di kernel Blood (`model.blood`, `cmd.blood`, `graph_ops.blood`) + `mesh3d.blood` lengkap dengan railing kaca/besi menyusuri kemiringan anak tangga secara otomatis.
+  - [x] Simbol tangga 2D & Blueprint (`BP-01`) dilengkapi garis potong diagonal, nomor anak tangga, dan panah arah **`NAIK`** yang jelas.
 
 ### #098 - Milestone 29.3: Auto-Furnish Pro 1-Klik Berbasis Tema (50 Aset 1:1 GLB) + Isi Seluruh Rumah
 - **Status:** Planned
