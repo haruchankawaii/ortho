@@ -712,3 +712,34 @@ test "M29.4 Multi-story Blueprint PDF (all_floors) emits per-floor plan pages fo
     let multi_s = std.text.from_utf8_lossy(pdf_multi.view_of())
     assert multi_s.contains("/Count 3")
 }
+
+test "M30.2 Sloped terrain & irregular polygon lot generate sloped 3D GLB, retaining wall RAB & sloped section B-B" {
+    let doc = ortho_core.preset_by_name("tipe45")
+    let _ = ortho_geom.apply_command(mut doc, .SetLotPolygon {
+        points: [
+            ortho_core.PtMm.new(0, 0),
+            ortho_core.PtMm.new(6000, 0),
+            ortho_core.PtMm.new(7500, 12000),
+            ortho_core.PtMm.new(-500, 12000),
+        ]
+    })?
+    let _ = ortho_geom.apply_command(mut doc, .SetSiteContour { road_side: "front", slope_front_back_mm: 800 })?
+
+    let rooms = ortho_geom.detect_rooms(doc)
+    let rab = ortho_rab.estimate(doc, rooms.view_of())
+    let has_retaining = false
+    for l in rab.lines {
+        if l.sku == "site_retaining_wall" { has_retaining = true }
+    }
+    assert has_retaining
+
+    let ep = build_elevations(doc)
+    let has_contour_poly = false
+    for p in ep.section_bb.polys {
+        if p.kind is .GroundLine { has_contour_poly = true }
+    }
+    assert has_contour_poly
+
+    let glb = export_glb_shell(doc)
+    assert glb.len() > 25_000
+}

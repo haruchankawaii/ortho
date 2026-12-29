@@ -1328,8 +1328,67 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
     let rview = if doc.reno_view.is_empty() { "after" } else { doc.reno_view.clone() }
     let demo_rgb: u32 = 0x01D93829u32
 
-    // 1. Lush Lot Lawn & Extended Horizon Neighborhood Context (road markings rendered procedurally in shader so Walls bounds stay strictly tight to the house!)
-    push_aabb_mm(mut m_lawn, -4500.0, -600.0, lw + 4500.0, ld + 4500.0, -250.0, -185.0)
+    // 1. Lush Lot Lawn, Sloped Contoured Terrain & Retaining Walls (#101)
+    let lot_poly = doc.effective_lot_polygon()
+    let l_min_x: f64 = 0.0; let l_max_x: f64 = lw
+    let l_min_y: f64 = 0.0; let l_max_y: f64 = ld
+    for pt in lot_poly {
+        let px = pt.x.to_f64(); let py = pt.y.to_f64()
+        if px < l_min_x { l_min_x = px }
+        if px > l_max_x { l_max_x = px }
+        if py < l_min_y { l_min_y = py }
+        if py > l_max_y { l_max_y = py }
+    }
+    let sl_mm = doc.slope_front_back_mm.to_f64()
+    if sl_mm.abs() >= 100.0 {
+        let cl_sl = std.num.max<f64>(-3000.0, std.num.min<f64>(3000.0, sl_mm))
+        let tx0 = l_min_x - 4500.0; let tx1 = l_max_x + 4500.0
+        let z_f: f64 = -185.0
+        let z_b: f64 = -185.0 + cl_sl
+        let z_bot = std.num.min<f64>(z_f, z_b) - 360.0
+        // Front flat apron (-600..0)
+        push_aabb_mm(mut m_lawn, tx0, -600.0, tx1, 0.0, z_bot, z_f)
+        // Sloped terrain bank (0..l_max_y) smoothly rising/falling from z_f to z_b
+        let f_fl = mm_to_gltf(tx0, 0.0, z_f); let f_fr = mm_to_gltf(tx1, 0.0, z_f)
+        let f_br = mm_to_gltf(tx1, l_max_y, z_b); let f_bl = mm_to_gltf(tx0, l_max_y, z_b)
+        let b_fl = mm_to_gltf(tx0, 0.0, z_bot); let b_fr = mm_to_gltf(tx1, 0.0, z_bot)
+        let b_br = mm_to_gltf(tx1, l_max_y, z_bot); let b_bl = mm_to_gltf(tx0, l_max_y, z_bot)
+        push_quad(mut m_lawn, f_fl, f_fr, f_br, f_bl) // sloped top grass surface
+        push_quad(mut m_lawn, b_bl, b_fl, f_fl, f_bl) // left skirt
+        push_quad(mut m_lawn, b_fr, b_br, f_br, f_fr) // right skirt
+        // Rear plateau (l_max_y .. l_max_y + 4500) at z_b
+        push_aabb_mm(mut m_lawn, tx0, l_max_y, tx1, l_max_y + 4500.0, z_bot, z_b)
+        // Architectural Cut/Fill Retaining Walls (Talud Batu Kali / Beton) anchoring the building terrace
+        let rw_top = std.num.max<f64>(-120.0, z_b + 240.0)
+        let rw_bot = std.num.min<f64>(-280.0, z_b - 320.0)
+        push_aabb_mm(mut m_stone, l_min_x - 120.0, l_max_y - 240.0, l_max_x + 120.0, l_max_y + 80.0, rw_bot, rw_top)
+        push_aabb_mm(mut m_stone, l_min_x - 160.0, 0.0, l_min_x + 60.0, l_max_y, rw_bot, std.num.max<f64>(-120.0, z_f + std.num.max<f64>(0.0, cl_sl * 0.55) + 180.0))
+        push_aabb_mm(mut m_stone, l_max_x - 60.0, 0.0, l_max_x + 160.0, l_max_y, rw_bot, std.num.max<f64>(-120.0, z_f + std.num.max<f64>(0.0, cl_sl * 0.55) + 180.0))
+    } else {
+        push_aabb_mm(mut m_lawn, l_min_x - 4500.0, -600.0, l_max_x + 4500.0, l_max_y + 4500.0, -250.0, -185.0)
+    }
+
+    // Irregular Polygon Lot Perimeter Boundary Wall & Stone Curb (Trapesium / Ngantong / Hook #101)
+    if doc.lot_polygon.len() >= 3 {
+        let pn = doc.lot_polygon.len()
+        for pi in 0..pn {
+            let pa = doc.lot_polygon[pi]
+            let pb = doc.lot_polygon[(pi + 1) % pn]
+            // Skip front street entrance edge (both endpoints near y = 0)
+            if pa.y <= 150 && pb.y <= 150 { continue }
+            let dx = (pb.x - pa.x).to_f64(); let dy = (pb.y - pa.y).to_f64()
+            let seg_len = std.f64.sqrt(dx * dx + dy * dy)
+            if seg_len < 200.0 { continue }
+            let ux = dx / seg_len; let uy = dy / seg_len
+            let nx = -uy; let ny = ux
+            let is_front_chamfer = (pa.y < 1800 && pb.y < 1800)
+            let w_h: f64 = if is_front_chamfer { 880.0 } else { 1550.0 }
+            let z_base: f64 = -220.0
+            push_wall_slice(mut m_stone, pa.x.to_f64(), pa.y.to_f64(), ux, uy, nx, ny, 0.0, seg_len, 80.0, z_base, 140.0)
+            push_wall_slice(mut m_walls, pa.x.to_f64(), pa.y.to_f64(), ux, uy, nx, ny, 0.0, seg_len, 62.0, 140.0, w_h)
+            push_wall_slice(mut m_stone, pa.x.to_f64(), pa.y.to_f64(), ux, uy, nx, ny, 0.0, seg_len, 74.0, w_h, w_h + 70.0)
+        }
+    }
     // Continuous concrete pedestrian sidewalk & stone curb extending seamlessly into distance haze
     let street_ext = 48_000.0
     push_aabb_mm(mut m_slabs, -street_ext, -1800.0, lw + street_ext, -600.0, -255.0, -165.0)

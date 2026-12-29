@@ -817,6 +817,7 @@ let dynamicInput = ""
 let measureStart: PtMm | null = null
 let offsetSourceWallId: number | null = null
 let draggingVertexId: number | null = null
+let draggingLotVertexIdx: number | null = null
 let draggingFixtureId: number | null = null
 let draggingWallId: number | null = null
 let dragWallLastWorld: PtMm = { x: 0, y: 0 }
@@ -2270,6 +2271,7 @@ function setTool(next: Tool) {
   measureStart = null
   offsetSourceWallId = null
   draggingVertexId = null
+  draggingLotVertexIdx = null
   draggingFixtureId = null
   dragInitialDoc = null
   if (next !== "select") clearSelection()
@@ -6381,6 +6383,22 @@ function renderCanvas() {
     })
     ctx.closePath()
     ctx.stroke()
+    // Interactive corner grips (K1..Kn) for live 2D polygon site reshaping (#101)
+    if (tool === "select" && !readOnlyShareMode) {
+      ctx.setLineDash([])
+      doc.lot_polygon.forEach((pt, idx) => {
+        const s = worldToScreen(pt)
+        ctx.fillStyle = draggingLotVertexIdx === idx ? "#E63312" : "#FFFFFF"
+        ctx.strokeStyle = "#E63312"
+        ctx.lineWidth = 1.5
+        ctx.fillRect(s.x - 4.5, s.y - 4.5, 9, 9)
+        ctx.strokeRect(s.x - 4.5, s.y - 4.5, 9, 9)
+        ctx.fillStyle = "#E63312"
+        ctx.font = '700 8.5px "IBM Plex Mono", Consolas, monospace'
+        ctx.textAlign = "left"
+        ctx.fillText(`K${idx + 1}`, s.x + 7, s.y - 5)
+      })
+    }
   } else {
     const l0 = worldToScreen({ x: 0, y: 0 })
     const l1 = worldToScreen({ x: doc.lot_width_mm, y: doc.lot_depth_mm })
@@ -7862,7 +7880,7 @@ function renderElevationCanvas(w: number, h: number) {
       }
     }
 
-    // Roof polygons with crisp architectural roof lines
+    // Roof & Contoured Ground polygons with crisp architectural lines (#101)
     for (const poly of drw.polys) {
       if (poly.pts.length < 3) continue
       ctx.beginPath()
@@ -7872,11 +7890,22 @@ function renderElevationCanvas(w: number, h: number) {
         else ctx.lineTo(px, py)
       })
       ctx.closePath()
-      ctx.fillStyle = blueprintViewMode ? "#11438E" : themeMode === "dark" ? "#2B2F37" : "#E6DDD4"
-      ctx.fill()
-      ctx.strokeStyle = pal.wallStroke
-      ctx.lineWidth = 1.6
-      ctx.stroke()
+      if (poly.kind === "GroundLine") {
+        ctx.fillStyle = blueprintViewMode ? "rgba(125, 211, 252, 0.14)" : themeMode === "dark" ? "rgba(84, 118, 72, 0.28)" : "rgba(116, 148, 92, 0.24)"
+        ctx.fill()
+        ctx.save()
+        ctx.strokeStyle = blueprintViewMode ? "#7DD3FC" : "#4E7A3E"
+        ctx.setLineDash([5, 3])
+        ctx.lineWidth = 1.5
+        ctx.stroke()
+        ctx.restore()
+      } else {
+        ctx.fillStyle = blueprintViewMode ? "#11438E" : themeMode === "dark" ? "#2B2F37" : "#E6DDD4"
+        ctx.fill()
+        ctx.strokeStyle = pal.wallStroke
+        ctx.lineWidth = 1.6
+        ctx.stroke()
+      }
     }
 
     // Elevation datum lines & labels on the right
@@ -9826,8 +9855,19 @@ function bindEvents() {
           }
         }
       }
-      // 1. Vertex grip drag (with clean Undo snapshot)
+      // 1. Vertex grip drag (with clean Undo snapshot) & Polygon Lot corner grips (#101)
       if (!e.shiftKey) {
+        if (doc.lot_polygon && doc.lot_polygon.length >= 3 && !readOnlyShareMode) {
+          for (let li = 0; li < doc.lot_polygon.length; li++) {
+            const ls = worldToScreen(doc.lot_polygon[li])
+            if (Math.hypot(ls.x - sx, ls.y - sy) <= 10) {
+              draggingLotVertexIdx = li
+              dragInitialDoc = structuredClone(doc)
+              dragMoved = false
+              return
+            }
+          }
+        }
         for (const v of doc.vertices) {
           const vs = worldToScreen(v.pos)
           if (Math.hypot(vs.x - sx, vs.y - sy) <= 10) {
@@ -10334,7 +10374,21 @@ function bindEvents() {
       return
     }
 
-    if (draggingVertexId != null) {
+    if (draggingLotVertexIdx != null && doc.lot_polygon && draggingLotVertexIdx < doc.lot_polygon.length && !readOnlyShareMode) {
+      const nextPts = doc.lot_polygon.map((p, idx) =>
+        idx === draggingLotVertexIdx
+          ? { x: Math.round(currentSnap.pos.x / 100) * 100, y: Math.round(currentSnap.pos.y / 100) * 100 }
+          : p,
+      )
+      const res = engine.apply(doc, { SetLotPolygon: { points: nextPts } })
+      if (res.ok) {
+        doc = normalizeDoc(res.doc)
+        snap = engine.evaluate(doc)
+        dragMoved = true
+        updatePanels()
+        setFeedback(`Sudut kavling K${draggingLotVertexIdx + 1}: (${(nextPts[draggingLotVertexIdx].x / 1000).toFixed(2)}m, ${(nextPts[draggingLotVertexIdx].y / 1000).toFixed(2)}m) | Luas ${(snap.pbg.lot_area_m2_x100 / 100).toFixed(2)} m2`)
+      }
+    } else if (draggingVertexId != null) {
       const res = engine.apply(doc, { MoveVertex: { vertex_id: draggingVertexId, to: currentSnap.pos } })
       if (res.ok) {
         doc = res.doc
@@ -10525,6 +10579,21 @@ function bindEvents() {
       dragInitialDoc = null
       dragMoved = false
     }
+    if (draggingLotVertexIdx != null) {
+      draggingLotVertexIdx = null
+      if (dragMoved && dragInitialDoc) {
+        pushUndoSnapshot(dragInitialDoc)
+        if (!readOnlyShareMode) {
+          try { localStorage.setItem("ortho_autosave_v1", JSON.stringify(doc)) } catch {}
+        }
+        if (is3DVisible()) ensureViewer3dSynced(false)
+        setFeedback("Batas poligon kavling diperbarui (PBG & 3D sinkron, bisa Undo Ctrl+Z).")
+      }
+      dragInitialDoc = null
+      dragMoved = false
+      renderCanvas()
+      return
+    }
     if (draggingVertexId != null || draggingFixtureId != null || draggingCustomSolidId != null || draggingWallId != null || draggingOpeningId != null) {
       if (draggingCustomSolidId != null) {
         draggingCustomSolidId = null
@@ -10572,6 +10641,7 @@ function bindEvents() {
         ? "Dinding digeser langsung (bisa di-Undo dengan Ctrl+Z)."
         : "Posisi/lebar bukaan diperbarui langsung (bisa di-Undo dengan Ctrl+Z)."
       draggingVertexId = null
+  draggingLotVertexIdx = null
       draggingWallId = null
       draggingOpeningId = null
       draggingOpeningHandle = null
@@ -11931,6 +12001,17 @@ function bindEvents() {
             { x: lw, y: 0 },
             { x: lw + 1500, y: ld },
             { x: 0, y: ld },
+          ],
+        },
+      })
+    } else if (shape === "ngantong") {
+      runCmd({
+        SetLotPolygon: {
+          points: [
+            { x: 0, y: 0 },
+            { x: lw, y: 0 },
+            { x: lw + 1000, y: ld },
+            { x: -1000, y: ld },
           ],
         },
       })

@@ -717,6 +717,23 @@ pub fn build_elevations(doc: ortho_core.PlanDoc) -> ElevationPack {
     if l_peak > l_top_z {
         l_levels.push(ElevLevel { z_mm: l_peak, label: "${format_elev_m(l_peak)} Puncak Atap" })
     }
+    if doc.slope_front_back_mm != 0 {
+        let sl = doc.slope_front_back_mm
+        let fy_m = sum_y
+        let by_m = sum_y - doc.lot_depth_mm
+        let z_bot = std.num.min<i64>(-650, -250 + sl - 300)
+        l_polys.push(ElevPoly {
+            pts: [
+                ortho_core.PtMm.new(by_m, -180 + sl),
+                ortho_core.PtMm.new(fy_m, -180),
+                ortho_core.PtMm.new(fy_m, z_bot),
+                ortho_core.PtMm.new(by_m, z_bot),
+            ]
+            kind: .GroundLine
+            label: "Kontur Tanah"
+        })
+        l_levels.push(ElevLevel { z_mm: sl, label: "${format_elev_m(sl)} Kontur Belakang" })
+    }
     let left = ElevationDrawing {
         title: "TAMPAK SAMPING KIRI (WEST ELEVATION)"
         min_x: g_min_y - 800
@@ -778,6 +795,21 @@ pub fn build_elevations(doc: ortho_core.PlanDoc) -> ElevationPack {
     let r_peak = append_roof_geometry_side(mut r_rects, mut r_polys, r_top_y0, r_top_y1, r_top_z, roof_style, front_ridge_h, doc.roof_pitch_deg, doc.roof_overhang_mm)
     if r_peak > r_top_z {
         r_levels.push(ElevLevel { z_mm: r_peak, label: "${format_elev_m(r_peak)} Puncak Atap" })
+    }
+    if doc.slope_front_back_mm != 0 {
+        let sl = doc.slope_front_back_mm
+        let z_bot = std.num.min<i64>(-650, -250 + sl - 300)
+        r_polys.push(ElevPoly {
+            pts: [
+                ortho_core.PtMm.new(0, -180),
+                ortho_core.PtMm.new(doc.lot_depth_mm, -180 + sl),
+                ortho_core.PtMm.new(doc.lot_depth_mm, z_bot),
+                ortho_core.PtMm.new(0, z_bot),
+            ]
+            kind: .GroundLine
+            label: "Kontur Tanah"
+        })
+        r_levels.push(ElevLevel { z_mm: sl, label: "${format_elev_m(sl)} Kontur Belakang" })
     }
     let right = ElevationDrawing {
         title: "TAMPAK SAMPING KANAN (EAST ELEVATION)"
@@ -876,6 +908,21 @@ pub fn build_elevations(doc: ortho_core.PlanDoc) -> ElevationPack {
     let sb_peak = append_roof_geometry_side(mut sb_rects, mut sb_polys, sb_top_y0, sb_top_y1, sb_top_z, roof_style, front_ridge_h, doc.roof_pitch_deg, doc.roof_overhang_mm)
     if sb_peak > sb_top_z {
         sb_levels.push(ElevLevel { z_mm: sb_peak, label: "${format_elev_m(sb_peak)} Bubungan Atap" })
+    }
+    if doc.slope_front_back_mm != 0 {
+        let sl = doc.slope_front_back_mm
+        let z_bot = std.num.min<i64>(-650, -250 + sl - 300)
+        sb_polys.push(ElevPoly {
+            pts: [
+                ortho_core.PtMm.new(0, -180),
+                ortho_core.PtMm.new(doc.lot_depth_mm, -180 + sl),
+                ortho_core.PtMm.new(doc.lot_depth_mm, z_bot),
+                ortho_core.PtMm.new(0, z_bot),
+            ]
+            kind: .GroundLine
+            label: "Kontur Tanah"
+        })
+        sb_levels.push(ElevLevel { z_mm: sl, label: "${format_elev_m(sl)} Kontur Belakang" })
     }
     let section_bb = ElevationDrawing {
         title: "POTONGAN B-B (LONGITUDINAL SECTION @ X=${format_mm_as_m(cut_x)}m)"

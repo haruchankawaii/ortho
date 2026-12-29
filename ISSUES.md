@@ -677,10 +677,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] **Pemilih Profil Grafis 3D (`Tinggi` / `Seimbang 60 FPS` / `Cepat`)** di menu `Studio 3D` + culling cerdas objek lingkungan luar (`isEnvContext`) saat kamera berada di dalam bangunan tertutup.
 
 ### #101 - Milestone 30.2: Kavling Poligon Tak Beraturan & Kontur Tanah Miring (*Site & Terrain Engine*)
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Dukungan batas lahan poligon bebas (trapesium, ngantong, sudut *hook* miring) di `ortho_core` dengan titik sudut yang bisa digeser langsung di 2D + kalkulasi luas lahan, KDB, KLB, KDH, dan GSB akurat untuk poligon non-persegi.
-  - [ ] Parameter kemiringan kontur tanah (elevasi depan/belakang & kiri/kanan) tersinkron ke permukaan tanah miring & dinding penahan (*retaining wall*) di 3D PBR, garis tanah miring di Tampak/Potongan, serta volume galian/urugan (*Cut & Fill*) di RAB.
+  - [x] Dukungan batas lahan poligon bebas (trapesium, ngantong, sudut *hook* miring, plus *drag* langsung sudut `K1..Kn` di kanvas 2D) di `ortho_core` + pagar keliling poligon 3D di `mesh3d.blood` + kalkulasi luas lahan, KDB, KLB, KDH, dan GSB akurat untuk poligon non-persegi.
+  - [x] Parameter kemiringan kontur tanah (`slope_front_back_mm`) tersinkron ke permukaan tanah miring & dinding penahan (*retaining wall / talud*) di 3D PBR (`mesh3d.blood`), poligon kontur tanah miring di Tampak Samping & Potongan B-B (`elevation.blood`), serta volume galian/urugan (*Cut & Fill*) + item **Dinding Penahan Tanah / Talud Batu Kali** di RAB (`rab.blood`).
 
 ### #102 - Milestone 30.3: Dinding Lengkung & Sudut Fillet Radius (*Curved Wall CAD Engine*)
 - **Status:** Planned

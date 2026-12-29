@@ -892,6 +892,23 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
             unit: dit.unit, unit_price_idr: dit.unit_price_idr, default_unit_price_idr: ddf,
             is_overridden: dov, subtotal_idr: dsub, subtotal_formatted: format_idr(dsub),
         })
+
+        // Retaining wall / Talud Batu Kali along rear & sloped side banks when slope >= 30 cm (#101)
+        if slope_abs >= 300 {
+            let ret_len_mm = doc.lot_width_mm + doc.lot_depth_mm
+            // Volume m3 * 100 = (ret_len_m) * (avg_h_m = 0.65 * slope_m + 0.30) * (thickness = 0.35m) * 100
+            let avg_h_mm = (slope_abs * 65) / 100 + 300
+            let rw_vol_x100 = std.num.max<i64>(50, ((ret_len_mm / 10) * (avg_h_mm / 10) * 35) / 1_000_000)
+            let rw_qty = decimal.Decimal.from_i64(rw_vol_x100).div_rounded(decimal.Decimal.from_i64(100), 2u8, .HalfEven) catch { _ => decimal.Decimal.ONE }
+            let (rit, rdf, rov) = resolve_item(doc, "site_retaining_wall", zone)
+            let rsub = calc_idr(rw_qty, rit.unit_price_idr)
+            line_totals.push(decimal.Decimal.from_i64(rsub))
+            lines.push(RabLine {
+                category: rit.category, sku: rit.sku, label: rit.label, qty_display: rw_qty.to_str(),
+                unit: rit.unit, unit_price_idr: rit.unit_price_idr, default_unit_price_idr: rdf,
+                is_overridden: rov, subtotal_idr: rsub, subtotal_formatted: format_idr(rsub),
+            })
+        }
     }
 
     // 10. Custom 3D Objects & Architectural Massing Volume/Area Costing (#078)
