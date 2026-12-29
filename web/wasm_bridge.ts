@@ -589,6 +589,8 @@ interface OrthoExports {
   ortho_wasm_export_glb: WasmFn
   ortho_wasm_export_glb_shell: WasmFn
   ortho_wasm_export_glb_xray: WasmFn
+  ortho_wasm_export_blueprint_svg: WasmFn
+  ortho_wasm_export_blueprint_pdf: WasmFn
   ortho_wasm_export_ifc: WasmFn
   ortho_wasm_import_dxf: WasmFn
   ortho_wasm_import_ifc: WasmFn
@@ -708,6 +710,14 @@ export class OrthoEngine {
 
   exportGlbXray(doc: PlanDoc): Uint8Array {
     return this.callRaw(this.api.ortho_wasm_export_glb_xray, JSON.stringify(doc))
+  }
+
+  exportBlueprintSvg(doc: PlanDoc, sheet = "plan", style: "cyanotype" | "mono" = "cyanotype"): string {
+    return this.dec.decode(this.callRaw(this.api.ortho_wasm_export_blueprint_svg, JSON.stringify({ doc, sheet, style })))
+  }
+
+  exportBlueprintPdf(doc: PlanDoc, sheets = "plan,iso3d,elevations,structure,mep,renovation", style: "cyanotype" | "mono" = "cyanotype", paper: "A4" | "A3" = "A4"): Uint8Array {
+    return this.callRaw(this.api.ortho_wasm_export_blueprint_pdf, JSON.stringify({ doc, sheets, style, paper }))
   }
 
   exportIfc(doc: PlanDoc): string {

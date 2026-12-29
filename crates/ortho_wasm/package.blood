@@ -21,6 +21,8 @@ Package {
             "ortho_wasm_export_glb",
             "ortho_wasm_export_glb_shell",
             "ortho_wasm_export_glb_xray",
+            "ortho_wasm_export_blueprint_svg",
+            "ortho_wasm_export_blueprint_pdf",
             "ortho_wasm_export_ifc",
             "ortho_wasm_import_dxf",
             "ortho_wasm_import_ifc",

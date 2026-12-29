@@ -579,12 +579,12 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 ## Roadmap Fase 27 (Blueprint Studio 2D & Garis 3D Tanpa Perabotan, Sheet Previewer & Direct 3D Edit)
 
 ### #087 - Milestone 27.1: Engine Blueprint Pure-Blood (2D & Proyeksi Garis 3D Tanpa Perabotan)
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Engine pure-Blood (`crates/ortho_export/blueprint.blood` + Wasm `ortho_wasm_export_blueprint_svg` / `ortho_wasm_export_blueprint_pdf`): menghasilkan gambar teknik **Blueprint murni tanpa perabotan lepas** (hanya struktur, dinding berarsir 45°, bukaan pintu/jendela + kode `P1/J1`, kolom `KP/K1/K2`, tangga struktural, dak, atap, grid As `A-1`, dimensi presisi, fondasi, & MEP).
-  - [ ] Generator **Garis-Garis 3D Isometrik / Aksonometrik (*3D Technical Wireframe Blueprint*)** murni dari bangunan (dinding, kusen, kolom, tangga, atap, rangka struktur, tanpa sofa/kasur/meja/tanaman/mobil) dengan ekstraksi rusuk arsitektur tajam (*sharp edge extraction*) & *hidden-line* rapi.
-  - [ ] Dukungan 2 tema standar cetak Blueprint: **Biru Cyanotype Klasik** (latar `#0A3678`, garis putih presisi `#F4F8FF`, grid As cyan muda `#7DD3FC`) dan **Plotter Hitam-Putih Teknis** (latar putih, garis tinta hitam).
-  - [ ] Tambahan lembar **Denah Bongkar-Pasang Renovasi** (legenda Eksisting, Bongkar, Baru + rekap volume bongkaran & puing).
+  - [x] Engine pure-Blood (`crates/ortho_export/blueprint.blood` + Wasm `ortho_wasm_export_blueprint_svg` / `ortho_wasm_export_blueprint_pdf`): menghasilkan gambar teknik **Blueprint murni tanpa perabotan lepas** (hanya struktur, dinding berarsir 45°, bukaan pintu/jendela + kode `P1/J1`, kolom `KP/K1/K2`, tangga struktural, dak, atap, grid As `A-1`, dimensi presisi, fondasi, & MEP).
+  - [x] Generator **Garis-Garis 3D Isometrik / Aksonometrik (*3D Technical Wireframe Blueprint*)** murni dari bangunan (dinding, kusen, kolom, tangga, atap, rangka struktur, tanpa sofa/kasur/meja/tanaman/mobil) dengan ekstraksi rusuk arsitektur tajam (*sharp edge extraction*) & *hidden-line* rapi.
+  - [x] Dukungan 2 tema standar cetak Blueprint: **Biru Cyanotype Klasik** (latar `#0A3678`, garis putih presisi `#F4F8FF`, grid As cyan muda `#7DD3FC`) dan **Plotter Hitam-Putih Teknis** (latar putih, garis tinta hitam).
+  - [x] Tambahan lembar **Denah Bongkar-Pasang Renovasi** (legenda Eksisting, Bongkar, Baru + rekap volume bongkaran & puing).
 
 ### #088 - Milestone 27.2: Mode Tampilan `Blueprint` Interaktif di 2D, Tampak/Potongan & 3D WebGL2 Wireframe
 - **Status:** Planned

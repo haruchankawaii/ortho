@@ -618,3 +618,33 @@ test "M26.3 Pure-Blood 3D X-Ray Structure & MEP GLB exports footings, columns, t
     assert txt.contains("XrayWaterWaste")
     assert txt.contains("XrayElectric")
 }
+
+test "M27.1 Blueprint Engine exports all 6 furniture-free 2D and 3D wireframe sheets (SVG & PDF Cyanotype/Mono)" {
+    let doc = ortho_core.preset_tipe70_2lt()
+    let _ = ortho_geom.apply_command(mut doc, .AutoRouteMep)?
+
+    // Verify all 6 SVG sheets in Cyanotype Blue (#0A3678) & Mono Plotter (#FFFFFF)
+    let sheets: [str; 6] = ["plan", "iso3d", "elevations", "structure", "mep", "renovation"]
+    for sk in sheets {
+        let svg_c = export_blueprint_svg(doc, sk, "cyanotype")
+        assert svg_c.len() > 2500
+        assert svg_c.contains("#0A3678")
+        assert svg_c.contains("TANPA FURNITUR")
+        let svg_m = export_blueprint_svg(doc, sk, "mono")
+        assert svg_m.len() > 2500
+        assert svg_m.contains("#FFFFFF")
+    }
+
+    // Verify 3D Wireframe Isometric Blueprint has rich architectural polygons & both angles
+    let iso_svg = export_blueprint_svg(doc, "iso3d", "cyanotype")
+    assert iso_svg.contains("ISOMETRIK DEPAN-KANAN")
+    assert iso_svg.contains("ISOMETRIK BELAKANG-KIRI")
+
+    // Verify multi-sheet Blueprint PDF 1.7 (Cyanotype 6-sheet & selective Mono 2-sheet)
+    let pdf_full = export_blueprint_pdf(doc, "plan,iso3d,elevations,structure,mep,renovation", "cyanotype", .A4Landscape)
+    assert pdf_full.len() > 8000
+    assert pdf_full[0] == '%' && pdf_full[1] == 'P' && pdf_full[2] == 'D' && pdf_full[3] == 'F'
+
+    let pdf_sub = export_blueprint_pdf(doc, "plan,iso3d", "mono", .A3Landscape)
+    assert pdf_sub.len() > 3000 && pdf_sub.len() < pdf_full.len()
+}
