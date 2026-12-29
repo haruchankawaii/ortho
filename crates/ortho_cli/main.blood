@@ -2,7 +2,7 @@ namespace ortho_cli
 
 priv fn print_usage() needs { std.sys.Stdio } {
     let _ = try std.sys.Stdio.write_out(
-        "Ortho v4.3.0 - Architectural Drafting, 3D Studio Pro (Cat Kustom, Auto-Furnish 1:1, Presentasi Fly-Through), 12-Sheet PBG/Interior PDF, Live RAB/XLSX 6-Sheet, INT001 & AI-Native MCP (Blood)\n\n"
+        "Ortho v4.4.0 - Architectural Drafting, 3D Studio Pro (40 Aset 1:1 GLB, Tema Gaya, Fasad Realistis), Tampak Interior, Budget/KPR, 12-Sheet PDF, 6-Sheet XLSX & AI MCP (Blood)\n\n"
     )
     let _ = try std.sys.Stdio.write_out("Usage:\n")
     let _ = try std.sys.Stdio.write_out("  ortho preset <tipe45|tipe70|ruko2lt|hook8x14|villa|tipe36|studio|empty> <out.ortho.json>\n")

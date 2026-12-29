@@ -1,11 +1,11 @@
 <#
 .SYNOPSIS
-  Build, test, and package a portable Ortho v4.3.0 Windows x64 release bundle.
+  Build, test, and package a portable Ortho v4.4.0 Windows x64 release bundle.
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
 #>
 param(
-    [string]$Version = "4.3.0",
+    [string]$Version = "4.4.0",
     [switch]$SkipSamples
 )
 
@@ -83,7 +83,8 @@ if (Test-Path "web\assets") {
 }
 Copy-Item "samples\*" (Join-Path $StageRoot "samples\") -Force
 
-Compress-Archive -Path $StageRoot -DestinationPath $ZipPath -Force
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::CreateFromDirectory($StageRoot, $ZipPath, [System.IO.Compression.CompressionLevel]::Optimal, $true)
 $Hash = (Get-FileHash -Algorithm SHA256 $ZipPath).Hash
 $SizeKB = [math]::Round((Get-Item $ZipPath).Length / 1KB, 1)
 

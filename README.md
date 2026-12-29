@@ -1,23 +1,21 @@
-# Ortho (v4.3)
+# Ortho (v4.4)
 
-Software drafting arsitektur 2D, 2.5D & **3D Studio Pro WebGL2 PBR Watertight Zero-Lag** dengan **30 Aset 3D Skala 1:1 (Blender GLB)**, **Auto-Furnish Ruang 1-Klik Anti-Tabrakan**, **Warna Cat Dinding Kustom & Sopie-Sopie Independen Tersimpan Permanen**, **Klik Dimensi 2D untuk Ubah Panjang Dinding**, **Mode Presentasi Klien Full-Screen + Tur Kamera Fly-Through**, **Area Box Kolisi Interior Merah/Hijau**, **Klik Lantai Langsung di 3D**, **Reflected Ceiling Plan (RCP / Drop Ceiling + LED Cove 3000K)**, **BOQ Paket Interior di RAB**, **Linter Kernel `INT001`**, **Paket PBG/IMB & Interior 12 Lembar PDF 1.7**, **Excel `.XLSX` 6-Sheet Berumus Hidup**, **Open-BIM `.IFC` Round-Trip (Ekspor & Impor)**, **Smart Copilot v2 Auto-Fix 1-Klik**, **Pelacak Realisasi Lapangan**, dan **AI-Native MCP v4.3 (14 Tools)**, dibangun 100% menggunakan bahasa pemrograman **Blood (`v0.0.25`)**.
+Software drafting arsitektur 2D, 2.5D & **3D Studio Pro WebGL2 PBR Watertight Zero-Lag** dengan **40 Aset 3D Skala 1:1 (Blender GLB)**, **Tema Gaya Arsitektur 1-Klik & Detail Fasad 3D Realistis**, **Cat & Accent Wall 1-Klik per Ruangan**, **Tampak Dinding Interior 4 Sisi per Ruang**, **Simulator Target Budget, KPR & Rumah Tumbuh 2 Tahap**, **Ekspor Client Showcase `.HTML` Mandiri Offline**, **Auto-Furnish 1-Klik Anti-Tabrakan**, **Klik Dimensi 2D**, **Mode Presentasi Klien Full-Screen + Tur Kamera Fly-Through**, **Reflected Ceiling Plan (RCP)**, **Paket PBG/IMB & Interior 12 Lembar PDF 1.7**, **Excel `.XLSX` 6-Sheet Berumus Hidup**, **Open-BIM `.IFC` Round-Trip**, dan **AI-Native MCP v4.4 (14 Tools)**, dibangun 100% menggunakan bahasa pemrograman **Blood (`v0.0.25`)**.
 
-## Fitur Utama (v4.3.0)
+## Fitur Utama (v4.4.0)
 
-- **Cat Dinding Kustom, Sopie-Sopie & Kusen Persisten (`#067`) + Mode Presentasi Klien 3D (`#070`):**
-  - Pilih warna cat bebas (`<input type="color">`) per dinding di 3D maupun tab `Info`, plus gaya sopie-sopie (segitiga atap), kusen, dan plafon yang tersimpan permanen di `.ortho.json`, Share Link, Undo/Redo, dan ekspor `.GLB`.
-  - **Mode Presentasi Layar Penuh (`Presentasi`)**: viewport 3D bersih dengan kartu info Swiss minimal (judul, luas, RAB), lompat cepat antar ruangan, switch Pagi/Sore/Malam, dan **Tur Kamera Otomatis Smooth Fly-Through** (`prefers-reduced-motion` aware).
-- **Auto-Furnish 1-Klik, Klik Dimensi 2D, 30 Aset 1:1 & Area Box Kolisi Merah/Hijau (`#068`):**
-  - **Isi Ruang Otomatis (Auto-Furnish 1:1)** di editor ruang 2D & bar lantai 3D menempatkan paket furnitur sesuai fungsi ruangan menggunakan SAT OBB Area Merah/Hijau + Zona Ayun Pintu dalam 1 Undo tanpa tabrakan.
-  - **Klik Langsung Dimensi 2D**: klik angka panjang dinding di kanvas 2D untuk mengetik panjang presisi baru (cm) via popover Swiss inline.
-  - 30 aset 3D skala `1:1` dunia nyata hasil produksi Blender 4.5.17 LTS (`web/assets/models/*.glb`, total `1.12 MB`, glTF 2.0 murni tanpa Draco) dengan **3D Shell Cache Zero-Lag**, jarak aman `2 cm` anti-menyatu, dan **Klik Lantai Langsung di 3D (Bebas Area Merah/Hijau)**.
-- **RAB Paket Interior 1:1, Paket 12 Lembar PDF 1.7 & Excel 6-Sheet Berumus (`#069`):**
-  - Toggle **"Bangunan Saja" vs "+ Paket Interior 1:1"** di tab `RAB` lengkap dengan tabel BOQ furnitur lintas lantai dan harga satuan editable inline.
-  - **12 Lembar PDF 1.7**: Denah Kerja, Jadwal Bukaan & RAB, MEP, Tampak Depan & Potongan A-A, Tampak 4 Sisi & Potongan B-B, Denah Fondasi & Grid As, Rencana Atap & Detail Penulangan, **Proposal Klien & Kurva-S (sinkron Opsi Paket Bangunan vs + Interior 1:1)**, Site Plan & Drainase, Detail Kusen 1:20 & BBS, Denah Plafon (RCP) & LED Cove, dan Pola Lantai & Inventaris Interior 1:1.
-  - **Excel `.XLSX` 6-Sheet Berumus Hidup** (`RAB Rekap`, `Belanja SNI`, `Kurva-S`, `Jadwal Bukaan`, `BBS Besi SNI`, dan **`Interior 1:1`**) dengan rumus hidup `=ROUND(...)`, `=ROUNDUP(...)`, `=D5*E5`, dan `=SUM(...)`.
-- **Linter Kernel Lengkap (`ARCH001..009`, `STR001..004`, `PBG`, `Iklim`, `INT001`), Copilot Auto-Fix & Open-BIM `.IFC`:**
-  - Smart Copilot v2 **Auto-Fix 1-Klik** memperbaiki struktur, pintu, tangga SNI, ruang gelap, MEP, hingga pemisahan tabrakan furnitur `INT001` dalam 1 Undo.
-  - **Open-BIM `.IFC` (IFC4 STEP) Round-Trip** (ekspor & impor), **Pelacak Realisasi Lapangan**, **Pop-up Konfirmasi Unduhan Swiss**, dan **AI-Native MCP v4.3 Server (14 Tools)** (lihat [MCP.md](MCP.md)).
+- **Tema Gaya Arsitektur 1-Klik & Detail Fasad 3D Realistis (`#071`):**
+  - 4 tema gaya 1-klik (*Tropis Bali*, *Japandi*, *Industrial*, *Skandinavia*) di Studio 3D, tab `Info`, CLI, dan MCP yang menyelaraskan dinding, aksen fasad, atap, sopie-sopie, kusen, plafon, dan lantai utama lintas lantai dalam 1 Undo.
+  - Detail fasad 3D ringan (`< 600 KB` GLB): plint batu bawah eksterior, lis tali-air antar lantai atas, trim kickplate pintu utama, dan lampu dinding fasad (*wall sconce* up-down 3000K) yang menyala otomatis pada Mode Malam.
+- **40 Aset 3D Skala 1:1 (Blender 4.5.17 LTS) + Cat & Accent Wall 1-Klik per Ruangan (`#072`):**
+  - 40 aset 3D skala `1:1` dunia nyata (`web/assets/models/*.glb`, total `1.78 MB`, glTF 2.0 murni tanpa Draco) termasuk Kitchen Set Sudut L, Sofa L-Shape, Backdrop TV Wall-Panel, Meja Makan 6 Kursi, Ranjang Tingkat Anak, Foyer, Meja Belajar + Rak, Taman Kering Indoor, Gazebo Mini, dan Vertical Garden.
+  - **Cat Seluruh Dinding Ruang** & **Accent Wall 1-Klik** (*Fluted Panel* / *Kisi Kayu Jati*) dari editor ruang 2D maupun bar lantai 3D, ditambah **Auto-Furnish 1-Klik Anti-Tabrakan**, **Klik Langsung Dimensi 2D**, dan **Klik Lantai Langsung di 3D (Bebas Area Merah/Hijau)**.
+- **Tampak Dinding Interior (4 Sisi) & Simulator Target Budget / KPR / Rumah Tumbuh 2 Tahap (`#073`):**
+  - Sub-mode **Tampak Interior Ruang (4 Sisi: Utara, Selatan, Timur, Barat)** di mode `Tampak` menampilkan elevasi bukaan, furnitur 1:1 (AC `+2.35m`, TV, kitchen set, water heater `+1.85m`), titik MEP (saklar `+1.25m`, stop kontak `+0.40m`, kran `+1.10m`), dan garis plafon RCP untuk panduan tukang interior.
+  - Sub-tab **`Budget & KPR`** di tab `RAB`: status target anggaran, saran substitusi material hemat berbasis data RAB SNI nyata, kalkulator anuitas KPR (DP %, tenor, bunga, syarat gaji aman DSR 33%), dan pemisahan **Skema Rumah Tumbuh 2 Tahap**.
+- **Mode Presentasi Full-Screen, Client Showcase `.HTML` Offline, 12 Lembar PDF 1.7 & Excel 6-Sheet Berumus (`#069`, `#070`, `#074`):**
+  - **Client Showcase Mandiri (`.HTML`):** satu berkas HTML5 Swiss offline berisi denah vektor presisi, foto 3D aktif, daftar ruangan, toggle Bangunan Saja vs + Interior 1:1, dan tombol cetak PDF untuk dikirim langsung ke klien.
+  - **12 Lembar PDF 1.7** (termasuk Proposal Opsi Paket Interior, RCP Plafon, & Pola Lantai/Interior), **Excel `.XLSX` 6-Sheet Berumus Hidup** (`RAB Rekap`, `Belanja SNI`, `Kurva-S`, `Jadwal Bukaan`, `BBS Besi SNI`, **`Interior 1:1`**), **Open-BIM `.IFC` Round-Trip**, **Linter `ARCH001..009`, `STR001..004`, `PBG`, `Iklim`, `INT001`**, dan **AI-Native MCP v4.4 Server (14 Tools)** (lihat [MCP.md](MCP.md)).
 
 ## Cara Menjalankan & Build Rilis
 
@@ -25,7 +23,7 @@ Software drafting arsitektur 2D, 2.5D & **3D Studio Pro WebGL2 PBR Watertight Ze
 # 1. Jalankan Ortho sebagai Aplikasi Desktop Windows mandiri (klik ganda Ortho.bat)
 .\Ortho.bat
 
-# 2. Build, uji 53 blood test, & paketkan rilis portable v4.3.0 dalam 1 perintah
+# 2. Build, uji 54 blood test, & paketkan rilis portable v4.4.0 dalam 1 perintah
 powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
 
 # 3. Atau jalankan server lokal pengembangan

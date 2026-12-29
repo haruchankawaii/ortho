@@ -746,6 +746,197 @@ async function decodeShareHash(hash: string): Promise<{ doc: PlanDoc; pins: Revi
   }
 }
 
+function buildClientShowcaseHtml(): string {
+  const esc = (s: string) => s
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+  const svgFloor = engine.exportSvg(doc)
+  const intBoq = computeInteriorBoq(doc, assetCatalog, interiorPriceOverrides)
+  const bldgIdr = snap.rab.total_idr
+  const comboIdr = bldgIdr + intBoq.totalIdr
+  const areaM2 = (snap.rab.total_floor_m2_x100 / 100).toFixed(2)
+  const stories = snap.rab.floor_count || 1
+  const pbg = snap.pbg
+  const sched = snap.schedule
+  let hero3dDataUrl = ""
+  try {
+    if (viewer3d) hero3dDataUrl = viewer3d.capturePhotoPng(1280, 720)
+  } catch {}
+  const roomRows = snap.rooms.map(rm => `
+    <tr>
+      <td><strong>${esc(rm.name)}</strong></td>
+      <td class="mono">${(rm.area_m2_x100 / 100).toFixed(2)} m2</td>
+      <td class="mono">${esc(rm.floor_sku)}</td>
+      <td class="mono">${rm.elevation_mm ? `${(rm.elevation_mm / 10).toFixed(0)} cm` : "0 cm"}</td>
+    </tr>
+  `).join("")
+  const rabRows = snap.rab.lines.map(l => `
+    <tr>
+      <td class="mono">${esc(l.category)}</td>
+      <td>${esc(l.label)}</td>
+      <td class="mono r">${esc(l.qty_display)} ${esc(l.unit)}</td>
+      <td class="mono r">Rp ${l.subtotal_idr.toLocaleString("id-ID")}</td>
+    </tr>
+  `).join("")
+  const intRows = intBoq.lines.length > 0
+    ? intBoq.lines.map(it => `
+      <tr>
+        <td>${esc(it.name)}</td>
+        <td class="mono">${esc(it.category)}</td>
+        <td class="mono r">${it.count} unit</td>
+        <td class="mono r">Rp ${it.subtotalIdr.toLocaleString("id-ID")}</td>
+      </tr>
+    `).join("")
+    : `<tr><td colspan="4">Belum ada aset interior 1:1 terpasang pada proyek ini.</td></tr>`
+  const studioBadge = doc.studio_badge || doc.architect_name || "Ortho Architectural Studio"
+  const clientName = doc.client_name || "-"
+  return `<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>${esc(doc.title)} | Ortho Client Showcase</title>
+<style>
+  :root{--paper:#F5F5F2;--surface:#FFFFFF;--ink:#111111;--muted:#4A4A46;--rule:#DFDFD8;--strong:#111111;--accent:#C92A0E;--accent-fg:#A8210A;--ok:#145937;--ok-bg:#E7F4ED}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 "Inter","Segoe UI",system-ui,sans-serif}
+  .mono{font-family:"IBM Plex Mono",Consolas,ui-monospace,monospace}
+  .r{text-align:right}
+  .wrap{max-width:1120px;margin:0 auto;padding:28px 20px 64px}
+  header{background:var(--surface);border:1px solid var(--strong);padding:20px 24px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
+  .eyebrow{font-size:11px;letter-spacing:.08em;color:var(--muted)}
+  h1{margin:4px 0 6px;font-size:26px;line-height:1.18}
+  .meta{font-size:12px;color:var(--muted)}
+  .hdr-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  button{cursor:pointer;font:600 12px/1 "IBM Plex Mono",Consolas,monospace;padding:9px 14px;border:1px solid var(--strong);background:var(--surface);color:var(--ink)}
+  button:hover{background:var(--ink);color:var(--surface)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#FFFFFF}
+  button.primary:hover{background:#A92109}
+  button.active{background:var(--ink);color:var(--surface)}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:16px}
+  .kpi{background:var(--surface);border:1px solid var(--strong);padding:14px 16px}
+  .kpi .k{font-size:10.5px;letter-spacing:.06em;color:var(--muted)}
+  .kpi .v{font-size:20px;font-weight:700;margin-top:4px}
+  .kpi .sub{font-size:11.5px;color:var(--muted);margin-top:3px}
+  .kpi.ok .v{color:var(--ok)}
+  .grid-2{display:grid;grid-template-columns:1fr;gap:16px;margin-top:20px}
+  @media(min-width:860px){.grid-2.split{grid-template-columns:1.15fr 1fr}}
+  .card{background:var(--surface);border:1px solid var(--strong);padding:18px 20px}
+  .card h2{margin:0 0 12px;font-size:13px;letter-spacing:.06em;border-bottom:1px solid var(--rule);padding-bottom:8px}
+  .svg-frame{width:100%;overflow:auto;background:#FFFFFF;border:1px solid var(--rule);padding:8px}
+  .svg-frame svg{width:100%;height:auto;display:block}
+  .hero-img{width:100%;height:auto;display:block;border:1px solid var(--rule)}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{padding:7px 8px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
+  th{background:var(--paper);font:700 10.5px "IBM Plex Mono",Consolas,monospace;letter-spacing:.04em}
+  footer{margin-top:28px;font-size:11.5px;color:var(--muted);border-top:1px solid var(--rule);padding-top:14px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+  @media print{button,.hdr-actions{display:none!important}body{background:#FFFFFF}.wrap{padding:0}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="eyebrow mono">${esc(studioBadge)} | PROPOSAL KLIEN MANDIRI</div>
+      <h1>${esc(doc.title)}</h1>
+      <div class="meta mono">Klien: ${esc(clientName)} | Lahan: ${(doc.lot_width_mm / 1000).toFixed(1)} x ${(doc.lot_depth_mm / 1000).toFixed(1)} m | Zona Harga: ${esc(snap.rab.zone_label)}</div>
+    </div>
+    <div class="hdr-actions">
+      <button type="button" id="btn-bldg" class="active" onclick="setMode(false)">Bangunan Saja</button>
+      <button type="button" id="btn-full" onclick="setMode(true)">+ Paket Interior 1:1</button>
+      <button type="button" class="primary" onclick="window.print()">Cetak / Simpan PDF</button>
+    </div>
+  </header>
+
+  <section class="kpis">
+    <div class="kpi">
+      <div class="k mono">ESTIMASI TOTAL RAB</div>
+      <div id="kpi-rab" class="v mono">Rp ${bldgIdr.toLocaleString("id-ID")}</div>
+      <div id="kpi-rab-sub" class="sub mono">Bangunan Saja (${esc(snap.rab.cost_per_m2_formatted)}/m2)</div>
+    </div>
+    <div class="kpi">
+      <div class="k mono">LUAS BANGUNAN</div>
+      <div class="v mono">${areaM2} m2</div>
+      <div class="sub mono">${stories} Lantai | ${snap.rooms.length} Ruang Terdeteksi</div>
+    </div>
+    <div class="kpi">
+      <div class="k mono">ESTIMASI DURASI</div>
+      <div class="v mono">${sched ? `${sched.total_weeks} Minggu` : "-"}</div>
+      <div class="sub mono">${sched ? esc(sched.recommended_crew) : "Standar Residensial"}</div>
+    </div>
+    <div class="kpi ${pbg?.passed ? "ok" : ""}">
+      <div class="k mono">AUDIT TATA RUANG PBG</div>
+      <div class="v mono">${pbg?.passed ? "LULUS PBG" : `PERLU CEK (${pbg?.issues?.length ?? 0})`}</div>
+      <div class="sub mono">${pbg ? `KDB ${(pbg.kdb_pct_x10 / 10).toFixed(1)}% | KLB ${(pbg.klb_x100 / 100).toFixed(2)} | KDH ${(pbg.kdh_pct_x10 / 10).toFixed(1)}%` : "-"}</div>
+    </div>
+  </section>
+
+  ${hero3dDataUrl ? `
+  <section class="grid-2">
+    <div class="card">
+      <h2 class="mono">01 / PRATINJAU 3D ARSITEKTUR</h2>
+      <img class="hero-img" src="${hero3dDataUrl}" alt="Render 3D ${esc(doc.title)}" />
+    </div>
+  </section>` : ""}
+
+  <section class="grid-2 split">
+    <div class="card">
+      <h2 class="mono">${hero3dDataUrl ? "02" : "01"} / DENAH VEKTOR PRESISI</h2>
+      <div class="svg-frame">${svgFloor}</div>
+    </div>
+    <div class="card">
+      <h2 class="mono">${hero3dDataUrl ? "03" : "02"} / DAFTAR RUANGAN &amp; MATERIAL LANTAI</h2>
+      <table>
+        <thead><tr><th>Ruang</th><th>Luas</th><th>Lantai</th><th>Elevasi</th></tr></thead>
+        <tbody>${roomRows}</tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="grid-2 split">
+    <div class="card">
+      <h2 class="mono">${hero3dDataUrl ? "04" : "03"} / RINCIAN RAB BANGUNAN (SNI)</h2>
+      <table>
+        <thead><tr><th>Kategori</th><th>Uraian</th><th class="r">Volume</th><th class="r">Subtotal</th></tr></thead>
+        <tbody>${rabRows}</tbody>
+      </table>
+    </div>
+    <div class="card">
+      <h2 class="mono">${hero3dDataUrl ? "05" : "04"} / BOQ PAKET INTERIOR 1:1 (${intBoq.totalUnits} UNIT)</h2>
+      <table>
+        <thead><tr><th>Aset 1:1</th><th>Kategori</th><th class="r">Qty</th><th class="r">Subtotal</th></tr></thead>
+        <tbody>${intRows}</tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer class="mono">
+    <span>Dihasilkan offline oleh Ortho v4.4.0 (Blood Architectural Kernel)</span>
+    <span>Dokumen presentasi klien mandiri (tanpa koneksi internet)</span>
+  </footer>
+</div>
+<script>
+  var BLDG = ${bldgIdr};
+  var COMBO = ${comboIdr};
+  var INT_UNITS = ${intBoq.totalUnits};
+  var AREA = Math.max(1, ${Number(areaM2)});
+  function fmt(n){ return "Rp " + Math.round(n).toLocaleString("id-ID"); }
+  function setMode(withInt){
+    document.getElementById("btn-bldg").classList.toggle("active", !withInt);
+    document.getElementById("btn-full").classList.toggle("active", withInt);
+    var v = withInt ? COMBO : BLDG;
+    document.getElementById("kpi-rab").textContent = fmt(v);
+    document.getElementById("kpi-rab-sub").textContent = withInt
+      ? "Bangunan + " + INT_UNITS + " Aset Interior 1:1 (" + fmt(v / AREA) + "/m2)"
+      : "Bangunan Saja (" + fmt(v / AREA) + "/m2)";
+  }
+</script>
+</body>
+</html>`
+}
+
 function setReadOnlyMode(enabled: boolean) {
   readOnlyShareMode = enabled
   $("readonly-banner").classList.toggle("hidden", !enabled)
@@ -7722,6 +7913,13 @@ function bindEvents() {
     downloadBlob(bytes, "ortho-rab-lengkap.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     setFeedback(`Excel XLSX 6-Sheet berumus (+ Interior 1:1) selesai (${(bytes.length / 1024).toFixed(1)} KB).`)
   }
+  $("btn-export-showcase").onclick = () => {
+    closeAllPopovers()
+    const htmlStr = buildClientShowcaseHtml()
+    const bytes = new TextEncoder().encode(htmlStr)
+    downloadBlob(bytes, "ortho-showcase-klien.html", "text/html;charset=utf-8")
+    setFeedback(`Client Showcase HTML mandiri siap diunduh (${(bytes.length / 1024).toFixed(1)} KB, bisa dibuka offline di HP/laptop klien).`)
+  }
   $("btn-export-csv").onclick = triggerExportCsv
   $("btn-export-sched-csv").onclick = () => {
     const csv = engine.exportScheduleCsv(doc)
@@ -8920,7 +9118,7 @@ async function boot() {
     }
     setFeedback(readOnlyShareMode
       ? "Mode Pratinjau Klien (Read-Only) dimuat dari link share."
-      : "Ortho v4.3.0 siap (Blood Wasm + Cat Dinding Kustom + Auto-Furnish 1-Klik + Klik Dimensi 2D + Excel 6-Sheet Berumus + Mode Presentasi 3D).")
+      : "Ortho v4.4.0 siap (Blood Wasm + 40 Aset 1:1 GLB + Tema Gaya Arsitektur + Tampak Interior 4 Sisi + Simulator Budget/KPR + Showcase HTML Offline).")
   } catch (err) {
     setFeedback(`Gagal memuat ortho.wasm: ${err}`, true)
     console.error(err)

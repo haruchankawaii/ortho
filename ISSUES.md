@@ -487,10 +487,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Sub-tab **`Budget & KPR`** di tab `RAB`: pembanding target anggaran vs RAB aktif, saran penghematan substitusi material berbasis baris RAB SNI nyata, kalkulator anuitas KPR (DP %, tenor, bunga, syarat DSR 3x), dan pemisahan **Skema Rumah Tumbuh 2 Tahap**.
 
 ### #074 - Milestone 23.4: Ekspor Client Showcase `.HTML` Mandiri Offline & Rilis Ortho v4.4.0
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Ekspor 1 file **Client Showcase `.HTML` Mandiri** (denah vektor, foto render 3D, rincian ruang & RAB Bangunan vs + Interior) lewat pop-up konfirmasi unduhan.
-  - [ ] Verifikasi menyeluruh (`blood check`, `blood test`, 40-aset zero-overlap audit, WCAG AA, Antislop Delivery Gate) & paket rilis **Ortho v4.4.0**.
+  - [x] Ekspor 1 file **Client Showcase `.HTML` Mandiri Offline** (`#btn-export-showcase`, `buildClientShowcaseHtml()`): denah vektor SVG, foto render 3D, daftar ruangan, rincian RAB SNI + BOQ Interior 1:1 dengan toggle interaktif Bangunan Saja vs + Interior dan tombol cetak PDF (lewat `#download-modal`).
+  - [x] Verifikasi menyeluruh (`blood check`, `54/54 blood test`, audit 40 aset zero-overlap, validasi 6-sheet `.xlsx`, WCAG AA `contrast-check.py`, Antislop Delivery Gate) & paket rilis **Ortho v4.4.0** (`release/ortho-v4.4.0-windows-x64.zip`).
 
 ---
 
