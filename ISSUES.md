@@ -622,10 +622,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Sinkron penuh ke simbol 2D presisi, proyeksi Tampak/Potongan, geometri 3D PBR (`mesh3d.blood`), Blueprint 2D/3D, Ekspor DXF/SVG/PDF/IFC, perhitungan WFR cahaya alami (`climate.blood`), jadwal bukaan & harga satuan SNI (`rab.blood`), serta UI Web Studio (`#opening-editor`, `DOOR`/`WIN`, & `#v3d-mat-bar`).
 
 ### #094 - Milestone 28.3: Kuas Material 3D (*Eyedropper + Paint Brush*) & Batch Render Galeri 4 Sudut
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Mode **Kuas Material 3D (`Kuas 3D`)** langsung di Viewport 3D: pilih material dinding/cat RGB/material lantai (atau ambil lewat *Eyedropper*), lalu klik beruntun ke banyak dinding/ruang di 3D untuk mengecat secara instan dalam 1 klik per elemen.
-  - [ ] Fitur **Galeri Render 4 Sudut (`Galeri 4x`, `#gallery-modal`)**: render otomatis 4 sudut arsitektur (*Fasad Hero*, *Sudut 3/4*, *Bird-Eye*, *Ruang Utama Interior*), pratinjau grid 2x2, unduh lembar kontak 2x2 HD (`1920x1080` PNG) maupun foto satuan via `#download-modal`, serta tanam otomatis ke **Client Showcase `.HTML`**.
+  - [x] Mode **Kuas Material 3D (`Kuas 3D`)** langsung di Viewport 3D: pilih material dinding/cat RGB/material lantai (atau ambil lewat *Eyedropper*), lalu klik beruntun ke banyak dinding/ruang di 3D untuk mengecat secara instan dalam 1 klik per elemen.
+  - [x] Fitur **Galeri Render 4 Sudut (`Galeri 4x`, `#gallery-modal`)**: render otomatis 4 sudut arsitektur (*Fasad Hero*, *Sudut 3/4*, *Bird-Eye*, *Ruang Utama Interior*), pratinjau grid 2x2, unduh lembar kontak 2x2 HD (`1920x1080` PNG) maupun foto satuan via `#download-modal`, serta tanam otomatis ke **Client Showcase `.HTML`**.
 
 ### #095 - Milestone 28.4: Upgrade AI-Native MCP v5.0 & CLI Blueprint/X-Ray/Renovasi + Verifikasi Penuh
 - **Status:** Planned

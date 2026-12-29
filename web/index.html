@@ -94,6 +94,7 @@
               <button id="btn-export-dxf" type="button" class="pop-menu-item" role="menuitem"><span>AutoCAD DXF R12</span><span class="pop-hint mono">DXF</span></button>
               <button id="btn-export-ifc" type="button" class="pop-menu-item" role="menuitem"><span>Open-BIM IFC4 (Revit/ArchiCAD)</span><span class="pop-hint mono">IFC</span></button>
               <button id="btn-export-xlsx" type="button" class="pop-menu-item" role="menuitem"><span>Excel RAB + Interior 6-Sheet Berumus</span><span class="pop-hint mono">XLSX</span></button>
+              <button id="btn-export-gallery" type="button" class="pop-menu-item" role="menuitem"><span>Galeri Render 3D 4 Sudut (HD)</span><span class="pop-hint mono">4x PNG</span></button>
               <button id="btn-export-showcase" type="button" class="pop-menu-item" role="menuitem"><span>Client Showcase Mandiri (Offline)</span><span class="pop-hint mono">HTML</span></button>
               <button id="btn-export-csv" type="button" class="pop-menu-item" role="menuitem"><span>Tabel RAB &amp; Bukaan (CSV)</span><span class="pop-hint mono">CSV</span></button>
               <div class="pop-divider"></div>
@@ -1306,6 +1307,29 @@
             <button id="btn-bp-dl-svg" type="button" class="btn-outline mono">Unduh Lembar SVG</button>
             <button id="btn-bp-dl-png" type="button" class="btn-outline mono">Unduh Lembar PNG HD</button>
             <button id="btn-bp-dl-pdf" type="button" class="btn-vermilion mono">Unduh Paket PDF</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Batch Render 4-Angle Client Gallery Modal (#094) -->
+    <div id="gallery-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gallery-modal-title">
+      <div class="modal-box gallery-modal-box">
+        <div class="modal-head">
+          <div>
+            <div class="micro-label mono">BATCH RENDER STUDIO 3D PBR</div>
+            <h2 id="gallery-modal-title" class="modal-title">Galeri Render 4 Sudut Klien</h2>
+          </div>
+          <button id="btn-gallery-close" type="button" class="btn-close-x" aria-label="Tutup galeri render" title="Tutup (Esc)">×</button>
+        </div>
+
+        <div id="gallery-grid" class="gallery-grid"></div>
+
+        <div class="bp-modal-foot">
+          <span class="bp-foot-hint mono">4 sudut dirender otomatis dari proyek aktif (siap kirim ke klien)</span>
+          <div class="bp-foot-actions">
+            <button id="btn-gallery-refresh" type="button" class="btn-outline mono">Render Ulang</button>
+            <button id="btn-gallery-sheet-dl" type="button" class="btn-vermilion mono">Unduh Lembar 2x2 HD (PNG)</button>
           </div>
         </div>
       </div>

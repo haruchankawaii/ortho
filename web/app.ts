@@ -165,6 +165,13 @@ let splitCompare3DSnapA: string | null = null
 let splitCompare3DActive = false
 let presentMode3D = false
 let blueprintViewMode = false
+let brush3DMode = false
+let brush3DEyedropper = false
+let brush3DTarget: "wall" | "floor" = "wall"
+let brush3DWallFinish = "AndesiteStone"
+let brush3DWallHex = ""
+let brush3DFloorSku = "floor_parket_oak"
+let lastGalleryShots: { title: string; slug: string; dataUrl: string }[] = []
 let bpModalSheet = "plan"
 let bpModalStyle: "cyanotype" | "mono" = "cyanotype"
 
@@ -950,12 +957,20 @@ function buildClientShowcaseHtml(): string {
   const sched = snap.schedule
   let hero3dDataUrl = ""
   let pano360DataUrl = ""
+  let galleryShots: { title: string; slug: string; dataUrl: string }[] = []
   try {
+    ensureViewer3dSynced(false)
     if (viewer3d) {
-      hero3dDataUrl = viewer3d.capturePhotoPng(1280, 720)
+      galleryShots = captureGallery4Angles(960, 540)
+      hero3dDataUrl = galleryShots[0]?.dataUrl || viewer3d.capturePhotoPng(1280, 720)
       pano360DataUrl = viewer3d.capturePanorama360Png(1200, 600)
     }
   } catch {}
+  const galleryHtml = galleryShots.length >= 2
+    ? `<section class="grid-2"><div class="card"><h2 class="mono">Galeri Render 4 Sudut Arsitektur</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px">${galleryShots.map(g =>
+        `<figure style="margin:0;border:1px solid var(--rule);background:var(--paper)"><img src="${g.dataUrl}" alt="${esc(g.title)}" style="width:100%;display:block;aspect-ratio:16/9;object-fit:cover" /><figcaption class="mono" style="padding:6px 8px;font-size:11px;font-weight:700">${esc(g.title)}</figcaption></figure>`
+      ).join("")}</div></div></section>`
+    : ""
   const bmkList = (doc.camera_bookmarks || []).map(b => esc(b.name)).join(" · ")
   const roomRows = snap.rooms.map(rm => `
     <tr>
@@ -1078,6 +1093,7 @@ function buildClientShowcaseHtml(): string {
     </div>
   </section>` : ""}
 
+  ${galleryHtml}
   ${pano360DataUrl ? `
   <section class="grid-2">
     <div class="card">
@@ -2360,9 +2376,209 @@ function handlePick3DRay(origin: [number, number, number], dir: [number, number,
     return
   }
 
+  // Interactive 3D Material Paint Brush & Eyedropper (#094): click walls/floors rapidly in 3D!
+  if (brush3DMode) {
+    if (!bestHit) {
+      setFeedback("KUAS 3D: Arahkan dan klik langsung pada dinding atau lantai ruang di 3D.", true)
+      return
+    }
+    if (brush3DEyedropper) {
+      if (bestHit.kind === "wall") {
+        const hasFl = doc.floors && doc.floors.length > 1 && bestHit.floorIdx !== doc.active_floor
+        const flWalls = hasFl ? doc.floors[bestHit.floorIdx].walls : doc.walls
+        const wObj = flWalls.find(x => x.id === bestHit!.wallId)
+        brush3DTarget = "wall"
+        brush3DWallFinish = wObj?.finish || bestHit.finish || "PlasterWhite"
+        brush3DWallHex = wObj?.paint_rgb && wObj.paint_rgb > 0 ? rgbU32ToHex(wObj.paint_rgb) : ""
+        brush3DEyedropper = false
+        render3DMatBar()
+        setFeedback(`Eyedropper: mengambil material Dinding #${bestHit.wallId} (${brush3DWallHex || brush3DWallFinish}).`)
+      } else if (bestHit.kind === "room") {
+        brush3DTarget = "floor"
+        brush3DFloorSku = bestHit.floorSku || "floor_granit_60"
+        brush3DEyedropper = false
+        render3DMatBar()
+        setFeedback(`Eyedropper: mengambil material lantai ${bestHit.roomName} (${brush3DFloorSku}).`)
+      } else {
+        setFeedback("Eyedropper: klik dinding atau lantai ruang untuk mengambil sampel material.", true)
+      }
+      return
+    }
+    if (bestHit.kind === "wall" && brush3DTarget === "wall") {
+      const prevFloor = doc.active_floor
+      let cur = structuredClone(doc)
+      if (bestHit.floorIdx !== prevFloor && cur.floors.length > bestHit.floorIdx) {
+        const sw1 = engine.apply(cur, { SwitchFloor: { floor_index: bestHit.floorIdx } })
+        if (sw1.ok) cur = normalizeDoc(sw1.doc)
+      }
+      const cmd = brush3DWallHex
+        ? { SetWallPaint: { wall_id: bestHit.wallId, paint_rgb: hexToRgbU32(brush3DWallHex) } }
+        : { SetWallFinish: { wall_id: bestHit.wallId, finish: brush3DWallFinish } }
+      const res = engine.apply(cur, cmd)
+      if (res.ok) {
+        cur = normalizeDoc(res.doc)
+        if (bestHit.floorIdx !== prevFloor && cur.floors.length > prevFloor) {
+          const sw2 = engine.apply(cur, { SwitchFloor: { floor_index: prevFloor } })
+          if (sw2.ok) cur = normalizeDoc(sw2.doc)
+        }
+        commitDoc(cur, `Kuas 3D: Dinding #${bestHit.wallId} dicat ke ${brush3DWallHex || brush3DWallFinish} (3D + 2D + RAB sinkron).`)
+        render3DMatBar()
+      }
+      return
+    }
+    if (bestHit.kind === "room" && brush3DTarget === "floor") {
+      const rm = snap.rooms.find(r => r.id === bestHit!.roomId) || snap.rooms.find(r => r.name === bestHit!.roomName)
+      if (rm) {
+        runCmd({ SetRoomMeta: { point: rm.centroid, name: rm.name, floor_sku: brush3DFloorSku } })
+        setFeedback(`Kuas 3D: Lantai ${rm.name} diubah ke ${brush3DFloorSku} (bebas kolisi, 3D + RAB sinkron).`)
+        render3DMatBar()
+      }
+      return
+    }
+    setFeedback(
+      brush3DTarget === "wall"
+        ? "KUAS 3D (Dinding): klik dinding 3D untuk mengecat, atau ganti mode ke Lantai."
+        : "KUAS 3D (Lantai): klik lantai ruang di 3D untuk mengganti material lantai.",
+      true,
+    )
+    return
+  }
+
   picked3DTarget = bestHit
   sync3DSelectedOverlay()
   render3DMatBar()
+}
+
+/** Capture 4 standard architectural client presentation angles in one automated pass (#094). */
+function captureGallery4Angles(w = 960, h = 540): { title: string; slug: string; dataUrl: string }[] {
+  ensureViewer3dSynced(false)
+  if (!viewer3d) return []
+  const prevState = viewer3d.getCameraState()
+  const prevBp = viewer3d.blueprintMode
+  const prevXray = viewer3d.xrayMode
+  const prevCut = viewer3d.cutawayLevel
+  const prevRoof = viewer3d.showRoof
+  viewer3d.blueprintMode = false
+  viewer3d.xrayMode = false
+  viewer3d.cutawayLevel = 0
+  viewer3d.showRoof = true
+
+  const shots: { title: string; slug: string; dataUrl: string }[] = []
+  try {
+    const extPresets: [string, string, "exterior" | "angle34" | "birdeye"][] = [
+      ["Fasad Hero", "fasad-hero", "exterior"],
+      ["Sudut 3/4 Eksterior", "sudut-34", "angle34"],
+      ["Bird-Eye Massa", "birdeye", "birdeye"],
+    ]
+    for (const [title, slug, key] of extPresets) {
+      viewer3d.setCameraPreset(key)
+      shots.push({ title, slug, dataUrl: viewer3d.capturePhotoPng(w, h) })
+    }
+    const livingRoom = (snap?.rooms || [])
+      .filter(r => r.floor_sku !== "floor_void" && r.polygon.length >= 3 && r.area_mm2 >= 2_500_000)
+      .sort((a, b) => b.area_mm2 - a.area_mm2)[0]
+    if (livingRoom) {
+      focusRoomCamera3D(livingRoom)
+      shots.push({ title: `Interior: ${livingRoom.name}`, slug: "interior-utama", dataUrl: viewer3d.capturePhotoPng(w, h) })
+    } else {
+      viewer3d.setCameraPreset("rear")
+      shots.push({ title: "Tampak Belakang", slug: "belakang", dataUrl: viewer3d.capturePhotoPng(w, h) })
+    }
+  } finally {
+    viewer3d.blueprintMode = prevBp
+    viewer3d.xrayMode = prevXray
+    viewer3d.cutawayLevel = prevCut
+    viewer3d.showRoof = prevRoof
+    viewer3d.setCameraState({
+      mode: prevState.mode,
+      yaw: prevState.mode === "walk" ? prevState.walkYaw : prevState.yaw,
+      pitch: prevState.mode === "walk" ? prevState.walkPitch : prevState.pitch,
+      dist: prevState.dist,
+      target: (prevState.mode === "walk" ? prevState.walkPos : prevState.target) as [number, number, number],
+    })
+  }
+  return shots
+}
+
+function openGallery4Modal() {
+  closeAllPopovers()
+  lastGalleryShots = captureGallery4Angles(960, 540)
+  const grid = document.getElementById("gallery-grid")
+  if (!grid) return
+  if (lastGalleryShots.length === 0) {
+    setFeedback("WebGL 3D belum siap untuk merender galeri 4 sudut.", true)
+    return
+  }
+  grid.innerHTML = lastGalleryShots.map((g, idx) => `
+    <div class="gallery-card">
+      <img src="${g.dataUrl}" alt="${g.title}" />
+      <div class="gallery-card-foot mono">
+        <span>${g.title}</span>
+        <button type="button" class="btn-outline" data-gal-dl="${idx}">Unduh PNG</button>
+      </div>
+    </div>
+  `).join("")
+  grid.querySelectorAll<HTMLButtonElement>("[data-gal-dl]").forEach(btn => {
+    btn.onclick = () => {
+      const s = lastGalleryShots[Number(btn.dataset.galDl)]
+      if (!s) return
+      fetch(s.dataUrl).then(r => r.blob()).then(b => {
+        downloadBlob(b, `ortho-render-${s.slug}.png`, "image/png")
+      })
+    }
+  })
+  $("gallery-modal").classList.remove("hidden")
+  setFeedback("Galeri Render 4 Sudut selesai dibuat otomatis.")
+}
+
+async function exportGalleryContactSheetPng() {
+  if (lastGalleryShots.length === 0) return
+  const cw = 1920
+  const ch = 1080
+  const off = document.createElement("canvas")
+  off.width = cw
+  off.height = ch
+  const octx = off.getContext("2d")
+  if (!octx) return
+  octx.fillStyle = "#F4F4F0"
+  octx.fillRect(0, 0, cw, ch)
+  const pad = 28
+  const footH = 68
+  const cellW = (cw - pad * 3) * 0.5
+  const cellH = (ch - pad * 3 - footH) * 0.5
+
+  for (let i = 0; i < Math.min(4, lastGalleryShots.length); i++) {
+    const img = new Image()
+    await new Promise<void>(res => { img.onload = () => res(); img.onerror = () => res(); img.src = lastGalleryShots[i].dataUrl })
+    const col = i % 2
+    const row = Math.floor(i / 2)
+    const x = pad + col * (cellW + pad)
+    const y = pad + row * (cellH + pad)
+    octx.drawImage(img, x, y, cellW, cellH)
+    octx.strokeStyle = "#111111"
+    octx.lineWidth = 2
+    octx.strokeRect(x, y, cellW, cellH)
+    octx.fillStyle = "rgba(17,17,17,0.86)"
+    octx.fillRect(x, y + cellH - 30, 230, 30)
+    octx.fillStyle = "#FFFFFF"
+    octx.font = '700 13px "IBM Plex Mono", Consolas, monospace'
+    octx.fillText(lastGalleryShots[i].title.toUpperCase(), x + 12, y + cellH - 10)
+  }
+  octx.fillStyle = "#111111"
+  octx.fillRect(pad, ch - footH - 8, cw - pad * 2, footH - 6)
+  octx.fillStyle = "#FFFFFF"
+  octx.font = '700 18px "Inter", "Segoe UI", sans-serif'
+  octx.fillText(`${doc.title}  |  ${(snap.rab.total_floor_m2_x100 / 100).toFixed(2)} m2  |  RAB ${snap.rab.total_formatted}`, pad + 18, ch - footH + 28)
+  octx.fillStyle = "#D4D4CE"
+  octx.font = '600 13px "IBM Plex Mono", Consolas, monospace'
+  octx.textAlign = "right"
+  octx.fillText("ORTHO STUDIO 3D PBR", cw - pad - 18, ch - footH + 28)
+
+  const blob = await new Promise<Blob | null>(res => off.toBlob(res, "image/png"))
+  if (blob) {
+    downloadBlob(blob, "ortho-galeri-4-sudut-hd.png", "image/png")
+    setFeedback("Lembar Kontak Galeri 4 Sudut HD (1920x1080 PNG) siap diunduh.")
+  }
 }
 
 function sync3DSelectedOverlay() {
@@ -2547,11 +2763,72 @@ function handleDrag3DEnd() {
 
 function render3DMatBar() {
   const bar = $("v3d-mat-bar")
-  if (!is3DVisible() || !picked3DTarget) {
+  if (!is3DVisible() || (!picked3DTarget && !brush3DMode)) {
     bar.classList.add("hidden")
     return
   }
   bar.classList.remove("hidden")
+  if (brush3DMode) {
+    const wallFinishes: [string, string][] = [
+      ["PlasterWhite", "Putih"],
+      ["WarmCream", "Cream"],
+      ["ExposedConcrete", "Beton"],
+      ["TerracottaBrick", "Bata"],
+      ["WoodSlats", "Kayu"],
+      ["FlutedPanel", "Fluted"],
+      ["AndesiteStone", "Andesit"],
+    ]
+    const floorOpts: [string, string][] = [
+      ["floor_granit_60", "Granit 60"],
+      ["floor_parket_oak", "Parket Oak"],
+      ["floor_vinyl_spc", "Vinyl SPC"],
+      ["floor_terrazzo", "Terrazzo"],
+      ["floor_travertine", "Travertine"],
+      ["floor_keramik_km_30", "Keramik KM"],
+      ["floor_teras_batu", "Batu Teras"],
+    ]
+    bar.innerHTML = `
+      <div class="v3d-mat-head mono">
+        <span>KUAS MATERIAL 3D · ${brush3DEyedropper ? "MODE EYEDROPPER (KLIK SAMPEL)" : `KLIK ${brush3DTarget === "wall" ? "DINDING" : "LANTAI"} BERUNTUN`}</span>
+        <button id="v3d-mat-close" type="button" class="btn-close-x compact" aria-label="Tutup Kuas 3D" title="Tutup Kuas 3D (Esc)">×</button>
+      </div>
+      <div class="v3d-mat-row mono">
+        <button id="v3d-brush-wall" type="button" class="v3d-fin-btn ${brush3DTarget === "wall" ? "active" : ""}">Cat Dinding</button>
+        <button id="v3d-brush-floor" type="button" class="v3d-fin-btn ${brush3DTarget === "floor" ? "active" : ""}">Ganti Lantai</button>
+        <button id="v3d-brush-eye" type="button" class="v3d-fin-btn ${brush3DEyedropper ? "active" : ""}" title="Ambil material dari dinding atau lantai yang diklik">Ambil (Eyedropper)</button>
+      </div>
+      ${brush3DTarget === "wall" ? `
+        <div class="v3d-mat-row mono" style="margin-top:2px">
+          ${wallFinishes.map(([k, lbl]) => `<button type="button" class="v3d-fin-btn ${!brush3DWallHex && brush3DWallFinish === k ? "active" : ""}" data-brush-wfin="${k}">${lbl}</button>`).join("")}
+          <label class="v3d-fin-btn ${brush3DWallHex ? "active" : ""}" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer" title="Cat warna bebas untuk Kuas 3D">
+            <span>RGB</span>
+            <input id="v3d-brush-color" type="color" value="${brush3DWallHex || "#E8D9C2"}" style="width:18px;height:14px;border:0;padding:0;background:none;cursor:pointer" aria-label="Warna cat kuas 3D" />
+          </label>
+        </div>
+      ` : `
+        <div class="v3d-mat-row mono" style="margin-top:2px">
+          ${floorOpts.map(([sku, lbl]) => `<button type="button" class="v3d-fin-btn ${brush3DFloorSku === sku ? "active" : ""}" data-brush-fsku="${sku}">${lbl}</button>`).join("")}
+        </div>
+      `}
+    `
+    $("v3d-brush-wall").onclick = () => { brush3DTarget = "wall"; brush3DEyedropper = false; render3DMatBar() }
+    $("v3d-brush-floor").onclick = () => { brush3DTarget = "floor"; brush3DEyedropper = false; render3DMatBar() }
+    $("v3d-brush-eye").onclick = () => {
+      brush3DEyedropper = !brush3DEyedropper
+      render3DMatBar()
+      setFeedback(brush3DEyedropper ? "Eyedropper aktif: klik dinding atau lantai di 3D untuk mengambil sampel." : "Eyedropper ditutup.")
+    }
+    bar.querySelectorAll<HTMLButtonElement>("[data-brush-wfin]").forEach(b => {
+      b.onclick = () => { brush3DWallFinish = b.dataset.brushWfin!; brush3DWallHex = ""; brush3DEyedropper = false; render3DMatBar() }
+    })
+    const cInp = document.getElementById("v3d-brush-color") as HTMLInputElement | null
+    if (cInp) cInp.onchange = () => { brush3DWallHex = cInp.value.toUpperCase(); brush3DEyedropper = false; render3DMatBar() }
+    bar.querySelectorAll<HTMLButtonElement>("[data-brush-fsku]").forEach(b => {
+      b.onclick = () => { brush3DFloorSku = b.dataset.brushFsku!; brush3DEyedropper = false; render3DMatBar() }
+    })
+    $("v3d-mat-close").onclick = () => { brush3DMode = false; brush3DEyedropper = false; renderToolOptions(); render3DMatBar() }
+    return
+  }
   if (picked3DTarget.kind === "fixture") {
     const target = picked3DTarget
     bar.innerHTML = `
@@ -3638,6 +3915,7 @@ function renderToolOptions() {
         <button id="btn-xray-elec" type="button" class="${v3.xrayLayers.electric ? "btn-ink" : "btn-outline"} mono" title="Tampilkan/sembunyikan Conduit Kabel Listrik, MCB &amp; Titik Lampu (Oranye)">Listrik</button>
       ` : ""}
       <button id="btn-3d-measure" type="button" class="${measure3DMode ? "btn-vermilion" : "btn-outline"} mono" title="Alat Ukur Laser 3D: klik 2 titik di ruang 3D untuk mengukur jarak &amp; beda tinggi">Ukur 3D</button>
+      <button id="btn-3d-brush" type="button" class="${brush3DMode ? "btn-vermilion" : "btn-outline"} mono" title="Kuas Material 3D + Eyedropper: cat banyak dinding atau lantai secara beruntun langsung di 3D">Kuas 3D</button>
       <button id="btn-3d-cut" type="button" class="btn-outline mono" title="Ganti potongan: Atap Penuh, Tanpa Atap, Potong Lt.1">${cutTxt}</button>
       <div class="popover-anchor">
         <button id="btn-3d-studio" type="button" class="btn-outline mono" aria-expanded="false" title="Mode Clay, Section Box 3D, Suasana, Lampu, Kompas, warna kusen &amp; lingkungan">Studio ▾</button>
@@ -3740,6 +4018,7 @@ function renderToolOptions() {
             <button id="btn-3d-split-toggle" type="button" class="pop-opt ${splitCompare3DActive ? "active" : ""}">${splitCompare3DActive ? "Tutup Split" : "Split A/B"}</button>
           </div>
           <button id="btn-3d-pano360" type="button" class="btn-ink full mono" style="margin-top:6px">Ekspor Panorama 360° VR (PNG)</button>
+          <button id="btn-3d-gallery" type="button" class="btn-vermilion full mono" style="margin-top:6px">Galeri Render 4 Sudut (4x HD)</button>
           <div class="pop-btn-row" style="margin-top:6px">
             <button id="btn-3d-video" type="button" class="pop-opt" title="Rekam Video Tur 360 derajat (.webm)">Video 360°</button>
             <button id="btn-export-glb-3d" type="button" class="pop-opt" title="Unduh Model 3D PBR (.glb)">Ekspor GLB</button>
@@ -3804,6 +4083,8 @@ function renderToolOptions() {
           viewer3d?.setMeasureLine3D(null, null)
           setFeedback("Alat Ukur Laser 3D ditutup.")
         } else {
+          brush3DMode = false
+          brush3DEyedropper = false
           picked3DTarget = null
           render3DMatBar()
           setFeedback("MODE UKUR 3D AKTIF: Klik titik A lalu titik B di permukaan 3D untuk mengukur jarak & beda tinggi.")
@@ -3811,6 +4092,27 @@ function renderToolOptions() {
         renderToolOptions()
       }
     }
+    const b3Btn = document.getElementById("btn-3d-brush")
+    if (b3Btn) {
+      b3Btn.onclick = () => {
+        brush3DMode = !brush3DMode
+        brush3DEyedropper = false
+        if (brush3DMode) {
+          measure3DMode = false
+          measure3DPtA = null
+          measure3DPtB = null
+          viewer3d?.setMeasureLine3D(null, null)
+          picked3DTarget = null
+          setFeedback("KUAS MATERIAL 3D AKTIF: Pilih material di panel bawah lalu klik dinding/lantai secara beruntun.")
+        } else {
+          setFeedback("Kuas Material 3D ditutup.")
+        }
+        render3DMatBar()
+        renderToolOptions()
+      }
+    }
+    const gal3Btn = document.getElementById("btn-3d-gallery")
+    if (gal3Btn) gal3Btn.onclick = () => openGallery4Modal()
     const saveCamBtn = document.getElementById("btn-3d-save-cam")
     if (saveCamBtn) {
       saveCamBtn.onclick = () => {
@@ -9398,6 +9700,17 @@ function bindEvents() {
         closeBlueprintModal()
         return
       }
+      if (!$("gallery-modal").classList.contains("hidden")) {
+        $("gallery-modal").classList.add("hidden")
+        return
+      }
+      if (brush3DMode) {
+        brush3DMode = false
+        brush3DEyedropper = false
+        renderToolOptions()
+        render3DMatBar()
+        return
+      }
       if (picked3DTarget) {
         picked3DTarget = null
         viewer3d?.setFootprintOverlays([])
@@ -9761,6 +10074,12 @@ function bindEvents() {
     downloadBlob(bytes, "ortho-rab-lengkap.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     setFeedback(`Excel XLSX 6-Sheet berumus (+ Interior 1:1) selesai (${(bytes.length / 1024).toFixed(1)} KB).`)
   }
+  const expGalBtn = document.getElementById("btn-export-gallery")
+  if (expGalBtn) expGalBtn.onclick = () => openGallery4Modal()
+  $("btn-gallery-close").onclick = () => $("gallery-modal").classList.add("hidden")
+  $("gallery-modal").onclick = e => { if (e.target === $("gallery-modal")) $("gallery-modal").classList.add("hidden") }
+  $("btn-gallery-refresh").onclick = () => openGallery4Modal()
+  $("btn-gallery-sheet-dl").onclick = () => { void exportGalleryContactSheetPng() }
   $("btn-export-showcase").onclick = () => {
     closeAllPopovers()
     const htmlStr = buildClientShowcaseHtml()
