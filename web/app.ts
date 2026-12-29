@@ -1,5 +1,5 @@
 import { OrthoEngine, PlanDoc, EvalSnapshot, PtMm, SnapResult, GeneratedVariantOut } from "./wasm_bridge"
-import { OrthoViewer3D, FootprintOverlay3D } from "./viewer3d"
+import { OrthoViewer3D, FootprintOverlay3D, FlyTourWaypoint } from "./viewer3d"
 import { CopilotPlanResult, formatCopilotDelta, simulateCopilotAutoFix, simulateCopilotPrompt } from "./copilot"
 import {
   AssetCatalogItem,
@@ -156,6 +156,180 @@ function applyGableStyleToViewer() {
 }
 let splitCompare3DSnapA: string | null = null
 let splitCompare3DActive = false
+let presentMode3D = false
+
+function focusRoomCamera3D(rm: { id: number; name: string; polygon: PtMm[]; centroid: PtMm; elevation_mm?: number }) {
+  if (!viewer3d || rm.polygon.length < 3) return
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
+  for (const p of rm.polygon) {
+    if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x
+    if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y
+  }
+  const baseZ = ((doc.floor_elevation_mm || 0) + (rm.elevation_mm || 0)) * 0.001
+  const ex = (x0 + Math.min(420, (x1 - x0) * 0.22)) * 0.001
+  const ez = -(y0 + Math.min(420, (y1 - y0) * 0.22)) * 0.001
+  const lx = rm.centroid.x * 0.001
+  const lz = -rm.centroid.y * 0.001
+  viewer3d.focusRoomInterior(ex, baseZ + 1.55, ez, lx, baseZ + 1.25, lz)
+}
+
+function buildFlyTourWaypoints(): FlyTourWaypoint[] {
+  if (!viewer3d) return []
+  const wps: FlyTourWaypoint[] = [
+    viewer3d.getOrbitPresetWaypoint("exterior", "Fasad Hero"),
+    viewer3d.getOrbitPresetWaypoint("angle34", "Sudut 3/4 Eksterior"),
+    viewer3d.getOrbitPresetWaypoint("birdeye", "Bird-Eye Massa"),
+  ]
+  const validRooms = (snap?.rooms || []).filter(r => r.floor_sku !== "floor_void" && r.area_mm2 >= 2_000_000 && r.polygon.length >= 3)
+  for (const rm of validRooms.slice(0, 6)) {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity
+    for (const p of rm.polygon) {
+      if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x
+      if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y
+    }
+    const baseZ = ((doc.floor_elevation_mm || 0) + (rm.elevation_mm || 0)) * 0.001
+    const ex = (x0 + Math.min(420, (x1 - x0) * 0.22)) * 0.001
+    const ez = -(y0 + Math.min(420, (y1 - y0) * 0.22)) * 0.001
+    wps.push({
+      label: `Interior: ${rm.name}`,
+      eye: [ex, baseZ + 1.55, ez],
+      lookAt: [rm.centroid.x * 0.001, baseZ + 1.25, -rm.centroid.y * 0.001],
+    })
+  }
+  wps.push(viewer3d.getOrbitPresetWaypoint("rear", "Tampak Belakang"))
+  return wps
+}
+
+function updatePresentHud(stopLabel?: string) {
+  const hud = document.getElementById("v3d-present-hud")
+  if (!hud) return
+  hud.classList.toggle("hidden", !(presentMode3D && viewMode === "3d"))
+  if (!presentMode3D) return
+
+  const titleEl = document.getElementById("present-title")
+  const metaEl = document.getElementById("present-meta")
+  const rabEl = document.getElementById("present-rab")
+  const stopEl = document.getElementById("present-stop-lbl")
+  const tourBtn = document.getElementById("btn-present-tour")
+  const camStrip = document.getElementById("present-cam-strip")
+
+  if (titleEl) titleEl.textContent = doc.title || "Desain Rumah Ortho"
+  if (metaEl) {
+    const m2 = (snap.rab.total_floor_m2_x100 / 100).toFixed(2)
+    const lt = snap.rab.floor_count || 1
+    metaEl.textContent = `${m2} m2 (${lt} Lantai)${doc.client_name ? ` | ${doc.client_name}` : ""}`
+  }
+  if (rabEl) {
+    const intBoq = computeInteriorBoq(doc, assetCatalog, interiorPriceOverrides)
+    const tot = includeInteriorRab ? snap.rab.total_idr + intBoq.totalIdr : snap.rab.total_idr
+    rabEl.textContent = `Rp ${tot.toLocaleString("id-ID")}${includeInteriorRab ? " (+Interior)" : ""}`
+  }
+  if (stopEl && stopLabel) {
+    stopEl.textContent = `Sudut: ${stopLabel}`
+  }
+  if (tourBtn) {
+    const touring = Boolean(viewer3d?.isFlyTourActive())
+    tourBtn.textContent = touring ? "Berhenti Tur" : "Tur Otomatis"
+  }
+
+  hud.querySelectorAll<HTMLButtonElement>("[data-present-sun]").forEach(btn => {
+    const h = Number(btn.dataset.presentSun)
+    btn.classList.toggle("active", Math.abs(isoSunHour - h) < 0.8)
+    btn.onclick = () => {
+      isoSunHour = h
+      if (viewer3d) {
+        viewer3d.sunHour = h
+        viewer3d.invalidateShadows()
+        viewer3d.render()
+      }
+      updatePresentHud()
+    }
+  })
+
+  if (camStrip) {
+    const rooms = (snap?.rooms || []).filter(r => r.floor_sku !== "floor_void" && r.area_mm2 >= 1_500_000)
+    const basePresets: [string, string][] = [
+      ["exterior", "Fasad"],
+      ["angle34", "Sudut 3/4"],
+      ["birdeye", "Bird-Eye"],
+      ["rear", "Belakang"],
+    ]
+    camStrip.innerHTML = [
+      ...basePresets.map(([k, lbl]) =>
+        `<button type="button" class="present-btn mono ${active3DCamPreset === k ? "active" : ""}" data-pcam="${k}">${lbl}</button>`
+      ),
+      ...rooms.map(rm =>
+        `<button type="button" class="present-btn mono ${active3DCamPreset === `room:${rm.id}` ? "active" : ""}" data-pcam="room:${rm.id}">${rm.name}</button>`
+      ),
+    ].join("")
+
+    camStrip.querySelectorAll<HTMLButtonElement>("[data-pcam]").forEach(btn => {
+      btn.onclick = () => {
+        if (!viewer3d) return
+        viewer3d.stopFlyTour()
+        const key = btn.dataset.pcam!
+        active3DCamPreset = key
+        if (key.startsWith("room:")) {
+          const rid = Number(key.slice(5))
+          const rm = snap.rooms.find(r => r.id === rid)
+          if (rm) {
+            focusRoomCamera3D(rm)
+            updatePresentHud(`Interior: ${rm.name}`)
+          }
+        } else {
+          viewer3d.setCameraPreset(key as any)
+          updatePresentHud(btn.textContent || key)
+        }
+      }
+    })
+  }
+}
+
+function toggleFlyTour3D() {
+  if (!viewer3d) return
+  if (viewer3d.isFlyTourActive()) {
+    viewer3d.stopFlyTour()
+    updatePresentHud("Tur dihentikan (kendali manual aktif)")
+    return
+  }
+  const wps = buildFlyTourWaypoints()
+  if (wps.length < 2) return
+  viewer3d.startFlyTour(
+    wps,
+    (label, idx, total) => {
+      const stopEl = document.getElementById("present-stop-lbl")
+      if (stopEl) stopEl.textContent = `Tur (${idx + 1}/${total}): ${label}`
+    },
+    () => {
+      const tourBtn = document.getElementById("btn-present-tour")
+      if (tourBtn) tourBtn.textContent = "Tur Otomatis"
+    },
+  )
+  updatePresentHud(`Tur (1/${wps.length}): ${wps[0].label}`)
+}
+
+function setPresentMode3D(active: boolean) {
+  if (active && viewMode !== "3d") {
+    setViewMode("3d")
+  }
+  presentMode3D = active
+  document.body.classList.toggle("present-mode", active)
+  if (!active) {
+    viewer3d?.stopFlyTour()
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {})
+    }
+  } else {
+    closeAllPopovers()
+    picked3DTarget = null
+    render3DMatBar()
+    if (document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {})
+    }
+  }
+  updatePresentHud(active ? "Fasad Hero" : undefined)
+  setTimeout(() => viewer3d?.render(), 40)
+}
 let draggingCatalogAssetId: string | null = null
 let drag2DAssetPreview: { item: AssetCatalogItem; pos: PtMm; rot_deg: number; check: CollisionCheckResult; guideX?: number | null; guideY?: number | null } | null = null
 let dragFixturePreviewPos: PtMm | null = null
@@ -2074,6 +2248,7 @@ function renderToolOptions() {
         <span>${hh >= 18 || hh < 6 ? "MALAM" : "SUN"} ${timeStr}</span>
         <input id="v3d-sun-slider" type="range" min="6" max="22" step="0.5" value="${isoSunHour}" style="width:60px" />
       </label>
+      <button id="btn-3d-present" type="button" class="btn-ink mono" title="Mode Presentasi Klien Layar Penuh + Tur Kamera Otomatis">Presentasi</button>
       <button id="btn-3d-photo" type="button" class="btn-vermilion mono" title="Render Foto HD 1920x1080 PNG">Foto HD</button>
     `
     $<HTMLSelectElement>("v3d-cam-preset").onchange = e => {
@@ -2243,6 +2418,7 @@ function renderToolOptions() {
         viewer3d.render()
       }
     }
+    $("btn-3d-present").onclick = () => setPresentMode3D(true)
     $("btn-3d-photo").onclick = () => {
       if (!viewer3d) return
       const dataUrl = viewer3d.capturePhotoPng(1920, 1080)
@@ -4037,14 +4213,14 @@ function renderCanvas() {
         })
       }
       const isHov = matched != null && hoveredDimWallId === matched.wallId
-      ctx.fillStyle = isHov ? "#FFF3F0" : pal.paper
+      ctx.fillStyle = isHov ? "#FDF0ED" : pal.paper
       ctx.fillRect(tx - 18, ty - 10, 36, 13)
       if (isHov) {
-        ctx.strokeStyle = "#E63312"
+        ctx.strokeStyle = "#C92A0E"
         ctx.lineWidth = 1.2
         ctx.strokeRect(tx - 18, ty - 10, 36, 13)
       }
-      ctx.fillStyle = isHov ? "#E63312" : dm.is_total ? pal.dimTotal : pal.dimSub
+      ctx.fillStyle = isHov ? "#A8210A" : dm.is_total ? pal.dimTotal : pal.dimSub
       ctx.font = `${dm.is_total || isHov ? "700" : "500"} 10.5px "IBM Plex Mono", Consolas, monospace`
       ctx.textAlign = "center"
       ctx.fillText(dm.label, tx, ty)
@@ -4068,12 +4244,12 @@ function renderCanvas() {
             const txt = `${(wLen / 1000).toFixed(2)} m`
             const hw = 28, hh = 9
             clickableDimHits.unshift({ wallId: sw.id, cx, cy, hw, hh, lenMm: wLen, label: txt })
-            ctx.fillStyle = hoveredDimWallId === sw.id ? "#E63312" : "#FFFFFF"
+            ctx.fillStyle = hoveredDimWallId === sw.id ? "#C92A0E" : "#FFFFFF"
             ctx.fillRect(cx - hw, cy - hh, hw * 2, hh * 2)
-            ctx.strokeStyle = "#E63312"
+            ctx.strokeStyle = "#C92A0E"
             ctx.lineWidth = 1.4
             ctx.strokeRect(cx - hw, cy - hh, hw * 2, hh * 2)
-            ctx.fillStyle = hoveredDimWallId === sw.id ? "#FFFFFF" : "#E63312"
+            ctx.fillStyle = hoveredDimWallId === sw.id ? "#FFFFFF" : "#A8210A"
             ctx.font = '700 10px "IBM Plex Mono", Consolas, monospace'
             ctx.textAlign = "center"
             ctx.fillText(txt, cx, cy + 3.5)
@@ -5659,6 +5835,15 @@ function handleCommandLine(raw: string) {
     else setFeedback("Pilih atau buat ruang tertutup terlebih dahulu untuk Auto-Furnish.", true)
     return
   }
+  if (lowRaw === "present" || lowRaw === "presentasi") {
+    setPresentMode3D(true)
+    return
+  }
+  if (lowRaw === "tour" || lowRaw === "tur") {
+    setPresentMode3D(true)
+    setTimeout(() => toggleFlyTour3D(), 80)
+    return
+  }
   const anchor = wallAnchor ?? currentSnap.pos
   const cursorDeg = wallAnchor
     ? (Math.atan2(currentSnap.pos.y - wallAnchor.y, currentSnap.pos.x - wallAnchor.x) * 180) / Math.PI
@@ -6780,6 +6965,11 @@ function bindEvents() {
 
     const k = e.key.toLowerCase()
     if (k === "escape") {
+      if (presentMode3D) {
+        setPresentMode3D(false)
+        return
+      }
+      closeDimInlineEditor()
       $("gen-modal").classList.add("hidden")
       $("projects-modal").classList.add("hidden")
       setTool("select"); clearSelection()
@@ -7686,6 +7876,21 @@ function bindEvents() {
     else if (e.key === "Escape") { e.preventDefault(); closeDimInlineEditor() }
   })
 
+  $("btn-present-tour").onclick = toggleFlyTour3D
+  $("btn-present-exit").onclick = () => setPresentMode3D(false)
+  $("btn-present-photo").onclick = () => {
+    if (!viewer3d) return
+    const dataUrl = viewer3d.capturePhotoPng(1920, 1080)
+    if (!dataUrl) return
+    const binStr = atob(dataUrl.split(",")[1] || "")
+    const bytes = new Uint8Array(binStr.length)
+    for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i)
+    downloadBlob(bytes, "ortho-presentasi-hd-1080p.png", "image/png")
+  }
+  document.addEventListener("fullscreenchange", () => {
+    if (presentMode3D) setTimeout(() => viewer3d?.render(), 50)
+  })
+
   $<HTMLInputElement>("cmd-input").addEventListener("keydown", e => {
     if (e.key === "Enter") {
       const inp = e.target as HTMLInputElement
@@ -8120,7 +8325,7 @@ async function boot() {
     }
     setFeedback(readOnlyShareMode
       ? "Mode Pratinjau Klien (Read-Only) dimuat dari link share."
-      : "Ortho v4.2 siap (Blood Wasm + 30 Aset 1:1 GLB Zero-Lag + Klik Lantai 3D Bebas Kolisi + BOQ Interior RAB + 12-Sheet PBG/RCP PDF + Linter INT001 + Open-BIM IFC4).")
+      : "Ortho v4.3.0 siap (Blood Wasm + Cat Dinding Kustom + Auto-Furnish 1-Klik + Klik Dimensi 2D + Excel 6-Sheet Berumus + Mode Presentasi 3D).")
   } catch (err) {
     setFeedback(`Gagal memuat ortho.wasm: ${err}`, true)
     console.error(err)

@@ -9,6 +9,10 @@
   "north_deg": 0,
   "roof_style": "miring",
   "roof_finish": "charcoal",
+  "gable_style": "white",
+  "gable_color_hex": "#EFECE6",
+  "frame_color": "charcoal",
+  "ceiling_style": "drop_cove",
   "section_cut_y_mm": 0,
   "section_cut_x_mm": 0,
   "lot_width_mm": 10000,
@@ -143,7 +147,8 @@
       "thickness_mm": 50,
       "height_mm": 1000,
       "kind": "SiteBoundary",
-      "finish": "PlasterWhite"
+      "finish": "PlasterWhite",
+      "paint_rgb": 0
     },
     {
       "id": 5,
@@ -152,7 +157,8 @@
       "thickness_mm": 50,
       "height_mm": 1000,
       "kind": "SiteBoundary",
-      "finish": "PlasterWhite"
+      "finish": "PlasterWhite",
+      "paint_rgb": 0
     },
     {
       "id": 7,
@@ -161,7 +167,8 @@
       "thickness_mm": 50,
       "height_mm": 1000,
       "kind": "SiteBoundary",
-      "finish": "PlasterWhite"
+      "finish": "PlasterWhite",
+      "paint_rgb": 0
     },
     {
       "id": 8,
@@ -170,7 +177,8 @@
       "thickness_mm": 50,
       "height_mm": 1000,
       "kind": "SiteBoundary",
-      "finish": "PlasterWhite"
+      "finish": "PlasterWhite",
+      "paint_rgb": 0
     },
     {
       "id": 11,
@@ -179,7 +187,8 @@
       "thickness_mm": 150,
       "height_mm": 3500,
       "kind": "Hebel100",
-      "finish": "WoodSlats"
+      "finish": "WoodSlats",
+      "paint_rgb": 0
     },
     {
       "id": 13,
@@ -188,7 +197,8 @@
       "thickness_mm": 150,
       "height_mm": 3500,
       "kind": "Hebel100",
-      "finish": "PlasterWhite"
+      "finish": "PlasterWhite",
+      "paint_rgb": 0
     },
     {
       "id": 15,
@@ -197,7 +207,8 @@
       "thickness_mm": 150,
       "height_mm": 3500,
       "kind": "Hebel100",
-      "finish": "AndesiteStone"
+      "finish": "AndesiteStone",
+      "paint_rgb": 0
     },
     {
       "id": 17,
@@ -206,7 +217,8 @@
       "thickness_mm": 150,
       "height_mm": 3500,
       "kind": "Hebel100",
-      "finish": "PlasterWhite"
+      "finish": "PlasterWhite",
+      "paint_rgb": 0
     },
     {
       "id": 19,
@@ -215,7 +227,8 @@
       "thickness_mm": 150,
       "height_mm": 3500,
       "kind": "Hebel100",
-      "finish": "PlasterWhite"
+      "finish": "PlasterWhite",
+      "paint_rgb": 0
     },
     {
       "id": 21,
@@ -224,7 +237,8 @@
       "thickness_mm": 150,
       "height_mm": 3500,
       "kind": "Hebel100",
-      "finish": "PlasterWhite"
+      "finish": "PlasterWhite",
+      "paint_rgb": 0
     },
     {
       "id": 23,
@@ -233,7 +247,8 @@
       "thickness_mm": 150,
       "height_mm": 3500,
       "kind": "Hebel100",
-      "finish": "PlasterWhite"
+      "finish": "PlasterWhite",
+      "paint_rgb": 0
     },
     {
       "id": 25,
@@ -242,7 +257,8 @@
       "thickness_mm": 150,
       "height_mm": 3500,
       "kind": "Hebel100",
-      "finish": "PlasterWhite"
+      "finish": "PlasterWhite",
+      "paint_rgb": 0
     },
     {
       "id": 27,
@@ -251,7 +267,8 @@
       "thickness_mm": 150,
       "height_mm": 3500,
       "kind": "Hebel100",
-      "finish": "PlasterWhite"
+      "finish": "PlasterWhite",
+      "paint_rgb": 0
     },
     {
       "id": 28,
@@ -260,7 +277,8 @@
       "thickness_mm": 150,
       "height_mm": 3500,
       "kind": "Hebel100",
-      "finish": "PlasterWhite"
+      "finish": "PlasterWhite",
+      "paint_rgb": 0
     },
     {
       "id": 30,
@@ -269,7 +287,8 @@
       "thickness_mm": 120,
       "height_mm": 3500,
       "kind": "Hebel100",
-      "finish": "PlasterWhite"
+      "finish": "PlasterWhite",
+      "paint_rgb": 0
     },
     {
       "id": 31,
@@ -278,7 +297,8 @@
       "thickness_mm": 120,
       "height_mm": 3500,
       "kind": "Hebel100",
-      "finish": "PlasterWhite"
+      "finish": "PlasterWhite",
+      "paint_rgb": 0
     },
     {
       "id": 33,
@@ -287,7 +307,8 @@
       "thickness_mm": 120,
       "height_mm": 3500,
       "kind": "Hebel100",
-      "finish": "PlasterWhite"
+      "finish": "PlasterWhite",
+      "paint_rgb": 0
     },
     {
       "id": 34,
@@ -296,7 +317,8 @@
       "thickness_mm": 120,
       "height_mm": 3500,
       "kind": "Partition90",
-      "finish": "PlasterWhite"
+      "finish": "PlasterWhite",
+      "paint_rgb": 0
     },
     {
       "id": 35,
@@ -305,7 +327,8 @@
       "thickness_mm": 120,
       "height_mm": 3500,
       "kind": "Hebel100",
-      "finish": "PlasterWhite"
+      "finish": "PlasterWhite",
+      "paint_rgb": 0
     },
     {
       "id": 36,
@@ -314,7 +337,8 @@
       "thickness_mm": 120,
       "height_mm": 3500,
       "kind": "Hebel100",
-      "finish": "PlasterWhite"
+      "finish": "PlasterWhite",
+      "paint_rgb": 0
     }
   ],
   "openings": [

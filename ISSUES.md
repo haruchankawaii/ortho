@@ -459,10 +459,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Ringkasan opsi **Bangunan Saja vs Bangunan + Interior 1:1** (`OPSI PAKET`) disinkronkan pada Proposal PDF Lembar 8 (`pdf_writer.blood`).
 
 ### #070 - Milestone 22.4: Mode Presentasi Klien Full-Screen (Tur Kamera Otomatis) & Rilis Ortho v4.3.0
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Mode **Presentasi Layar Penuh** di Viewport 3D (kartu info Swiss minimal, lompat ruang cepat, switch Pagi/Sore/Malam, dan **Tur Kamera Otomatis Smooth Fly-Through**).
-  - [ ] Uji menyeluruh (`blood test`, build rilis, audit Antislop) & paket rilis **Ortho v4.3.0**.
+  - [x] Mode **Presentasi Layar Penuh** di Viewport 3D (`body.present-mode`, `#v3d-present-hud`: kartu info Swiss minimal, lompat ruang cepat, switch Pagi/Sore/Malam, Foto HD, Escape keluar, dan **Tur Kamera Otomatis Smooth Fly-Through** dengan dukungan `prefers-reduced-motion`).
+  - [x] Uji menyeluruh (`blood check`, `53/53 blood test`, validasi 6-sheet `.xlsx` & 12-sheet `.pdf`, audit Antislop + WCAG AA) & paket rilis **Ortho v4.3.0** (`release/ortho-v4.3.0-windows-x64.zip`).
 
 ---
 

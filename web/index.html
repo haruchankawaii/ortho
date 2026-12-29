@@ -20,7 +20,7 @@
             <rect x="13" y="3" width="8" height="8" fill="#C92A0E" />
           </svg>
           <h1 class="brand-name">ORTHO</h1>
-          <span class="brand-meta mono">4.2</span>
+          <span class="brand-meta mono">4.3</span>
         </div>
 
         <label class="ctrl-cell">
@@ -347,6 +347,33 @@
 
         <!-- Floating 3D Click-to-Select Material Picker Bar -->
         <div id="v3d-mat-bar" class="v3d-mat-bar hidden" aria-label="Pemilih Material 3D Langsung"></div>
+
+        <!-- Full-Screen Client Presentation Mode HUD (#070) -->
+        <div id="v3d-present-hud" class="v3d-present-hud hidden" aria-label="Mode Presentasi Klien 3D">
+          <div class="present-top-row">
+            <div class="present-badge">
+              <div class="present-eyebrow mono">ORTHO PRESENTASI KLIEN</div>
+              <div id="present-title" class="present-title">Rumah Tinggal</div>
+              <div class="present-specs mono">
+                <span id="present-meta">45.00 m2</span>
+                <span>|</span>
+                <strong id="present-rab">Rp 0</strong>
+              </div>
+              <div id="present-stop-lbl" class="present-stop mono">Sudut: Fasad Hero</div>
+            </div>
+            <div class="present-actions">
+              <div class="present-sun-group" role="group" aria-label="Waktu pencahayaan 3D">
+                <button type="button" class="present-btn mono" data-present-sun="9">Pagi 09:00</button>
+                <button type="button" class="present-btn mono" data-present-sun="16.5">Sore 16:30</button>
+                <button type="button" class="present-btn mono" data-present-sun="19.5">Malam 19:30</button>
+              </div>
+              <button id="btn-present-tour" type="button" class="btn-vermilion mono">Tur Otomatis</button>
+              <button id="btn-present-photo" type="button" class="present-btn mono">Foto HD</button>
+              <button id="btn-present-exit" type="button" class="btn-ink mono" title="Keluar Mode Presentasi (Escape)">Keluar (Esc)</button>
+            </div>
+          </div>
+          <div id="present-cam-strip" class="present-cam-strip" role="group" aria-label="Lompat cepat kamera dan ruangan"></div>
+        </div>
 
         <!-- Inline 2D Click-to-Edit Wall Dimension Popover (#068) -->
         <div id="dim-inline-editor" class="dim-inline-editor hidden" role="dialog" aria-label="Ubah Panjang Dinding Presisi">

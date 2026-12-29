@@ -50,6 +50,12 @@ export interface FootprintOverlay3D {
   state: "occupied" | "valid" | "blocked" | "selected"
 }
 
+export interface FlyTourWaypoint {
+  label: string
+  eye: [number, number, number]
+  lookAt: [number, number, number]
+}
+
 export interface PointLight3D {
   x: number
   y: number
@@ -835,6 +841,10 @@ export class OrthoViewer3D {
   private keysHeld = new Set<string>()
   private animFrame: number | null = null
   private lastTick = 0
+  private flyTourFrame: number | null = null
+  private flyTourTimer: number | null = null
+  private flyTourActive = false
+  private flyTourOnStop: (() => void) | null = null
 
   private dragging = false
   private draggingObject = false
@@ -1276,6 +1286,7 @@ export class OrthoViewer3D {
 
   /** Jump camera straight inside an architectural room looking across its interior (1-Click Room Camera). */
   public focusRoomInterior(eyeX: number, eyeY: number, eyeZ: number, lookX: number, lookY: number, lookZ: number) {
+    this.stopFlyTour()
     this.walkPos = [eyeX, eyeY, eyeZ]
     const dx = lookX - eyeX
     const dy = lookY - eyeY
@@ -1284,6 +1295,146 @@ export class OrthoViewer3D {
     this.walkYaw = Math.atan2(dx, -dz)
     this.walkPitch = Math.max(-0.55, Math.min(0.45, Math.atan2(dy, horiz)))
     this.setMode("walk")
+  }
+
+  /** Compute exact world eye & lookAt coordinates for a standard exterior orbit preset (for Smooth Fly-Through Tour #070). */
+  public getOrbitPresetWaypoint(preset: "exterior" | "angle34" | "birdeye" | "rear", label: string): FlyTourWaypoint {
+    let tgt: [number, number, number] = [...this.center]
+    let yaw = 0.42
+    let pitch = 0.125
+    let dist = Math.max(15.6, this.radius * 2.75)
+    if (preset === "exterior") {
+      tgt = [this.center[0], this.center[1] * 0.88, this.center[2] + 0.5]
+      yaw = 0.42; pitch = 0.125; dist = Math.max(15.6, this.radius * 2.75)
+    } else if (preset === "angle34") {
+      tgt = [this.center[0], this.center[1] * 0.90, this.center[2] + 0.2]
+      yaw = -0.56; pitch = 0.19; dist = Math.max(15.8, this.radius * 2.78)
+    } else if (preset === "birdeye") {
+      tgt = [...this.center]
+      yaw = 0.64; pitch = 0.72; dist = Math.max(17.5, this.radius * 3.1)
+    } else if (preset === "rear") {
+      tgt = [this.center[0], this.center[1] * 0.90, this.center[2]]
+      yaw = 2.68; pitch = 0.17; dist = Math.max(15.8, this.radius * 2.78)
+    }
+    const eye: [number, number, number] = [
+      tgt[0] + dist * Math.cos(pitch) * Math.sin(yaw),
+      tgt[1] + dist * Math.sin(pitch),
+      tgt[2] + dist * Math.cos(pitch) * Math.cos(yaw),
+    ]
+    return { label, eye, lookAt: tgt }
+  }
+
+  public isFlyTourActive(): boolean {
+    return this.flyTourActive
+  }
+
+  public stopFlyTour() {
+    if (this.flyTourFrame !== null) {
+      cancelAnimationFrame(this.flyTourFrame)
+      this.flyTourFrame = null
+    }
+    if (this.flyTourTimer !== null) {
+      window.clearInterval(this.flyTourTimer)
+      this.flyTourTimer = null
+    }
+    const wasActive = this.flyTourActive
+    this.flyTourActive = false
+    const cb = this.flyTourOnStop
+    this.flyTourOnStop = null
+    if (wasActive && cb) cb()
+  }
+
+  /**
+   * Smooth Camera Fly-Through Auto-Tour (#070):
+   * Glides through exterior and interior room waypoints using cubic smoothstep easing.
+   * Honors `prefers-reduced-motion: reduce` by stepping cleanly between viewpoints without motion sweep.
+   */
+  public startFlyTour(
+    waypoints: FlyTourWaypoint[],
+    onStep?: (label: string, idx: number, total: number) => void,
+    onStop?: () => void,
+  ) {
+    this.stopFlyTour()
+    if (waypoints.length < 2) return
+    this.flyTourActive = true
+    this.flyTourOnStop = onStop ?? null
+    this.mode = "walk"
+    this.stopLoop()
+
+    const applyPose = (eye: [number, number, number], look: [number, number, number]) => {
+      this.walkPos = [eye[0], eye[1], eye[2]]
+      const dx = look[0] - eye[0]
+      const dy = look[1] - eye[1]
+      const dz = look[2] - eye[2]
+      const horiz = Math.hypot(dx, dz) || 1
+      this.walkYaw = Math.atan2(dx, -dz)
+      this.walkPitch = Math.max(-1.05, Math.min(0.85, Math.atan2(dy, horiz)))
+      this.render()
+    }
+
+    const reducedMotion = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    if (reducedMotion) {
+      let idx = 0
+      const showIdx = (i: number) => {
+        const wp = waypoints[i]
+        applyPose(wp.eye, wp.lookAt)
+        onStep?.(wp.label, i, waypoints.length)
+      }
+      showIdx(0)
+      this.flyTourTimer = window.setInterval(() => {
+        if (!this.flyTourActive) return
+        idx = (idx + 1) % waypoints.length
+        showIdx(idx)
+      }, 2800)
+      return
+    }
+
+    const glideMs = 3400
+    const holdMs = 950
+    const segMs = glideMs + holdMs
+    const startTs = performance.now()
+    let lastNotifiedIdx = -1
+
+    const tick = (now: number) => {
+      if (!this.flyTourActive) return
+      const elapsed = now - startTs
+      const totalIdx = Math.floor(elapsed / segMs)
+      const i0 = totalIdx % waypoints.length
+      const i1 = (i0 + 1) % waypoints.length
+      const localMs = elapsed - totalIdx * segMs
+      const wp0 = waypoints[i0]
+      const wp1 = waypoints[i1]
+
+      if (localMs < holdMs) {
+        if (lastNotifiedIdx !== i0) {
+          lastNotifiedIdx = i0
+          onStep?.(wp0.label, i0, waypoints.length)
+        }
+        applyPose(wp0.eye, wp0.lookAt)
+      } else {
+        const rawT = Math.min(1, (localMs - holdMs) / glideMs)
+        const s = rawT * rawT * (3 - 2 * rawT)
+        if (rawT > 0.65 && lastNotifiedIdx !== i1) {
+          lastNotifiedIdx = i1
+          onStep?.(wp1.label, i1, waypoints.length)
+        }
+        const eye: [number, number, number] = [
+          wp0.eye[0] + (wp1.eye[0] - wp0.eye[0]) * s,
+          wp0.eye[1] + (wp1.eye[1] - wp0.eye[1]) * s,
+          wp0.eye[2] + (wp1.eye[2] - wp0.eye[2]) * s,
+        ]
+        const look: [number, number, number] = [
+          wp0.lookAt[0] + (wp1.lookAt[0] - wp0.lookAt[0]) * s,
+          wp0.lookAt[1] + (wp1.lookAt[1] - wp0.lookAt[1]) * s,
+          wp0.lookAt[2] + (wp1.lookAt[2] - wp0.lookAt[2]) * s,
+        ]
+        applyPose(eye, look)
+      }
+      this.flyTourFrame = requestAnimationFrame(tick)
+    }
+
+    onStep?.(waypoints[0].label, 0, waypoints.length)
+    this.flyTourFrame = requestAnimationFrame(tick)
   }
 
   /**
@@ -1473,6 +1624,7 @@ export class OrthoViewer3D {
   }
 
   public stopLoop() {
+    this.stopFlyTour()
     if (this.animFrame !== null) {
       cancelAnimationFrame(this.animFrame)
       this.animFrame = null
@@ -1514,6 +1666,7 @@ export class OrthoViewer3D {
   private bindInput() {
     this.canvas.addEventListener("contextmenu", e => e.preventDefault())
     this.canvas.addEventListener("mousedown", e => {
+      this.stopFlyTour()
       this.downMouse = { x: e.clientX, y: e.clientY }
       this.lastMouse = { x: e.clientX, y: e.clientY }
       if (e.button === 0 && this.onTryStart3DDrag) {
@@ -1571,6 +1724,7 @@ export class OrthoViewer3D {
     })
     this.canvas.addEventListener("wheel", e => {
       e.preventDefault()
+      this.stopFlyTour()
       if (this.mode === "walk") {
         const step = e.deltaY < 0 ? 0.65 : -0.65
         this.walkPos[0] += Math.sin(this.walkYaw) * step

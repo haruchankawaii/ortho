@@ -2,7 +2,7 @@ namespace ortho_cli
 
 priv fn print_usage() needs { std.sys.Stdio } {
     let _ = try std.sys.Stdio.write_out(
-        "Ortho v4.2.0 - Architectural Drafting, 3D Studio Pro (30 Aset 1:1 GLB Zero-Lag + RCP), 12-Sheet PBG/Interior PDF, Live RAB/XLSX 5-Sheet, INT001 & AI-Native MCP (Blood)\n\n"
+        "Ortho v4.3.0 - Architectural Drafting, 3D Studio Pro (Cat Kustom, Auto-Furnish 1:1, Presentasi Fly-Through), 12-Sheet PBG/Interior PDF, Live RAB/XLSX 6-Sheet, INT001 & AI-Native MCP (Blood)\n\n"
     )
     let _ = try std.sys.Stdio.write_out("Usage:\n")
     let _ = try std.sys.Stdio.write_out("  ortho preset <tipe45|tipe70|ruko2lt|hook8x14|villa|tipe36|studio|empty> <out.ortho.json>\n")
@@ -213,7 +213,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
                     "xlsx" => {
                         let xlsx_b = ortho_export.export_xlsx(doc, rooms.view_of(), rab)
                         std.sys.Fs.write(out_path, xlsx_b)?
-                        std.sys.Stdio.write_out("Exported Excel XLSX (5 sheets + BBS + formulas) -> ${out_path} (${xlsx_b.len()} bytes)\n")?
+                        std.sys.Stdio.write_out("Exported Excel XLSX (6 sheets + Interior 1:1 + BBS + formulas) -> ${out_path} (${xlsx_b.len()} bytes)\n")?
                         0u8
                     }
                     "obj" => {

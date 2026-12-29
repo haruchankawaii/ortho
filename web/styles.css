@@ -1761,6 +1761,153 @@ button:active { transform: translateY(0.5px); }
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+
+/* Full-Screen Client Presentation Mode (#070, Swiss International Style: crisp solid surfaces, 0 blur, WCAG AA) */
+body.present-mode .topbar,
+body.present-mode .tool-rail,
+body.present-mode .inspector,
+body.present-mode .cmdbar,
+body.present-mode .tool-options,
+body.present-mode .viewport-hud,
+body.present-mode #v3d-mat-bar,
+body.present-mode #readonly-banner,
+body.present-mode #dim-inline-editor {
+  display: none !important;
+}
+body.present-mode .workspace {
+  display: block;
+  height: 100vh;
+}
+body.present-mode .stage {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 60;
+}
+.v3d-present-hud {
+  position: absolute;
+  inset: 16px;
+  z-index: 65;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.v3d-present-hud.hidden {
+  display: none;
+}
+.present-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.present-badge {
+  pointer-events: auto;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--rule-strong);
+  padding: 10px 14px;
+  min-width: 240px;
+  max-width: 380px;
+}
+.present-eyebrow {
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin-bottom: 3px;
+}
+.present-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.25;
+}
+.present-specs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--ink);
+}
+.present-stop {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid var(--rule);
+  font-size: 10px;
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+.present-actions {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  padding: 6px 8px;
+}
+.present-sun-group {
+  display: inline-flex;
+  gap: 4px;
+}
+.present-btn {
+  cursor: pointer;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--rule-strong);
+  padding: 5px 9px;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.present-btn:hover {
+  background: var(--ink);
+  color: var(--surface);
+}
+.present-btn.active {
+  background: var(--ink);
+  color: var(--surface);
+}
+.present-btn:focus-visible,
+.present-actions button:focus-visible,
+.present-cam-strip button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.present-cam-strip {
+  pointer-events: auto;
+  align-self: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  max-width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--rule-strong);
+  padding: 6px 10px;
+}
+@media (max-width: 720px) {
+  .v3d-present-hud {
+    inset: 8px;
+  }
+  .present-badge {
+    min-width: 0;
+    width: 100%;
+  }
+  .present-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .present-btn,
+  .present-actions button {
+    min-height: 36px;
+  }
+}
 .pin-pop-head {
   display: flex;
   justify-content: space-between;
