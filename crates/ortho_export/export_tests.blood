@@ -653,3 +653,34 @@ test "M27.1 Blueprint Engine exports all 6 furniture-free 2D and 3D wireframe sh
     let pdf_sub = export_blueprint_pdf(doc, "plan,iso3d", "mono", .A3Landscape)
     assert pdf_sub.len() > 3000 && pdf_sub.len() < pdf_full.len()
 }
+
+test "M28.2 4 Pro Modern Architectural Openings (DoorBifold, DoorPivot, WindowCorner, LouverVent) across RAB, 3D GLB, Elevation, Blueprint & IFC" {
+    let doc = ortho_core.preset_by_name("empty")
+    let _ = ortho_geom.apply_command(mut doc, .AddWallRect { a: ortho_core.PtMm.new(500, 1000), b: ortho_core.PtMm.new(5500, 6000), thickness_mm: 150, height_mm: 3200, kind: .Hebel100 })?
+    let w0 = doc.walls[0].id
+    let w1 = doc.walls[1].id
+    let w2 = doc.walls[2].id
+    let w3 = doc.walls[3].id
+    let _ = ortho_geom.apply_command(mut doc, .PlaceOpening { wall_id: w0, offset_mm: 400, width_mm: 2200, height_mm: 2300, code: "PL1", kind: .DoorBifold })?
+    let _ = ortho_geom.apply_command(mut doc, .PlaceOpening { wall_id: w1, offset_mm: 400, width_mm: 1500, height_mm: 2300, code: "PP1", kind: .DoorPivot { swing_out: false } })?
+    let _ = ortho_geom.apply_command(mut doc, .PlaceOpening { wall_id: w2, offset_mm: 400, width_mm: 1600, height_mm: 1600, code: "JS1", kind: .WindowCorner { sill_mm: 450 } })?
+    let _ = ortho_geom.apply_command(mut doc, .PlaceOpening { wall_id: w3, offset_mm: 400, width_mm: 900, height_mm: 1000, code: "JL1", kind: .LouverVent { sill_mm: 1400 } })?
+
+    let rooms = ortho_geom.detect_rooms(doc)
+    let rab = ortho_rab.estimate(doc, rooms.view_of())
+    let has_bifold = false; let has_pivot = false; let has_corner = false; let has_louver = false
+    for l in rab.lines {
+        if l.sku == "door_bifold" { has_bifold = true }
+        if l.sku == "door_pivot" { has_pivot = true }
+        if l.sku == "window_corner" { has_corner = true }
+        if l.sku == "louver_vent" { has_louver = true }
+    }
+    assert has_bifold && has_pivot && has_corner && has_louver
+
+    let glb = export_glb_shell(doc)
+    assert glb.len() > 20_000
+    let ifc = export_ifc(doc)
+    assert ifc.contains("PL1") && ifc.contains("PP1") && ifc.contains("JS1") && ifc.contains("JL1")
+    let bp = export_blueprint_svg(doc, "plan", "cyanotype")
+    assert bp.contains("PL1") && bp.contains("PP1") && bp.contains("JS1") && bp.contains("JL1")
+}

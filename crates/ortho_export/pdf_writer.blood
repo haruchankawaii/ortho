@@ -302,7 +302,7 @@ priv fn build_sheet1_stream(
         let sx1 = xf.x(op.p_end.x.to_f64())
         let sy1 = xf.y(op.p_end.y.to_f64())
         match op.kind {
-            .DoorSingle { .. } | .DoorDouble { .. } => {
+            .DoorSingle { .. } | .DoorDouble { .. } | .DoorPivot { .. } => {
                 s.push_str("0.05 0.05 0.08 RG 1.2 w [] 0 d\n")
                 pdf_line(mut s, xf.x(op.hinge.x.to_f64()), xf.y(op.hinge.y.to_f64()), xf.x(op.leaf_tip.x.to_f64()), xf.y(op.leaf_tip.y.to_f64()))
                 let a0 = op.arc_start_deg * std.f64.PI / 180.0
@@ -321,7 +321,7 @@ priv fn build_sheet1_stream(
                 }
                 s.push_str("S [] 0 d\n")
             }
-            .Window { .. } | .Vent { .. } => {
+            .Window { .. } | .WindowCorner { .. } | .Vent { .. } | .LouverVent { .. } => {
                 s.push_str("0.02 0.45 0.72 RG 1.8 w [] 0 d\n")
                 pdf_line(mut s, sx0, sy0, sx1, sy1)
                 s.push_str("1 1 1 RG 0.6 w\n")

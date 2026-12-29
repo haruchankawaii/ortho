@@ -259,7 +259,7 @@ pub fn export_svg(
         let sy1 = xf.y(op.p_end.y.to_f64())
 
         match op.kind {
-            .DoorSingle { .. } | .DoorDouble { .. } => {
+            .DoorSingle { .. } | .DoorDouble { .. } | .DoorPivot { .. } => {
                 // Door leaf
                 let hx = xf.x(op.hinge.x.to_f64())
                 let hy = xf.y(op.hinge.y.to_f64())
@@ -297,7 +297,7 @@ pub fn export_svg(
                 let _ = r_px
                 out.push_str("\"/>\n")
             }
-            .Window { .. } | .Vent { .. } => {
+            .Window { .. } | .WindowCorner { .. } | .Vent { .. } | .LouverVent { .. } => {
                 // Window frame + crisp double glazing lines
                 out.push_str("<line stroke=\"#0284c7\" stroke-width=\"2.6\" x1=\"")
                 push_f64_2(mut out, sx0)
@@ -318,7 +318,7 @@ pub fn export_svg(
                 push_f64_2(mut out, sy1)
                 out.push_str("\"/>\n")
             }
-            .DoorSliding | .Archway => {
+            .DoorSliding | .DoorBifold | .Archway => {
                 out.push_str("<line stroke=\"#6b7280\" stroke-width=\"1.1\" x1=\"")
                 push_f64_2(mut out, sx0)
                 out.push_str("\" y1=\"")

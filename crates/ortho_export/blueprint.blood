@@ -451,7 +451,7 @@ priv fn bp_draw_2d_architecture(
         let sx1 = xf.x(op.p_end.x.to_f64())
         let sy1 = xf.y(op.p_end.y.to_f64())
         match op.kind {
-            .DoorSingle { .. } | .DoorDouble { .. } => {
+            .DoorSingle { .. } | .DoorDouble { .. } | .DoorPivot { .. } => {
                 sh.line(xf.x(op.hinge.x.to_f64()), xf.y(op.hinge.y.to_f64()), xf.x(op.leaf_tip.x.to_f64()), xf.y(op.leaf_tip.y.to_f64()), 1.4, op_role, op_dash)
                 let a0 = op.arc_start_deg * std.f64.PI / 180.0
                 let a1 = op.arc_end_deg * std.f64.PI / 180.0
@@ -470,7 +470,7 @@ priv fn bp_draw_2d_architecture(
                     prev_x = px; prev_y = py
                 }
             }
-            .Window { .. } | .Vent { .. } => {
+            .Window { .. } | .WindowCorner { .. } | .Vent { .. } | .LouverVent { .. } => {
                 // Multi-line ISO 128 Architectural Window Symbol (outer sill lines + double glazing panes + end jambs)
                 let wdx = sx1 - sx0; let wdy = sy1 - sy0
                 let wl = std.f64.sqrt(wdx * wdx + wdy * wdy)
@@ -829,8 +829,8 @@ priv fn bp_draw_iso3d_view(
                     push_iso_wall_box(mut faces, a0x - nx * ht, a0y - ny * ht, a1x - nx * ht, a1y - ny * ht, a1x + nx * ht, a1y + ny * ht, a0x + nx * ht, a0y + ny * ht, z0, z0 + story_h, yaw, pitch, w_role, w_lw, w_dash)
                 }
                 let sill: f64 = match o.kind {
-                    .Window { sill_mm } => sill_mm.to_f64()
-                    .Vent { sill_mm } => sill_mm.to_f64()
+                    .Window { sill_mm } | .WindowCorner { sill_mm } => sill_mm.to_f64()
+                    .Vent { sill_mm } | .LouverVent { sill_mm } => sill_mm.to_f64()
                     _ => 0.0
                 }
                 let op_top = std.num.min<f64>(story_h - 100.0, sill + o.height_mm.to_f64())

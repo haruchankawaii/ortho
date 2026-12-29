@@ -126,13 +126,29 @@ pub fn lookup_item(sku: str, zone: str) -> PriceItem {
             sku: "door_sliding", category: "Bukaan", label: "Pintu Sliding Aluminium + Rel",
             unit: "unit", unit_price_idr: 2_650_000, waste_pct: 0, pack_cov_cm2: 1,
         }
+        "door_bifold" => PriceItem {
+            sku: "door_bifold", category: "Bukaan", label: "Pintu Lipat Aluminium Kaca Tempered 8mm (Bi-Fold)",
+            unit: "unit", unit_price_idr: 6_800_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "door_pivot" => PriceItem {
+            sku: "door_pivot", category: "Bukaan", label: "Pintu Pivot Kayu Jati + Kaca Sidelight + Floor Hinge",
+            unit: "unit", unit_price_idr: 5_400_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
         "window_std" => PriceItem {
             sku: "window_std", category: "Bukaan", label: "Jendela Aluminium + Kaca 5mm",
             unit: "unit", unit_price_idr: 1_250_000, waste_pct: 0, pack_cov_cm2: 1,
         }
+        "window_corner" => PriceItem {
+            sku: "window_corner", category: "Bukaan", label: "Jendela Kaca Sudut Aluminium Slim + Kaca Tempered",
+            unit: "unit", unit_price_idr: 2_850_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
         "vent_boven" => PriceItem {
             sku: "vent_boven", category: "Bukaan", label: "Bovenlight / Ventilasi Aluminium",
             unit: "unit", unit_price_idr: 480_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "louver_vent" => PriceItem {
+            sku: "louver_vent", category: "Bukaan", label: "Bukaan Jalusi / Kisi Kayu-Aluminium Tropis",
+            unit: "unit", unit_price_idr: 980_000, waste_pct: 0, pack_cov_cm2: 1,
         }
         "archway_finish" => PriceItem {
             sku: "archway_finish", category: "Bukaan", label: "Finishing Tali Air & Sudut Bukaan",

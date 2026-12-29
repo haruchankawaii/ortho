@@ -303,7 +303,7 @@ pub fn check_plan(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> Lint
 
     // 5. ARCH005: Ergonomic minimum door width
     for o in doc.openings {
-        if o.kind is .DoorSingle { .. } | .DoorSliding {
+        if o.kind is .DoorSingle { .. } | .DoorSliding | .DoorBifold | .DoorPivot { .. } {
             if o.width_mm < 700 {
                 let pos = match doc.find_wall_idx(o.wall_id) {
                     .Some(wi) => match ortho_geom.wall_endpoints(doc, doc.walls[wi]) {

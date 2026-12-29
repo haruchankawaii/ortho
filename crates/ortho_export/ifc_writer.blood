@@ -233,8 +233,8 @@ pub fn export_ifc(doc: ortho_core.PlanDoc) -> str {
                 let ow = o.width_mm.to_f64()
                 let oh = o.height_mm.to_f64()
                 let sill = match o.kind {
-                    .Window { sill_mm } => sill_mm.to_f64()
-                    .Vent { sill_mm } => sill_mm.to_f64()
+                    .Window { sill_mm } | .WindowCorner { sill_mm } => sill_mm.to_f64()
+                    .Vent { sill_mm } | .LouverVent { sill_mm } => sill_mm.to_f64()
                     _ => 0.0
                 }
                 let ox = o.offset_mm.to_f64() + ow * 0.5
@@ -244,7 +244,7 @@ pub fn export_ifc(doc: ortho_core.PlanDoc) -> str {
                 let o_shape = emit_rect_extrusion(mut b, subctx, 0.0, 0.0, ow, wt + 40.0, oh, dir_z)
                 let g_o = b.guid()
                 let o_code = ifc_str(o.code)
-                let is_door = (o.kind is .DoorSingle { .. }) || (o.kind is .DoorDouble { .. }) || (o.kind is .DoorSliding) || (o.kind is .Archway)
+                let is_door = (o.kind is .DoorSingle { .. }) || (o.kind is .DoorDouble { .. }) || (o.kind is .DoorSliding) || (o.kind is .DoorBifold) || (o.kind is .DoorPivot { .. }) || (o.kind is .Archway)
                 let o_id = if is_door {
                     b.emit("IFCDOOR('${g_o}',#${owner},'${o_code}',$,$,#${o_pl},#${o_shape},'${o_code}',${ifc_fmt_f(oh)},${ifc_fmt_f(ow)},.DOOR.,.SINGLE_SWING_LEFT.,$)")
                 } else {

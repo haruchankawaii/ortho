@@ -83,8 +83,12 @@ priv fn opening_kind_label(k: ortho_core.OpeningKind) -> str {
         .DoorSingle { .. } => "Pintu Tunggal"
         .DoorDouble { .. } => "Pintu Ganda"
         .DoorSliding => "Pintu Sliding"
+        .DoorBifold => "Pintu Lipat Taman (Bi-Fold)"
+        .DoorPivot { .. } => "Pintu Pivot + Sidelight"
         .Window { .. } => "Jendela Kaca"
+        .WindowCorner { .. } => "Jendela Kaca Sudut"
         .Vent { .. } => "Bovenlight"
+        .LouverVent { .. } => "Jalusi / Kisi Tropis"
         .Archway => "Bukaan / Archway"
     }
 }
@@ -92,7 +96,9 @@ priv fn opening_kind_label(k: ortho_core.OpeningKind) -> str {
 priv fn opening_sill_mm(k: ortho_core.OpeningKind) -> i64 {
     match k {
         .Window { sill_mm } => sill_mm
+        .WindowCorner { sill_mm } => sill_mm
         .Vent { sill_mm } => sill_mm
+        .LouverVent { sill_mm } => sill_mm
         _ => 0
     }
 }
@@ -361,10 +367,11 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
     }
 
     // 4. Doors & Windows across all floors
-    let op_skus: [str; 6] = [
+    let op_skus: [str; 10] = [
         "door_single", "door_double", "door_sliding", "window_std", "vent_boven", "archway_finish",
+        "door_bifold", "door_pivot", "window_corner", "louver_vent",
     ]
-    let op_counts: [i64; 6] = [0, 0, 0, 0, 0, 0]
+    let op_counts: [i64; 10] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
     let schedule: Vec<OpeningScheduleRow> = []
 
     for fi in 0..floor_count {
@@ -381,6 +388,10 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
                 .Window { .. } => 3
                 .Vent { .. } => 4
                 .Archway => 5
+                .DoorBifold => 6
+                .DoorPivot { .. } => 7
+                .WindowCorner { .. } => 8
+                .LouverVent { .. } => 9
             }
             op_counts[s_idx] += 1
 
@@ -405,7 +416,7 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         }
     }
 
-    for i in 0..6u64 {
+    for i in 0..10u64 {
         if op_counts[i] <= 0 { continue }
         let (item, def_p, is_ov) = resolve_item(doc, op_skus[i], zone)
         let qty_dec = decimal.Decimal.from_i64(op_counts[i])

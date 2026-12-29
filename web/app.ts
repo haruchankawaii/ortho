@@ -718,7 +718,9 @@ let wallThickMm = 150
 let wallArcMode = false
 let wallArcRadiusMm = 2000
 let wallArcSpanDeg = 180
-let doorType: "single" | "double" | "sliding" | "archway" = "single"
+let doorType: "single" | "double" | "sliding" | "bifold" | "pivot" | "archway" = "single"
+let winType: "standard" | "corner" = "standard"
+let ventType: "boven" | "louver" = "boven"
 let doorWidthMm = 800
 let doorSwingLeft = false
 let doorSwingOut = false
@@ -2933,7 +2935,10 @@ function render3DMatBar() {
         ).join("")}
         <span style="font-size:9.5px;color:var(--muted);align-self:center;margin-left:6px;margin-right:2px">BUKAAN:</span>
         <button id="v3d-wall-add-door" type="button" class="v3d-fin-btn" title="Pasang Pintu 80x210cm langsung di dinding ini">+ Pintu</button>
+        <button id="v3d-wall-add-bifold" type="button" class="v3d-fin-btn" title="Pasang Pintu Lipat Taman Bi-Fold 240x230cm">+ Lipat</button>
+        <button id="v3d-wall-add-pivot" type="button" class="v3d-fin-btn" title="Pasang Pintu Pivot Kayu + Sidelight 150x230cm">+ Pivot</button>
         <button id="v3d-wall-add-win" type="button" class="v3d-fin-btn" title="Pasang Jendela 120x120cm langsung di dinding ini">+ Jendela</button>
+        <button id="v3d-wall-add-louver" type="button" class="v3d-fin-btn" title="Pasang Bukaan Jalusi Kisi Tropis 90x100cm">+ Jalusi</button>
         <button id="v3d-wall-add-arch" type="button" class="v3d-fin-btn" title="Pasang Portal Arch Top 100x220cm langsung di dinding ini">+ Arch</button>
       </div>
       ${opRowsHtml ? `<div class="v3d-op-list">${opRowsHtml}</div>` : ""}
@@ -3036,8 +3041,14 @@ function render3DMatBar() {
     }
     const addDoorBtn = document.getElementById("v3d-wall-add-door")
     if (addDoorBtn) addDoorBtn.onclick = () => addOpening3D({ DoorSingle: { swing_left: false, swing_out: false } }, 800, 2100, "Pintu 80x210cm")
+    const addBiBtn = document.getElementById("v3d-wall-add-bifold")
+    if (addBiBtn) addBiBtn.onclick = () => addOpening3D("DoorBifold", 2200, 2300, "Pintu Lipat Bi-Fold 220x230cm")
+    const addPivBtn = document.getElementById("v3d-wall-add-pivot")
+    if (addPivBtn) addPivBtn.onclick = () => addOpening3D({ DoorPivot: { swing_out: false } }, 1500, 2300, "Pintu Pivot + Sidelight 150x230cm")
     const addWinBtn = document.getElementById("v3d-wall-add-win")
     if (addWinBtn) addWinBtn.onclick = () => addOpening3D({ Window: { sill_mm: 900 } }, 1200, 1200, "Jendela 120x120cm")
+    const addLuvBtn = document.getElementById("v3d-wall-add-louver")
+    if (addLuvBtn) addLuvBtn.onclick = () => addOpening3D({ LouverVent: { sill_mm: 1400 } }, 900, 1000, "Jalusi Kisi Tropis 90x100cm")
     const addArchBtn = document.getElementById("v3d-wall-add-arch")
     if (addArchBtn) addArchBtn.onclick = () => addOpening3D("Archway", 1000, 2200, "Portal Arch Top 100x220cm", true)
 
@@ -4338,31 +4349,53 @@ function renderToolOptions() {
     $("opt-mir-h").onclick = () => runCmd({ MirrorPlan: { horizontal: true } })
     $("opt-mir-v").onclick = () => runCmd({ MirrorPlan: { horizontal: false } })
   } else if (tool === "door") {
-    hint.textContent = "Door: pilih jenis pintu (Tunggal / Ganda / Sliding / Archway), arahkan ke dinding lalu klik pasang. Tekan R balik ayun."
+    hint.textContent = "Door: pilih jenis pintu (Tunggal / Ganda / Sliding / Lipat Bi-Fold / Pivot + Sidelight / Archway), klik dinding. R balik ayun."
     extra.innerHTML = `
       <select id="opt-door-type">
         <option value="single" ${doorType === "single" ? "selected" : ""}>Pintu Tunggal</option>
         <option value="double" ${doorType === "double" ? "selected" : ""}>Pintu Ganda (140)</option>
         <option value="sliding" ${doorType === "sliding" ? "selected" : ""}>Pintu Sliding (180)</option>
+        <option value="bifold" ${doorType === "bifold" ? "selected" : ""}>Pintu Lipat Bi-Fold (240)</option>
+        <option value="pivot" ${doorType === "pivot" ? "selected" : ""}>Pintu Pivot + Kaca (150)</option>
         <option value="archway" ${doorType === "archway" ? "selected" : ""}>Archway (120)</option>
       </select>
       <input id="opt-door-w" type="number" value="${doorWidthMm / 10}" step="10" style="width:52px" />cm
       <button id="opt-flip-door" type="button" class="btn-outline">Ayun (R)</button>`
     $<HTMLSelectElement>("opt-door-type").onchange = e => {
       doorType = (e.target as HTMLSelectElement).value as any
-      doorWidthMm = doorType === "double" ? 1400 : doorType === "sliding" ? 1800 : doorType === "archway" ? 1200 : 800
+      doorWidthMm = doorType === "bifold" ? 2400 : doorType === "sliding" ? 1800 : doorType === "pivot" ? 1500 : doorType === "double" ? 1400 : doorType === "archway" ? 1200 : 800
       renderToolOptions()
       renderCanvas()
     }
     $<HTMLInputElement>("opt-door-w").onchange = e => { doorWidthMm = Math.max(600, (Number((e.target as HTMLInputElement).value) || 80) * 10) }
     $("opt-flip-door").onclick = cycleDoorSwing
   } else if (tool === "window") {
-    hint.textContent = "Window: arahkan ke dinding luar lalu klik untuk pasang jendela kaca."
-    extra.innerHTML = `Lebar: <input id="opt-win-w" type="number" value="${winWidthMm / 10}" step="10" style="width:56px" /> cm`
+    hint.textContent = "Window: pilih Jendela Standar atau Jendela Kaca Sudut modern, lalu klik dinding luar."
+    extra.innerHTML = `
+      <select id="opt-win-type">
+        <option value="standard" ${winType === "standard" ? "selected" : ""}>Jendela Standar</option>
+        <option value="corner" ${winType === "corner" ? "selected" : ""}>Jendela Kaca Sudut</option>
+      </select>
+      <input id="opt-win-w" type="number" value="${winWidthMm / 10}" step="10" style="width:54px" />cm`
+    $<HTMLSelectElement>("opt-win-type").onchange = e => {
+      winType = (e.target as HTMLSelectElement).value === "corner" ? "corner" : "standard"
+      winWidthMm = winType === "corner" ? 1800 : 1200
+      renderToolOptions()
+    }
     $<HTMLInputElement>("opt-win-w").onchange = e => { winWidthMm = Math.max(400, (Number((e.target as HTMLInputElement).value) || 120) * 10) }
   } else if (tool === "vent") {
-    hint.textContent = "Vent: arahkan ke dinding kamar mandi/dapur lalu klik untuk pasang bovenlight."
-    extra.innerHTML = `Lebar: <input id="opt-vent-w" type="number" value="${ventWidthMm / 10}" step="10" style="width:56px" /> cm`
+    hint.textContent = "Vent: pilih Bovenlight (+210cm) atau Jalusi / Kisi Tropis (+140cm), lalu klik dinding."
+    extra.innerHTML = `
+      <select id="opt-vent-type">
+        <option value="boven" ${ventType === "boven" ? "selected" : ""}>Bovenlight</option>
+        <option value="louver" ${ventType === "louver" ? "selected" : ""}>Jalusi / Kisi Tropis</option>
+      </select>
+      <input id="opt-vent-w" type="number" value="${ventWidthMm / 10}" step="10" style="width:54px" />cm`
+    $<HTMLSelectElement>("opt-vent-type").onchange = e => {
+      ventType = (e.target as HTMLSelectElement).value === "louver" ? "louver" : "boven"
+      ventWidthMm = ventType === "louver" ? 900 : 600
+      renderToolOptions()
+    }
     $<HTMLInputElement>("opt-vent-w").onchange = e => { ventWidthMm = Math.max(300, (Number((e.target as HTMLInputElement).value) || 60) * 10) }
   } else if (tool === "fixture") {
     const isMod = fixtureKind.startsWith("mod:")
@@ -6114,9 +6147,44 @@ function renderCanvas() {
     const isSel = op.opening_id === selectedOpeningId
     const s0 = worldToScreen(op.p_start)
     const s1 = worldToScreen(op.p_end)
-    const isDoor = op.kind && (op.kind.DoorSingle !== undefined || op.kind.DoorDouble !== undefined)
-    const isWin = op.kind && (op.kind.Window !== undefined || op.kind.Vent !== undefined)
-    if (isDoor) {
+    const isDoor = op.kind && (op.kind.DoorSingle !== undefined || op.kind.DoorDouble !== undefined || op.kind.DoorPivot !== undefined)
+    const isBifold = op.kind === "DoorBifold"
+    const isLouver = op.kind && op.kind.LouverVent !== undefined
+    const isWin = op.kind && (op.kind.Window !== undefined || op.kind.WindowCorner !== undefined || op.kind.Vent !== undefined)
+    if (isBifold) {
+      // Crisp 4-panel accordion bi-fold door symbol across s0..s1 (#093)
+      const dx = s1.x - s0.x, dy = s1.y - s0.y
+      const len = Math.hypot(dx, dy) || 1
+      const nx = -dy / len, ny = dx / len
+      const fold = Math.min(10, len * 0.12)
+      ctx.strokeStyle = isSel ? pal.ink : pal.accent
+      ctx.lineWidth = isSel ? 2.4 : 1.7
+      ctx.beginPath()
+      ctx.moveTo(s0.x, s0.y)
+      for (let bi = 1; bi <= 4; bi++) {
+        const t = bi / 4
+        const off = bi % 2 === 1 ? fold : 0
+        ctx.lineTo(s0.x + dx * t + nx * off, s0.y + dy * t + ny * off)
+      }
+      ctx.stroke()
+    } else if (isLouver) {
+      // Tropical louver / jalusi parallel slatted symbol (#093)
+      const dx = s1.x - s0.x, dy = s1.y - s0.y
+      const len = Math.hypot(dx, dy) || 1
+      const nx = -dy / len, ny = dx / len
+      ctx.strokeStyle = isSel ? pal.accent : pal.winBlue
+      ctx.lineWidth = 1.6
+      ctx.beginPath()
+      ctx.moveTo(s0.x + nx * 3, s0.y + ny * 3); ctx.lineTo(s1.x + nx * 3, s1.y + ny * 3)
+      ctx.moveTo(s0.x - nx * 3, s0.y - ny * 3); ctx.lineTo(s1.x - nx * 3, s1.y - ny * 3)
+      const steps = Math.max(4, Math.floor(len / 8))
+      for (let si = 1; si < steps; si++) {
+        const t = si / steps
+        const bx = s0.x + dx * t, by = s0.y + dy * t
+        ctx.moveTo(bx - nx * 3, by - ny * 3); ctx.lineTo(bx + nx * 3 + (dx / len) * 2.5, by + ny * 3 + (dy / len) * 2.5)
+      }
+      ctx.stroke()
+    } else if (isDoor) {
       const h = worldToScreen(op.hinge)
       const tip = worldToScreen(op.leaf_tip)
       ctx.strokeStyle = isSel ? "#111111" : "#E63312"
@@ -8739,26 +8807,34 @@ function bindEvents() {
         return
       }
       const width = tool === "door" ? doorWidthMm : tool === "window" ? winWidthMm : ventWidthMm
-      const height = tool === "door" ? 2100 : tool === "window" ? 1300 : 400
+      const height = tool === "door"
+        ? (doorType === "bifold" || doorType === "pivot" ? 2300 : 2100)
+        : tool === "window"
+        ? (winType === "corner" ? 1800 : 1300)
+        : (ventType === "louver" ? 1000 : 400)
       const w = doc.walls.find(x => x.id === currentSnap.wall_id)
       const va = w && doc.vertices.find(v => v.id === w.a)
       const vb = w && doc.vertices.find(v => v.id === w.b)
       const wLen = va && vb ? Math.round(Math.hypot(vb.pos.x - va.pos.x, vb.pos.y - va.pos.y)) : 3000
       const offset = Math.max(0, Math.min(wLen - width, currentSnap.offset_on_wall_mm - Math.round(width / 2)))
       const code = tool === "door"
-        ? (doorType === "double" ? "PG1" : doorType === "sliding" ? "PS1" : doorType === "archway" ? "A1" : width >= 900 ? "P1" : width <= 700 ? "P3" : "P2")
-        : tool === "window" ? "J1" : "BV1"
+        ? (doorType === "double" ? "PG1" : doorType === "sliding" ? "PS1" : doorType === "bifold" ? "PL1" : doorType === "pivot" ? "PP1" : doorType === "archway" ? "A1" : width >= 900 ? "P1" : width <= 700 ? "P3" : "P2")
+        : tool === "window" ? (winType === "corner" ? "JS1" : "J1") : (ventType === "louver" ? "JL1" : "BV1")
       const kind = tool === "door"
         ? (doorType === "double"
           ? { DoorDouble: { swing_out: doorSwingOut } }
           : doorType === "sliding"
           ? "DoorSliding"
+          : doorType === "bifold"
+          ? "DoorBifold"
+          : doorType === "pivot"
+          ? { DoorPivot: { swing_out: doorSwingOut } }
           : doorType === "archway"
           ? "Archway"
           : { DoorSingle: { swing_left: doorSwingLeft, swing_out: doorSwingOut } })
         : tool === "window"
-        ? { Window: { sill_mm: 850 } }
-        : { Vent: { sill_mm: 2100 } }
+        ? (winType === "corner" ? { WindowCorner: { sill_mm: 450 } } : { Window: { sill_mm: 850 } })
+        : (ventType === "louver" ? { LouverVent: { sill_mm: 1400 } } : { Vent: { sill_mm: 2100 } })
       runCmd({ PlaceOpening: { wall_id: currentSnap.wall_id, offset_mm: offset, width_mm: width, height_mm: height, code, kind } })
       return
     }
@@ -10488,14 +10564,19 @@ function bindEvents() {
     const o = doc.openings.find(x => x.id === selectedOpeningId)
     if (!o) return
     const kindSel = ($<HTMLSelectElement>("op-edit-kind")?.value || "")
-    const prevSwing = o.kind?.DoorSingle?.swing || o.kind?.DoorDouble?.swing || "LeftIn"
+    const prevLeft = Boolean(o.kind?.DoorSingle?.swing_left)
+    const prevOut = Boolean(o.kind?.DoorSingle?.swing_out || o.kind?.DoorDouble?.swing_out || o.kind?.DoorPivot?.swing_out)
     let nextKind: any = o.kind
-    if (kindSel === "DoorSingle") nextKind = { DoorSingle: { swing: prevSwing } }
-    else if (kindSel === "DoorDouble") nextKind = { DoorDouble: { swing: prevSwing } }
+    if (kindSel === "DoorSingle") nextKind = { DoorSingle: { swing_left: prevLeft, swing_out: prevOut } }
+    else if (kindSel === "DoorDouble") nextKind = { DoorDouble: { swing_out: prevOut } }
     else if (kindSel === "DoorSliding") nextKind = "DoorSliding"
+    else if (kindSel === "DoorBifold") nextKind = "DoorBifold"
+    else if (kindSel === "DoorPivot") nextKind = { DoorPivot: { swing_out: prevOut } }
     else if (kindSel === "Archway") nextKind = "Archway"
     else if (kindSel === "Window") nextKind = { Window: { sill_mm: o.kind?.Window?.sill_mm ?? 900 } }
+    else if (kindSel === "WindowCorner") nextKind = { WindowCorner: { sill_mm: o.kind?.WindowCorner?.sill_mm ?? 450 } }
     else if (kindSel === "Vent") nextKind = { Vent: { sill_mm: o.kind?.Vent?.sill_mm ?? 2100 } }
+    else if (kindSel === "LouverVent") nextKind = { LouverVent: { sill_mm: o.kind?.LouverVent?.sill_mm ?? 1400 } }
     runCmd({
       UpdateOpening: {
         opening_id: o.id,

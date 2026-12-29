@@ -1540,11 +1540,17 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
 
                 let (sill, is_glass, is_door, is_sliding): (f64, bool, bool, bool) = match o.kind {
                     .Window { sill_mm } => (sill_mm.to_f64(), true, false, false)
+                    .WindowCorner { sill_mm } => (sill_mm.to_f64(), true, false, false)
                     .Vent { sill_mm } => (sill_mm.to_f64(), true, false, false)
+                    .LouverVent { sill_mm } => (sill_mm.to_f64(), false, false, false)
                     .DoorSingle { .. } | .DoorDouble { .. } => (0.0, false, true, false)
-                    .DoorSliding => (0.0, true, false, true)
+                    .DoorPivot { .. } => (0.0, false, true, false)
+                    .DoorSliding | .DoorBifold => (0.0, true, false, true)
                     _ => (0.0, false, false, false)
                 }
+                let is_bifold = o.kind is .DoorBifold
+                let is_pivot = o.kind is .DoorPivot { .. }
+                let is_louver = o.kind is .LouverVent { .. }
                 let op_top = std.num.min<f64>(wh - 120.0, sill + o.height_mm.to_f64())
                 if sill > 15.0 {
                     if eff_paint_rgb > 0u32 {
@@ -1609,7 +1615,20 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                     } else {
                         push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s0, s1, f_ht, z0 + op_top - f_bar, z0 + op_top)
                     }
-                    if is_glass {
+                    if is_louver {
+                        // Tropical horizontal wood-aluminium louver slats (Jalusi / Kisi Tropis) (#093)
+                        push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s0, s1, f_ht, z0 + sill, z0 + sill + f_bar)
+                        let slat_z: f64 = z0 + sill + f_bar + 40.0
+                        let slat_top = (if has_arch { spring_z } else { z0 + op_top - f_bar }) - 24.0
+                        while slat_z < slat_top {
+                            push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 28.0, slat_z, slat_z + 26.0)
+                            slat_z += 82.0
+                        }
+                        if is_ext_wall {
+                            let (lo_s, hi_s) = if out_sign > 0.0 { (-ht, ht + 50.0) } else { (-ht - 50.0, ht) }
+                            push_wall_slice_asym(mut m_stone, pax, pay, ux, uy, nx, ny, s0 - 25.0, s1 + 25.0, lo_s, hi_s, z0 + sill - 30.0, z0 + sill + 5.0)
+                        }
+                    } else if is_glass {
                         // Bottom aluminium sill + outward concrete water-drip sill ledge
                         push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s0, s1, f_ht, z0 + sill, z0 + sill + f_bar)
                         if is_ext_wall && !is_sliding {
@@ -1658,7 +1677,15 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                                 push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 24.0, z0 + 6.0, z0 + op_top - f_bar)
                             }
                             let seam_top = if has_arch { z0 + op_top - f_bar - 10.0 } else { z0 + op_top - f_bar }
-                            if (o.kind is .DoorDouble { .. }) || leaf_w >= 1250.0 {
+                            if is_pivot {
+                                // Signature Pivot Door: 70% wide teak leaf with tall architectural pull bar + 30% glass sidelight (#093)
+                                let div_s = s0 + f_bar + leaf_w * 0.70
+                                push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, div_s - 18.0, div_s + 18.0, f_ht, z0 + 6.0, seam_top)
+                                push_wall_slice(mut m_glass, pax, pay, ux, uy, nx, ny, div_s + 18.0, s1 - f_bar, 12.0, z0 + 38.0, seam_top)
+                                push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, div_s + 18.0, s1 - f_bar, f_ht, z0 + 6.0, z0 + 42.0)
+                                let h_pos = div_s - 115.0
+                                push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, h_pos, h_pos + 26.0, 62.0, z0 + 520.0, z0 + 1680.0)
+                            } else if (o.kind is .DoorDouble { .. }) || leaf_w >= 1250.0 {
                                 let mid_d = (s0 + s1) * 0.5
                                 push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_d - 6.0, mid_d + 6.0, 28.0, z0 + 6.0, seam_top)
                                 push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_d - 95.0, mid_d - 71.0, 56.0, z0 + 780.0, z0 + 1380.0)
@@ -1690,7 +1717,15 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                             }
                         }
                     }
-                    if is_sliding {
+                    if is_bifold {
+                        // 4-Panel Bi-Fold Folding Glass Door with crisp vertical panel rails & track (#093)
+                        let sl_top = if has_arch { spring_z } else { z0 + op_top - f_bar }
+                        for bi in 1..4i64 {
+                            let ms = s0 + ow * (bi.to_f64() / 4.0)
+                            push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, ms - 20.0, ms + 20.0, 32.0, z0, sl_top)
+                        }
+                        push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, s0, s1, ht + 22.0, z0 - 4.0, z0 + 14.0)
+                    } else if is_sliding {
                         let mid_s = (s0 + s1) * 0.5
                         let sl_top = if has_arch { spring_z } else { z0 + op_top - f_bar }
                         push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_s - 18.0, mid_s + 18.0, 28.0, z0, sl_top)

@@ -616,10 +616,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Sinkronisasi *real-time* 2 arah: menggambar/menggeser dinding, pintu, jendela, kolom, atau furnitur di 2D langsung memperbarui 3D di kanan, dan klik-edit material/bukaan di 3D langsung memperbarui 2D di kiri.
 
 ### #093 - Milestone 28.2: 4 Bukaan Arsitektur Modern Pro (Kernel Blood + 2D + Tampak + 3D + RAB)
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Tambah 4 jenis bukaan modern pada `OpeningKind` (`crates/ortho_core/model.blood`): **`DoorBifold`** (*Pintu Lipat Kaca Taman*), **`DoorPivot`** (*Pintu Pivot Utama + Sidelight Kaca*), **`WindowCorner`** (*Jendela Kaca Sudut*), dan **`LouverVent`** (*Bukaan Jalusi / Kisi Kayu*) lengkap dengan kode otomatis (`PL`, `PP`, `JS`, `JL`).
-  - [ ] Sinkron penuh ke simbol 2D presisi, proyeksi Tampak/Potongan, geometri 3D PBR (`mesh3d.blood`), Blueprint 2D/3D, Ekspor DXF/SVG/PDF/IFC, perhitungan WFR cahaya alami (`climate.blood`), jadwal bukaan & harga satuan SNI (`rab.blood`), serta UI Web Studio (`#opening-editor`, `DOOR`/`WIN`, & `#v3d-mat-bar`).
+  - [x] Tambah 4 jenis bukaan modern pada `OpeningKind` (`crates/ortho_core/model.blood`): **`DoorBifold`** (*Pintu Lipat Kaca Taman*), **`DoorPivot`** (*Pintu Pivot Utama + Sidelight Kaca*), **`WindowCorner`** (*Jendela Kaca Sudut*), dan **`LouverVent`** (*Bukaan Jalusi / Kisi Kayu*) lengkap dengan kode otomatis (`PL`, `PP`, `JS`, `JL`).
+  - [x] Sinkron penuh ke simbol 2D presisi, proyeksi Tampak/Potongan, geometri 3D PBR (`mesh3d.blood`), Blueprint 2D/3D, Ekspor DXF/SVG/PDF/IFC, perhitungan WFR cahaya alami (`climate.blood`), jadwal bukaan & harga satuan SNI (`rab.blood`), serta UI Web Studio (`#opening-editor`, `DOOR`/`WIN`, & `#v3d-mat-bar`).
 
 ### #094 - Milestone 28.3: Kuas Material 3D (*Eyedropper + Paint Brush*) & Batch Render Galeri 4 Sudut
 - **Status:** Planned

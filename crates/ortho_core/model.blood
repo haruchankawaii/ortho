@@ -115,21 +115,25 @@ pub enum OpeningKind {
     DoorSingle { swing_left: bool, swing_out: bool }
     DoorDouble { swing_out: bool }
     DoorSliding
+    DoorBifold
+    DoorPivot { swing_out: bool }
     Window { sill_mm: i64 }
+    WindowCorner { sill_mm: i64 }
     Vent { sill_mm: i64 }
+    LouverVent { sill_mm: i64 }
     Archway
 }
 
 pub fn OpeningKind.is_passable(k: OpeningKind) -> bool {
     match k {
-        .DoorSingle { .. } | .DoorDouble { .. } | .DoorSliding | .Archway => true
-        .Window { .. } | .Vent { .. } => false
+        .DoorSingle { .. } | .DoorDouble { .. } | .DoorSliding | .DoorBifold | .DoorPivot { .. } | .Archway => true
+        .Window { .. } | .WindowCorner { .. } | .Vent { .. } | .LouverVent { .. } => false
     }
 }
 
 pub fn OpeningKind.is_ventilation(k: OpeningKind) -> bool {
     match k {
-        .Window { .. } | .Vent { .. } | .DoorSliding => true
+        .Window { .. } | .WindowCorner { .. } | .Vent { .. } | .LouverVent { .. } | .DoorSliding | .DoorBifold => true
         _ => false
     }
 }
@@ -139,8 +143,12 @@ pub fn OpeningKind.sku(k: OpeningKind) -> str {
         .DoorSingle { .. } => "door_single"
         .DoorDouble { .. } => "door_double"
         .DoorSliding => "door_sliding"
+        .DoorBifold => "door_bifold"
+        .DoorPivot { .. } => "door_pivot"
         .Window { .. } => "window_std"
+        .WindowCorner { .. } => "window_corner"
         .Vent { .. } => "vent_boven"
+        .LouverVent { .. } => "louver_vent"
         .Archway => "archway_finish"
     }
 }

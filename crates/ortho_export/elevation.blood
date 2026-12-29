@@ -316,9 +316,9 @@ priv fn project_opening_on_wall_x(
     if rw < 150 { return }
 
     let (kind, sill): (ElevShapeKind, i64) = match o.kind {
-        .DoorSingle { .. } | .DoorDouble { .. } | .DoorSliding => (.Door, 0)
-        .Window { sill_mm } => (.Window, sill_mm)
-        .Vent { sill_mm } => (.Vent, sill_mm)
+        .DoorSingle { .. } | .DoorDouble { .. } | .DoorSliding | .DoorBifold | .DoorPivot { .. } => (.Door, 0)
+        .Window { sill_mm } | .WindowCorner { sill_mm } => (.Window, sill_mm)
+        .Vent { sill_mm } | .LouverVent { sill_mm } => (.Vent, sill_mm)
         .Archway => (.Archway, 0)
     }
     rects.push(ElevRect {
@@ -357,9 +357,9 @@ priv fn project_opening_on_wall_y(
     if rw < 150 { return }
 
     let (kind, sill): (ElevShapeKind, i64) = match o.kind {
-        .DoorSingle { .. } | .DoorDouble { .. } | .DoorSliding => (.Door, 0)
-        .Window { sill_mm } => (.Window, sill_mm)
-        .Vent { sill_mm } => (.Vent, sill_mm)
+        .DoorSingle { .. } | .DoorDouble { .. } | .DoorSliding | .DoorBifold | .DoorPivot { .. } => (.Door, 0)
+        .Window { sill_mm } | .WindowCorner { sill_mm } => (.Window, sill_mm)
+        .Vent { sill_mm } | .LouverVent { sill_mm } => (.Vent, sill_mm)
         .Archway => (.Archway, 0)
     }
     rects.push(ElevRect {

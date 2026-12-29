@@ -68,13 +68,13 @@ pub fn export_dxf(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> str 
     let ops = ortho_geom.build_opening_renders(doc)
     for op in ops {
         match op.kind {
-            .DoorSingle { .. } | .DoorDouble { .. } => {
+            .DoorSingle { .. } | .DoorDouble { .. } | .DoorPivot { .. } => {
                 dxf_line(mut out, "A-DOOR", op.hinge.x.to_f64(), op.hinge.y.to_f64(), op.leaf_tip.x.to_f64(), op.leaf_tip.y.to_f64())
                 let a0 = if op.arc_start_deg < 0.0 { op.arc_start_deg + 360.0 } else { op.arc_start_deg }
                 let a1 = if op.arc_end_deg < 0.0 { op.arc_end_deg + 360.0 } else { op.arc_end_deg }
                 dxf_arc(mut out, "A-DOOR", op.hinge.x.to_f64(), op.hinge.y.to_f64(), op.swing_radius_mm.to_f64(), a0, a1)
             }
-            .Window { .. } | .Vent { .. } => {
+            .Window { .. } | .WindowCorner { .. } | .Vent { .. } | .LouverVent { .. } => {
                 dxf_line(mut out, "A-WIND", op.p_start.x.to_f64(), op.p_start.y.to_f64(), op.p_end.x.to_f64(), op.p_end.y.to_f64())
             }
             _ => {

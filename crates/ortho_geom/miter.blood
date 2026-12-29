@@ -159,6 +159,21 @@ pub fn build_opening_renders(doc: ortho_core.PlanDoc) -> Vec<OpeningRender> {
                 a0 = wall_deg
                 a1 = std.f64.atan2(ny * sign_n, nx * sign_n) * 180.0 / std.f64.PI
             }
+            .DoorPivot { swing_out } => {
+                // Pivot door leaf (70% width) with off-center floor hinge + fixed glass sidelight (30%)
+                let sign_n: f64 = if swing_out { -1.0 } else { 1.0 }
+                let leaf_w = (o.width_mm.to_f64() * 0.70)
+                let piv_off = leaf_w * 0.22
+                let hx = p_start.x.to_f64() + ux * piv_off
+                let hy = p_start.y.to_f64() + uy * piv_off
+                hinge = ortho_core.PtMm.new(std.f64.round(hx).to_i64(), std.f64.round(hy).to_i64())
+                radius = std.f64.round(leaf_w - piv_off).to_i64()
+                let tx = hx + nx * sign_n * radius.to_f64()
+                let ty = hy + ny * sign_n * radius.to_f64()
+                leaf_tip = ortho_core.PtMm.new(std.f64.round(tx).to_i64(), std.f64.round(ty).to_i64())
+                a0 = wall_deg
+                a1 = std.f64.atan2(ny * sign_n, nx * sign_n) * 180.0 / std.f64.PI
+            }
             _ => {
                 radius = 0
                 a0 = wall_deg
