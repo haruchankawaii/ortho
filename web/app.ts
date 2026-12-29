@@ -2528,6 +2528,12 @@ function render3DMatBar() {
         <button id="v3d-cs-dup" type="button" class="v3d-fin-btn">Duplikat</button>
         <button id="v3d-cs-del" type="button" class="v3d-fin-btn" style="color:var(--accent-fg)">Hapus</button>
       </div>
+      <div class="v3d-mat-row mono" style="margin-top:2px">
+        <span style="font-size:9.5px;color:var(--muted);align-self:center;margin-right:2px">FASE:</span>
+        ${([["New", "Baru"], ["Existing", "Eksisting"], ["Demolish", "Bongkar"]] as [string, string][]).map(([pk, pl]) =>
+          `<button type="button" class="v3d-fin-btn ${(cs.phase || "New") === pk ? "active" : ""}" data-cs-phase="${pk}">${pl}</button>`
+        ).join("")}
+      </div>
     `
     const updateCs = (patch: Partial<CustomSolid>, msg: string) => {
       const next = { ...cs, ...patch }
@@ -2560,6 +2566,14 @@ function render3DMatBar() {
     $("v3d-cs-d").onclick = () => updateCs({ pos: { x: cs.pos.x, y: cs.pos.y - 200 } }, `${cs.label} digeser bawah 20cm.`)
     bar.querySelectorAll<HTMLButtonElement>("[data-cs-mat]").forEach(btn => {
       btn.onclick = () => updateCs({ material: btn.dataset.csMat!, color_rgb: 0 }, `Material '${cs.label}' diubah ke ${btn.textContent}.`)
+    })
+    bar.querySelectorAll<HTMLButtonElement>("[data-cs-phase]").forEach(btn => {
+      btn.onclick = () => {
+        const phase = btn.dataset.csPhase!
+        if (runCmd({ SetEntityPhase: { target_kind: "custom_solid", entity_id: cs.id, phase } })) {
+          render3DMatBar()
+        }
+      }
     })
     const rgbEl = document.getElementById("v3d-cs-rgb") as HTMLInputElement | null
     if (rgbEl) rgbEl.onchange = () => updateCs({ color_rgb: hexToRgbU32(rgbEl.value) }, `Warna '${cs.label}' diubah ke ${rgbEl.value}.`)
@@ -2676,6 +2690,7 @@ function render3DMatBar() {
       ["FlutedPanel", "Fluted"],
       ["AndesiteStone", "Andesit"],
     ]
+    const curWallPhase = wObj?.phase || "New"
     bar.innerHTML = `
       <div class="v3d-mat-head mono">
         <span>3D MATERIAL · DINDING #${target.wallId} (${target.floorName})</span>
@@ -2687,6 +2702,12 @@ function render3DMatBar() {
           <span>Cat</span>
           <input id="v3d-wall-paint" type="color" value="${curPaintHex}" style="width:18px;height:14px;border:0;padding:0;background:none;cursor:pointer" aria-label="Pilih warna cat dinding" />
         </label>
+      </div>
+      <div class="v3d-mat-row mono" style="margin-top:2px">
+        <span style="font-size:9.5px;color:var(--muted);align-self:center;margin-right:2px">FASE:</span>
+        ${([["New", "Baru"], ["Existing", "Eksisting"], ["Demolish", "Bongkar"]] as [string, string][]).map(([pk, pl]) =>
+          `<button type="button" class="v3d-fin-btn ${curWallPhase === pk ? "active" : ""}" data-wall-phase="${pk}">${pl}</button>`
+        ).join("")}
       </div>
     `
     const applyWallCmdOnFloor = (cmd: any, msg: string, nextFin?: string) => {
@@ -2708,13 +2729,22 @@ function render3DMatBar() {
         render3DMatBar()
       }
     }
-    bar.querySelectorAll<HTMLButtonElement>(".v3d-fin-btn").forEach(btn => {
+    bar.querySelectorAll<HTMLButtonElement>("[data-fin]").forEach(btn => {
       btn.onclick = () => {
         const fin = btn.dataset.fin!
         applyWallCmdOnFloor(
           { SetWallFinish: { wall_id: target.wallId, finish: fin } },
           `Material Dinding #${target.wallId} diubah ke ${btn.textContent} (3D + RAB sinkron).`,
           fin,
+        )
+      }
+    })
+    bar.querySelectorAll<HTMLButtonElement>("[data-wall-phase]").forEach(btn => {
+      btn.onclick = () => {
+        const phase = btn.dataset.wallPhase!
+        applyWallCmdOnFloor(
+          { SetEntityPhase: { target_kind: "wall", entity_id: target.wallId, phase } },
+          `Status renovasi Dinding #${target.wallId} diubah ke ${btn.textContent} (2D + 3D + RAB sinkron).`,
         )
       }
     })
@@ -2873,6 +2903,7 @@ function computeShellFingerprint(d: PlanDoc): string {
     rcy: Boolean(d.roof_courtyard_cut),
     fn: d.fence_style || "wood_slats",
     dv: d.driveway_style || "stone",
+    rv: d.reno_view || "after",
     road: d.road_side || "front",
     slope: d.slope_front_back_mm || 0,
     fl: d.floors && d.floors.length > 1
@@ -3262,6 +3293,13 @@ function renderToolOptions() {
             <button type="button" class="pop-opt ${doc.driveway_style === "concrete" ? "active" : ""}" data-3d-drive="concrete">Beton</button>
             <button type="button" class="pop-opt ${doc.driveway_style === "grass" ? "active" : ""}" data-3d-drive="grass">Grass Block</button>
           </div>
+          <div class="pop-section-lbl mono" style="margin-top:10px">MODE RENOVASI 3D (SEBELUM VS SESUDAH)</div>
+          <div class="pop-btn-row">
+            <button type="button" class="pop-opt ${(doc.reno_view || "after") === "after" ? "active" : ""}" data-3d-reno="after">Hasil Renov</button>
+            <button type="button" class="pop-opt ${doc.reno_view === "before" ? "active" : ""}" data-3d-reno="before">Kondisi Lama</button>
+            <button type="button" class="pop-opt ${doc.reno_view === "all" ? "active" : ""}" data-3d-reno="all">Semua Fase</button>
+          </div>
+          <button id="btn-3d-reno-existing" type="button" class="btn-outline full mono" style="margin-top:4px">Tandai Lantai Aktif = Eksisting</button>
           <div class="pop-section-lbl mono" style="margin-top:10px">LIVE SECTION BOX (POTONG 3D)</div>
           <label class="pop-slider mono"><span>Tinggi Z: <strong id="v3d-clipy-lbl">${(v3?.sectionClipY ?? 99) > 12 ? "Penuh" : `${(v3?.sectionClipY ?? 9).toFixed(1)}m`}</strong></span>
             <input id="v3d-clipy" type="range" min="1.0" max="10.0" step="0.2" value="${Math.min(10, v3?.sectionClipY ?? 10)}" />
@@ -3439,6 +3477,20 @@ function renderToolOptions() {
         renderToolOptions()
       }
     })
+    document.querySelectorAll<HTMLButtonElement>("[data-3d-reno]").forEach(btn => {
+      btn.onclick = () => {
+        const mode = btn.dataset["3dReno"] || "after"
+        runCmd({ SetRenoView: { mode } })
+        renderToolOptions()
+      }
+    })
+    const renoEx3d = document.getElementById("btn-3d-reno-existing")
+    if (renoEx3d) {
+      renoEx3d.onclick = () => {
+        runCmd({ SetEntityPhase: { target_kind: "all_existing", entity_id: 0, phase: "Existing" } })
+        renderToolOptions()
+      }
+    }
     $<HTMLInputElement>("v3d-clipy").oninput = e => {
       if (!viewer3d) return
       const v = Number((e.target as HTMLInputElement).value) || 10
@@ -3939,6 +3991,10 @@ function syncEntityEditors() {
   rEd.classList.add("hidden")
   if (csEd) csEd.classList.add("hidden")
   renderCustomSolidsList()
+  const activeRenoView = doc.reno_view || "after"
+  document.querySelectorAll<HTMLButtonElement>("#reno-view-strip [data-reno-view]").forEach(b => {
+    b.classList.toggle("active", b.dataset.renoView === activeRenoView)
+  })
 
   if (selectedWallId != null) {
     const w = doc.walls.find(x => x.id === selectedWallId)
@@ -3951,6 +4007,8 @@ function syncEntityEditors() {
       $<HTMLSelectElement>("wall-edit-kind").value = w.kind
       $<HTMLInputElement>("wall-edit-thick").value = String(w.thickness_mm)
       $<HTMLInputElement>("wall-edit-height").value = String(w.height_mm)
+      const wPh = document.getElementById("wall-edit-phase") as HTMLSelectElement | null
+      if (wPh) wPh.value = w.phase || "New"
       const curFin = w.finish || "PlasterWhite"
       const hasPaint = Boolean(w.paint_rgb && w.paint_rgb > 0)
       document.querySelectorAll<HTMLButtonElement>("#wall-finish-swatches .swatch-btn").forEach(b => {
@@ -3972,6 +4030,8 @@ function syncEntityEditors() {
       $<HTMLInputElement>("op-edit-h").value = String(Math.round(o.height_mm / 10))
       const archCb = document.getElementById("op-edit-arch-top") as HTMLInputElement | null
       if (archCb) archCb.checked = Boolean(o.arch_top)
+      const opPh = document.getElementById("op-edit-phase") as HTMLSelectElement | null
+      if (opPh) opPh.value = o.phase || "New"
       const isDoor = o.kind && (o.kind.DoorSingle !== undefined || o.kind.DoorDouble !== undefined)
       $<HTMLButtonElement>("btn-flip-op").disabled = !isDoor
     }
@@ -4017,6 +4077,8 @@ function syncEntityEditors() {
       $<HTMLInputElement>("cse-rot").value = String(cs.rot_deg || 0)
       $<HTMLInputElement>("cse-use-rgb").checked = cs.color_rgb > 0
       $<HTMLInputElement>("cse-rgb").value = rgbU32ToHex(cs.color_rgb)
+      const csPh = document.getElementById("cse-phase") as HTMLSelectElement | null
+      if (csPh) csPh.value = cs.phase || "New"
     }
   } else if (selectedRoomId != null) {
     const r = snap.rooms.find(x => x.id === selectedRoomId)
@@ -5203,13 +5265,28 @@ function renderCanvas() {
       const sc = worldToScreen(cs.pos)
       const sw = Math.max(8, cs.width_mm * zoom)
       const sd = Math.max(8, cs.depth_mm * zoom)
+      const csPhase = cs.phase || "New"
       ctx.save()
       ctx.translate(sc.x, sc.y)
       ctx.rotate((-cs.rot_deg * Math.PI) / 180)
-      ctx.fillStyle = cs.color_rgb > 0 ? `${rgbU32ToHex(cs.color_rgb)}44` : (matFill[cs.material] || matFill.concrete)
-      ctx.strokeStyle = isSel ? pal.accent : (cs.kind === "Skylight" ? pal.winBlue : pal.ink)
-      ctx.lineWidth = isSel ? 2.0 : 1.3
-      if (cs.z_mm >= 1800) ctx.setLineDash([5, 3])
+      if (csPhase === "Demolish") {
+        ctx.fillStyle = "rgba(201, 42, 14, 0.16)"
+        ctx.strokeStyle = "#C92A0E"
+        ctx.setLineDash([5, 3])
+        ctx.lineWidth = isSel ? 2.2 : 1.7
+        if ((doc.reno_view || "after") === "after") ctx.globalAlpha = 0.45
+      } else if (csPhase === "Existing") {
+        ctx.fillStyle = "rgba(130, 134, 140, 0.16)"
+        ctx.strokeStyle = isSel ? pal.accent : "#6E706A"
+        ctx.lineWidth = isSel ? 2.0 : 1.2
+        if (cs.z_mm >= 1800) ctx.setLineDash([5, 3])
+      } else {
+        ctx.fillStyle = cs.color_rgb > 0 ? `${rgbU32ToHex(cs.color_rgb)}44` : (matFill[cs.material] || matFill.concrete)
+        ctx.strokeStyle = isSel ? pal.accent : (cs.kind === "Skylight" ? pal.winBlue : pal.ink)
+        ctx.lineWidth = isSel ? 2.0 : 1.3
+        if (cs.z_mm >= 1800) ctx.setLineDash([5, 3])
+        if (doc.reno_view === "before") ctx.globalAlpha = 0.32
+      }
       if (cs.kind === "Cylinder") {
         ctx.beginPath()
         ctx.ellipse(0, 0, sw * 0.5, sd * 0.5, 0, 0, Math.PI * 2)
@@ -5303,6 +5380,8 @@ function renderCanvas() {
       ctx.stroke()
     } else {
       const wDoc = doc.walls.find(x => x.id === wp.wall_id)
+      const wPhase = wDoc?.phase || "New"
+      const rMode = doc.reno_view || "after"
       const finTint: Record<string, string> = {
         TerracottaBrick: "#D69481",
         WoodSlats: "#C99F78",
@@ -5311,25 +5390,49 @@ function renderCanvas() {
         ExposedConcrete: "#B8BCC2",
         WarmCream: "#EFE8DC",
       }
-      ctx.fillStyle = isSel
-        ? "rgba(230, 51, 18, 0.24)"
-        : wDoc?.paint_rgb && wDoc.paint_rgb > 0
-        ? rgbU32ToHex(wDoc.paint_rgb)
-        : wDoc?.finish && finTint[wDoc.finish]
-        ? finTint[wDoc.finish]
-        : showHatch
-        ? wp.kind === "Concrete200"
-          ? pal.wallFillConcrete
+      ctx.save()
+      if (wPhase === "Demolish") {
+        if (rMode === "after") ctx.globalAlpha = 0.48
+        ctx.fillStyle = isSel ? "rgba(230, 51, 18, 0.30)" : "rgba(201, 42, 14, 0.14)"
+        ctx.fill()
+        ctx.setLineDash([6, 4])
+        ctx.strokeStyle = "#C92A0E"
+        ctx.lineWidth = isSel ? 2.4 : 1.9
+        ctx.stroke()
+      } else if (wPhase === "Existing") {
+        ctx.fillStyle = isSel
+          ? "rgba(230, 51, 18, 0.24)"
+          : darkTheme ? "#3A3D44" : "#DCDCD6"
+        ctx.fill()
+        ctx.strokeStyle = isSel ? pal.accent : (darkTheme ? "#8B909A" : "#686862")
+        ctx.lineWidth = isSel ? 2.2 : 1.35
+        ctx.stroke()
+      } else {
+        if (rMode === "before") {
+          ctx.globalAlpha = 0.34
+          ctx.setLineDash([5, 3])
+        }
+        ctx.fillStyle = isSel
+          ? "rgba(230, 51, 18, 0.24)"
+          : wDoc?.paint_rgb && wDoc.paint_rgb > 0
+          ? rgbU32ToHex(wDoc.paint_rgb)
+          : wDoc?.finish && finTint[wDoc.finish]
+          ? finTint[wDoc.finish]
+          : showHatch
+          ? wp.kind === "Concrete200"
+            ? pal.wallFillConcrete
+            : wp.kind === "Partition90"
+            ? pal.wallFillPart
+            : pal.wallFillStd
           : wp.kind === "Partition90"
           ? pal.wallFillPart
-          : pal.wallFillStd
-        : wp.kind === "Partition90"
-        ? pal.wallFillPart
-        : pal.wallFillSolid
-      ctx.fill()
-      ctx.strokeStyle = isSel ? pal.accent : pal.wallStroke
-      ctx.lineWidth = isSel ? 2.2 : 1.5
-      ctx.stroke()
+          : pal.wallFillSolid
+        ctx.fill()
+        ctx.strokeStyle = isSel ? pal.accent : pal.wallStroke
+        ctx.lineWidth = isSel ? 2.2 : 1.5
+        ctx.stroke()
+      }
+      ctx.restore()
     }
   }
 
@@ -5413,11 +5516,20 @@ function renderCanvas() {
       ctx.beginPath(); ctx.moveTo(s0.x, s0.y); ctx.lineTo(s1.x, s1.y); ctx.stroke()
       ctx.restore()
     }
-    ctx.fillStyle = isSel ? "#111111" : isDoor ? "#E63312" : "#0F4C81"
+    const rawOp = doc.openings.find(x => x.id === op.opening_id)
+    const opPhase = rawOp?.phase || "New"
+    ctx.fillStyle = isSel
+      ? "#111111"
+      : opPhase === "Demolish"
+      ? "#C92A0E"
+      : opPhase === "Existing"
+      ? "#666660"
+      : isDoor ? "#E63312" : "#0F4C81"
     ctx.font = '700 9.5px "IBM Plex Mono", Consolas, monospace'
     ctx.textAlign = "center"
-    const rawOp = doc.openings.find(x => x.id === op.opening_id)
-    const opLbl = rawOp?.arch_top ? `${op.code} [ARCH]` : op.code
+    const archTag = rawOp?.arch_top ? " [ARCH]" : ""
+    const phTag = opPhase === "Demolish" ? " [BONGKAR]" : opPhase === "Existing" ? " [EKS]" : ""
+    const opLbl = `${op.code}${archTag}${phTag}`
     ctx.fillText(opLbl, (s0.x + s1.x) * 0.5, (s0.y + s1.y) * 0.5 - 6)
   }
 
@@ -9582,6 +9694,44 @@ function bindEvents() {
       runCmd({ SetOpeningArchTop: { opening_id: selectedOpeningId, arch_top: opArchCb.checked } })
     }
   }
+  const wallPhaseSel = document.getElementById("wall-edit-phase") as HTMLSelectElement | null
+  if (wallPhaseSel) {
+    wallPhaseSel.onchange = () => {
+      if (selectedWallId == null) return
+      runCmd({ SetEntityPhase: { target_kind: "wall", entity_id: selectedWallId, phase: wallPhaseSel.value } })
+    }
+  }
+  const opPhaseSel = document.getElementById("op-edit-phase") as HTMLSelectElement | null
+  if (opPhaseSel) {
+    opPhaseSel.onchange = () => {
+      if (selectedOpeningId == null) return
+      runCmd({ SetEntityPhase: { target_kind: "opening", entity_id: selectedOpeningId, phase: opPhaseSel.value } })
+    }
+  }
+  const csPhaseSel = document.getElementById("cse-phase") as HTMLSelectElement | null
+  if (csPhaseSel) {
+    csPhaseSel.onchange = () => {
+      if (selectedCustomSolidId == null) return
+      runCmd({ SetEntityPhase: { target_kind: "custom_solid", entity_id: selectedCustomSolidId, phase: csPhaseSel.value } })
+    }
+  }
+  const btnRenoEx = document.getElementById("btn-reno-mark-existing")
+  if (btnRenoEx) {
+    btnRenoEx.onclick = () => {
+      runCmd({ SetEntityPhase: { target_kind: "all_existing", entity_id: 0, phase: "Existing" } })
+    }
+  }
+  const btnRenoNew = document.getElementById("btn-reno-reset-new")
+  if (btnRenoNew) {
+    btnRenoNew.onclick = () => {
+      runCmd({ SetEntityPhase: { target_kind: "all_existing", entity_id: 0, phase: "New" } })
+    }
+  }
+  document.querySelectorAll<HTMLButtonElement>("#reno-view-strip [data-reno-view]").forEach(btn => {
+    btn.onclick = () => {
+      runCmd({ SetRenoView: { mode: btn.dataset.renoView || "after" } })
+    }
+  })
 
   $("btn-save-op").onclick = () => {
     if (selectedOpeningId == null) return

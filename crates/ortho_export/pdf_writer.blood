@@ -244,7 +244,15 @@ priv fn build_sheet1_stream(
                 s.push_str("h S [] 0 d\n")
             }
             _ => {
-                if wp.kind is .Partition90 {
+                let w_phase = ortho_core.BuildPhase.New
+                for dw in doc.walls {
+                    if dw.id == wp.wall_id { w_phase = dw.phase; break }
+                }
+                if w_phase is .Demolish {
+                    s.push_str("0.98 0.87 0.85 rg 0.79 0.16 0.05 RG 1.15 w [4 3] 0 d\n")
+                } else if w_phase is .Existing {
+                    s.push_str("0.88 0.89 0.90 rg 0.44 0.46 0.50 RG 0.95 w\n")
+                } else if wp.kind is .Partition90 {
                     s.push_str("0.88 0.90 0.92 rg 0.12 0.14 0.18 RG 0.9 w\n")
                 } else if wp.kind is .Concrete200 {
                     s.push_str("0.14 0.16 0.20 rg 0.05 0.06 0.09 RG 1.1 w\n")
@@ -256,10 +264,12 @@ priv fn build_sheet1_stream(
                     pdf_pt(mut s, xf.x(p.x.to_f64())); s.push_byte(' '); pdf_pt(mut s, xf.y(p.y.to_f64()))
                     if i == 0 { s.push_str(" m ") } else { s.push_str(" l ") }
                 }
-                s.push_str("h B\n")
+                s.push_str("h B [] 0 d\n")
                 let hatches = wall_hatch_lines(wp.corners.view_of(), wp.kind)
-                if !hatches.is_empty() {
-                    if wp.kind is .Concrete200 {
+                if !hatches.is_empty() && !(w_phase is .Demolish) {
+                    if w_phase is .Existing {
+                        s.push_str("0.58 0.60 0.64 RG 0.30 w\n")
+                    } else if wp.kind is .Concrete200 {
                         s.push_str("0.50 0.54 0.60 RG 0.35 w\n")
                     } else {
                         s.push_str("0.20 0.24 0.30 RG 0.40 w\n")

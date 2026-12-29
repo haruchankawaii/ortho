@@ -559,10 +559,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Integrasi otomatis ke **RAB Renovasi (`crates/ortho_rab/rab.blood`)**: kecualikan elemen `Existing` dari biaya bangun ulang, hitung biaya **Bongkaran Dinding/Bukaan & Buang Puing (`demo_wall`, `demo_opening`, `demo_debris`)** untuk elemen `Demolish`, dan hitung konstruksi penuh hanya untuk elemen `New` (sinkron ke Kurva-S & Belanja AHSP SNI).
 
 ### #084 - Milestone 26.2: Visualisasi Mode Renovasi di 2D, 3D (Sebelum vs Sesudah) & PDF
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Kode warna standar gambar renovasi pada kanvas 2D (`Existing` abu-abu netral, `Demolish` merah putus-putus, `New` hitam tegas) dan editor status fase cepat di tab `Info` (`#wall-editor`, `#opening-editor`, `#custom-solid-editor`) serta floating bar 3D (`#v3d-mat-bar`).
-  - [ ] Filter **Tampilan Renovasi 3D** (`Hasil Renovasi`, `Kondisi Lama`, `Semua Fase`) sehingga pengguna bisa melihat rumah sebelum vs sesudah renovasi dalam 1 klik.
+  - [x] Kode warna standar gambar renovasi pada kanvas 2D (`Existing` abu-abu netral, `Demolish` merah putus-putus, `New` hitam tegas), Lembar 1 PDF, dan editor status fase cepat di tab `Info` (`#wall-editor`, `#opening-editor`, `#custom-solid-editor`) serta floating bar 3D (`#v3d-mat-bar`).
+  - [x] Filter **Tampilan Renovasi 3D** (`Hasil Renovasi`, `Kondisi Lama`, `Semua Fase`) di Studio 3D & tab `Info` + tombol 1-klik `Set Eksisting` sehingga pengguna bisa melihat rumah sebelum vs sesudah renovasi secara instan.
 
 ### #085 - Milestone 26.3: Engine 3D X-Ray Struktur & Jalur MEP Pure-Blood
 - **Status:** Planned

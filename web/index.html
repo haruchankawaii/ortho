@@ -735,6 +735,14 @@
                 </label>
               </div>
             </div>
+            <label>
+              <span class="mono">STATUS RENOVASI (2D + 3D + RAB)</span>
+              <select id="wall-edit-phase">
+                <option value="New">Baru (Bangun Baru / RAB Penuh)</option>
+                <option value="Existing">Eksisting (Pertahankan / Rp 0)</option>
+                <option value="Demolish">Bongkar (Hitung Biaya Bongkar &amp; Puing)</option>
+              </select>
+            </label>
             <div class="prop-row-2">
               <button id="btn-save-wall" type="button" class="btn-vermilion">Simpan Dinding</button>
               <button id="btn-del-wall" type="button" class="btn-outline">Hapus (Del)</button>
@@ -778,6 +786,14 @@
             <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:2px 0 4px">
               <input id="op-edit-arch-top" type="checkbox" />
               <span class="mono">LENGKUNGAN ATAS (ARCH TOP 3D)</span>
+            </label>
+            <label>
+              <span class="mono">STATUS RENOVASI BUKAAN</span>
+              <select id="op-edit-phase">
+                <option value="New">Baru (Pengadaan Baru)</option>
+                <option value="Existing">Eksisting (Pertahankan / Rp 0)</option>
+                <option value="Demolish">Bongkar (Biaya Bongkar Kusen)</option>
+              </select>
             </label>
             <div class="prop-row-2">
               <button id="btn-flip-op" type="button" class="btn-ink">Balik Ayun (R)</button>
@@ -862,6 +878,14 @@
               </label>
               <input id="cse-rgb" type="color" value="#c86446" aria-label="Pilih cat RGB objek custom" />
             </div>
+            <label>
+              <span class="mono">STATUS RENOVASI CUSTOM 3D</span>
+              <select id="cse-phase">
+                <option value="New">Baru (RAB Custom 3D)</option>
+                <option value="Existing">Eksisting (Pertahankan / Rp 0)</option>
+                <option value="Demolish">Bongkar (Hitung Puing)</option>
+              </select>
+            </label>
             <div class="prop-row-2">
               <button id="btn-cse-rot" type="button" class="btn-ink mono">Putar +90°</button>
               <button id="btn-cse-dup" type="button" class="btn-outline mono">Duplikat</button>
@@ -930,6 +954,19 @@
             <button type="button" class="btn-outline mono arch-theme-btn" data-arch-theme="japandi">Japandi</button>
             <button type="button" class="btn-outline mono arch-theme-btn" data-arch-theme="industrial">Industrial</button>
             <button type="button" class="btn-outline mono arch-theme-btn" data-arch-theme="skandinavia">Skandinavia</button>
+          </div>
+
+          <div class="section-hdr mono">00C / MODE RENOVASI (SEBELUM VS SESUDAH)</div>
+          <div class="prop-form" style="padding:8px 12px 10px">
+            <div class="prop-row-2">
+              <button id="btn-reno-mark-existing" type="button" class="btn-ink mono" title="Tandai semua dinding, bukaan &amp; custom lantai aktif sebagai Eksisting (Rp 0)">Set Eksisting</button>
+              <button id="btn-reno-reset-new" type="button" class="btn-outline mono" title="Kembalikan semua elemen lantai aktif menjadi Baru">Reset Baru</button>
+            </div>
+            <div id="reno-view-strip" class="rab-subtoggle mono" style="margin-top:4px" role="group" aria-label="Filter Tampilan Fase Renovasi">
+              <button type="button" data-reno-view="after" class="active">Hasil Renov</button>
+              <button type="button" data-reno-view="before">Kondisi Lama</button>
+              <button type="button" data-reno-view="all">Semua Fase</button>
+            </div>
           </div>
 
           <div class="section-hdr mono">01 / KOP GAMBAR PROYEK</div>

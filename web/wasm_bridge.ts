@@ -10,6 +10,8 @@ export type WallFinish =
   | "FlutedPanel"
   | "AndesiteStone"
 
+export type BuildPhase = "New" | "Existing" | "Demolish"
+
 export interface Wall {
   id: number
   a: number
@@ -19,6 +21,7 @@ export interface Wall {
   kind: string
   finish?: WallFinish
   paint_rgb?: number
+  phase?: BuildPhase
 }
 export interface Opening {
   id: number
@@ -29,6 +32,7 @@ export interface Opening {
   code: string
   kind: any
   arch_top?: boolean
+  phase?: BuildPhase
 }
 export type CustomSolidKind =
   | "Box"
@@ -50,6 +54,7 @@ export interface CustomSolid {
   material: string
   color_rgb: number
   label: string
+  phase?: BuildPhase
 }
 export interface Fixture {
   id: number
@@ -159,6 +164,7 @@ export interface PlanDoc {
   ceiling_style?: string
   fence_style?: string
   driveway_style?: string
+  reno_view?: "after" | "before" | "all"
   section_cut_y_mm?: number
   section_cut_x_mm?: number
   lot_width_mm: number

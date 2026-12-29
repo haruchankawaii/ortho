@@ -479,12 +479,12 @@ priv fn push_custom_solid_accents(
     }
 }
 
-priv fn push_custom_solid_painted(
+priv fn push_custom_solid_painted_rgb(
     mut painted: Vec<MeshPart>,
     s: ortho_core.CustomSolid,
     z_story: f64,
+    rgb: u32,
 ) {
-    let rgb = s.color_rgb
     let found_idx: u64 = painted.len()
     for i in 0..painted.len() {
         if painted[i].custom_rgb == rgb {
@@ -496,6 +496,26 @@ priv fn push_custom_solid_painted(
         painted.push(MeshPart.new_painted(rgb))
     }
     push_custom_solid_primary(mut painted[found_idx], s, z_story)
+}
+
+priv fn push_custom_solid_painted(
+    mut painted: Vec<MeshPart>,
+    s: ortho_core.CustomSolid,
+    z_story: f64,
+) {
+    let rgb = s.color_rgb
+    push_custom_solid_painted_rgb(mut painted, s, z_story, rgb)
+}
+
+/// True when an entity with `phase` should be rendered under `reno_view` (`"after"` | `"before"` | `"all"`).
+priv fn phase_visible_in_reno_view(phase: ortho_core.BuildPhase, reno_view: str) -> bool {
+    if reno_view == "before" {
+        !(phase is .New)
+    } else if reno_view == "all" {
+        true
+    } else {
+        !(phase is .Demolish)
+    }
 }
 
 /// Push a smooth-shaded tapered vertical cylinder (for organic tree trunks, branches, & pillars).
@@ -1172,6 +1192,8 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
 
     let lw = doc.lot_width_mm.to_f64()
     let ld = doc.lot_depth_mm.to_f64()
+    let rview = if doc.reno_view.is_empty() { "after" } else { doc.reno_view.clone() }
+    let demo_rgb: u32 = 0x01D93829u32
 
     // 1. Lush Lot Lawn & Extended Horizon Neighborhood Context (road markings rendered procedurally in shader so Walls bounds stay strictly tight to the house!)
     push_aabb_mm(mut m_lawn, -4500.0, -600.0, lw + 4500.0, ld + 4500.0, -250.0, -185.0)
@@ -1471,6 +1493,9 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                 continue
             }
 
+            if !phase_visible_in_reno_view(w.phase, rview) { continue }
+            let eff_paint_rgb: u32 = if w.phase is .Demolish { demo_rgb } else { w.paint_rgb }
+
             let ht = (if w.thickness_mm >= 50 { w.thickness_mm } else { 150 }).to_f64() * 0.5
             // CRITICAL ANTI-GAP FIX: every structural wall reaches the exact full story height (`story_h`)!
             let wh = story_h
@@ -1486,7 +1511,7 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
 
             let ops: Vec<ortho_core.Opening> = []
             for o in d.openings {
-                if o.wall_id == w.id { ops.push(o.clone()) }
+                if o.wall_id == w.id && phase_visible_in_reno_view(o.phase, rview) { ops.push(o.clone()) }
             }
             ops.sort_by { a, b =>
                 if a.offset_mm < b.offset_mm { .Less }
@@ -1499,8 +1524,8 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
             for o in ops {
                 let s0 = std.num.max<f64>(cur, o.offset_mm.to_f64())
                 let s1 = std.num.min<f64>(wlen, (o.offset_mm + o.width_mm).to_f64())
-                if w.paint_rgb > 0u32 {
-                    push_painted_wall_slice(mut m_painted, w.paint_rgb, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
+                if eff_paint_rgb > 0u32 {
+                    push_painted_wall_slice(mut m_painted, eff_paint_rgb, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
                 } else {
                     match w.finish {
                         .WoodSlats | .FlutedPanel => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, cur, s0, ht, z0, z0 + wh)
@@ -1521,8 +1546,8 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                 }
                 let op_top = std.num.min<f64>(wh - 120.0, sill + o.height_mm.to_f64())
                 if sill > 15.0 {
-                    if w.paint_rgb > 0u32 {
-                        push_painted_wall_slice(mut m_painted, w.paint_rgb, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
+                    if eff_paint_rgb > 0u32 {
+                        push_painted_wall_slice(mut m_painted, eff_paint_rgb, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
                     } else {
                         match w.finish {
                             .WoodSlats | .FlutedPanel => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0, z0 + sill)
@@ -1535,8 +1560,8 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                     }
                 }
                 if op_top < wh - 15.0 {
-                    if w.paint_rgb > 0u32 {
-                        push_painted_wall_slice(mut m_painted, w.paint_rgb, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
+                    if eff_paint_rgb > 0u32 {
+                        push_painted_wall_slice(mut m_painted, eff_paint_rgb, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
                     } else {
                         match w.finish {
                             .WoodSlats | .FlutedPanel => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0, s1, ht, z0 + op_top, z0 + wh)
@@ -1561,8 +1586,8 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                 let jamb_top = if has_arch { spring_z } else { z0 + op_top }
 
                 if has_arch {
-                    if w.paint_rgb > 0u32 {
-                        push_painted_arch_spandrels(mut m_painted, w.paint_rgb, pax, pay, ux, uy, nx, ny, s0, s1, ht, spring_z, z0 + op_top)
+                    if eff_paint_rgb > 0u32 {
+                        push_painted_arch_spandrels(mut m_painted, eff_paint_rgb, pax, pay, ux, uy, nx, ny, s0, s1, ht, spring_z, z0 + op_top)
                     } else {
                         match w.finish {
                             .WoodSlats | .FlutedPanel => push_wall_arch_spandrels(mut m_wood, pax, pay, ux, uy, nx, ny, s0, s1, ht, spring_z, z0 + op_top)
@@ -1672,8 +1697,8 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                 }
                 cur = s1
             }
-            if w.paint_rgb > 0u32 {
-                push_painted_wall_slice(mut m_painted, w.paint_rgb, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
+            if eff_paint_rgb > 0u32 {
+                push_painted_wall_slice(mut m_painted, eff_paint_rgb, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
             } else {
                 match w.finish {
                     .WoodSlats | .FlutedPanel => push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, cur, wlen + ht, ht, z0, z0 + wh)
@@ -1732,6 +1757,11 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
 
         // User-crafted parametric Custom 3D Objects & Architectural Massing (#075)
         for cs in d.custom_solids {
+            if !phase_visible_in_reno_view(cs.phase, rview) { continue }
+            if cs.phase is .Demolish {
+                push_custom_solid_painted_rgb(mut m_painted, cs.clone(), z0, demo_rgb)
+                continue
+            }
             if cs.color_rgb > 0u32 && !(cs.kind is .Skylight) {
                 push_custom_solid_painted(mut m_painted, cs.clone(), z0)
             } else if cs.material == "wood" {

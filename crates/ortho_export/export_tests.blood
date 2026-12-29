@@ -565,3 +565,41 @@ test "M25.3 Persistent CameraBookmark saves, caps at 6, round-trips JSON and del
     let _ = ortho_geom.apply_command(mut doc, .DeleteCameraBookmark { bookmark_id: del_id })?
     assert doc.camera_bookmarks.len() == 5
 }
+
+test "M26.2 Renovation 3D reno_view (before / after / all) and PDF phase rendering export cleanly" {
+    let doc = ortho_core.preset_tipe45()
+    let _ = ortho_geom.apply_command(mut doc, .SetEntityPhase {
+        target_kind: "all_existing", entity_id: 0, phase: .Existing,
+    })?
+    let demo_wid: u64 = 0
+    for w in doc.walls {
+        if w.kind.is_structural() { demo_wid = w.id; break }
+    }
+    assert demo_wid > 0
+    let _ = ortho_geom.apply_command(mut doc, .SetEntityPhase {
+        target_kind: "wall", entity_id: demo_wid, phase: .Demolish,
+    })?
+    // Add one brand-new partition wall inside
+    let _ = ortho_geom.apply_command(mut doc, .AddWall {
+        a: ortho_core.PtMm.new(2500, 4500), b: ortho_core.PtMm.new(4500, 4500),
+        thickness_mm: 100, height_mm: 3000, kind: .Hebel100,
+    })?
+
+    let _ = ortho_geom.apply_command(mut doc, .SetRenoView { mode: "after" })?
+    let glb_after = export_glb_shell(doc)
+    assert glb_after.len() > 20_000 && glb_after.len() < 600_000
+
+    let _ = ortho_geom.apply_command(mut doc, .SetRenoView { mode: "before" })?
+    let glb_before = export_glb_shell(doc)
+    assert glb_before.len() > 20_000 && glb_before.len() < 600_000
+
+    let _ = ortho_geom.apply_command(mut doc, .SetRenoView { mode: "all" })?
+    let glb_all = export_glb_shell(doc)
+    assert glb_all.len() > 20_000 && glb_all.len() < 600_000
+    assert glb_all.len() > glb_after.len()
+
+    let rooms = ortho_geom.detect_rooms(doc)
+    let rab = ortho_rab.estimate(doc, rooms.view_of())
+    let pdf = export_pdf(doc, rooms.view_of(), rab, .A4Landscape)
+    assert pdf.len() > 15_000
+}
