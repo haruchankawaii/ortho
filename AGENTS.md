@@ -5,12 +5,13 @@
 - **Exact Integer Millimeters:** All world geometry coordinates use `PtMm { x: i64, y: i64 }` (`1000 = 1 m`) to eliminate floating-point snapping/closure drift.
 - **Exact Money Math:** All RAB / BOQ Rupiah calculations use `decimal.Decimal` (`pkg/decimal`), never `f32`/`f64`.
 - **Self-Verified PDF Output:** `ortho_export` generates pure-Blood PDF 1.7 vector blueprints compressed with `std.compress.deflate` and verifies every output in tests via `pkg/pdf.parse_doc`, `pdf.check_doc`, and `pdf.extract_all_text`.
-- **Blood v0.0.25 Conventions:**
+- **Blood v0.0.26 Conventions:**
   - `pub` on exported items/fields, `priv` on hidden helpers/fields.
   - `let x = ...` (mutable by default; never `let mut`).
   - `needs { ... } fails { ... }` after `-> RetType`.
   - No `/* */` comments; use `//` or `///`.
   - Use `.Some(v)` / `.None` / `.Ok(v)` / `.Err(e)` in expressions.
+  - Pattern shorthand `{ CONST }` always binds a local (`#7118`); write `{ CONST: CONST }` to match a const or unit variant.
 
 ## Commands
 - `blood pkg lock` — lock Blood first-party packages (`math`, `graph`, `decimal`, `svg`, `image`, `pdf`, `mcp`, `mcp.stdio`, `verify`).
