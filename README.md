@@ -1,76 +1,264 @@
-# Ortho (Fase 30)
+<p align="center">
+  <img src="docs/assets/ortho-banner.svg" alt="Ortho: Local-First Architectural CAD & BIM Studio" width="100%" />
+</p>
 
-Software drafting arsitektur 2D, 2.5D & **3D Studio Pro WebGL2 PBR 60 FPS** dengan **Walk View 60 FPS Optimization Engine (Frustum Culling, Early-Z Front-to-Back, Adaptive DPR & Profil Grafis)**, **Kavling Poligon Tak Beraturan & Kontur Tanah Miring + Talud 3D**, **Dinding Lengkung & Sudut Fillet Radius**, **3D Walkthrough Pro (Mini-Map Radar 2D, Pintu 3D Interaktif 60 FPS & Video Tur Interior `.webm`)**, **Blueprint Studio DED 7 Lembar (`BP-01` sampai `BP-07` 1:20 Rebar Details + True Vector Hidden-Line `BP-02` + Arsiran SNI `BP-03` + Multi-Lantai + Margin Cetak)**, **Menu Klik Kanan Kontekstual 2D & Multi-Select Align/Distribute**, **Tangga 3D Dinamis 3 Gaya**, **Auto-Furnish Pro 4 Tema x 50 Aset 1:1 GLB**, **Paket PBG/IMB 12 Lembar PDF 1.7**, **Excel `.XLSX` 6-Sheet Berumus Hidup**, **Open-BIM `.IFC` Round-Trip**, dan **AI-Native MCP v5.0 (15 Tools)**, dibangun 100% menggunakan bahasa pemrograman **Blood (`v0.0.26`)**.
+<p align="center">
+  <img src="https://img.shields.io/badge/Kernel-Blood_0.0.26-111111?style=flat-square" alt="Blood 0.0.26" />
+  <img src="https://img.shields.io/badge/Tests-71%2F71_Passing-1B6B44?style=flat-square" alt="71/71 Blood Tests Passing" />
+  <img src="https://img.shields.io/badge/Runtime-WebAssembly_%2B_WebGL2-0A3678?style=flat-square" alt="WebAssembly + WebGL2" />
+  <img src="https://img.shields.io/badge/Assets-50_GLB_1%3A1-111111?style=flat-square" alt="50 1:1 GLB Assets" />
+  <img src="https://img.shields.io/badge/Blueprint_DED-7_Sheets_ISO-0A3678?style=flat-square" alt="7-Sheet ISO Blueprint DED" />
+  <img src="https://img.shields.io/badge/AI_Copilot-MCP_v5.0_(15_Tools)-E63312?style=flat-square" alt="MCP v5.0 15 Tools" />
+</p>
 
-## Fitur Terbaru (Fase 30: 3D Walk 60 FPS, Site/Terrain, Dinding Lengkung, Walkthrough Pro & DED 7 Lembar)
+<p align="center">
+  <a href="#tangkapan-layar">Tangkapan Layar</a> &middot;
+  <a href="#fitur-utama">Fitur Utama</a> &middot;
+  <a href="#arsitektur-sistem">Arsitektur</a> &middot;
+  <a href="#cara-menjalankan">Cara Menjalankan</a> &middot;
+  <a href="#cli-dan-ai-mcp">CLI &amp; MCP</a> &middot;
+  <a href="#pintasan-keyboard">Pintasan Keyboard</a>
+</p>
 
-- **Optimasi Performa 3D Walk View & Interior 60 FPS (`#100`):**
-  - *Frame coalescing* berbasis `requestAnimationFrame`, **Frustum Culling** per aset 1:1 GLB + pengurutan depan-ke-belakang (*Early-Z*), pre-cache seluruh uniform WebGL (nol alokasi matriks per frame), **Adaptive Dynamic Resolution Scaling** (`0.76x` + 1-tap shadow saat bergerak, kembali 100% tajam + SSAO/Bloom dalam `130ms` saat diam), serta pemilih profil **`Tinggi` / `Seimbang 60 FPS` / `Cepat`** di `Studio 3D`.
-- **Kavling Poligon Tak Beraturan & Kontur Tanah Miring (`#101`):**
-  - Preset bentuk lahan `Persegi`, `Trapesium`, `Ngantong`, dan `Hook` dengan grip sudut **`K1..Kn`** yang bisa digeser langsung di 2D (live PBG KDB/KLB/KDH) + pagar keliling poligon 3D.
-  - Kontur tanah miring (`slope_front_back_mm`) menghasilkan permukaan tanah miring & **Dinding Penahan Tanah (*Retaining Wall / Talud*)** di 3D PBR, garis kontur di Tampak Samping & Potongan B-B, serta item **Talud Batu Kali** otomatis di RAB.
-- **Dinding Lengkung & Sudut Fillet Radius (`#102`):**
-  - Parameter kelengkungan **`arc_bulge_mm`** pada `Wall` (`SetWallArc` & `FilletWallsRadius`: `Siku 0 / R60 / R100`) tersinkron penuh ke panjang busur eksak RAB, poligon 10-segmen mitered (2D, Blueprint, DXF, SVG, PDF), dan ekstrusi lengkung 12-segmen *watertight* di 3D WebGL2.
-- **3D Walkthrough Pro (`#103`):**
-  - **Mini-Map Radar 2D** di sudut kanan-bawah mode `Walk` lengkap dengan posisi kamera, kerucut pandang 56° *real-time*, status pintu buka/tutup, tombol `Buka/Tutup Pintu`, dan klik ruang untuk teleportasi instan.
-  - **Pintu 3D Interaktif 60 FPS** (klik daun pintu atau dekati di mode `Walk` untuk membuka/menutup tanpa rebuild Wasm) + perekam **Video Tur Interior Multi-Ruang (`Video Tur`, `.webm`)**.
-- **Blueprint Studio DED 7 Lembar & Penuntasan Backlog `#091` (`#104`):**
-  - **True Vector Hidden-Line Clipping** pada `BP-02` (garis depan solid tegas vs garis tersembunyi putus-putus halus), **Arsiran Material Potongan Standar SNI** pada `BP-03` (bata ganda 45°, beton bertulang + agregat segitiga, tanah urug), lembar baru **`BP-07 Detail Struktur 1:20`** (*Footplat, Sloof, Kolom K1/KP, Ring Balok & Dak* + BBS SNI live), serta pemilih **Margin Cetak PDF (`10mm / 18mm / 5mm`)**.
+---
 
-## Fitur Fase 29 & Inti Lainnya
+**Ortho** adalah studio drafting arsitektur 2D, 2.5D, dan 3D PBR yang berjalan penuh di komputer lokal (*local-first*, tanpa server backend dan tanpa langganan). Seluruh kernel geometri, kalkulator RAB SNI, auditor bangunan, dan eksportir dokumen ditulis dalam bahasa pemrograman **Blood (`v0.0.26`)**, lalu dikompilasi menjadi WebAssembly (`ortho.wasm`) untuk aplikasi studio browser/desktop serta biner asli (`ortho.exe`) untuk CLI dan server AI MCP.
 
-- **Menu Klik Kanan Kontekstual 2D & Multi-Select Align/Distribute (`#096`):**
-  - Klik kanan singkat di kanvas 2D membuka menu kontekstual **`#ctx-menu-2d`** berikon *Ortho Drafting Glyphs* yang menyesuaikan target di bawah kursor (Dinding, Bukaan, Furnitur/Custom 3D, Ruangan, atau Area Kosong), sementara **klik kanan tahan / klik-tengah scroll / 2 jari touchpad** menggeser kamera 2D mulus tanpa mengganggu menu.
-  - Saat memilih 2+ furnitur/kolom di `Multi-Select`, bar **Ratakan (`Align`: Kiri/Tengah-X/Kanan/Atas/Tengah-Y/Bawah)** & **Sebar Merata (`Distribute X/Y`)** muncul instan di baris kontrol 2D.
-  - Baris pemilihan mode tampilan (`2D | Tampak | ISO | 3D | 2D+3D | Blueprint`) dikunci tetap di baris pertama (`.viewport-mode-bar`, pergeseran `0px`) dengan ikon Swiss kustom (`web/icons.ts`).
-- **Tangga 3D Dinamis 3 Gaya & Simbol `NAIK` Bernomor (`#097`):**
-  - Pilihan gaya tangga langsung di kernel Blood (`stair_style`: **`concrete`** Beton Minimalis + railing kaca miring, **`floating`** Kayu Melayang + railing kaca, **`industrial`** Stringer Baja + Kayu + railing besi) tersinkron ke 3D WebGL2, panel `Studio 3D`, & tab `Info`.
-  - Simbol tangga di 2D & Blueprint `BP-01` dilengkapi garis potong diagonal, nomor anak tangga (`1`, `8`, `15`), dan panah arah **`NAIK`**.
-- **Auto-Furnish Pro 1-Klik Berbasis Tema + Isi Seluruh Rumah (`#098`):**
-  - 4 tema interior terkurasi (**Japandi**, **Tropis Modern**, **Industrial**, **Keluarga Lengkap**) yang menyusun 50 aset 1:1 `.GLB` per ruang secara otomatis bebas tabrakan (validasi Area Hijau & jalur ayun pintu), ditambah tombol **`Isi Rumah`** 1-klik untuk mengisi seluruh lantai aktif sekaligus.
-- **Blueprint 3D Live Labels & Multi-Story Blueprint Studio (`#099`):**
-  - Overlay HUD vektor tajam (`#cad-canvas-3d-hud`) terproyeksi 60 FPS di atas Viewport 3D Blueprint WebGL2: menampilkan dimensi luar (`W` x `D` meter), elevasi datum vertikal (`-0.82 FND`, `±0.00 LT.1`, `+3.20 LT.2`, `+ATAP`), gelembung Grid As (`A-B-C` / `1-2-3`), serta label 4 lapis saat *Bedah 3D Exploded Axonometric*.
-  - `Blueprint Studio` (`#blueprint-modal`) mendukung pemilih **`Cakupan Lantai & Pratinjau`** (`Semua Lantai -> BP-01A/BP-01B`, `Lantai Aktif`, atau pratinjau per lantai) serta rantai dimensi 3-lapis bebas tabrakan pada `BP-01` (Bukaan/Pilar -> Bay Struktur -> Total Terluar).
+Setiap perubahan pada denah langsung memperbarui model 3D WebGL2, estimasi biaya material dan upah tukang, hasil audit PBG/struktur/iklim, serta lembar gambar kerja DED secara bersamaan dari satu grafik dinding (*planar wall-graph*).
 
-## Fitur Fase 28 & Inti Lainnya
+---
 
-- **Dual-Viewport Layar Belah `2D + 3D` Live Sync (`#092`):**
-  - Mode **`2D+3D`** (shortcut `6`) membelah ruang kerja menjadi kanvas drafting 2D di kiri dan Viewport 3D PBR/Blueprint WebGL2 di kanan secara bersamaan, dilengkapi pembatas vertikal Swiss yang dapat digeser bebas (`28%` sampai `72%`, tersimpan di `localStorage`).
-  - Sinkronisasi *real-time* 2 arah: menggambar/menggeser dinding, bukaan, kolom, atau furnitur di 2D langsung memperbarui 3D di kanan, dan memilih/mengedit dinding, bukaan, atau material di 3D langsung memperbarui 2D & RAB secara instan.
-- **4 Bukaan Arsitektur Modern Pro (`#093`):**
-  - Penambahan 4 jenis bukaan modern pada kernel Blood (`OpeningKind`): **`DoorBifold`** (*Pintu Lipat Taman*, `PL`), **`DoorPivot`** (*Pintu Pivot Utama + Sidelight Kaca*, `PP`), **`WindowCorner`** (*Jendela Kaca Sudut*, `JS`), dan **`LouverVent`** (*Jalusi / Kisi Tropis*, `JL`).
-  - Tersinkron penuh ke simbol 2D presisi, proyeksi Tampak/Potongan, geometri 3D PBR (`mesh3d.blood`), Blueprint 2D/3D, ekspor DXF/SVG/PDF/IFC, perhitungan WFR cahaya alami & ventilasi silang (`climate.blood`), jadwal bukaan & harga satuan SNI (`rab.blood`), serta UI Web Studio (`DOOR`/`WIN`/`VENT`, `#opening-editor`, & `#v3d-mat-bar`).
-- **Kuas Material 3D (*Eyedropper + Paint Brush*) & Batch Render Galeri 4 Sudut HD (`#094`):**
-  - Tombol **`Kuas 3D`** di Viewport 3D mengaktifkan mode pengecatan kilat: pilih finishing dinding/cat RGB/material lantai (atau ambil sampel langsung dari dinding/lantai lewat **Ambil / Eyedropper**), lalu klik beruntun ke banyak dinding atau lantai di 3D dalam 1 klik per elemen.
-  - Tombol **`Galeri 4x`** (`#gallery-modal`) merender otomatis 4 sudut pandang arsitektur (*Fasad Hero*, *Sudut 3/4 Eksterior*, *Bird-Eye Massa*, *Interior Ruang Utama*), menyediakan unduh foto satuan maupun **Lembar Kontak 2x2 HD (`1920x1080` PNG)** via pop-up konfirmasi `#download-modal`, serta menanamkannya ke **Client Showcase `.HTML`**.
-- **AI-Native MCP v5.0 (15 Tools) & CLI Blueprint/X-Ray/Renovasi (`#095`):**
-  - Perluasan CLI `ortho export` dan MCP `plan_export` untuk **`blueprint_pdf`** (6 lembar ISO DED, tema `cyanotype`/`mono`, kertas `A4`/`A3`), **`blueprint_svg`** (lembar spesifik), dan **`glb_xray`** (mesh 3D X-Ray struktur & MEP).
-  - Tool MCP ke-15 **`plan_renovation`** mengembalikan ringkasan fase (`New` / `Existing` / `Demolish`) lintas lantai lengkap dengan rincian biaya bongkaran, angkutan puing, pekerjaan baru, dan total RAB renovasi (lihat [MCP.md](MCP.md)).
+## Tangkapan Layar
 
-## Fitur Unggulan Inti
+<p align="center">
+  <img src="docs/screenshots/01-hero-3d-pbr.png" alt="Ortho 3D PBR Studio Exterior View" width="100%" />
+  <br />
+  <sub><strong>3D Studio Pro WebGL2 PBR:</strong> Rendering fasad rumah 2 lantai (Tipe 70) dengan bayangan real-time, pencahayaan matahari tropis, estimasi RAB langsung, dan panel audit 0 error.</sub>
+</p>
 
-- **Blueprint Studio 2D & Garis 3D ISO 128/5456/5457 DED (`#087` sampai `#090`):**
-  - 6 lembar Blueprint bebas perabotan (`BP-01` Denah DED, `BP-02` Dual-Panel See-Through + 4-Tier Exploded Axonometric, `BP-03` Tampak & Potongan, `BP-04` Fondasi & Rencana Atap, `BP-05` Instalasi MEP, `BP-06` Renovasi Bongkar-Pasang) dalam tema Biru Cyanotype (`#0A3678`) atau Plotter Hitam-Putih.
-  - Mode `Blueprint` interaktif di Viewport 3D WebGL2 menggunakan proyeksi **ISO 5456 Parallel Orthographic**, selubung kaca biru tembus pandang (*Fresnel translucent shell*), auto-load 3-tier struktur (`Footplat`, `Sloof`, `Kolom`, `Ring Balok`, `Kuda-Kuda C75`) + `MEP`, dan mode **Bedah 3D (4-Tier Exploded Axonometric)**.
-- **Direct 3D Editing, Mode Renovasi & 3D X-Ray (`#083` sampai `#086`, `#090`):**
-  - Pasang & ubah pintu/jendela/arch/fase renovasi langsung di dinding 3D, preset pencahayaan 1-klik (`Pagi`, `Siang`, `Golden Hour`, `Malam`), suhu lampu `2700K`/`4000K`/`6000K`, Kompas Matahari Tropis (`U/T/S/B`, Juni vs Desember), serta 3D X-Ray `Struktur` / `Pipa Air` / `Listrik`.
-- **Roof & Courtyard Engine, 50 Aset 1:1 GLB, Custom 3D & Panorama 360° (`#075` sampai `#082`):**
-  - Pengaturan kemiringan atap (`12°` sampai `40°`), overstek (`30` sampai `150 cm`), lubang *inner courtyard*, 50 aset 3D skala `1:1` (Blender 4.5.17 LTS + thumbnail studio asli), 7 bentuk Custom 3D parametrik, Laser Ukur 3D, 6 Bookmark Kamera, dan Client Showcase `.HTML` offline dengan Panorama 360° + Galeri 4 Sudut.
-- **Suite Gambar Kerja & Keuangan Lengkap:**
-  - **12 Lembar PDF 1.7**, **Excel `.XLSX` 6-Sheet Berumus Hidup**, **Open-BIM `.IFC` Round-Trip**, **Linter `ARCH001..009`, `STR001..004`, `PBG`, `Iklim`, `INT001`**, dan **AI-Native MCP v5.0 (15 Tools)**.
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/02-dual-2d-3d.png" alt="Dual-Viewport 2D and 3D Live Split View" width="100%" />
+      <br />
+      <strong>Dual-Viewport 2D + 3D Sinkron Langsung</strong><br />
+      <sub>Layar belah interaktif yang dapat digeser (<code>28%</code> sampai <code>72%</code>). Menggambar atau menggeser dinding di 2D langsung memperbarui model 3D dan RAB di sisi kanan.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/03-blueprint-3d-hud.png" alt="3D Blueprint Cyanotype with Live HUD Labels" width="100%" />
+      <br />
+      <strong>Blueprint 3D ISO 128/5456 + Live HUD</strong><br />
+      <sub>Proyeksi paralel ortografis dengan selubung tembus pandang, rangka struktur 3 lapis, jalur MEP, elevasi datum vertikal, dimensi terluar, dan gelembung Grid As.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/04-blueprint-studio-ded.png" alt="Blueprint Studio 7-Sheet DED Detail Struktur" width="100%" />
+      <br />
+      <strong>Blueprint Studio DED 7 Lembar (<code>BP-01</code>..<code>BP-07</code>)</strong><br />
+      <sub>Generator gambar kerja bebas perabotan dengan pratinjau multi-lantai, tema Cyanotype atau Plotter monokrom, margin cetak PDF, dan detail penulangan <code>1:20</code> + BBS SNI.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/05-walk-interior-radar.png" alt="3D Walkthrough Pro Interior with Mini-Map Radar" width="100%" />
+      <br />
+      <strong>3D Walkthrough Pro 60 FPS + Mini-Map Radar</strong><br />
+      <sub>Jelajah interior berfurnitur 1:1 (Auto-Furnish Pro tema Tropis) dengan pintu 3D buka-tutup interaktif, radar posisi kamera <code>RADAR LT.1</code>, dan RAB gabungan bangunan + interior.</sub>
+    </td>
+  </tr>
+</table>
 
-## Cara Menjalankan & Uji
+---
+
+## Fitur Utama
+
+### 1. Drafting 2D, Geometri Lanjutan & Lahan
+
+| Kemampuan | Rincian Teknis |
+|---|---|
+| **Grafik Dinding Presisi (`PtMm`)** | Koordinat bilangan bulat milimeter (`1000 = 1 m`), Dynamic Input gaya CAD (`350`, `300x400`), Ortho (`F8`), Polar (`F10`), OSNAP (`F3`), Offset, Trim, Mirror, dan Fillet siku/lengkung. |
+| **Dinding Lengkung & Fillet Radius** | Parameter `arc_bulge_mm` (`SetWallArc`, `FilletWallsRadius` preset `0 / R60 / R100`) tersinkron ke panjang busur eksak RAB, poligon 10-segmen 2D/DXF/SVG/PDF, dan ekstrusi 3D 12-segmen tertutup rapat. |
+| **Kavling Poligon & Kontur Miring** | Preset lahan `Persegi`, `Trapesium`, `Ngantong`, dan `Hook` dengan grip sudut `K1..Kn` yang dapat digeser langsung di 2D. Kemiringan lahan (`slope_front_back_mm`) menghasilkan kontur tanah 3D, dinding penahan tanah (*Talud*) 3D, dan item RAB talud batu kali otomatis. |
+| **10 Jenis Bukaan Arsitektur** | Mendukung pintu standar, ganda, geser, arch, jendela, serta 4 bukaan modern pro (`DoorBifold`, `DoorPivot`, `WindowCorner`, `LouverVent`) yang tersinkron ke simbol 2D, tampak, 3D PBR, WFR iklim, dan jadwal bukaan. |
+| **Tangga Dinamis 3 Gaya & Custom 3D** | Gaya tangga `concrete`, `floating`, dan `industrial` lengkap dengan penomoran anak tangga + panah `NAIK` di 2D/Blueprint. Tersedia pula 7 bentuk Custom 3D parametrik untuk kanopi, dak, kisi, dan aksen fasad bebas. |
+| **Alur Kerja Kanvas Cepat** | Menu klik kanan kontekstual 2D (`#ctx-menu-2d`) menyesuaikan objek di bawah kursor, Multi-Select Align/Distribute (6 arah rata + sebar X/Y), geser kanvas via klik kanan tahan / klik-tengah / 2 jari touchpad, Image Trace kalibrasi 2 titik, serta impor `.DXF` dan `.IFC`. |
+
+### 2. 3D Studio Pro 60 FPS, Interior 1:1 & Walkthrough
+
+| Kemampuan | Rincian Teknis |
+|---|---|
+| **Mesin Optimasi Walk View 60 FPS** | Frame coalescing `requestAnimationFrame`, Frustum Culling per aset GLB, pengurutan Early-Z depan-ke-belakang, pre-cache uniform WebGL tanpa alokasi matriks per frame, Adaptive DPR saat bergerak (`0.76x` + bayangan 1-tap, pulih tajam + SSAO/Bloom dalam `130ms` saat diam), serta profil grafis `Tinggi`, `Seimbang 60 FPS`, dan `Cepat`. |
+| **50 Aset 1:1 Blender `.GLB` + Auto-Furnish Pro** | Katalog 50 model 1:1 berthumbnail studio asli dengan validasi area kosong (Hijau/Merah) agar furnitur tidak saling menembus. Fitur Auto-Furnish Pro menyediakan 4 tema (`Japandi`, `Tropis Modern`, `Industrial`, `Keluarga Lengkap`) dengan tombol `Isi Rumah` 1-klik. |
+| **3D Walkthrough Pro & Video Tur** | Mini-Map Radar 2D di sudut kanan-bawah lengkap dengan kerucut pandang 56 derajat, status pintu, dan klik ruang untuk teleportasi. Pintu 3D terbuka otomatis saat diklik atau didekati (`< 2.25 m`) pada 60 FPS tanpa rebuild Wasm, ditambah perekam video tur interior `.WEBM`. |
+| **Direct 3D Editing & Kuas Material** | Pasang/edit bukaan dan fase renovasi langsung pada dinding 3D, ubah material dinding/lantai beruntun lewat `Kuas 3D` + Eyedropper, simulasi Kompas Matahari Tropis (`Pagi / Siang / Golden Hour / Malam`), serta render `Galeri 4x` HD dan Client Showcase `.HTML` offline (Panorama 360 derajat). |
+
+### 3. Blueprint Studio DED 7 Lembar & Ekspor Multi-Format
+
+| Format Keluaran | Cakupan Dokumen |
+|---|---|
+| **Blueprint Studio DED (`BP-01`..`BP-07`)** | 7 lembar gambar kerja bebas perabotan dalam tema Cyanotype (`#0A3678`) atau Plotter hitam-putih, mendukung cetak multi-lantai (`BP-01A/BP-01B`) dan margin PDF (`5 / 10 / 18 mm`): `BP-01` Denah DED berdimensi 3 lapis, `BP-02` Dual-Panel See-Through + Exploded Axonometric dengan vector Hidden-Line clipping, `BP-03` Tampak & Potongan berarsiran material SNI, `BP-04` Fondasi & Rencana Atap, `BP-05` Instalasi MEP, `BP-06` Renovasi Bongkar-Pasang, dan `BP-07` Detail Struktur `1:20` (*Footplat, Sloof, Kolom K1/KP, Ring Balok & Dak* + BBS). |
+| **Paket PBG / Kontraktor PDF 1.7** | 12 lembar PDF vektor murni (A4/A3) yang dikompresi `deflate` langsung dari kernel Blood dan diverifikasi secara otomatis oleh unit test `pkg/pdf`. |
+| **Excel `.XLSX` 6-Sheet Berumus** | Workbook siap pakai berisi rumus hidup untuk Ringkasan Proyek, RAB Bangunan, BOQ Paket Interior 1:1, Daftar Belanja Toko Bangunan AHSP SNI, Bar Bending Schedule (`BBS 12 m`), dan Jadwal Pelaksanaan Kurva-S. |
+| **Pertukaran CAD & Open-BIM** | Ekspor/impor **DXF R12** berlapis standar (`A-WALL`, `A-DOOR`, `S-COLS`, `S-GRID`, `S-FNDN`, `E-LITE`, `P-WATR`), **Open-BIM `.IFC` (IFC4)** round-trip, **SVG**, **PNG HD**, **`.OBJ`**, **`.GLB`**, dan **`glb_xray`** (3D X-Ray Struktur & MEP). |
+
+### 4. RAB SNI Real-Time, Audit Otomatis & Renovasi
+
+| Modul | Rincian Teknis |
+|---|---|
+| **Kalkulasi RAB Parametrik** | Perhitungan biaya bangunan dan `+ Interior 1:1` berbasis koefisien wilayah Indonesia (Jabodetabek, Jawa Barat, Jawa Tengah, Jawa Timur, Bali, dll.), override harga satuan per item, perbandingan Baseline Opsi A vs B, serta pemisahan otomatis antara Material dan Upah Tukang. |
+| **Audit Real-Time Terpadu** | Linter arsitektur (`ARCH001`..`ARCH009`), struktur SNI 2847 (`STR001`..`STR004`: *floating column*, bentang > `4.5 m`, sudut tanpa kolom, tinggi balok `L/12`), tata ruang PBG (`KDB`, `KLB`, `KDH`, `GSB`), iklim tropis (`WFR >= 10%`, ventilasi silang, paparan panas Barat), kapasitas daya PLN (`900`..`7700 VA`) + grup MCB PUIL, serta deteksi tabrakan interior (`INT001`). |
+| **Mode Renovasi & Bongkaran** | Penandaan elemen `New`, `Existing`, atau `Demolish` untuk memisahkan pekerjaan eksisting, pekerjaan baru, biaya bongkaran, dan angkutan puing di kalkulasi RAB maupun lembar `BP-06`. |
+
+---
+
+## Arsitektur Sistem
+
+Seluruh inti komputasi Ortho terpisah secara ketat dari lapisan I/O dan antarmuka. Enam crate inti (`ortho_core`, `ortho_geom`, `ortho_lint`, `ortho_rab`, `ortho_export`, `ortho_wasm`) berjalan dengan deklarasi kemampuan murni **`caps: []`** tanpa ketergantungan OS atau FFI eksternal.
+
+```mermaid
+flowchart LR
+    subgraph Kernel["Pure Blood Kernel (caps: [], Blood 0.0.26)"]
+        CORE["ortho_core\nPlanDoc, EditCmd, Undo/Redo, Presets, Generator"]
+        GEOM["ortho_geom\nPtMm i64, Room Cycle, Grid As, Curved Walls, DXF/IFC Import"]
+        RAB["ortho_rab\nDecimal SNI RAB, AHSP Shopping, BBS, S-Curve, Renovation"]
+        LINT["ortho_lint\nARCH001-009, STR001-004, PBG, Climate WFR, MEP, INT001"]
+        EXP["ortho_export\n12-Sh PDF 1.7, 7-Sh Blueprint DED, XLSX, IFC, DXF, GLB/OBJ"]
+        CORE --> GEOM
+        GEOM --> RAB
+        GEOM --> LINT
+        GEOM --> EXP
+        RAB --> EXP
+        LINT --> EXP
+    end
+
+    subgraph Targets["Runtime & Distribution"]
+        WASM["ortho_wasm\n(wasm32 cdylib -> web/public/ortho.wasm)"]
+        WEB["web/ Studio\n(2D Canvas + WebGL2 PBR/Blueprint + 50 GLB)"]
+        CLI["ortho_cli\n(dist/ortho.exe native CLI)"]
+        MCP["ortho_mcp\n(MCP v5.0 stdio server, 15 tools)"]
+    end
+
+    EXP --> WASM
+    WASM --> WEB
+    EXP --> CLI
+    EXP --> MCP
+    MCP --> CLI
+```
+
+### Invarian Rekayasa Kernel
+
+| Invarian | Implementasi di Ortho |
+|---|---|
+| **Pure Sans-I/O (`caps: []`)** | Enam crate inti dapat dikompilasi identik ke `wasm32` maupun biner x64 tanpa kode bersyarat lintas platform. |
+| **Geometri Milimeter Eksak (`i64`)** | Seluruh titik memakai `PtMm { x: i64, y: i64 }` untuk mencegah galat pembulatan *floating-point* saat snapping dan deteksi poligon ruang. |
+| **Aritmetika Biaya Desimal Eksak** | Seluruh hitungan Rupiah RAB dan BOQ menggunakan `pkg/decimal` (`Decimal`), bukan `f32`/`f64`. |
+| **PDF Terverifikasi Mandiri** | Setiap berkas PDF 1.7 yang dihasilkan `ortho_export` diuji kembali dalam `blood test` memakai `pkg/pdf.parse_doc`, `pdf.check_doc`, dan ekstraksi teks. |
+
+---
+
+## Cara Menjalankan
+
+### Prasyarat
+
+- **Blood Toolchain `v0.0.26`** (untuk build kernel, CLI, dan menjalankan unit test)
+- **Bun** (untuk bundling TypeScript sisi klien dan server lokal pengembangan)
+- Browser modern dengan dukungan **WebGL2** dan **WebAssembly** (Microsoft Edge / Chrome disarankan untuk mode aplikasi desktop `Ortho.bat`)
+
+### 1. Menjalankan Studio Lokal
 
 ```powershell
-# 1. Jalankan Ortho sebagai Aplikasi Desktop Windows mandiri (klik ganda Ortho.bat)
+# Opsi A: Jalankan sebagai aplikasi desktop Windows mandiri (tanpa toolbar browser)
 .\Ortho.bat
 
-# 2. Build & uji seluruh blood test (71/71)
+# Opsi B: Jalankan server pengembangan lokal (otomatis bundle web/app.ts -> web/public/app.js)
+bun web\server.ts
+# Buka http://localhost:4173
+```
+
+### 2. Verifikasi & Kompilasi dari Kode Sumber
+
+```powershell
+# 1. Periksa tipe, linter Blood, dan jalankan seluruh 71 unit test
 blood check --all-errors
 blood lint
 blood test
 
-# 3. Atau jalankan server lokal pengembangan
-bun web\server.ts
-# Buka http://localhost:4173
+# 2. Kompilasi kernel WebAssembly untuk Web Studio
+blood build ortho_wasm --target wasm32 --emit cdylib -o web/public/ortho.wasm
+
+# 3. Kompilasi biner native Windows CLI & server MCP
+blood build ortho.main -o dist/ortho.exe
 ```
+
+---
+
+## CLI dan AI MCP
+
+Biner `dist/ortho.exe` memungkinkan otomasi perancangan, audit, dan ekspor dokumen dari terminal maupun agen AI.
+
+```powershell
+# Buat denah dari 8 preset (tipe45, tipe70, ruko2lt, hook8x14, villa, tipe36, studio, empty)
+dist\ortho.exe preset tipe70 rumah.ortho.json
+
+# Hasilkan denah parametrik valid dari ukuran lahan (lebar m, panjang m, kamar tidur, lantai)
+dist\ortho.exe generate 8 15 3 2 desain.ortho.json
+
+# Inspeksi ruang, audit linter, dan hitung RAB wilayah tertentu
+dist\ortho.exe inspect rumah.ortho.json
+dist\ortho.exe lint rumah.ortho.json
+dist\ortho.exe rab rumah.ortho.json jabodetabek
+
+# Ekspor Paket PBG 12 Lembar PDF, Blueprint DED Cyanotype, Excel 6-Sheet, IFC4, atau 3D X-Ray GLB
+dist\ortho.exe export rumah.ortho.json pdf paket-pbg.pdf A3
+dist\ortho.exe export rumah.ortho.json blueprint_pdf blueprint-ded.pdf A3 cyanotype
+dist\ortho.exe export rumah.ortho.json xlsx rab-boq.xlsx
+dist\ortho.exe export rumah.ortho.json ifc model.ifc
+dist\ortho.exe export rumah.ortho.json glb_xray struktur-mep.glb
+
+# Impor gambar CAD/BIM eksisting ke format .ortho.json
+dist\ortho.exe import-dxf denah.dxf hasil-dxf.ortho.json
+dist\ortho.exe import-ifc model.ifc hasil-ifc.ortho.json
+```
+
+Untuk menghubungkan Ortho ke klien AI (**Claude Desktop**, **Cursor**, **Antigravity**) melalui **15 tool MCP v5.0** (`plan_preset`, `plan_generate`, `plan_apply`, `plan_pbg`, `plan_climate`, `plan_structure`, `plan_renovation`, `plan_export`, dll.), lihat panduan lengkap di **[MCP.md](MCP.md)**.
+
+---
+
+## Pintasan Keyboard
+
+| Pintasan / Aksi | Fungsi |
+|---|---|
+| `S` / `W` / `B` | Pilih (`SEL`), Gambar Dinding (`WALL`), Ruang Persegi (`REC`) |
+| `D` / `J` / `V` | Pintu (`DOOR`), Jendela (`WIN`), Ventilasi / Boven (`VENT`) |
+| `F` / `C` / `L` | Furnitur & Aset 1:1 (`FURN`), Kolom (`COL`), Titik MEP (`MEP`) |
+| `I` / `N` / `O` / `E` / `X` / `M` / `U` / `T` | Dimensi, Catatan, Offset, Fillet, Mirror, Ukur Jarak, Image Trace, Trim/Hapus |
+| `2` / `3` / `4` / `5` / `6` | Pindah mode tampilan: `2D`, `ISO 2.5D`, `Tampak`, `3D`, `Dual 2D+3D` |
+| `F3` / `F8` / `F10` / `G` / `Z` | Toggle `OSNAP`, `ORTHO`, `POLAR`, Grid, dan Fit / Reset Kamera |
+| **Klik Kanan (2D)** | Buka menu kontekstual sesuai target (Dinding, Bukaan, Furnitur, Ruang, Kanvas) |
+| **Klik Kanan Tahan / Klik-Tengah / 2 Jari Touchpad** | Geser (*pan*) kamera kanvas 2D secara langsung |
+| `W` `A` `S` `D` + `Q` `E` (Mode `Walk` 3D) | Jalan, geser samping, naik/turun ketinggian mata; klik pintu 3D atau ruang di `RADAR` |
+| `Ctrl+K` / `Ctrl+Z` / `Ctrl+Y` | Buka panel AI Copilot, Undo, dan Redo |
+
+---
+
+## Struktur Proyek & Pelacakan
+
+```text
+ortho/
+├── crates/
+│   ├── ortho_core/      # Model dokumen, command pattern, undo/redo, 8 preset, generator denah
+│   ├── ortho_geom/      # Wall-graph PtMm, deteksi ruang, dinding lengkung, Grid As, impor DXF/IFC
+│   ├── ortho_rab/       # Kalkulator RAB Decimal SNI, AHSP belanja, BBS, Kurva-S, renovasi
+│   ├── ortho_lint/      # Auditor ARCH, STR SNI 2847, PBG, Iklim Tropis WFR, PLN/MCB, INT001
+│   ├── ortho_export/    # Eksportir PDF 1.7 (12 lembar), Blueprint DED (7 lembar), XLSX, IFC, DXF, GLB/OBJ
+│   ├── ortho_wasm/      # Bridge wasm32 (caps: []) ke browser studio
+│   ├── ortho_cli/       # Biner command-line native Windows
+│   └── ortho_mcp/       # Server Model Context Protocol v5.0 (15 tools via stdio)
+├── web/                 # Studio UI Swiss (Canvas 2D, WebGL2 PBR/Blueprint, 50 aset GLB, PWA)
+├── docs/                # Banner identitas vektor & tangkapan layar dokumentasi
+├── scripts/             # Peluncur desktop Windows (Ortho-Desktop.ps1) & skrip utilitas
+├── Ortho.bat            # Peluncur 1-klik aplikasi desktop Windows
+├── MCP.md               # Referensi integrasi AI Copilot & daftar 15 tool MCP v5.0
+└── ISSUES.md            # Riwayat milestone (Fase 1 sampai Fase 30) & pelacakan backlog
+```
+
+Riwayat seluruh fase pengembangan dan daftar backlog lanjutan terdokumentasi di **[ISSUES.md](ISSUES.md)**.
