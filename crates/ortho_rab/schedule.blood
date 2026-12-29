@@ -66,7 +66,7 @@ pub fn build_schedule(rab: RabReport) -> ScheduleReport {
 
     for l in rab.lines {
         let p_idx: u64 = match l.category {
-            "Fondasi" => 0
+            "Fondasi" | "Bongkaran" => 0
             "Struktur" => 1
             "Dinding" => 2
             "Atap" => 3

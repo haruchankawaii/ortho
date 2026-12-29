@@ -553,10 +553,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 ## Roadmap Fase 26 (Mode Renovasi & 3D X-Ray Struktur/MEP)
 
 ### #083 - Milestone 26.1: Kernel Blood Status Renovasi (`BuildPhase`) & RAB Renovasi Otomatis
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Tambah enum `BuildPhase` (`New`, `Existing`, `Demolish`) pada `Wall`, `Opening`, dan `CustomSolid` (`crates/ortho_core/model.blood`) beserta `EditCmd.SetEntityPhase` (dengan default `New` agar 100% kompatibel dengan proyek lama).
-  - [ ] Integrasi otomatis ke **RAB Renovasi (`crates/ortho_rab/rab.blood`)**: kecualikan elemen `Existing` dari biaya bangun ulang, hitung biaya **Bongkaran Dinding/Bukaan & Buang Puing (`demo_wall`, `demo_opening`, `demo_debris`)** untuk elemen `Demolish`, dan hitung konstruksi penuh hanya untuk elemen `New`.
+  - [x] Tambah enum `BuildPhase` (`New`, `Existing`, `Demolish`) pada `Wall`, `Opening`, dan `CustomSolid` (`crates/ortho_core/model.blood`) beserta `EditCmd.SetEntityPhase` & `EditCmd.SetRenoView` (dengan default `New` agar 100% kompatibel dengan proyek lama).
+  - [x] Integrasi otomatis ke **RAB Renovasi (`crates/ortho_rab/rab.blood`)**: kecualikan elemen `Existing` dari biaya bangun ulang, hitung biaya **Bongkaran Dinding/Bukaan & Buang Puing (`demo_wall`, `demo_opening`, `demo_debris`)** untuk elemen `Demolish`, dan hitung konstruksi penuh hanya untuk elemen `New` (sinkron ke Kurva-S & Belanja AHSP SNI).
 
 ### #084 - Milestone 26.2: Visualisasi Mode Renovasi di 2D, 3D (Sebelum vs Sesudah) & PDF
 - **Status:** Planned

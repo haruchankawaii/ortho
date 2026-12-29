@@ -57,6 +57,7 @@ priv fn ceil_div(num: i64, den: i64) -> i64 {
 
 priv fn category_material_share_pct(cat: str) -> i64 {
     match cat {
+        "Bongkaran" => 15
         "Fondasi" => 58
         "Struktur" => 66
         "Dinding" => 60

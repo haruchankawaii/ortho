@@ -84,6 +84,16 @@ pub fn WallFinish.cladding_sku(f: WallFinish) -> str {
     }
 }
 
+/// Construction phase for Renovation Mode (#083).
+/// `New` = new construction (default), `Existing` = preserved structure (Rp 0 new cost),
+/// `Demolish` = marked for demolition (billed to demolition & debris removal RAB).
+@derive(Copy, Eq, Hash, Show, std.Json)
+pub enum BuildPhase {
+    New
+    Existing
+    Demolish
+}
+
 /// Parametric wall edge connecting two vertices.
 @derive(Copy, Eq, Hash, Show, std.Json)
 pub struct Wall {
@@ -96,6 +106,7 @@ pub struct Wall {
     pub finish: WallFinish = .PlasterWhite
     /// Optional 24-bit custom wall paint encoded as `0x01_RRGGBB` (`0` = use `finish` default).
     pub paint_rgb: u32 = 0
+    pub phase: BuildPhase = .New
 }
 
 /// Architectural opening hosted on a wall segment.
@@ -144,6 +155,7 @@ pub struct Opening {
     pub code: str
     pub kind: OpeningKind
     pub arch_top: bool = false
+    pub phase: BuildPhase = .New
 }
 
 /// Standard 2D architectural furniture and sanitary symbols.
@@ -419,6 +431,7 @@ pub struct CustomSolid {
     pub material: str = "concrete"
     pub color_rgb: u32 = 0
     pub label: str = "Objek Custom"
+    pub phase: BuildPhase = .New
 }
 
 /// Snapshot of a single building floor story (`Lantai 1`, `Lantai 2`, etc.).
@@ -476,6 +489,7 @@ pub struct PlanDoc {
     pub ceiling_style: str = "drop_cove"
     pub fence_style: str = "wood_slats"
     pub driveway_style: str = "stone"
+    pub reno_view: str = "after"
     pub section_cut_y_mm: i64 = 0
     pub section_cut_x_mm: i64 = 0
     pub lot_width_mm: i64 = 6000
@@ -878,6 +892,7 @@ pub fn PlanDoc.doc_for_layer(doc: PlanDoc, layer: FloorLayer) -> PlanDoc {
         north_deg: doc.north_deg
         lot_width_mm: doc.lot_width_mm
         lot_depth_mm: doc.lot_depth_mm
+        reno_view: doc.reno_view.clone()
         zone: doc.zone.clone()
         next_id: doc.next_id
         active_floor: 0

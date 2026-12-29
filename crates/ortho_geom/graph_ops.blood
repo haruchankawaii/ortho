@@ -53,6 +53,8 @@ priv fn split_wall_at(
         height_mm: w.height_mm
         kind: w.kind
         finish: w.finish
+        paint_rgb: w.paint_rgb
+        phase: w.phase
     })
 
     // Migrate hosted openings to the appropriate half
@@ -1120,6 +1122,77 @@ pub fn apply_command(
             doc.camera_bookmarks = move kept
             doc.rev += 1
             "Bookmark kamera '${lbl}' dihapus"
+        }
+        .SetEntityPhase { target_kind, entity_id, phase } => {
+            let phase_lbl = match phase {
+                .New => "Baru"
+                .Existing => "Eksisting"
+                .Demolish => "Bongkar"
+            }
+            if target_kind == "all_existing" {
+                for wi in 0..doc.walls.len() {
+                    if doc.walls[wi].kind.is_structural() {
+                        doc.walls[wi].phase = phase
+                    }
+                }
+                for oi in 0..doc.openings.len() {
+                    doc.openings[oi].phase = phase
+                }
+                for si in 0..doc.custom_solids.len() {
+                    doc.custom_solids[si].phase = phase
+                }
+                doc.sync_active_floor()
+                doc.rev += 1
+                "Seluruh elemen ${doc.floor_name} ditandai sebagai ${phase_lbl}"
+            } else if target_kind == "wall" {
+                let .Some(wi) = doc.find_wall_idx(entity_id) else {
+                    fail .NotFound { what: "wall", id: entity_id }
+                }
+                doc.walls[wi].phase = phase
+                if phase is .Demolish {
+                    for oi in 0..doc.openings.len() {
+                        if doc.openings[oi].wall_id == entity_id {
+                            doc.openings[oi].phase = .Demolish
+                        }
+                    }
+                }
+                doc.sync_active_floor()
+                doc.rev += 1
+                "Fase dinding #${entity_id} diubah ke ${phase_lbl}"
+            } else if target_kind == "opening" {
+                let .Some(oi) = doc.find_opening_idx(entity_id) else {
+                    fail .NotFound { what: "opening", id: entity_id }
+                }
+                doc.openings[oi].phase = phase
+                doc.sync_active_floor()
+                doc.rev += 1
+                "Fase bukaan #${entity_id} diubah ke ${phase_lbl}"
+            } else if target_kind == "custom_solid" {
+                let .Some(si) = doc.find_custom_solid_idx(entity_id) else {
+                    fail .NotFound { what: "custom_solid", id: entity_id }
+                }
+                doc.custom_solids[si].phase = phase
+                doc.sync_active_floor()
+                doc.rev += 1
+                "Fase objek custom 3D #${entity_id} diubah ke ${phase_lbl}"
+            } else {
+                fail .InvalidParam { message: "Jenis target fase tidak dikenali: ${target_kind}" }
+            }
+        }
+        .SetRenoView { mode } => {
+            let clean = match mode {
+                "before" => "before"
+                "all" => "all"
+                _ => "after"
+            }
+            doc.reno_view = clean.clone()
+            doc.rev += 1
+            let lbl = match clean {
+                "before" => "Kondisi Lama (Eksisting + Bongkar)"
+                "all" => "Semua Fase (Eksisting + Bongkar + Baru)"
+                _ => "Hasil Renovasi (Eksisting + Baru)"
+            }
+            "Tampilan renovasi diubah ke ${lbl}"
         }
         .SetSectionCuts { cut_y_mm, cut_x_mm } => {
             if cut_y_mm >= 0 { doc.section_cut_y_mm = cut_y_mm }

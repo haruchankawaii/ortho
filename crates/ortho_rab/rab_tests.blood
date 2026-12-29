@@ -184,3 +184,56 @@ test "M24.4 CustomSolid volume, area and LED niche costing integrates determinis
     let sched = build_schedule(after)
     assert sched.scurve[sched.scurve.len() - 1].cumulative_pct_x10 == 1000
 }
+
+test "M26.1 Renovation BuildPhase skips Existing cost and bills Demolish + Debris cleanly" {
+    let doc = ortho_core.preset_tipe45()
+    let rooms = ortho_geom.detect_rooms(doc)
+    let full_new = estimate(doc, rooms.view_of())
+
+    // 1. Mark all active floor elements as Existing -> masonry & opening new costs drop to zero
+    let _ = ortho_geom.apply_command(mut doc, .SetEntityPhase {
+        target_kind: "all_existing", entity_id: 0, phase: .Existing,
+    })?
+    let all_ex = estimate(doc, rooms.view_of())
+    assert all_ex.total_idr < full_new.total_idr
+    assert all_ex.total_wall_net_m2_x100 == 0
+
+    // 2. Mark one structural wall (and its hosted openings) as Demolish + one standalone opening
+    let demo_wid: u64 = 0
+    for w in doc.walls {
+        if w.kind.is_structural() {
+            demo_wid = w.id
+            break
+        }
+    }
+    assert demo_wid > 0
+    let _ = ortho_geom.apply_command(mut doc, .SetEntityPhase {
+        target_kind: "wall", entity_id: demo_wid, phase: .Demolish,
+    })?
+    if !doc.openings.is_empty() {
+        let oid = doc.openings[0].id
+        let _ = ortho_geom.apply_command(mut doc, .SetEntityPhase {
+            target_kind: "opening", entity_id: oid, phase: .Demolish,
+        })?
+    }
+    let _ = ortho_geom.apply_command(mut doc, .SetRenoView { mode: "all" })?
+    assert doc.reno_view == "all"
+
+    let reno = estimate(doc, rooms.view_of())
+    assert reno.total_idr > all_ex.total_idr
+    let sum: i64 = 0
+    let has_dw = false; let has_do = false; let has_dd = false
+    for l in reno.lines {
+        sum += l.subtotal_idr
+        if l.sku == "demo_wall" { has_dw = true }
+        if l.sku == "demo_opening" { has_do = true }
+        if l.sku == "demo_debris" { has_dd = true }
+    }
+    assert sum == reno.total_idr
+    assert has_dw && has_do && has_dd
+
+    let shop = build_shopping_list(reno.clone())
+    assert shop.material_total_idr + shop.labor_total_idr == reno.total_idr
+    let sched = build_schedule(reno)
+    assert sched.scurve[sched.scurve.len() - 1].cumulative_pct_x10 == 1000
+}

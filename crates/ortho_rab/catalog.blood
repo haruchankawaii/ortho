@@ -282,6 +282,18 @@ pub fn lookup_item(sku: str, zone: str) -> PriceItem {
             sku: "custom_solid_niche", category: "Custom 3D", label: "Relung Dinding Dekoratif (Wall Niche) + LED 3000K",
             unit: "unit", unit_price_idr: 1_650_000, waste_pct: 0, pack_cov_cm2: 1,
         }
+        "demo_wall" => PriceItem {
+            sku: "demo_wall", category: "Bongkaran", label: "Bongkaran Dinding Eksisting (Bata / Hebel / Partisi)",
+            unit: "m2", unit_price_idr: 85_000, waste_pct: 0, pack_cov_cm2: 10_000,
+        }
+        "demo_opening" => PriceItem {
+            sku: "demo_opening", category: "Bongkaran", label: "Bongkaran Kusen Pintu / Jendela Eksisting",
+            unit: "unit", unit_price_idr: 185_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
+        "demo_debris" => PriceItem {
+            sku: "demo_debris", category: "Bongkaran", label: "Angkutan & Buang Puing Bongkaran (Pick-up / Dump)",
+            unit: "m3", unit_price_idr: 320_000, waste_pct: 0, pack_cov_cm2: 1,
+        }
         _ => PriceItem {
             sku: sku.clone(), category: "Lainnya", label: "Material Standar",
             unit: "m2", unit_price_idr: 150_000, waste_pct: 10, pack_cov_cm2: 10_000,

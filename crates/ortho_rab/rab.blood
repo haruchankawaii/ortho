@@ -151,16 +151,15 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
     let paintable_mm2: i64 = 0
     let sloof_len_mm: i64 = 0
     let ring_balok_len_mm: i64 = 0
+    let demo_wall_mm2: i64 = 0
+    let demo_opening_cnt: i64 = 0
+    let demo_solid_cm3: i64 = 0
 
     for fi in 0..floor_count {
         let fd = floor_docs[fi].clone()
         for w in fd.walls {
             if !w.kind.is_structural() { continue }
             let wlen = ortho_geom.wall_length_mm(fd, w)
-            if !(w.kind is .Partition90) {
-                if fi == 0 { sloof_len_mm += wlen }
-                ring_balok_len_mm += wlen
-            }
             let gross = wlen * w.height_mm
             let opening_cut: i64 = 0
             for o in fd.openings {
@@ -169,6 +168,15 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
                 }
             }
             let net = if gross > opening_cut { gross - opening_cut } else { 0 }
+            if w.phase is .Existing { continue }
+            if w.phase is .Demolish {
+                demo_wall_mm2 += net
+                continue
+            }
+            if !(w.kind is .Partition90) {
+                if fi == 0 { sloof_len_mm += wlen }
+                ring_balok_len_mm += wlen
+            }
             let idx: u64 = match w.kind {
                 .Hebel100 => 0
                 .Brick150 => 1
@@ -361,6 +369,11 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
 
     for fi in 0..floor_count {
         for o in floor_docs[fi].openings {
+            if o.phase is .Existing { continue }
+            if o.phase is .Demolish {
+                demo_opening_cnt += 1
+                continue
+            }
             let s_idx: u64 = match o.kind {
                 .DoorSingle { .. } => 0
                 .DoorDouble { .. } => 1
@@ -877,6 +890,14 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
     let cs_niche_cnt: i64 = 0
     for fi in 0..floor_count {
         for s in floor_docs[fi].custom_solids {
+            if s.phase is .Existing { continue }
+            if s.phase is .Demolish {
+                let w_cm = std.num.max<i64>(1, s.width_mm / 10)
+                let d_cm = std.num.max<i64>(1, s.depth_mm / 10)
+                let h_cm = std.num.max<i64>(1, s.height_mm / 10)
+                demo_solid_cm3 += w_cm * d_cm * h_cm
+                continue
+            }
             if (s.kind is .Skylight) || s.material == "glass" {
                 cs_glass_mm2 += s.width_mm * s.depth_mm
             } else if (s.kind is .WallNiche) || s.material == "lamp" {
@@ -932,6 +953,45 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         line_totals.push(decimal.Decimal.from_i64(sub))
         lines.push(RabLine {
             category: it.category, sku: it.sku, label: it.label, qty_display: "${cs_niche_cnt}",
+            unit: it.unit, unit_price_idr: it.unit_price_idr, default_unit_price_idr: df,
+            is_overridden: ov, subtotal_idr: sub, subtotal_formatted: format_idr(sub),
+        })
+    }
+
+    // 11. Renovation Demolition & Debris Removal Costing (#083)
+    if demo_wall_mm2 > 0 {
+        let qty = decimal.Decimal.from_i64(demo_wall_mm2).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
+        let (it, df, ov) = resolve_item(doc, "demo_wall", zone)
+        let sub = calc_idr(qty, it.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(sub))
+        lines.push(RabLine {
+            category: it.category, sku: it.sku, label: it.label, qty_display: qty.to_str(),
+            unit: it.unit, unit_price_idr: it.unit_price_idr, default_unit_price_idr: df,
+            is_overridden: ov, subtotal_idr: sub, subtotal_formatted: format_idr(sub),
+        })
+    }
+    if demo_opening_cnt > 0 {
+        let qty = decimal.Decimal.from_i64(demo_opening_cnt)
+        let (it, df, ov) = resolve_item(doc, "demo_opening", zone)
+        let sub = calc_idr(qty, it.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(sub))
+        lines.push(RabLine {
+            category: it.category, sku: it.sku, label: it.label, qty_display: "${demo_opening_cnt}",
+            unit: it.unit, unit_price_idr: it.unit_price_idr, default_unit_price_idr: df,
+            is_overridden: ov, subtotal_idr: sub, subtotal_formatted: format_idr(sub),
+        })
+    }
+    if demo_wall_mm2 > 0 || demo_opening_cnt > 0 || demo_solid_cm3 > 0 {
+        let wall_debris_x100 = ((demo_wall_mm2 / 10_000) * 18) / 100
+        let op_debris_x100 = demo_opening_cnt * 12
+        let solid_debris_x100 = (demo_solid_cm3 + 5_000) / 10_000
+        let total_debris_x100 = std.num.max<i64>(50, wall_debris_x100 + op_debris_x100 + solid_debris_x100)
+        let qty = decimal.Decimal.from_i64(total_debris_x100).div_rounded(hundred, 2u8, .HalfEven) catch { _ => decimal.Decimal.ONE }
+        let (it, df, ov) = resolve_item(doc, "demo_debris", zone)
+        let sub = calc_idr(qty, it.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(sub))
+        lines.push(RabLine {
+            category: it.category, sku: it.sku, label: it.label, qty_display: qty.to_str(),
             unit: it.unit, unit_price_idr: it.unit_price_idr, default_unit_price_idr: df,
             is_overridden: ov, subtotal_idr: sub, subtotal_formatted: format_idr(sub),
         })
