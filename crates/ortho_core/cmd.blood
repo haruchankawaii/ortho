@@ -51,6 +51,33 @@ pub enum EditCmd {
     SetWallPaint { wall_id: u64, paint_rgb: u32 }
     SetArchStyle { gable_style: str, gable_color_hex: str, frame_color: str, ceiling_style: str }
     ApplyArchTheme { theme: str }
+    SetOpeningArchTop { opening_id: u64, arch_top: bool }
+    PlaceCustomSolid {
+        pos: PtMm
+        width_mm: i64
+        depth_mm: i64
+        height_mm: i64
+        z_mm: i64
+        rot_deg: i32
+        kind: CustomSolidKind
+        material: str
+        color_rgb: u32
+        label: str
+    }
+    UpdateCustomSolid {
+        solid_id: u64
+        pos: PtMm
+        width_mm: i64
+        depth_mm: i64
+        height_mm: i64
+        z_mm: i64
+        rot_deg: i32
+        kind: CustomSolidKind
+        material: str
+        color_rgb: u32
+        label: str
+    }
+    DeleteCustomSolid { solid_id: u64 }
     SetSectionCuts { cut_y_mm: i64, cut_x_mm: i64 }
     PlaceRoomModule { origin: PtMm, module: str }
     MoveWall { wall_id: u64, dx: i64, dy: i64 }

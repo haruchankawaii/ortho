@@ -28,6 +28,28 @@ export interface Opening {
   height_mm: number
   code: string
   kind: any
+  arch_top?: boolean
+}
+export type CustomSolidKind =
+  | "Box"
+  | "Cylinder"
+  | "Arch"
+  | "Wedge"
+  | "Slats"
+  | "Skylight"
+  | "WallNiche"
+export interface CustomSolid {
+  id: number
+  pos: PtMm
+  width_mm: number
+  depth_mm: number
+  height_mm: number
+  z_mm: number
+  rot_deg: number
+  kind: CustomSolidKind
+  material: string
+  color_rgb: number
+  label: string
 }
 export interface Fixture {
   id: number
@@ -96,6 +118,7 @@ export interface FloorLayer {
   walls: Wall[]
   openings: Opening[]
   fixtures: Fixture[]
+  custom_solids?: CustomSolid[]
   room_metas: RoomMeta[]
   columns: Column[]
   manual_dims: ManualDim[]
@@ -135,6 +158,7 @@ export interface PlanDoc {
   walls: Wall[]
   openings: Opening[]
   fixtures: Fixture[]
+  custom_solids?: CustomSolid[]
   room_metas: RoomMeta[]
   columns: Column[]
   manual_dims: ManualDim[]

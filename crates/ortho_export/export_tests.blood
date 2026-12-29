@@ -392,3 +392,58 @@ test "M23.1 architectural style theme switcher updates all stories & keeps 3D fa
     assert doc.frame_color == "charcoal"
     assert doc.ceiling_style == "flat"
 }
+
+test "M24.1 CustomSolid 3D parametric builder (7 shapes, RGB paint, GLB, OBJ & IFC proxy)" {
+    let doc = ortho_core.preset_tipe45()
+    let _ = ortho_geom.apply_command(mut doc, .PlaceCustomSolid {
+        pos: ortho_core.PtMm.new(3000, 3200), width_mm: 2400, depth_mm: 900, height_mm: 160, z_mm: 2400,
+        rot_deg: 0, kind: .Box, material: "concrete", color_rgb: 0x01A86442u32, label: "Kanopi Beton Custom",
+    })?
+    let _ = ortho_geom.apply_command(mut doc, .PlaceCustomSolid {
+        pos: ortho_core.PtMm.new(1200, 3200), width_mm: 300, depth_mm: 300, height_mm: 2800, z_mm: 0,
+        rot_deg: 0, kind: .Cylinder, material: "stone", color_rgb: 0u32, label: "Pilar Bulat",
+    })?
+    let _ = ortho_geom.apply_command(mut doc, .PlaceCustomSolid {
+        pos: ortho_core.PtMm.new(4500, 3200), width_mm: 1800, depth_mm: 250, height_mm: 2500, z_mm: 0,
+        rot_deg: 0, kind: .Arch, material: "plaster", color_rgb: 0u32, label: "Portal Arch",
+    })?
+    let _ = ortho_geom.apply_command(mut doc, .PlaceCustomSolid {
+        pos: ortho_core.PtMm.new(3000, 1800), width_mm: 1600, depth_mm: 800, height_mm: 400, z_mm: 2500,
+        rot_deg: 0, kind: .Wedge, material: "wood", color_rgb: 0u32, label: "Atap Aksen Miring",
+    })?
+    let _ = ortho_geom.apply_command(mut doc, .PlaceCustomSolid {
+        pos: ortho_core.PtMm.new(5800, 5000), width_mm: 1400, depth_mm: 120, height_mm: 2400, z_mm: 300,
+        rot_deg: 90, kind: .Slats, material: "wood", color_rgb: 0u32, label: "Kisi Fasad Jati",
+    })?
+    let _ = ortho_geom.apply_command(mut doc, .PlaceCustomSolid {
+        pos: ortho_core.PtMm.new(4500, 6000), width_mm: 1600, depth_mm: 1200, height_mm: 120, z_mm: 3150,
+        rot_deg: 0, kind: .Skylight, material: "glass", color_rgb: 0u32, label: "Skylight Tengah",
+    })?
+    let _ = ortho_geom.apply_command(mut doc, .PlaceCustomSolid {
+        pos: ortho_core.PtMm.new(4500, 8200), width_mm: 1200, depth_mm: 220, height_mm: 1400, z_mm: 900,
+        rot_deg: 0, kind: .WallNiche, material: "cream", color_rgb: 0u32, label: "Relung Display LED",
+    })?
+    assert doc.custom_solids.len() == 7
+
+    let first_id = doc.custom_solids[0].id
+    let _ = ortho_geom.apply_command(mut doc, .UpdateCustomSolid {
+        solid_id: first_id, pos: ortho_core.PtMm.new(3100, 3200), width_mm: 2600, depth_mm: 950, height_mm: 180, z_mm: 2450,
+        rot_deg: 15, kind: .Box, material: "concrete", color_rgb: 0x01A86442u32, label: "Kanopi Beton Rev",
+    })?
+    assert doc.custom_solids[0].width_mm == 2600
+
+    let glb = export_glb_shell(doc.clone())
+    assert glb.len() > 25_000
+    assert glb.len() < 600_000
+    let glb_txt = std.text.from_utf8_lossy(glb.view_of())
+    assert glb_txt.contains("\"name\":\"WallPaint\"")
+    assert glb_txt.contains("\"name\":\"Glass\"")
+    assert glb_txt.contains("\"name\":\"Lamp\"")
+
+    let ifc = export_ifc(doc.clone())
+    assert ifc.contains("IFCBUILDINGELEMENTPROXY(")
+    assert ifc.contains("Kanopi Beton Rev")
+
+    let _ = ortho_geom.apply_command(mut doc, .DeleteCustomSolid { solid_id: first_id })?
+    assert doc.custom_solids.len() == 6
+}

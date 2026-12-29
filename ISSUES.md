@@ -497,10 +497,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 ## Roadmap Fase 24 (v4.5 - Custom 3D Object & Architectural Massing Builder)
 
 ### #075 - Milestone 24.1: Kernel Blood `CustomSolid` (Bentuk 3D Bebas Parametrik + Material PBR & Warna RGB)
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Tambah entitas `CustomSolid` pada `PlanDoc` (`crates/ortho_core/model.blood`, tersimpan lintas lantai di `.ortho.json`, Share Link, & Undo/Redo) mendukung 6 bentuk arsitektur: `Box` (balok/plat/meja cor/kanopi), `Cylinder` (pilar bulat/meja bundar/pot), `Arch` (lengkungan fasad/portal/relung), `Wedge` (prisma/atap aksen miring), `Slats` (kisi-kisi vertikal/horizontal dinamis), dan `Skylight` (atap/bukaan kaca transparan).
-  - [ ] Tambah `EditCmd.PlaceCustomSolid`, `UpdateCustomSolid`, `DeleteCustomSolid` di `ortho_geom` beserta eksportir mesh PBR 3D (`mesh3d.blood`, mendukung material Kayu, Beton, Batu Andesit, Bata, Besi Charcoal, Kaca, Lampu LED 3000K, atau Cat RGB kustom) serta ekspor `.GLB`, `.OBJ`, dan `.IFC` (`IfcBuildingElementProxy`).
+  - [x] Tambah entitas `CustomSolid` pada `PlanDoc` & `FloorLayer` (`crates/ortho_core/model.blood`, tersimpan lintas lantai di `.ortho.json`, Share Link, & Undo/Redo) mendukung 7 bentuk arsitektur: `Box`, `Cylinder`, `Arch`, `Wedge`, `Slats`, `Skylight`, dan `WallNiche` (ber-LED 3000K).
+  - [x] Tambah `EditCmd.PlaceCustomSolid`, `UpdateCustomSolid`, `DeleteCustomSolid`, dan `SetOpeningArchTop` di `ortho_geom` beserta eksportir mesh PBR 3D (`mesh3d.blood`, mendukung 9 material PBR + warna RGB kustom bebas) serta ekspor `.GLB`, `.OBJ`, dan `.IFC` (`IFCBUILDINGELEMENTPROXY`).
 
 ### #076 - Milestone 24.2: Custom 3D Builder UI di 2D & 3D (Buat, Geser, Putar, Atur Elevasi Z & Duplikasi)
 - **Status:** Planned

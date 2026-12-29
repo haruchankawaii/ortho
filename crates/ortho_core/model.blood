@@ -143,6 +143,7 @@ pub struct Opening {
     pub height_mm: i64
     pub code: str
     pub kind: OpeningKind
+    pub arch_top: bool = false
 }
 
 /// Standard 2D architectural furniture and sanitary symbols.
@@ -391,6 +392,35 @@ pub struct MepRun {
     pub kind: MepRunKind
 }
 
+/// Parametric custom 3D architectural massing / object shape (#075).
+@derive(Copy, Eq, Hash, Show, std.Json)
+pub enum CustomSolidKind {
+    Box
+    Cylinder
+    Arch
+    Wedge
+    Slats
+    Skylight
+    WallNiche
+}
+
+/// User-crafted custom 3D architectural element (canopy, pillar, arch, facade slats,
+/// floating shelf, bar counter, skylight, or backlit wall niche) persisted in `.ortho.json` (#075).
+@derive(Eq, Show, std.Json)
+pub struct CustomSolid {
+    pub id: u64
+    pub pos: PtMm
+    pub width_mm: i64 = 1200
+    pub depth_mm: i64 = 400
+    pub height_mm: i64 = 300
+    pub z_mm: i64 = 0
+    pub rot_deg: i32 = 0
+    pub kind: CustomSolidKind = .Box
+    pub material: str = "concrete"
+    pub color_rgb: u32 = 0
+    pub label: str = "Objek Custom"
+}
+
 /// Snapshot of a single building floor story (`Lantai 1`, `Lantai 2`, etc.).
 @derive(Eq, Show, std.Json)
 pub struct FloorLayer {
@@ -401,6 +431,7 @@ pub struct FloorLayer {
     pub walls: Vec<Wall> = []
     pub openings: Vec<Opening> = []
     pub fixtures: Vec<Fixture> = []
+    pub custom_solids: Vec<CustomSolid> = []
     pub room_metas: Vec<RoomMeta> = []
     pub columns: Vec<Column> = []
     pub manual_dims: Vec<ManualDim> = []
@@ -442,6 +473,7 @@ pub struct PlanDoc {
     pub walls: Vec<Wall> = []
     pub openings: Vec<Opening> = []
     pub fixtures: Vec<Fixture> = []
+    pub custom_solids: Vec<CustomSolid> = []
     pub room_metas: Vec<RoomMeta> = []
     pub columns: Vec<Column> = []
     pub manual_dims: Vec<ManualDim> = []
@@ -526,6 +558,13 @@ pub fn PlanDoc.find_opening_idx(doc: PlanDoc, id: u64) -> Option<u64> {
 pub fn PlanDoc.find_fixture_idx(doc: PlanDoc, id: u64) -> Option<u64> {
     for i in 0..doc.fixtures.len() {
         if doc.fixtures[i].id == id { return .Some(i) }
+    }
+    .None
+}
+
+pub fn PlanDoc.find_custom_solid_idx(doc: PlanDoc, id: u64) -> Option<u64> {
+    for i in 0..doc.custom_solids.len() {
+        if doc.custom_solids[i].id == id { return .Some(i) }
     }
     .None
 }
@@ -768,6 +807,7 @@ pub fn PlanDoc.snapshot_active_layer(doc: PlanDoc) -> FloorLayer {
         walls: doc.walls.clone()
         openings: doc.openings.clone()
         fixtures: doc.fixtures.clone()
+        custom_solids: doc.custom_solids.clone()
         room_metas: doc.room_metas.clone()
         columns: doc.columns.clone()
         manual_dims: doc.manual_dims.clone()
@@ -785,6 +825,7 @@ pub fn PlanDoc.load_layer(mut doc: PlanDoc, layer: FloorLayer) {
     doc.walls = layer.walls.clone()
     doc.openings = layer.openings.clone()
     doc.fixtures = layer.fixtures.clone()
+    doc.custom_solids = layer.custom_solids.clone()
     doc.room_metas = layer.room_metas.clone()
     doc.columns = layer.columns.clone()
     doc.manual_dims = layer.manual_dims.clone()
@@ -826,6 +867,7 @@ pub fn PlanDoc.doc_for_layer(doc: PlanDoc, layer: FloorLayer) -> PlanDoc {
         walls: layer.walls.clone()
         openings: layer.openings.clone()
         fixtures: layer.fixtures.clone()
+        custom_solids: layer.custom_solids.clone()
         room_metas: layer.room_metas.clone()
         columns: layer.columns.clone()
         manual_dims: layer.manual_dims.clone()
@@ -870,6 +912,7 @@ pub fn PlanDoc.add_floor(mut doc: PlanDoc, name: str, copy_structure: bool) -> u
     doc.walls = []
     doc.openings = []
     doc.fixtures = []
+    doc.custom_solids = []
     doc.room_metas = []
     doc.columns = []
     doc.manual_dims = []

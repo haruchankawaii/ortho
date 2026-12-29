@@ -976,6 +976,75 @@ pub fn apply_command(
             doc.rev += 1
             "Tema arsitektur '${label}' diterapkan ke seluruh lantai (dinding, atap, sopie-sopie, kusen, plafon & lantai utama)"
         }
+        .SetOpeningArchTop { opening_id, arch_top } => {
+            let .Some(oi) = doc.find_opening_idx(opening_id) else {
+                fail .NotFound { what: "opening", id: opening_id }
+            }
+            doc.openings[oi].arch_top = arch_top
+            doc.sync_active_floor()
+            doc.rev += 1
+            if arch_top { "Bukaan #${opening_id} diubah menjadi lengkungan Arch Top" } else { "Bukaan #${opening_id} diubah menjadi kotak standar" }
+        }
+        .PlaceCustomSolid { pos, width_mm, depth_mm, height_mm, z_mm, rot_deg, kind, material, color_rgb, label } => {
+            let w = if width_mm < 40 { 40 } else if width_mm > 20000 { 20000 } else { width_mm }
+            let d = if depth_mm < 40 { 40 } else if depth_mm > 20000 { 20000 } else { depth_mm }
+            let h = if height_mm < 30 { 30 } else if height_mm > 12000 { 12000 } else { height_mm }
+            let z = if z_mm < -500 { -500 } else if z_mm > 15000 { 15000 } else { z_mm }
+            let id = doc.alloc_id()
+            let mat = if material.is_empty() { "concrete" } else { material.clone() }
+            let lbl = if label.is_empty() { "Objek Custom" } else { label.clone() }
+            doc.custom_solids.push(ortho_core.CustomSolid {
+                id,
+                pos,
+                width_mm: w,
+                depth_mm: d,
+                height_mm: h,
+                z_mm: z,
+                rot_deg: ((rot_deg % 360) + 360) % 360,
+                kind,
+                material: mat,
+                color_rgb,
+                label: lbl.clone(),
+            })
+            doc.sync_active_floor()
+            doc.rev += 1
+            "Objek custom 3D '${lbl}' (#${id}) ditempatkan (${w / 10}x${d / 10}x${h / 10} cm @ Z=${z / 10} cm)"
+        }
+        .UpdateCustomSolid { solid_id, pos, width_mm, depth_mm, height_mm, z_mm, rot_deg, kind, material, color_rgb, label } => {
+            let .Some(si) = doc.find_custom_solid_idx(solid_id) else {
+                fail .NotFound { what: "custom_solid", id: solid_id }
+            }
+            let w = if width_mm < 40 { 40 } else if width_mm > 20000 { 20000 } else { width_mm }
+            let d = if depth_mm < 40 { 40 } else if depth_mm > 20000 { 20000 } else { depth_mm }
+            let h = if height_mm < 30 { 30 } else if height_mm > 12000 { 12000 } else { height_mm }
+            let z = if z_mm < -500 { -500 } else if z_mm > 15000 { 15000 } else { z_mm }
+            doc.custom_solids[si].pos = pos
+            doc.custom_solids[si].width_mm = w
+            doc.custom_solids[si].depth_mm = d
+            doc.custom_solids[si].height_mm = h
+            doc.custom_solids[si].z_mm = z
+            doc.custom_solids[si].rot_deg = ((rot_deg % 360) + 360) % 360
+            doc.custom_solids[si].kind = kind
+            if !material.is_empty() { doc.custom_solids[si].material = material.clone() }
+            doc.custom_solids[si].color_rgb = color_rgb
+            if !label.is_empty() { doc.custom_solids[si].label = label.clone() }
+            doc.sync_active_floor()
+            doc.rev += 1
+            "Objek custom 3D #${solid_id} diperbarui"
+        }
+        .DeleteCustomSolid { solid_id } => {
+            let .Some(_) = doc.find_custom_solid_idx(solid_id) else {
+                fail .NotFound { what: "custom_solid", id: solid_id }
+            }
+            let kept: Vec<ortho_core.CustomSolid> = []
+            for cs in doc.custom_solids {
+                if cs.id != solid_id { kept.push(cs.clone()) }
+            }
+            doc.custom_solids = move kept
+            doc.sync_active_floor()
+            doc.rev += 1
+            "Objek custom 3D #${solid_id} dihapus"
+        }
         .SetSectionCuts { cut_y_mm, cut_x_mm } => {
             if cut_y_mm >= 0 { doc.section_cut_y_mm = cut_y_mm }
             if cut_x_mm >= 0 { doc.section_cut_x_mm = cut_x_mm }

@@ -265,6 +265,23 @@ pub fn export_ifc(doc: ortho_core.PlanDoc) -> str {
             elem_ids.push(c_id)
         }
 
+        // 2b. Custom 3D Architectural Massing / Objects (IFCBUILDINGELEMENTPROXY, #075)
+        for cs in fdoc.custom_solids {
+            let rad = (cs.rot_deg.to_f64() * std.f64.PI) / 180.0
+            let ux = std.f64.cos(rad)
+            let uy = std.f64.sin(rad)
+            let cs_pt = b.emit("IFCCARTESIANPOINT((${ifc_fmt_f(cs.pos.x.to_f64())},${ifc_fmt_f(cs.pos.y.to_f64())},${ifc_fmt_f(cs.z_mm.to_f64())}))")
+            let cs_dir = b.emit("IFCDIRECTION((${ifc_fmt_f(ux)},${ifc_fmt_f(uy)},0.))")
+            let cs_ax = b.emit("IFCAXIS2PLACEMENT3D(#${cs_pt},#${dir_z},#${cs_dir})")
+            let cs_pl = b.emit("IFCLOCALPLACEMENT(#${st_pl},#${cs_ax})")
+            let cs_shape = emit_rect_extrusion(mut b, subctx, 0.0, 0.0, cs.width_mm.to_f64(), cs.depth_mm.to_f64(), cs.height_mm.to_f64(), dir_z)
+            let g_cs = b.guid()
+            let cs_lbl = ifc_str(cs.label)
+            let cs_mat = ifc_str(cs.material)
+            let cs_id = b.emit("IFCBUILDINGELEMENTPROXY('${g_cs}',#${owner},'${cs_lbl}',$,'${cs_mat}',#${cs_pl},#${cs_shape},'CS${cs.id}',.USERDEFINED.)")
+            elem_ids.push(cs_id)
+        }
+
         // 3. Rooms (IFCSPACE) & Floor Slabs (IFCSLAB) respecting split-level elevation_mm (#044)
         let rooms = ortho_geom.detect_rooms(fdoc)
         for rm in rooms {
