@@ -522,6 +522,34 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 
 ---
 
+## Roadmap Fase 25 (v4.6 - Roof & Courtyard Engine, Exterior Studio 50 Aset, 3D Realism v2 & Panorama 360)
+
+### #079 - Milestone 25.1: Kontrol Atap Presisi (Sudut Kemiringan, Overstek & Atap Bentuk-L / Courtyard)
+- **Status:** Done
+- **Target:**
+  - [x] Parameter atap real-time pada `PlanDoc` & `EditCmd.SetRoofConfig`: `roof_pitch_deg` (`12` sampai `40` derajat), `roof_overhang_mm` (`300` sampai `1500` mm), dan `roof_courtyard_cut` (lubang inner courtyard / taman terbuka untuk rumah bentuk-L/U).
+  - [x] Sinkronisasi penuh ke **3D PBR (`mesh3d.blood`)**, **Rencana Atap 2D (`structure.blood`)**, **Tampak 4 Sisi (`elevation.blood`)**, **RAB baja ringan C75/reng/genteng (`rab.blood`)**, serta kontrol UI langsung di Studio 3D (`#v3d-mat-bar`) & tab `Info`.
+
+### #080 - Milestone 25.2: Exterior & Landscape Studio (Batch 4: +10 Aset Blender 1:1 -> 50 Aset & Gaya Pagar/Carport)
+- **Status:** Planned
+- **Target:**
+  - [ ] Produksi 10 aset eksterior & lansekap baru di Blender 4.5.17 LTS skala `1:1` (`car_suv_modern`, `motorcycle_scooter`, `fish_pond_koi`, `outdoor_patio_set`, `bbq_grill_station`, `pergola_louvre_alu`, `tree_frangipani`, `tree_palm_tropical`, `garden_lamp_bollard`, `fence_wood_slat_panel`) lengkap dengan preview SVG & BOQ Excel/RAB sehingga total katalog mencapai **50 aset 1:1**.
+  - [ ] Pengatur gaya pagar depan (`wood_slats`, `stone`, `roster`, `none`) & material halaman/carport (`stone`, `paving`, `concrete`, `grass`) 1-klik di Studio 3D + persisten di `PlanDoc` (`EditCmd.SetExteriorStyle`).
+
+### #081 - Milestone 25.3: 3D Studio Realism v2, Pengukur Laser 3D & Bookmark Kamera Proyek
+- **Status:** Planned
+- **Target:**
+  - [ ] Upgrade shader WebGL2 (`web/viewer3d.ts`, tetap 60 FPS offline): Cavity & Contact Ambient Occlusion (AO) sudut dinding/lantai/plafon + efek riak air halus & refleksi langit lebih jernih pada kolam dan kaca.
+  - [ ] Alat **Ukur Laser 3D** (klik 2 titik langsung di ruang 3D) dan **Bookmark Kamera Proyek** (hingga 6 sudut kamera tersimpan di `PlanDoc` / `.ortho.json` dan muncul langsung di Mode Presentasi & Client Showcase `.HTML`).
+
+### #082 - Milestone 25.4: Ekspor Panorama 360 Offline, Pembersihan Warning `blood lint` v0.0.26 & Rilis Ortho v4.6.0
+- **Status:** Planned
+- **Target:**
+  - [ ] Ekspor **Panorama 360 Equirectangular** (`.PNG` via `#download-modal`) dari posisi ruangan mana saja di Viewport 3D + viewer 360 interaktif geser-tengok tertanam di **Client Showcase `.HTML`** offline.
+  - [ ] Pembersihan seluruh warning `blood lint` pada Blood `0.0.26` (`clone_in_loop`, `silent_catch`, `unused_local`), uji lengkap (`blood check`, `blood lint`, 60+ `blood test`, audit 50 aset zero-overlap, WCAG AA, Antislop Delivery Gate), & paket rilis **Ortho v4.6.0**.
+
+---
+
 ## Backlog Polish Visual
 
 ### #001 — Visual Polish: Swiss International UI Refinement

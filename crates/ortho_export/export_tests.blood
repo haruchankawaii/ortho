@@ -474,3 +474,38 @@ test "M24.3 Arch Top openings emit curved 3D PBR spandrels, frames and arched el
     assert glb_arch.len() > glb_flat.len()
     assert glb_arch.len() < 600_000
 }
+
+test "M25.1 Roof pitch, overhang and courtyard cutout sync across 3D PBR, RoofPlan, Elevations and RAB" {
+    let doc = ortho_core.preset_tipe45()
+    let base_rp = build_roof_plan(doc)
+    let base_rab = ortho_rab.estimate(doc, ortho_geom.detect_rooms(doc).view_of())
+    let base_elev = build_elevations(doc)
+
+    // Steeper pitch (38 deg) + wider overhang (1200 mm)
+    let _ = ortho_geom.apply_command(mut doc, .SetRoofConfig { pitch_deg: 38, overhang_mm: 1200, courtyard_cut: false })?
+    assert doc.roof_pitch_deg == 38
+    assert doc.roof_overhang_mm == 1200
+    let steep_rp = build_roof_plan(doc)
+    let steep_rab = ortho_rab.estimate(doc, ortho_geom.detect_rooms(doc).view_of())
+    let steep_elev = build_elevations(doc)
+    assert steep_rp.pitch_deg == 38
+    assert steep_rp.overhang_mm == 1200
+    assert steep_rp.roof_area_m2_x100 > base_rp.roof_area_m2_x100
+    assert steep_rab.total_idr > base_rab.total_idr
+    assert steep_elev.front.max_z > base_elev.front.max_z
+
+    // Enable open-sky courtyard cutout across pelana, limasan, miring & datar
+    let _ = ortho_geom.apply_command(mut doc, .SetRoofConfig { pitch_deg: 30, overhang_mm: 900, courtyard_cut: true })?
+    let cy_rp = build_roof_plan(doc)
+    assert cy_rp.lines.len() >= base_rp.lines.len() + 4
+    let glb_cy = export_glb(doc)
+    assert glb_cy.len() > 20_000
+    assert glb_cy.len() < 600_000
+
+    let _ = ortho_geom.apply_command(mut doc, .SetRoofStyle { style: "limasan" })?
+    assert export_glb_shell(doc).len() < 600_000
+    let _ = ortho_geom.apply_command(mut doc, .SetRoofStyle { style: "miring" })?
+    assert export_glb_shell(doc).len() < 600_000
+    let _ = ortho_geom.apply_command(mut doc, .SetRoofStyle { style: "datar" })?
+    assert export_glb_shell(doc).len() < 600_000
+}

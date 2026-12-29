@@ -601,14 +601,36 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
             }
         }
         let is_flat_roof = doc.roof_style == "datar"
-        let ovh: i64 = if is_flat_roof { 150 } else { 800 }
+        let ovh: i64 = if doc.roof_overhang_mm > 0 {
+            doc.roof_overhang_mm
+        } else if is_flat_roof {
+            150
+        } else {
+            800
+        }
         let (r_span_x, r_span_y) = if rmin_x < rmax_x && rmin_y < rmax_y {
             (rmax_x - rmin_x + 2 * ovh, rmax_y - rmin_y + 2 * ovh)
         } else {
             (doc.lot_width_mm, doc.lot_depth_mm)
         }
-        let slope_pct: i64 = if is_flat_roof { 100 } else { 116 }
-        let sloped_roof_mm2 = ((r_span_x * r_span_y) * slope_pct) / 100
+        let cy_cut_mm2: i64 = if doc.roof_courtyard_cut && (rmax_x - rmin_x) > 2200 && (rmax_y - rmin_y) > 2200 {
+            let cw = std.num.max<i64>(1100, ((rmax_x - rmin_x) * 28) / 100)
+            let cd = std.num.max<i64>(1100, ((rmax_y - rmin_y) * 26) / 100)
+            cw * cd
+        } else {
+            0
+        }
+        let slope_pct: i64 = if is_flat_roof {
+            100
+        } else if doc.roof_pitch_deg > 0 {
+            let rad = (doc.roof_pitch_deg.to_f64() * std.f64.PI) / 180.0
+            let c = std.num.max<f64>(0.65, std.f64.cos(rad))
+            std.f64.round(100.0 / c).to_i64()
+        } else {
+            116
+        }
+        let net_roof_flat_mm2 = std.num.max<i64>(1_000_000, r_span_x * r_span_y - cy_cut_mm2)
+        let sloped_roof_mm2 = (net_roof_flat_mm2 * slope_pct) / 100
         let roof_area_dec = decimal.Decimal.from_i64(sloped_roof_mm2).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
         let listplank_m_dec = decimal.Decimal.from_i64(2 * (r_span_x + r_span_y)).div_rounded(thousand, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
 

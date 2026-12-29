@@ -1107,6 +1107,43 @@ priv fn push_balcony_rail_segment(
 
 /// Build all semantic 3D mesh groups with 100% watertight corners, full-footprint slabs,
 /// automatic setback balcony balustrades, recessed openings, wooden eave soffits, and smooth organic landscaping.
+/// Detect an inner courtyard / open atrium cutout rectangle `(cx0, cy0, cx1, cy1)` inside the top story envelope (#079).
+priv fn detect_courtyard_cutout(
+    top_doc: ortho_core.PlanDoc,
+    sx0: f64, sy0: f64, sx1: f64, sy1: f64,
+) -> Option<(f64, f64, f64, f64)> {
+    if (sx1 - sx0) <= 2200.0 || (sy1 - sy0) <= 2200.0 { return .None }
+    let rooms = ortho_geom.detect_rooms(top_doc)
+    for rm in rooms {
+        if rm.is_exterior || rm.polygon.len() < 3 { continue }
+        if rm.floor_sku == "floor_rumput" || rm.floor_sku == "floor_void" || rm.name.contains("Taman") || rm.name.contains("Courtyard") {
+            let r0x = rm.polygon[0].x.to_f64(); let r1x = r0x
+            let r0y = rm.polygon[0].y.to_f64(); let r1y = r0y
+            for pt in rm.polygon {
+                let px = pt.x.to_f64(); let py = pt.y.to_f64()
+                if px < r0x { r0x = px }
+                if px > r1x { r1x = px }
+                if py < r0y { r0y = py }
+                if py > r1y { r1y = py }
+            }
+            let cx0 = std.num.max<f64>(sx0 + 320.0, r0x)
+            let cx1 = std.num.min<f64>(sx1 - 320.0, r1x)
+            let cy0 = std.num.max<f64>(sy0 + 320.0, r0y)
+            let cy1 = std.num.min<f64>(sy1 - 320.0, r1y)
+            if cx1 > cx0 + 700.0 && cy1 > cy0 + 700.0 {
+                return .Some((cx0, cy0, cx1, cy1))
+            }
+        }
+    }
+    let cw = std.num.max<f64>(1100.0, (sx1 - sx0) * 0.28)
+    let cd = std.num.max<f64>(1100.0, (sy1 - sy0) * 0.26)
+    let mx = (sx0 + sx1) * 0.5
+    let my = (sy0 + sy1) * 0.5
+    let cx0 = mx - cw * 0.5; let cx1 = mx + cw * 0.5
+    let cy0 = my - cd * 0.5; let cy1 = my + cd * 0.5
+    if cx1 > cx0 + 600.0 && cy1 > cy0 + 600.0 { .Some((cx0, cy0, cx1, cy1)) } else { .None }
+}
+
 priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
     build_scene_meshes_opt(doc, false)
 }
@@ -1177,6 +1214,8 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
     let top_y1: f64 = ld
     let top_z: f64 = 3200.0
     let has_top = false
+    let has_cy_cut = false
+    let cy_x0: f64 = 0.0; let cy_y0: f64 = 0.0; let cy_x1: f64 = 0.0; let cy_y1: f64 = 0.0
 
     for fi in 0..stories.len() {
         let st = stories[fi].clone()
@@ -1274,14 +1313,25 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                 }
             }
 
+            if is_top_story && doc.roof_courtyard_cut {
+                if detect_courtyard_cutout(d.clone(), sx0, sy0, sx1, sy1) is .Some((ux0, uy0, ux1, uy1)) {
+                    has_cy_cut = true
+                    cy_x0 = ux0; cy_y0 = uy0; cy_x1 = ux1; cy_y1 = uy1
+                    vx0 = ux0; vy0 = uy0; vx1 = ux1; vy1 = uy1
+                    has_stair_void = true
+                }
+            }
+
             if has_stair_void {
-                // 4 watertight rectangular slab strips framing the genuine open 3D stairwell void!
+                // 4 watertight rectangular slab strips framing the genuine open 3D stairwell or courtyard void!
                 push_aabb_mm(mut m_slabs, dx0, dy0, vx0, dy1, deck_z0, deck_z1)
                 push_aabb_mm(mut m_slabs, vx1, dy0, dx1, dy1, deck_z0, deck_z1)
                 push_aabb_mm(mut m_slabs, vx0, dy0, vx1, vy0, deck_z0, deck_z1)
                 push_aabb_mm(mut m_slabs, vx0, vy1, vx1, dy1, deck_z0, deck_z1)
-                // Sleek stairwell guardrail on upper floor edge
-                push_balcony_rail_segment(mut m_frames, mut m_wood, mut m_glass, vx0, vy0, vx0, vy1, deck_z1)
+                if !is_top_story {
+                    // Sleek stairwell guardrail on upper floor edge
+                    push_balcony_rail_segment(mut m_frames, mut m_wood, mut m_glass, vx0, vy0, vx0, vy1, deck_z1)
+                }
             } else {
                 push_aabb_mm(mut m_slabs, dx0, dy0, dx1, dy1, deck_z0, deck_z1)
             }
@@ -1765,13 +1815,38 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
         }
     }
 
-    // 3D Solid Architectural Roof with Warm Wooden Tritisan Soffit, Double Fascia & 3D Ridge Cap (Nok)!
+    // 3D Solid Architectural Roof with Warm Wooden Tritisan Soffit, Double Fascia, 3D Ridge Cap, Pitch/Overhang & Courtyard Cutout (#079)!
     if has_top && top_x1 > top_x0 + 200.0 && top_y1 > top_y0 + 200.0 {
         let rstyle = if doc.roof_style.is_empty() { "pelana" } else { doc.roof_style.clone() }
         if rstyle == "datar" {
-            let ov: f64 = 520.0
-            push_aabb_mm(mut m_wood, top_x0 - ov, top_y0 - ov, top_x1 + ov, top_y1 + ov, top_z - 25.0, top_z + 10.0)
-            push_aabb_mm(mut m_gable, top_x0 - ov, top_y0 - ov, top_x1 + ov, top_y1 + ov, top_z + 10.0, top_z + 185.0)
+            let ov: f64 = if doc.roof_overhang_mm > 0 { doc.roof_overhang_mm.to_f64() } else { 520.0 }
+            let ox0 = top_x0 - ov; let ox1 = top_x1 + ov
+            let oy0 = top_y0 - ov; let oy1 = top_y1 + ov
+            if has_cy_cut {
+                push_aabb_mm(mut m_wood, ox0, oy0, cy_x0, oy1, top_z - 25.0, top_z + 10.0)
+                push_aabb_mm(mut m_wood, cy_x1, oy0, ox1, oy1, top_z - 25.0, top_z + 10.0)
+                push_aabb_mm(mut m_wood, cy_x0, oy0, cy_x1, cy_y0, top_z - 25.0, top_z + 10.0)
+                push_aabb_mm(mut m_wood, cy_x0, cy_y1, cy_x1, oy1, top_z - 25.0, top_z + 10.0)
+
+                push_aabb_mm(mut m_gable, ox0, oy0, cy_x0, oy1, top_z + 10.0, top_z + 185.0)
+                push_aabb_mm(mut m_gable, cy_x1, oy0, ox1, oy1, top_z + 10.0, top_z + 185.0)
+                push_aabb_mm(mut m_gable, cy_x0, oy0, cy_x1, cy_y0, top_z + 10.0, top_z + 185.0)
+                push_aabb_mm(mut m_gable, cy_x0, cy_y1, cy_x1, oy1, top_z + 10.0, top_z + 185.0)
+
+                // Inner courtyard parapet collar & dark architectural metal coping rim
+                let cb: f64 = 120.0
+                push_aabb_mm(mut m_gable, cy_x0 - cb, cy_y0 - cb, cy_x1 + cb, cy_y0, top_z + 185.0, top_z + 520.0)
+                push_aabb_mm(mut m_gable, cy_x0 - cb, cy_y1, cy_x1 + cb, cy_y1 + cb, top_z + 185.0, top_z + 520.0)
+                push_aabb_mm(mut m_gable, cy_x0 - cb, cy_y0, cy_x0, cy_y1, top_z + 185.0, top_z + 520.0)
+                push_aabb_mm(mut m_gable, cy_x1, cy_y0, cy_x1 + cb, cy_y1, top_z + 185.0, top_z + 520.0)
+                push_aabb_mm(mut m_frames, cy_x0 - cb - 15.0, cy_y0 - cb - 15.0, cy_x1 + cb + 15.0, cy_y0 + 15.0, top_z + 520.0, top_z + 565.0)
+                push_aabb_mm(mut m_frames, cy_x0 - cb - 15.0, cy_y1 - 15.0, cy_x1 + cb + 15.0, cy_y1 + cb + 15.0, top_z + 520.0, top_z + 565.0)
+                push_aabb_mm(mut m_frames, cy_x0 - cb - 15.0, cy_y0, cy_x0 + 15.0, cy_y1, top_z + 520.0, top_z + 565.0)
+                push_aabb_mm(mut m_frames, cy_x1 - 15.0, cy_y0, cy_x1 + cb + 15.0, cy_y1, top_z + 520.0, top_z + 565.0)
+            } else {
+                push_aabb_mm(mut m_wood, ox0, oy0, ox1, oy1, top_z - 25.0, top_z + 10.0)
+                push_aabb_mm(mut m_gable, ox0, oy0, ox1, oy1, top_z + 10.0, top_z + 185.0)
+            }
             push_aabb_mm(mut m_gable, top_x0 - 80.0, top_y0 - 80.0, top_x1 + 80.0, top_y0 + 90.0, top_z + 185.0, top_z + 640.0)
             push_aabb_mm(mut m_gable, top_x0 - 80.0, top_y1 - 90.0, top_x1 + 80.0, top_y1 + 80.0, top_z + 185.0, top_z + 640.0)
             push_aabb_mm(mut m_gable, top_x0 - 80.0, top_y0 - 80.0, top_x0 + 90.0, top_y1 + 80.0, top_z + 185.0, top_z + 640.0)
@@ -1782,24 +1857,52 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
             push_aabb_mm(mut m_frames, top_x0 - 105.0, top_y0 - 105.0, top_x0 + 110.0, top_y1 + 105.0, top_z + 640.0, top_z + 685.0)
             push_aabb_mm(mut m_frames, top_x1 - 110.0, top_y0 - 105.0, top_x1 + 105.0, top_y1 + 105.0, top_z + 640.0, top_z + 685.0)
         } else {
-            let ov: f64 = 850.0
+            let ov: f64 = if doc.roof_overhang_mm > 0 { doc.roof_overhang_mm.to_f64() } else { 850.0 }
             let rx0 = top_x0 - ov; let rx1 = top_x1 + ov
             let ry0 = top_y0 - ov; let ry1 = top_y1 + ov
             let span = top_x1 - top_x0
-            let ridge_h = std.num.max<f64>(1350.0, std.num.min<f64>(2450.0, span * 0.27))
+            let ridge_h = if doc.roof_pitch_deg > 0 {
+                let rad = (doc.roof_pitch_deg.to_f64() * std.f64.PI) / 180.0
+                let tan_p = std.f64.sin(rad) / std.num.max<f64>(0.2, std.f64.cos(rad))
+                std.num.max<f64>(650.0, std.num.min<f64>(3800.0, (span * 0.5) * tan_p))
+            } else {
+                std.num.max<f64>(1350.0, std.num.min<f64>(2450.0, span * 0.27))
+            }
             let mid_x = (rx0 + rx1) * 0.5
             let z_eave = top_z
             let z_peak = top_z + ridge_h
 
             if rstyle == "miring" {
-                let z_front = top_z + 1320.0
+                let z_front = if doc.roof_pitch_deg > 0 {
+                    let rad = (doc.roof_pitch_deg.to_f64() * std.f64.PI) / 180.0
+                    let tan_p = std.f64.sin(rad) / std.num.max<f64>(0.2, std.f64.cos(rad))
+                    top_z + std.num.max<f64>(520.0, std.num.min<f64>(3200.0, (ry1 - ry0) * tan_p * 0.5 + 220.0))
+                } else {
+                    top_z + 1320.0
+                }
                 let z_back = top_z + 180.0
                 let tf0 = mm_to_gltf(rx0, ry0, z_front); let tf1 = mm_to_gltf(rx1, ry0, z_front)
                 let tb1 = mm_to_gltf(rx1, ry1, z_back);  let tb0 = mm_to_gltf(rx0, ry1, z_back)
                 let bf0 = mm_to_gltf(rx0, ry0, z_front - 170.0); let bf1 = mm_to_gltf(rx1, ry0, z_front - 170.0)
                 let bb1 = mm_to_gltf(rx1, ry1, z_back - 170.0);  let bb0 = mm_to_gltf(rx0, ry1, z_back - 170.0)
-                push_quad(mut m_roof, tf0, tf1, tb1, tb0)
-                push_quad(mut m_wood, bb0, bb1, bf1, bf0) // Warm teak overhang soffit!
+                if has_cy_cut {
+                    let dy_tot = std.num.max<f64>(100.0, ry1 - ry0)
+                    let z_c0 = z_front + ((cy_y0 - ry0) / dy_tot) * (z_back - z_front)
+                    let z_c1 = z_front + ((cy_y1 - ry0) / dy_tot) * (z_back - z_front)
+                    // 4 watertight sloped roof strips around courtyard void
+                    push_quad(mut m_roof, mm_to_gltf(rx0, ry0, z_front), mm_to_gltf(rx1, ry0, z_front), mm_to_gltf(rx1, cy_y0, z_c0), mm_to_gltf(rx0, cy_y0, z_c0))
+                    push_quad(mut m_roof, mm_to_gltf(rx0, cy_y1, z_c1), mm_to_gltf(rx1, cy_y1, z_c1), mm_to_gltf(rx1, ry1, z_back), mm_to_gltf(rx0, ry1, z_back))
+                    push_quad(mut m_roof, mm_to_gltf(rx0, cy_y0, z_c0), mm_to_gltf(cy_x0, cy_y0, z_c0), mm_to_gltf(cy_x0, cy_y1, z_c1), mm_to_gltf(rx0, cy_y1, z_c1))
+                    push_quad(mut m_roof, mm_to_gltf(cy_x1, cy_y0, z_c0), mm_to_gltf(rx1, cy_y0, z_c0), mm_to_gltf(rx1, cy_y1, z_c1), mm_to_gltf(cy_x1, cy_y1, z_c1))
+                    let z_curb = std.num.max<f64>(z_c0, z_c1) + 90.0
+                    push_aabb_mm(mut m_frames, cy_x0 - 65.0, cy_y0 - 65.0, cy_x1 + 65.0, cy_y0 + 10.0, top_z - 150.0, z_curb)
+                    push_aabb_mm(mut m_frames, cy_x0 - 65.0, cy_y1 - 10.0, cy_x1 + 65.0, cy_y1 + 65.0, top_z - 150.0, z_curb)
+                    push_aabb_mm(mut m_frames, cy_x0 - 65.0, cy_y0, cy_x0 + 10.0, cy_y1, top_z - 150.0, z_curb)
+                    push_aabb_mm(mut m_frames, cy_x1 - 10.0, cy_y0, cy_x1 + 65.0, cy_y1, top_z - 150.0, z_curb)
+                } else {
+                    push_quad(mut m_roof, tf0, tf1, tb1, tb0)
+                    push_quad(mut m_wood, bb0, bb1, bf1, bf0) // Warm teak overhang soffit!
+                }
                 push_quad(mut m_frames, bf0, bf1, tf1, tf0)
                 push_quad(mut m_frames, bb1, bb0, tb0, tb1)
                 push_quad(mut m_frames, bb0, bf0, tf0, tb0)
@@ -1819,7 +1922,14 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
             } else {
                 if rstyle == "limasan" {
                     // Warm horizontal wooden tritisan eave soffit + crisp perimeter fascia under hipped roof!
-                    push_aabb_mm(mut m_wood, rx0 + 25.0, ry0 + 25.0, rx1 - 25.0, ry1 - 25.0, z_eave - 120.0, z_eave + 15.0)
+                    if has_cy_cut {
+                        push_aabb_mm(mut m_wood, rx0 + 25.0, ry0 + 25.0, cy_x0, ry1 - 25.0, z_eave - 120.0, z_eave + 15.0)
+                        push_aabb_mm(mut m_wood, cy_x1, ry0 + 25.0, rx1 - 25.0, ry1 - 25.0, z_eave - 120.0, z_eave + 15.0)
+                        push_aabb_mm(mut m_wood, cy_x0, ry0 + 25.0, cy_x1, cy_y0, z_eave - 120.0, z_eave + 15.0)
+                        push_aabb_mm(mut m_wood, cy_x0, cy_y1, cy_x1, ry1 - 25.0, z_eave - 120.0, z_eave + 15.0)
+                    } else {
+                        push_aabb_mm(mut m_wood, rx0 + 25.0, ry0 + 25.0, rx1 - 25.0, ry1 - 25.0, z_eave - 120.0, z_eave + 15.0)
+                    }
                     push_aabb_mm(mut m_frames, rx0, ry0, rx1, ry0 + 55.0, z_eave - 145.0, z_eave + 55.0)
                     push_aabb_mm(mut m_frames, rx0, ry1 - 55.0, rx1, ry1, z_eave - 145.0, z_eave + 55.0)
                     push_aabb_mm(mut m_frames, rx0, ry0, rx0 + 55.0, ry1, z_eave - 145.0, z_eave + 55.0)
@@ -1828,22 +1938,38 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                     let c1 = mm_to_gltf(rx1, ry0, z_eave + 30.0)
                     let c2 = mm_to_gltf(rx1, ry1, z_eave + 30.0)
                     let c3 = mm_to_gltf(rx0, ry1, z_eave + 30.0)
-                    let ins_x = (rx1 - rx0) * 0.24
-                    let ins_y = (ry1 - ry0) * 0.24
-                    let r0 = mm_to_gltf(rx0 + ins_x, ry0 + ins_y, z_peak)
-                    let r1 = mm_to_gltf(rx1 - ins_x, ry0 + ins_y, z_peak)
-                    let r2 = mm_to_gltf(rx1 - ins_x, ry1 - ins_y, z_peak)
-                    let r3 = mm_to_gltf(rx0 + ins_x, ry1 - ins_y, z_peak)
+                    let (r0x, r0y, r1x, r1y) = if has_cy_cut {
+                        (cy_x0, cy_y0, cy_x1, cy_y1)
+                    } else {
+                        let ins_x = (rx1 - rx0) * 0.24
+                        let ins_y = (ry1 - ry0) * 0.24
+                        (rx0 + ins_x, ry0 + ins_y, rx1 - ins_x, ry1 - ins_y)
+                    }
+                    let r0 = mm_to_gltf(r0x, r0y, z_peak)
+                    let r1 = mm_to_gltf(r1x, r0y, z_peak)
+                    let r2 = mm_to_gltf(r1x, r1y, z_peak)
+                    let r3 = mm_to_gltf(r0x, r1y, z_peak)
                     push_quad(mut m_roof, c0, c1, r1, r0)
                     push_quad(mut m_roof, c1, c2, r2, r1)
                     push_quad(mut m_roof, c2, c3, r3, r2)
                     push_quad(mut m_roof, c3, c0, r0, r3)
-                    push_quad(mut m_roof, r0, r1, r2, r3)
-                    push_aabb_mm(mut m_frames, rx0 + ins_x - 45.0, ry0 + ins_y - 45.0, rx1 - ins_x + 45.0, ry1 - ins_y + 45.0, z_peak - 20.0, z_peak + 70.0)
+                    if has_cy_cut {
+                        // Open-sky courtyard lightwell collar with dark aluminum drip flashing
+                        push_aabb_mm(mut m_gable, cy_x0 - 75.0, cy_y0 - 75.0, cy_x1 + 75.0, cy_y0 + 10.0, top_z - 150.0, z_peak + 40.0)
+                        push_aabb_mm(mut m_gable, cy_x0 - 75.0, cy_y1 - 10.0, cy_x1 + 75.0, cy_y1 + 75.0, top_z - 150.0, z_peak + 40.0)
+                        push_aabb_mm(mut m_gable, cy_x0 - 75.0, cy_y0, cy_x0 + 10.0, cy_y1, top_z - 150.0, z_peak + 40.0)
+                        push_aabb_mm(mut m_gable, cy_x1 - 10.0, cy_y0, cy_x1 + 75.0, cy_y1, top_z - 150.0, z_peak + 40.0)
+                        push_aabb_mm(mut m_frames, cy_x0 - 90.0, cy_y0 - 90.0, cy_x1 + 90.0, cy_y0 + 20.0, z_peak + 40.0, z_peak + 90.0)
+                        push_aabb_mm(mut m_frames, cy_x0 - 90.0, cy_y1 - 20.0, cy_x1 + 90.0, cy_y1 + 90.0, z_peak + 40.0, z_peak + 90.0)
+                        push_aabb_mm(mut m_frames, cy_x0 - 90.0, cy_y0, cy_x0 + 20.0, cy_y1, z_peak + 40.0, z_peak + 90.0)
+                        push_aabb_mm(mut m_frames, cy_x1 - 20.0, cy_y0, cy_x1 + 90.0, cy_y1, z_peak + 40.0, z_peak + 90.0)
+                    } else {
+                        push_quad(mut m_roof, r0, r1, r2, r3)
+                        push_aabb_mm(mut m_frames, r0x - 45.0, r0y - 45.0, r1x + 45.0, r1y + 45.0, z_peak - 20.0, z_peak + 70.0)
+                    }
                 } else {
                     // Pelana (Gable): TRUE 160mm SOLID pitched roof slabs with warm wooden sloped ceiling soffit underneath,
-                    // crisp side fascia, front+rear sloped bargeboards, flush thick gable walls, and 3D ridge cap!
-                    // ZERO triangular overhang cavities!
+                    // crisp side fascia, front+rear sloped bargeboards, flush thick gable walls, 3D ridge cap, & optional courtyard cutout!
                     let rth: f64 = 160.0
                     let z_et = z_eave + 45.0
                     let z_eb = z_et - rth
@@ -1860,12 +1986,45 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                     let rb0 = mm_to_gltf(mid_x, ry0, z_pb); let rb1 = mm_to_gltf(rx1, ry0, z_eb)
                     let rb2 = mm_to_gltf(rx1, ry1, z_eb); let rb3 = mm_to_gltf(mid_x, ry1, z_pb)
 
-                    // Top pitched tile roof surfaces
-                    push_quad(mut m_roof, lt0, lt1, lt2, lt3)
-                    push_quad(mut m_roof, rt0, rt1, rt2, rt3)
-                    // Solid warm teak wooden sloped underside soffits (visible when looking up under overhang!)
-                    push_quad(mut m_wood, lb3, lb2, lb1, lb0)
-                    push_quad(mut m_wood, rb3, rb2, rb1, rb0)
+                    if has_cy_cut {
+                        // Split pitched Pelana roof cleanly into front & rear wings + side eaves around open courtyard!
+                        let half_sp = std.num.max<f64>(100.0, mid_x - rx0)
+                        let z_lx = z_et + ((cy_x0 - rx0) / half_sp) * (z_pt - z_et)
+                        let z_rx = z_et + ((rx1 - cy_x1) / half_sp) * (z_pt - z_et)
+                        // Front full pitched bay [ry0..cy_y0]
+                        push_quad(mut m_roof, mm_to_gltf(rx0, ry0, z_et), mm_to_gltf(mid_x, ry0, z_pt), mm_to_gltf(mid_x, cy_y0, z_pt), mm_to_gltf(rx0, cy_y0, z_et))
+                        push_quad(mut m_roof, mm_to_gltf(mid_x, ry0, z_pt), mm_to_gltf(rx1, ry0, z_et), mm_to_gltf(rx1, cy_y0, z_et), mm_to_gltf(mid_x, cy_y0, z_pt))
+                        // Rear full pitched bay [cy_y1..ry1]
+                        push_quad(mut m_roof, mm_to_gltf(rx0, cy_y1, z_et), mm_to_gltf(mid_x, cy_y1, z_pt), mm_to_gltf(mid_x, ry1, z_pt), mm_to_gltf(rx0, ry1, z_et))
+                        push_quad(mut m_roof, mm_to_gltf(mid_x, cy_y1, z_pt), mm_to_gltf(rx1, cy_y1, z_et), mm_to_gltf(rx1, ry1, z_et), mm_to_gltf(mid_x, ry1, z_pt))
+                        // Left & right side eave bridges along [cy_y0..cy_y1]
+                        if cy_x0 > rx0 + 100.0 {
+                            push_quad(mut m_roof, mm_to_gltf(rx0, cy_y0, z_et), mm_to_gltf(cy_x0, cy_y0, z_lx), mm_to_gltf(cy_x0, cy_y1, z_lx), mm_to_gltf(rx0, cy_y1, z_et))
+                        }
+                        if rx1 > cy_x1 + 100.0 {
+                            push_quad(mut m_roof, mm_to_gltf(cy_x1, cy_y0, z_rx), mm_to_gltf(rx1, cy_y0, z_et), mm_to_gltf(rx1, cy_y1, z_et), mm_to_gltf(cy_x1, cy_y1, z_rx))
+                        }
+                        // Raised lightwell parapet curb framing the courtyard opening cleanly
+                        let z_top_curb = z_pt + 20.0
+                        push_aabb_mm(mut m_gable, cy_x0 - 70.0, cy_y0 - 70.0, cy_x1 + 70.0, cy_y0 + 10.0, top_z - 150.0, z_top_curb)
+                        push_aabb_mm(mut m_gable, cy_x0 - 70.0, cy_y1 - 10.0, cy_x1 + 70.0, cy_y1 + 70.0, top_z - 150.0, z_top_curb)
+                        push_aabb_mm(mut m_gable, cy_x0 - 70.0, cy_y0, cy_x0 + 10.0, cy_y1, top_z - 150.0, z_lx + 60.0)
+                        push_aabb_mm(mut m_gable, cy_x1 - 10.0, cy_y0, cy_x1 + 70.0, cy_y1, top_z - 150.0, z_rx + 60.0)
+                        push_aabb_mm(mut m_frames, cy_x0 - 85.0, cy_y0 - 85.0, cy_x1 + 85.0, cy_y0 + 20.0, z_top_curb, z_top_curb + 45.0)
+                        push_aabb_mm(mut m_frames, cy_x0 - 85.0, cy_y1 - 20.0, cy_x1 + 85.0, cy_y1 + 85.0, z_top_curb, z_top_curb + 45.0)
+                        // Front & rear ridge cap segments
+                        push_aabb_mm(mut m_frames, mid_x - 72.0, ry0 - 10.0, mid_x + 72.0, cy_y0 + 10.0, z_pt - 35.0, z_pt + 42.0)
+                        push_aabb_mm(mut m_frames, mid_x - 72.0, cy_y1 - 10.0, mid_x + 72.0, ry1 + 10.0, z_pt - 35.0, z_pt + 42.0)
+                    } else {
+                        // Top pitched tile roof surfaces
+                        push_quad(mut m_roof, lt0, lt1, lt2, lt3)
+                        push_quad(mut m_roof, rt0, rt1, rt2, rt3)
+                        // Solid warm teak wooden sloped underside soffits (visible when looking up under overhang!)
+                        push_quad(mut m_wood, lb3, lb2, lb1, lb0)
+                        push_quad(mut m_wood, rb3, rb2, rb1, rb0)
+                        // 3D Roof Ridge Cap ("Nok / Wuwungan") flush with gable bargeboard ends
+                        push_aabb_mm(mut m_frames, mid_x - 72.0, ry0 - 10.0, mid_x + 72.0, ry1 + 10.0, z_pt - 35.0, z_pt + 42.0)
+                    }
                     // Solid dark-metal sloped front & rear gable bargeboard fascia edges
                     push_quad(mut m_frames, lb0, lb1, lt1, lt0)
                     push_quad(mut m_frames, rb0, rb1, rt1, rt0)
@@ -1874,8 +2033,6 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                     // Solid side eave listplank edges (left & right eaves)
                     push_quad(mut m_frames, lb3, lb0, lt0, lt3)
                     push_quad(mut m_frames, rb1, rb2, rt2, rt1)
-                    // 3D Roof Ridge Cap ("Nok / Wuwungan") flush with gable bargeboard ends
-                    push_aabb_mm(mut m_frames, mid_x - 72.0, ry0 - 10.0, mid_x + 72.0, ry1 + 10.0, z_pt - 35.0, z_pt + 42.0)
 
                     // Watertight solid front & rear gable infill walls ("Gunungan") seated tightly up to roof underside!
                     let gw_z = z_eave - 20.0

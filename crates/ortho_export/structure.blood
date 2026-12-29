@@ -279,8 +279,24 @@ pub fn build_roof_plan(doc: ortho_core.PlanDoc) -> RoofPlan {
         "pelana"
     }
 
-    let overhang_mm: i64 = if style == "datar" { 150 } else if style == "miring" { 850 } else { 800 }
-    let pitch_deg: i64 = if style == "datar" { 2 } else if style == "miring" { 12 } else { 30 }
+    let overhang_mm: i64 = if doc.roof_overhang_mm > 0 {
+        doc.roof_overhang_mm
+    } else if style == "datar" {
+        150
+    } else if style == "miring" {
+        850
+    } else {
+        800
+    }
+    let pitch_deg: i64 = if style == "datar" {
+        2
+    } else if doc.roof_pitch_deg > 0 {
+        doc.roof_pitch_deg
+    } else if style == "miring" {
+        12
+    } else {
+        30
+    }
 
     let ex0 = min_x - overhang_mm
     let ey0 = min_y - overhang_mm
@@ -364,12 +380,64 @@ pub fn build_roof_plan(doc: ortho_core.PlanDoc) -> RoofPlan {
         }
     }
 
-    // Sloped roof area (cos 30 deg ~= 0.866 -> 1/cos(30) ~= 1.155; flat roof = 1.00)
-    let flat_mm2 = span_x * span_y
-    let slope_pct: i64 = if style == "datar" { 100 } else { 116 }
+    // Optional inner courtyard / L-shape open-sky roof cutout (#079)
+    let cy_area_mm2: i64 = 0
+    let cy_perim_mm: i64 = 0
+    if doc.roof_courtyard_cut && (max_x - min_x) > 2200 && (max_y - min_y) > 2200 {
+        let rooms_top = ortho_geom.detect_rooms(top_doc)
+        let has_cy = false
+        let cx0: i64 = 0; let cy0: i64 = 0; let cx1: i64 = 0; let cy1: i64 = 0
+        for rm in rooms_top {
+            if rm.is_exterior || rm.polygon.len() < 3 { continue }
+            if rm.floor_sku == "floor_rumput" || rm.floor_sku == "floor_void" || rm.name.contains("Taman") || rm.name.contains("Courtyard") {
+                let r0x = rm.polygon[0].x; let r1x = r0x
+                let r0y = rm.polygon[0].y; let r1y = r0y
+                for pt in rm.polygon {
+                    if pt.x < r0x { r0x = pt.x }
+                    if pt.x > r1x { r1x = pt.x }
+                    if pt.y < r0y { r0y = pt.y }
+                    if pt.y > r1y { r1y = pt.y }
+                }
+                cx0 = std.num.max<i64>(min_x + 300, r0x)
+                cx1 = std.num.min<i64>(max_x - 300, r1x)
+                cy0 = std.num.max<i64>(min_y + 300, r0y)
+                cy1 = std.num.min<i64>(max_y - 300, r1y)
+                if cx1 > cx0 + 700 && cy1 > cy0 + 700 { has_cy = true; break }
+            }
+        }
+        if !has_cy {
+            let cw = std.num.max<i64>(1100, ((max_x - min_x) * 28) / 100)
+            let cd = std.num.max<i64>(1100, ((max_y - min_y) * 26) / 100)
+            let mx = (min_x + max_x) / 2
+            let my = (min_y + max_y) / 2
+            cx0 = mx - cw / 2; cx1 = mx + cw / 2
+            cy0 = my - cd / 2; cy1 = my + cd / 2
+            has_cy = true
+        }
+        if has_cy && cx1 > cx0 + 600 && cy1 > cy0 + 600 {
+            lines.push(RoofLine { a: ortho_core.PtMm.new(cx0, cy0), b: ortho_core.PtMm.new(cx1, cy0), kind: "eave" })
+            lines.push(RoofLine { a: ortho_core.PtMm.new(cx1, cy0), b: ortho_core.PtMm.new(cx1, cy1), kind: "eave" })
+            lines.push(RoofLine { a: ortho_core.PtMm.new(cx1, cy1), b: ortho_core.PtMm.new(cx0, cy1), kind: "eave" })
+            lines.push(RoofLine { a: ortho_core.PtMm.new(cx0, cy1), b: ortho_core.PtMm.new(cx0, cy0), kind: "eave" })
+            cy_area_mm2 = (cx1 - cx0) * (cy1 - cy0)
+            cy_perim_mm = 2 * ((cx1 - cx0) + (cy1 - cy0))
+        }
+    }
+
+    // Sloped roof area (cos(pitch): 1/cos(pitch); flat roof = 1.00)
+    let flat_mm2 = std.num.max<i64>(1_000_000, span_x * span_y - cy_area_mm2)
+    let slope_pct: i64 = if style == "datar" {
+        100
+    } else if doc.roof_pitch_deg > 0 {
+        let rad = (pitch_deg.to_f64() * std.f64.PI) / 180.0
+        let c = std.num.max<f64>(0.65, std.f64.cos(rad))
+        std.f64.round(100.0 / c).to_i64()
+    } else {
+        116
+    }
     let sloped_mm2 = (flat_mm2 * slope_pct) / 100
     let roof_area_m2_x100 = sloped_mm2 / 10_000
-    let listplank_m_x100 = (2 * (span_x + span_y)) / 10
+    let listplank_m_x100 = (2 * (span_x + span_y) + cy_perim_mm) / 10
 
     // Standard Indonesian Baja Ringan AHSP rules of thumb:
     // - Kanal C75 (6m/batang): ~0.68 batang per m2 sloped roof (+5% overlap)

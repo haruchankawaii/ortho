@@ -143,26 +143,41 @@ priv fn append_roof_geometry(
     x1: i64,
     top_z: i64,
     roof_style: str,
+    pitch_deg: i64,
+    overhang_mm: i64,
 ) -> i64 {
     let span = x1 - x0
     if span <= 200 { return top_z }
     if roof_style == "datar" {
-        let ov: i64 = 450
+        let ov: i64 = if overhang_mm > 0 { overhang_mm } else { 450 }
         let h_parapet: i64 = 550
         rects.push(ElevRect { x: x0 - ov, z: top_z, w: span + 2 * ov, h: 180, kind: .Slab, label: "Lisplang Dak" })
         rects.push(ElevRect { x: x0, z: top_z + 180, w: span, h: h_parapet - 180, kind: .Roof, label: "Parapet Atap" })
         return top_z + h_parapet
     }
     if roof_style == "miring" {
-        let ov: i64 = 750
-        let high_h: i64 = 1250
+        let ov: i64 = if overhang_mm > 0 { overhang_mm } else { 750 }
+        let high_h: i64 = if pitch_deg > 0 {
+            let rad = (pitch_deg.to_f64() * std.f64.PI) / 180.0
+            let tan_p = std.f64.sin(rad) / std.num.max<f64>(0.2, std.f64.cos(rad))
+            let rh = std.f64.round(span.to_f64() * tan_p * 0.45 + 320.0).to_i64()
+            if rh < 650 { 650 } else if rh > 2800 { 2800 } else { rh }
+        } else {
+            1250
+        }
         rects.push(ElevRect { x: x0, z: top_z, w: span, h: high_h - 220, kind: .WallFacade, label: "Clerestory" })
         rects.push(ElevRect { x: x0 - ov, z: top_z + high_h - 220, w: span + 2 * ov, h: 220, kind: .Roof, label: "Atap Miring (Mono-Pitch)" })
         return top_z + high_h
     }
-    let ov: i64 = 650
-    let raw_ridge = span * 28 / 100
-    let ridge_h = if raw_ridge < 1200 { 1200 } else if raw_ridge > 2600 { 2600 } else { raw_ridge }
+    let ov: i64 = if overhang_mm > 0 { overhang_mm } else { 650 }
+    let raw_ridge = if pitch_deg > 0 {
+        let rad = (pitch_deg.to_f64() * std.f64.PI) / 180.0
+        let tan_p = std.f64.sin(rad) / std.num.max<f64>(0.2, std.f64.cos(rad))
+        std.f64.round((span.to_f64() * 0.5) * tan_p).to_i64()
+    } else {
+        span * 28 / 100
+    }
+    let ridge_h = if raw_ridge < 650 { 650 } else if raw_ridge > 3600 { 3600 } else { raw_ridge }
     let mid_x = (x0 + x1) / 2
     if roof_style == "limasan" {
         let inset = span / 4
@@ -200,20 +215,29 @@ priv fn append_roof_geometry_side(
     top_z: i64,
     roof_style: str,
     ridge_h_ref: i64,
+    pitch_deg: i64,
+    overhang_mm: i64,
 ) -> i64 {
     let span = y1 - y0
     if span <= 200 { return top_z }
     if roof_style == "datar" {
-        let ov: i64 = 450
+        let ov: i64 = if overhang_mm > 0 { overhang_mm } else { 450 }
         let h_parapet: i64 = 550
         rects.push(ElevRect { x: y0 - ov, z: top_z, w: span + 2 * ov, h: 180, kind: .Slab, label: "Lisplang Dak" })
         rects.push(ElevRect { x: y0, z: top_z + 180, w: span, h: h_parapet - 180, kind: .Roof, label: "Parapet Atap" })
         return top_z + h_parapet
     }
     if roof_style == "miring" {
-        let ov: i64 = 750
+        let ov: i64 = if overhang_mm > 0 { overhang_mm } else { 750 }
         let low_h: i64 = 220
-        let high_h: i64 = 1250
+        let high_h: i64 = if pitch_deg > 0 {
+            let rad = (pitch_deg.to_f64() * std.f64.PI) / 180.0
+            let tan_p = std.f64.sin(rad) / std.num.max<f64>(0.2, std.f64.cos(rad))
+            let rh = std.f64.round(span.to_f64() * tan_p * 0.45 + 320.0).to_i64()
+            if rh < 650 { 650 } else if rh > 2800 { 2800 } else { rh }
+        } else {
+            1250
+        }
         polys.push(ElevPoly {
             pts: [
                 ortho_core.PtMm.new(y0 - ov, top_z + high_h - 180),
@@ -236,8 +260,8 @@ priv fn append_roof_geometry_side(
         })
         return top_z + high_h
     }
-    let ov: i64 = 650
-    let ridge_h = if ridge_h_ref < 1200 { 1200 } else if ridge_h_ref > 2600 { 2600 } else { ridge_h_ref }
+    let ov: i64 = if overhang_mm > 0 { overhang_mm } else { 650 }
+    let ridge_h = if ridge_h_ref < 650 { 650 } else if ridge_h_ref > 3600 { 3600 } else { ridge_h_ref }
     if roof_style == "limasan" {
         let inset = span / 4
         polys.push(ElevPoly {
@@ -449,7 +473,7 @@ pub fn build_elevations(doc: ortho_core.PlanDoc) -> ElevationPack {
     }
 
     f_levels.push(ElevLevel { z_mm: top_z, label: "${format_elev_m(top_z)} Ring Balok" })
-    let f_peak = append_roof_geometry(mut f_rects, mut f_polys, top_x0, top_x1, top_z, roof_style)
+    let f_peak = append_roof_geometry(mut f_rects, mut f_polys, top_x0, top_x1, top_z, roof_style, doc.roof_pitch_deg, doc.roof_overhang_mm)
     if f_peak > top_z {
         f_levels.push(ElevLevel { z_mm: f_peak, label: "${format_elev_m(f_peak)} Puncak Atap" })
     }
@@ -555,7 +579,7 @@ pub fn build_elevations(doc: ortho_core.PlanDoc) -> ElevationPack {
     }
 
     s_levels.push(ElevLevel { z_mm: top_z, label: "${format_elev_m(top_z)} Plafon / Ring Balok" })
-    let s_peak = append_roof_geometry(mut s_rects, mut s_polys, top_x0, top_x1, top_z, roof_style)
+    let s_peak = append_roof_geometry(mut s_rects, mut s_polys, top_x0, top_x1, top_z, roof_style, doc.roof_pitch_deg, doc.roof_overhang_mm)
     if s_peak > top_z {
         s_levels.push(ElevLevel { z_mm: s_peak, label: "${format_elev_m(s_peak)} Bubungan Atap" })
     }
@@ -622,7 +646,7 @@ pub fn build_elevations(doc: ortho_core.PlanDoc) -> ElevationPack {
         b_top_z = z0 + wh
     }
     b_levels.push(ElevLevel { z_mm: b_top_z, label: "${format_elev_m(b_top_z)} Ring Balok" })
-    let b_peak = append_roof_geometry(mut b_rects, mut b_polys, b_top_x0, b_top_x1, b_top_z, roof_style)
+    let b_peak = append_roof_geometry(mut b_rects, mut b_polys, b_top_x0, b_top_x1, b_top_z, roof_style, doc.roof_pitch_deg, doc.roof_overhang_mm)
     if b_peak > b_top_z {
         b_levels.push(ElevLevel { z_mm: b_peak, label: "${format_elev_m(b_peak)} Puncak Atap" })
     }
@@ -689,7 +713,7 @@ pub fn build_elevations(doc: ortho_core.PlanDoc) -> ElevationPack {
         l_top_z = z0 + wh
     }
     l_levels.push(ElevLevel { z_mm: l_top_z, label: "${format_elev_m(l_top_z)} Ring Balok" })
-    let l_peak = append_roof_geometry_side(mut l_rects, mut l_polys, l_top_y0, l_top_y1, l_top_z, roof_style, front_ridge_h)
+    let l_peak = append_roof_geometry_side(mut l_rects, mut l_polys, l_top_y0, l_top_y1, l_top_z, roof_style, front_ridge_h, doc.roof_pitch_deg, doc.roof_overhang_mm)
     if l_peak > l_top_z {
         l_levels.push(ElevLevel { z_mm: l_peak, label: "${format_elev_m(l_peak)} Puncak Atap" })
     }
@@ -751,7 +775,7 @@ pub fn build_elevations(doc: ortho_core.PlanDoc) -> ElevationPack {
         r_top_z = z0 + wh
     }
     r_levels.push(ElevLevel { z_mm: r_top_z, label: "${format_elev_m(r_top_z)} Ring Balok" })
-    let r_peak = append_roof_geometry_side(mut r_rects, mut r_polys, r_top_y0, r_top_y1, r_top_z, roof_style, front_ridge_h)
+    let r_peak = append_roof_geometry_side(mut r_rects, mut r_polys, r_top_y0, r_top_y1, r_top_z, roof_style, front_ridge_h, doc.roof_pitch_deg, doc.roof_overhang_mm)
     if r_peak > r_top_z {
         r_levels.push(ElevLevel { z_mm: r_peak, label: "${format_elev_m(r_peak)} Puncak Atap" })
     }
@@ -849,7 +873,7 @@ pub fn build_elevations(doc: ortho_core.PlanDoc) -> ElevationPack {
         sb_top_z = z0 + wh
     }
     sb_levels.push(ElevLevel { z_mm: sb_top_z, label: "${format_elev_m(sb_top_z)} Plafon / Ring Balok" })
-    let sb_peak = append_roof_geometry_side(mut sb_rects, mut sb_polys, sb_top_y0, sb_top_y1, sb_top_z, roof_style, front_ridge_h)
+    let sb_peak = append_roof_geometry_side(mut sb_rects, mut sb_polys, sb_top_y0, sb_top_y1, sb_top_z, roof_style, front_ridge_h, doc.roof_pitch_deg, doc.roof_overhang_mm)
     if sb_peak > sb_top_z {
         sb_levels.push(ElevLevel { z_mm: sb_peak, label: "${format_elev_m(sb_peak)} Bubungan Atap" })
     }

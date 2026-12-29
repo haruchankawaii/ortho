@@ -991,6 +991,20 @@
                 <option value="slate">Slate Minimalis</option>
               </select>
             </label>
+            <div class="prop-row-2">
+              <label>
+                <span class="mono">KEMIRINGAN ATAP (°)</span>
+                <input id="prop-roof-pitch" type="number" min="12" max="40" step="2" value="30" />
+              </label>
+              <label>
+                <span class="mono">OVERSTEK (CM)</span>
+                <input id="prop-roof-overhang" type="number" min="30" max="150" step="5" value="85" />
+              </label>
+            </div>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:2px 0 4px">
+              <input id="prop-roof-courtyard" type="checkbox" />
+              <span class="mono">LUBANG COURTYARD / TAMAN DALAM (ATAP L/U)</span>
+            </label>
             <button id="btn-apply-props" type="button" class="btn-ink full">Terapkan Info Proyek</button>
           </div>
 

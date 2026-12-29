@@ -887,6 +887,18 @@ pub fn apply_command(
             doc.rev += 1
             "Warna atap diubah ke '${rf}'"
         }
+        .SetRoofConfig { pitch_deg, overhang_mm, courtyard_cut } => {
+            let p = if pitch_deg <= 0 { 0 } else if pitch_deg < 12 { 12 } else if pitch_deg > 40 { 40 } else { pitch_deg }
+            let ov = if overhang_mm <= 0 { 0 } else if overhang_mm < 300 { 300 } else if overhang_mm > 1500 { 1500 } else { overhang_mm }
+            doc.roof_pitch_deg = p
+            doc.roof_overhang_mm = ov
+            doc.roof_courtyard_cut = courtyard_cut
+            doc.rev += 1
+            let p_txt = if p > 0 { "${p} deg" } else { "auto" }
+            let ov_txt = if ov > 0 { "${ov / 10} cm" } else { "auto" }
+            let cy_txt = if courtyard_cut { " + Courtyard terbuka" } else { "" }
+            "Konfigurasi atap diperbarui (kemiringan ${p_txt}, overstek ${ov_txt}${cy_txt})"
+        }
         .SetWallFinish { wall_id, finish } => {
             let .Some(wi) = doc.find_wall_idx(wall_id) else {
                 fail .NotFound { what: "wall", id: wall_id }

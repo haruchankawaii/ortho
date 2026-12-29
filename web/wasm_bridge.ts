@@ -138,6 +138,9 @@ export interface PlanDoc {
   north_deg: number
   roof_style: string
   roof_finish?: string
+  roof_pitch_deg?: number
+  roof_overhang_mm?: number
+  roof_courtyard_cut?: boolean
   gable_style?: string
   gable_color_hex?: string
   frame_color?: string

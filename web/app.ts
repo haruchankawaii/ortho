@@ -2604,6 +2604,16 @@ function render3DMatBar() {
           `<button type="button" class="v3d-rsty-btn ${rSty === k ? "active" : ""}" data-rsty="${k}">${lbl}</button>`
         ).join("")}
       </div>
+      <div class="mono" style="font-size:9.5px;color:var(--muted);margin-top:4px">KEMIRINGAN, OVERSTEK &amp; COURTYARD ATAP (3D + RAB)</div>
+      <div class="v3d-mat-row mono">
+        ${[15, 22, 30, 38].map(deg =>
+          `<button type="button" class="v3d-rpitch-btn ${(doc.roof_pitch_deg || 30) === deg ? "active" : ""}" data-rpitch="${deg}">${deg}°</button>`
+        ).join("")}
+        ${[500, 850, 1200].map(ov =>
+          `<button type="button" class="v3d-rov-btn ${(doc.roof_overhang_mm || 850) === ov ? "active" : ""}" data-rov="${ov}">Ov ${ov / 10}cm</button>`
+        ).join("")}
+        <button type="button" class="v3d-rcy-btn ${doc.roof_courtyard_cut ? "active" : ""}" id="v3d-rcy-toggle">${doc.roof_courtyard_cut ? "Courtyard: ON" : "Courtyard: OFF"}</button>
+      </div>
     `
     bar.querySelectorAll<HTMLButtonElement>(".v3d-gbl-btn").forEach(btn => {
       btn.onclick = () => {
@@ -2636,6 +2646,25 @@ function render3DMatBar() {
     bar.querySelectorAll<HTMLButtonElement>(".v3d-rsty-btn").forEach(btn => {
       btn.onclick = () => { runCmd({ SetRoofStyle: { style: btn.dataset.rsty! } }); render3DMatBar() }
     })
+    bar.querySelectorAll<HTMLButtonElement>(".v3d-rpitch-btn").forEach(btn => {
+      btn.onclick = () => {
+        runCmd({ SetRoofConfig: { pitch_deg: Number(btn.dataset.rpitch), overhang_mm: doc.roof_overhang_mm || 0, courtyard_cut: Boolean(doc.roof_courtyard_cut) } })
+        render3DMatBar()
+      }
+    })
+    bar.querySelectorAll<HTMLButtonElement>(".v3d-rov-btn").forEach(btn => {
+      btn.onclick = () => {
+        runCmd({ SetRoofConfig: { pitch_deg: doc.roof_pitch_deg || 0, overhang_mm: Number(btn.dataset.rov), courtyard_cut: Boolean(doc.roof_courtyard_cut) } })
+        render3DMatBar()
+      }
+    })
+    const cyBtn = document.getElementById("v3d-rcy-toggle")
+    if (cyBtn) {
+      cyBtn.onclick = () => {
+        runCmd({ SetRoofConfig: { pitch_deg: doc.roof_pitch_deg || 0, overhang_mm: doc.roof_overhang_mm || 0, courtyard_cut: !doc.roof_courtyard_cut } })
+        render3DMatBar()
+      }
+    }
   }
   $("v3d-mat-close").onclick = () => { picked3DTarget = null; render3DMatBar() }
 }
@@ -2685,6 +2714,9 @@ function computeShellFingerprint(d: PlanDoc): string {
     lp: d.lot_polygon || [],
     rs: d.roof_style || "pelana",
     rf: d.roof_finish || "terracotta",
+    rp: d.roof_pitch_deg || 0,
+    ro: d.roof_overhang_mm || 0,
+    rcy: Boolean(d.roof_courtyard_cut),
     road: d.road_side || "front",
     slope: d.slope_front_back_mm || 0,
     fl: d.floors && d.floors.length > 1
@@ -4287,6 +4319,12 @@ function updatePanels() {
   const slEl = document.getElementById("prop-lot-slope") as HTMLInputElement | null
   if (slEl) slEl.value = String(Math.round((doc.slope_front_back_mm || 0) / 10))
   $<HTMLSelectElement>("prop-roof-finish").value = doc.roof_finish || "terracotta"
+  const rpInp = document.getElementById("prop-roof-pitch") as HTMLInputElement | null
+  if (rpInp) rpInp.value = String(doc.roof_pitch_deg && doc.roof_pitch_deg > 0 ? doc.roof_pitch_deg : (doc.roof_style === "miring" ? 12 : 30))
+  const roInp = document.getElementById("prop-roof-overhang") as HTMLInputElement | null
+  if (roInp) roInp.value = String(Math.round((doc.roof_overhang_mm && doc.roof_overhang_mm > 0 ? doc.roof_overhang_mm : 850) / 10))
+  const rcyCb = document.getElementById("prop-roof-courtyard") as HTMLInputElement | null
+  if (rcyCb) rcyCb.checked = Boolean(doc.roof_courtyard_cut)
   $<HTMLSelectElement>("zone-select").value = doc.zone
   $<HTMLSelectElement>("scale-select").value = String(doc.scale_denom)
 
@@ -9258,6 +9296,18 @@ function bindEvents() {
   $<HTMLSelectElement>("prop-roof-finish").onchange = e => {
     runCmd({ SetRoofFinish: { finish: (e.target as HTMLSelectElement).value } })
   }
+  const applyPropRoofConfig = () => {
+    const pitch_deg = Math.max(12, Math.min(40, Math.round(Number($<HTMLInputElement>("prop-roof-pitch")?.value) || 30)))
+    const overhang_mm = Math.max(300, Math.min(1500, Math.round((Number($<HTMLInputElement>("prop-roof-overhang")?.value) || 85) * 10)))
+    const courtyard_cut = Boolean($<HTMLInputElement>("prop-roof-courtyard")?.checked)
+    runCmd({ SetRoofConfig: { pitch_deg, overhang_mm, courtyard_cut } })
+  }
+  const prp = document.getElementById("prop-roof-pitch")
+  const pro = document.getElementById("prop-roof-overhang")
+  const prc = document.getElementById("prop-roof-courtyard")
+  if (prp) prp.onchange = applyPropRoofConfig
+  if (pro) pro.onchange = applyPropRoofConfig
+  if (prc) prc.onchange = applyPropRoofConfig
 
   const opArchCb = document.getElementById("op-edit-arch-top") as HTMLInputElement | null
   if (opArchCb) {
