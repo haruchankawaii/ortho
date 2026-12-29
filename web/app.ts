@@ -1961,6 +1961,7 @@ function stampCustomBlock(block: CustomBlock, origin: PtMm) {
       setFeedback(`AREA MERAH: Modul '${block.name}' dibatalkan karena '${f.label}' bertabrakan dengan ${chk.collidedLabel}.`, true)
       return
     }
+    const prevMax = cur.fixtures.reduce((m, x) => Math.max(m, x.id), 0)
     const res = engine.apply(cur, {
       PlaceFixture: {
         pos: fPos,
@@ -1971,7 +1972,17 @@ function stampCustomBlock(block: CustomBlock, origin: PtMm) {
         kind: f.kind,
       },
     })
-    if (res.ok) { cur = normalizeDoc(res.doc); okAny = true }
+    if (res.ok) {
+      cur = normalizeDoc(res.doc)
+      if ((f as any).asset_id) {
+        const added = cur.fixtures.find(x => x.id > prevMax)
+        if (added) {
+          const ar = engine.apply(cur, { SetFixtureAsset: { fixture_id: added.id, asset_id: (f as any).asset_id } })
+          if (ar.ok) cur = normalizeDoc(ar.doc)
+        }
+      }
+      okAny = true
+    }
   }
   for (const c of block.columns) {
     const res = engine.apply(cur, {

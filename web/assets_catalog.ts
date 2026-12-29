@@ -109,7 +109,7 @@ export function computeInteriorBoq(
 
   const grouped = new Map<string, { assetId: string; name: string; category: string; count: number; defaultPriceIdr: number }>()
   for (const f of allFixtures) {
-    if (!f.asset_id && (f.kind === "StairsStraight" || f.kind === "StairsL" || f.kind === "StairsU" || f.kind === "CanopyCarport" || f.kind === "BalconyRailing" || f.kind === "RosterWall" || f.kind === "SlidingGate" || f.kind === "SwimmingPool")) {
+    if (!f.asset_id && PARAMETRIC_ARCH_KINDS.has(f.kind)) {
       continue
     }
     const cat = resolveCatalogForFixture(f, catalog)
@@ -628,18 +628,56 @@ export function buildAssetInstances3D(
   const out: AssetInstance3D[] = []
 
   const processFloor = (fixtures: Fixture[], floorElevMm: number, floorHeightMm: number, rooms: RoomFace[]) => {
+    // Compute structural room bounds on ground floor so outdoor 1:1 assets rest flush on carport/lawn/sidewalk/road
+    let minRoomY = Infinity
+    let maxRoomY = -Infinity
+    let minRoomX = Infinity
+    let maxRoomX = -Infinity
+    for (const rm of rooms) {
+      for (const pt of rm.polygon) {
+        if (pt.y < minRoomY) minRoomY = pt.y
+        if (pt.y > maxRoomY) maxRoomY = pt.y
+        if (pt.x < minRoomX) minRoomX = pt.x
+        if (pt.x > maxRoomX) maxRoomX = pt.x
+      }
+    }
+    const hasRooms = rooms.length > 0 && Number.isFinite(minRoomY)
+    const cxB = hasRooms ? (minRoomX + maxRoomX) * 0.5 : (doc.lot_width_mm || 6000) * 0.5
+    const carportOnLeft = fixtures.some(fx => (fx.kind === "CarportCar" || fx.kind === "CanopyCarport") && fx.pos.x < cxB)
+    const splitX = hasRooms ? (carportOnLeft ? minRoomX + (maxRoomX - minRoomX) * 0.54 : minRoomX + (maxRoomX - minRoomX) * 0.48) : cxB
+
     for (const f of fixtures) {
       const item = resolveCatalogForFixture(f, catalog)
       if (!item) continue
-      // Respect room split-level elevation_mm (#044)
+      // Respect room split-level elevation_mm (#044) & ground outdoor assets flush to exterior datum
       let roomSplitMm = 0
+      let insideRoom = false
       for (const rm of rooms) {
-        if ((rm.elevation_mm || 0) !== 0 && rm.polygon.length >= 3 && pointInPoly(f.pos, rm.polygon)) {
-          roomSplitMm = rm.elevation_mm || 0
+        if (rm.polygon.length >= 3 && pointInPoly(f.pos, rm.polygon)) {
+          insideRoom = true
+          if ((rm.elevation_mm || 0) !== 0) roomSplitMm = rm.elevation_mm || 0
           break
         }
       }
       let zMm = floorElevMm + roomSplitMm + item.mount_z_mm
+      if (floorElevMm === 0 && !insideRoom && item.mount === "floor") {
+        if (f.pos.y < -1850) {
+          zMm = -215 // Asphalt road surface
+        } else if (f.pos.y < -600) {
+          zMm = -165 // Concrete sidewalk surface
+        } else if (hasRooms && f.pos.y < minRoomY - 82) {
+          const onCarportSide = carportOnLeft ? (f.pos.x <= splitX) : (f.pos.x >= splitX)
+          if (onCarportSide) {
+            zMm = -135 // Front carport driveway paving
+          } else if (f.pos.y >= minRoomY - 950) {
+            zMm = -30 // Front concrete veranda terrace
+          } else {
+            zMm = -185 // Front garden lawn
+          }
+        } else if (hasRooms) {
+          zMm = -185 // Side or rear lot lawn
+        }
+      }
       if (item.mount === "ceiling") {
         zMm = floorElevMm + Math.max(2400, floorHeightMm) - 155 - item.height_mm
       }
@@ -673,6 +711,18 @@ export function buildAssetInstances3D(
   return out
 }
 
+/** Parametric architectural fixture kinds rendered dynamically by the Blood 3D shell when `asset_id` is empty. */
+export const PARAMETRIC_ARCH_KINDS = new Set([
+  "StairsStraight",
+  "StairsL",
+  "StairsU",
+  "CanopyCarport",
+  "BalconyRailing",
+  "RosterWall",
+  "SlidingGate",
+  "SwimmingPool",
+])
+
 const NON_BLOCKING_FIXTURE_KINDS = new Set([
   "CanopyCarport",
   "BalconyRailing",
@@ -681,11 +731,14 @@ const NON_BLOCKING_FIXTURE_KINDS = new Set([
   "SwimmingPool",
 ])
 
-/** Resolve catalog item metadata for a placed fixture (exact asset_id first, then canonical kind!). */
+/** Resolve catalog item metadata for a placed fixture (exact asset_id first, then canonical kind; never double-overlay parametric shell fixtures). */
 export function resolveCatalogForFixture(f: Fixture, catalog: AssetCatalogItem[]): AssetCatalogItem | undefined {
   if (f.asset_id) {
     const exact = catalog.find(c => c.id === f.asset_id)
     if (exact) return exact
+  }
+  if (!f.asset_id && PARAMETRIC_ARCH_KINDS.has(f.kind)) {
+    return undefined
   }
   const canonicalId = CANONICAL_ASSET_BY_KIND[f.kind]
   if (canonicalId) {

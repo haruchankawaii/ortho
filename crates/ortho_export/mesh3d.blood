@@ -918,20 +918,33 @@ priv fn push_fixture_3d(
         }
         .CanopyCarport => {
             let h_col = 2780.0
-            let col_w = 95.0
-            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + 40.0, -hd + 40.0, -hw + 40.0 + col_w, -hd + 40.0 + col_w, -185.0, h_col)
-            push_local_box(mut m_frames, fx, fy, c, s, z0, hw - 40.0 - col_w, -hd + 40.0, hw - 40.0, -hd + 40.0 + col_w, -185.0, h_col)
-            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw + 40.0, hd - 40.0 - col_w, -hw + 40.0 + col_w, hd - 40.0, -185.0, h_col)
-            push_local_box(mut m_frames, fx, fy, c, s, z0, hw - 40.0 - col_w, hd - 40.0 - col_w, hw - 40.0, hd - 40.0, -185.0, h_col)
-            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, -hd, hw, -hd + 85.0, h_col, h_col + 150.0)
-            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, hd - 85.0, hw, hd, h_col, h_col + 150.0)
-            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, -hd, -hw + 85.0, hd, h_col, h_col + 150.0)
-            push_local_box(mut m_frames, fx, fy, c, s, z0, hw - 85.0, -hd, hw, hd, h_col, h_col + 150.0)
-            for pi in 1..7i64 {
-                let py = -hd + (pi.to_f64() / 7.0) * (2.0 * hd)
-                push_local_box(mut m_wood, fx, fy, c, s, z0, -hw + 85.0, py - 24.0, hw - 85.0, py + 24.0, h_col + 15.0, h_col + 90.0)
+            let col_w = 90.0
+            let beam_w = 80.0
+            let base_z = if z0 == 0.0 { -185.0 } else { 0.0 }
+            // 4 steel baseplates grounding hollow steel columns cleanly onto driveway/slab
+            let cx0 = -hw + 40.0; let cx1 = hw - 40.0 - col_w
+            let cy0 = -hd + 40.0; let cy1 = hd - 40.0 - col_w
+            push_local_box(mut m_frames, fx, fy, c, s, z0, cx0 - 25.0, cy0 - 25.0, cx0 + col_w + 25.0, cy0 + col_w + 25.0, base_z, base_z + 28.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, cx1 - 25.0, cy0 - 25.0, cx1 + col_w + 25.0, cy0 + col_w + 25.0, base_z, base_z + 28.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, cx0 - 25.0, cy1 - 25.0, cx0 + col_w + 25.0, cy1 + col_w + 25.0, base_z, base_z + 28.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, cx1 - 25.0, cy1 - 25.0, cx1 + col_w + 25.0, cy1 + col_w + 25.0, base_z, base_z + 28.0)
+            // 4 hollow steel columns
+            push_local_box(mut m_frames, fx, fy, c, s, z0, cx0, cy0, cx0 + col_w, cy0 + col_w, base_z + 28.0, h_col)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, cx1, cy0, cx1 + col_w, cy0 + col_w, base_z + 28.0, h_col)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, cx0, cy1, cx0 + col_w, cy1 + col_w, base_z + 28.0, h_col)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, cx1, cy1, cx1 + col_w, cy1 + col_w, base_z + 28.0, h_col)
+            // Clean mitered hollow steel perimeter fascia frame (non-overlapping corners)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, -hd, hw, -hd + beam_w, h_col, h_col + 140.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, hd - beam_w, hw, hd, h_col, h_col + 140.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, -hw, -hd + beam_w, -hw + beam_w, hd - beam_w, h_col, h_col + 140.0)
+            push_local_box(mut m_frames, fx, fy, c, s, z0, hw - beam_w, -hd + beam_w, hw, hd - beam_w, h_col, h_col + 140.0)
+            // Interior warm teak ceiling slats cleanly tucked inside perimeter steel beams (zero overlap!)
+            for pi in 1..8i64 {
+                let py = -hd + beam_w + (pi.to_f64() / 8.0) * (2.0 * (hd - beam_w))
+                push_local_box(mut m_wood, fx, fy, c, s, z0, -hw + beam_w + 4.0, py - 18.0, hw - beam_w - 4.0, py + 18.0, h_col + 14.0, h_col + 82.0)
             }
-            push_local_box(mut m_glass, fx, fy, c, s, z0, -hw + 40.0, -hd + 40.0, hw - 40.0, hd - 40.0, h_col + 100.0, h_col + 135.0)
+            // Tempered skylight roof glass cleanly recessed inside perimeter steel rebate (zero z-fighting)
+            push_local_box(mut m_glass, fx, fy, c, s, z0, -hw + beam_w + 2.0, -hd + beam_w + 2.0, hw - beam_w - 2.0, hd - beam_w - 2.0, h_col + 100.0, h_col + 124.0)
         }
         .BalconyRailing => {
             let posts: i64 = 4
