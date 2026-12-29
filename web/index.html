@@ -370,7 +370,7 @@
               </div>
               <button id="btn-present-tour" type="button" class="btn-vermilion mono">Tur Otomatis</button>
               <button id="btn-present-photo" type="button" class="present-btn mono">Foto HD</button>
-              <button id="btn-present-exit" type="button" class="btn-ink mono" title="Keluar Mode Presentasi (Escape)">Keluar (Esc)</button>
+              <button id="btn-present-exit" type="button" class="btn-close-x" aria-label="Keluar mode presentasi" title="Keluar Mode Presentasi (Esc)">×</button>
             </div>
           </div>
           <div id="present-cam-strip" class="present-cam-strip" role="group" aria-label="Lompat cepat kamera dan ruangan"></div>
@@ -382,14 +382,14 @@
           <input id="dim-inline-cm" type="number" min="30" max="3000" step="5" aria-label="Panjang dinding dalam sentimeter" />
           <span class="mono">cm</span>
           <button id="btn-dim-inline-apply" type="button" class="btn-vermilion mono">OK</button>
-          <button id="btn-dim-inline-cancel" type="button" class="btn-flat mono" aria-label="Batal">x</button>
+          <button id="btn-dim-inline-cancel" type="button" class="btn-close-x compact" aria-label="Batal" title="Tutup (Esc)">×</button>
         </div>
 
         <!-- Inline Client Review Pin Composer Popover (#036) -->
         <div id="review-pin-popover" class="pin-popover hidden" role="dialog" aria-label="Tambah Pin Komentar Review">
           <div class="pin-pop-head mono">
             <span id="pin-pop-coords">PIN REVIEW BARU</span>
-            <button id="btn-pin-cancel" type="button" class="btn-flat mono">X</button>
+            <button id="btn-pin-cancel" type="button" class="btn-close-x compact" aria-label="Tutup" title="Tutup (Esc)">×</button>
           </div>
           <div class="pin-pop-body">
             <input id="pin-author" type="text" placeholder="Nama (Klien / Arsitek)" />
@@ -461,17 +461,17 @@
 
           <div id="rab-pane-boq">
             <div class="section-hdr-row">
-              <span class="mono">01 / RINCIAN VOLUME &amp; MATERIAL</span>
+              <span>Rincian Volume &amp; Material</span>
               <button id="btn-reset-prices" type="button" class="btn-link-reset mono hidden" title="Kembalikan semua harga kustom ke standar wilayah">Reset Harga</button>
             </div>
             <div id="rab-lines" class="ledger-list"></div>
 
-            <div class="section-hdr mono">02 / JADWAL PINTU &amp; JENDELA</div>
+            <div class="section-hdr">Jadwal Pintu &amp; Jendela</div>
             <div id="rab-schedule" class="ledger-list"></div>
 
             <div class="section-hdr-row">
-              <span class="mono">03 / BOQ PAKET INTERIOR &amp; FURNITUR (1:1)</span>
-              <span id="rab-interior-sum" class="mono" style="font-size:10px;color:var(--muted)">Rp 0</span>
+              <span>BOQ Paket Interior 1:1</span>
+              <span id="rab-interior-sum" class="mono" style="font-size:10.5px;color:var(--muted)">Rp 0</span>
             </div>
             <div id="rab-interior-list" class="ledger-list"></div>
           </div>
@@ -479,16 +479,16 @@
           <div id="rab-pane-shop" class="hidden">
             <div id="shop-split-box" class="shop-split-box"></div>
             <div class="section-hdr-row">
-              <span class="mono">01 / DAFTAR BELANJA TOKO BANGUNAN (SNI)</span>
+              <span>Daftar Belanja Toko Bangunan (SNI)</span>
               <button id="btn-export-shop-csv" type="button" class="btn-link-reset mono" title="Unduh Daftar Belanja Material CSV (Excel/WhatsApp)">Belanja CSV</button>
             </div>
             <div id="shop-lines" class="ledger-list"></div>
-            <div class="section-hdr mono">02 / BAR BENDING SCHEDULE (DAFTAR POTONG BESI 12M)</div>
+            <div class="section-hdr">Bar Bending Schedule (Potong Besi 12m)</div>
             <div id="shop-bbs-list" class="ledger-list"></div>
           </div>
 
           <div id="rab-pane-fin" class="hidden">
-            <div class="section-hdr mono">01 / TARGET BUDGET &amp; SARAN HEMAT SNI</div>
+            <div class="section-hdr">Target Budget &amp; Saran Hemat SNI</div>
             <div class="prop-form" style="padding:10px 12px">
               <label>
                 <span class="mono">TARGET ANGGARAN MAKSIMAL (JUTA RP)</span>
@@ -498,7 +498,7 @@
               <div id="fin-savings-list" class="ledger-list" style="margin-top:4px"></div>
             </div>
 
-            <div class="section-hdr mono">02 / SIMULASI CICILAN KPR BANK</div>
+            <div class="section-hdr">Simulasi Cicilan KPR Bank</div>
             <div class="prop-form" style="padding:10px 12px">
               <div class="fin-kpr-inputs">
                 <label>
@@ -517,7 +517,7 @@
               <div id="fin-kpr-result" class="fin-kpr-grid mono"></div>
             </div>
 
-            <div class="section-hdr mono">03 / SKEMA RUMAH TUMBUH (BANGUN 2 TAHAP)</div>
+            <div class="section-hdr">Skema Rumah Tumbuh (2 Tahap)</div>
             <div id="fin-stages-box" class="ledger-list"></div>
           </div>
         </div>
@@ -525,7 +525,7 @@
         <!-- TAB 1b: Construction Schedule & S-Curve (Kurva-S) -->
         <div id="tab-sched" class="tab-pane" role="tabpanel">
           <section class="rab-hero">
-            <div class="micro-label mono">ESTIMASI DURASI &amp; KURVA-S PROYEK</div>
+            <div class="micro-label mono">ESTIMASI DURASI PROYEK</div>
             <div id="sched-duration" class="rab-macro mono">0 Minggu</div>
             <div class="rab-sub mono">
               <span id="sched-months">~0.0 Bulan</span>
@@ -533,31 +533,34 @@
               <span id="sched-crew">-</span>
             </div>
             <div class="rab-compare-actions">
-              <button id="btn-export-sched-csv" type="button" class="btn-ink mono">Unduh Kurva-S CSV</button>
+              <button id="btn-export-sched-csv" type="button" class="btn-ink mono">Kurva-S CSV</button>
               <button id="btn-export-proposal-pdf" type="button" class="btn-vermilion mono" title="Unduh Paket Gambar Kerja PBG/IMB &amp; Proposal 12 Lembar (PDF)">Proposal PDF</button>
             </div>
           </section>
 
           <div class="rab-subtoggle mono" role="tablist" aria-label="Mode Tampilan Jadwal">
-            <button id="sched-view-plan" type="button" class="active">Kurva-S Rencana</button>
-            <button id="sched-view-track" type="button">Realisasi Lapangan</button>
+            <button id="sched-view-plan" type="button" class="active">Timeline</button>
+            <button id="sched-view-curve" type="button">Kurva-S</button>
+            <button id="sched-view-track" type="button">Realisasi</button>
           </div>
 
           <div id="sched-pane-plan">
-            <div class="section-hdr mono">01 / GRAFIK KURVA-S (BOBOT KUMULATIF %)</div>
+            <div class="section-hdr">Timeline &amp; Gantt Pelaksanaan</div>
+            <div id="sched-tasks" class="ledger-list"></div>
+          </div>
+
+          <div id="sched-pane-curve" class="hidden">
+            <div class="section-hdr">Grafik Kurva-S (Bobot Kumulatif)</div>
             <div id="sched-scurve" class="scurve-box"></div>
 
-            <div class="section-hdr mono">02 / REKOMENDASI TERMIN PEMBAYARAN</div>
+            <div class="section-hdr">Rekomendasi Termin Pembayaran</div>
             <div id="sched-termin" class="termin-grid mono"></div>
-
-            <div class="section-hdr mono">03 / TIMELINE &amp; GANTT PELAKSANAAN</div>
-            <div id="sched-tasks" class="ledger-list"></div>
           </div>
 
           <div id="sched-pane-track" class="hidden">
             <div id="track-summary-box" class="shop-split-box"></div>
             <div class="section-hdr-row">
-              <span class="mono">01 / REALISASI PROGRES &amp; BIAYA PER TAHAP</span>
+              <span>Realisasi Progres &amp; Biaya</span>
               <button id="btn-reset-track" type="button" class="btn-link-reset mono" title="Reset catatan realisasi lapangan ke 0">Reset</button>
             </div>
             <div id="track-stages-list" class="ledger-list"></div>
@@ -585,7 +588,7 @@
           </div>
 
           <div id="assets-pane-custom" class="hidden">
-            <div class="section-hdr mono">01 / TEMPLATE ARSITEKTUR UNIK (1-KLIK)</div>
+            <div class="section-hdr">Template Arsitektur Cepat</div>
             <div class="module-btn-grid" style="padding:0 12px 8px">
               <button type="button" class="btn-outline mono cs-tpl-btn" data-cs-tpl="canopy">Kanopi Beton</button>
               <button type="button" class="btn-outline mono cs-tpl-btn" data-cs-tpl="slats">Kisi Kayu</button>
@@ -596,7 +599,7 @@
               <button type="button" class="btn-outline mono cs-tpl-btn" data-cs-tpl="niche">Relung LED</button>
             </div>
 
-            <div class="section-hdr mono">02 / PARAMETER OBJEK 3D CUSTOM</div>
+            <div class="section-hdr">Parameter Objek 3D Custom</div>
             <div class="prop-form" style="padding:8px 12px">
               <label>
                 <span class="mono">NAMA OBJEK</span>
@@ -650,10 +653,10 @@
               <button id="btn-cs-place-mode" type="button" class="btn-ink full mono" style="margin-top:4px">Klik Titik di Kanvas 2D</button>
             </div>
 
-            <div class="section-hdr mono">03 / OBJEK CUSTOM TERPASANG</div>
+            <div class="section-hdr">Objek Custom Terpasang</div>
             <div id="cs-installed-list" class="ledger-list" style="padding:0 12px 10px"></div>
 
-            <div class="section-hdr mono">04 / LIBRARY RAKITAN CUSTOM PRIBADI</div>
+            <div class="section-hdr">Library Rakitan Custom Pribadi</div>
             <div class="prop-form" style="padding:8px 12px 10px">
               <label>
                 <span class="mono">NAMA RAKITAN (SIMPAN SEMUA OBJEK CUSTOM LANTAI INI)</span>
@@ -670,28 +673,46 @@
           </div>
         </div>
 
-        <!-- TAB 2: Architectural Linter, Climate & PBG Compliance -->
+        <!-- TAB 2: Architectural Linter, Climate & PBG Compliance (Decluttered Sub-Tabs) -->
         <div id="tab-lint" class="tab-pane" role="tabpanel">
           <div style="margin-bottom:10px">
-            <button id="btn-audit-autofix" type="button" class="btn-vermilion full mono" title="Simulasikan perbaikan otomatis 1-klik untuk seluruh temuan Struktur, Arsitektur, MEP &amp; Iklim dengan preview Diff">Auto-Fix Semua Temuan (1-Klik)</button>
+            <button id="btn-audit-autofix" type="button" class="btn-vermilion full mono" title="Simulasikan perbaikan otomatis 1-klik untuk seluruh temuan Struktur, Arsitektur, MEP &amp; Iklim dengan preview Diff">Auto-Fix Semua Temuan</button>
           </div>
-          <div class="section-hdr mono">01 / KEPATUHAN PBG (KDB · KLB · KDH · GSB)</div>
-          <div id="pbg-panel" class="pbg-panel"></div>
+          <div id="audit-kpi-strip" class="audit-kpi-strip"></div>
+          <div id="audit-subtabs" class="audit-subtabs" role="tablist" aria-label="Kategori Audit">
+            <button type="button" data-audit-pane="summary" class="active">Ringkas</button>
+            <button type="button" data-audit-pane="pbg">PBG</button>
+            <button type="button" data-audit-pane="climate">Iklim</button>
+            <button type="button" data-audit-pane="struct">Struktur</button>
+            <button type="button" data-audit-pane="mep">Listrik</button>
+          </div>
 
-          <div class="section-hdr mono">02 / IKLIM TROPIS (CAHAYA WFR &amp; VENTILASI SILANG)</div>
-          <div id="climate-panel" class="pbg-panel"></div>
+          <div id="audit-pane-summary">
+            <div class="section-hdr">Temuan Arsitektur &amp; Ergonomi</div>
+            <div id="lint-list" class="ledger-list"></div>
+            <div class="section-hdr">Catatan Review Klien</div>
+            <div id="review-pins-panel" class="pbg-panel"></div>
+          </div>
 
-          <div class="section-hdr mono">03 / AUDIT STRUKTUR SNI (KOLOM &amp; BENTANG)</div>
-          <div id="struct-panel" class="pbg-panel"></div>
+          <div id="audit-pane-pbg" class="hidden">
+            <div class="section-hdr">Kepatuhan PBG (KDB, KLB, KDH, GSB)</div>
+            <div id="pbg-panel" class="pbg-panel"></div>
+          </div>
 
-          <div class="section-hdr mono">04 / DAYA PLN, GRUP MCB &amp; PIPING MEP</div>
-          <div id="mep-power-panel" class="pbg-panel"></div>
+          <div id="audit-pane-climate" class="hidden">
+            <div class="section-hdr">Iklim Tropis (WFR &amp; Ventilasi)</div>
+            <div id="climate-panel" class="pbg-panel"></div>
+          </div>
 
-          <div class="section-hdr mono">05 / AUDIT ARSITEKTUR &amp; ERGONOMI</div>
-          <div id="lint-list" class="ledger-list"></div>
+          <div id="audit-pane-struct" class="hidden">
+            <div class="section-hdr">Audit Struktur SNI</div>
+            <div id="struct-panel" class="pbg-panel"></div>
+          </div>
 
-          <div class="section-hdr mono">06 / CATATAN REVIEW KLIEN (PIN SHARE LINK)</div>
-          <div id="review-pins-panel" class="pbg-panel"></div>
+          <div id="audit-pane-mep" class="hidden">
+            <div class="section-hdr">Daya PLN, Grup MCB &amp; Piping</div>
+            <div id="mep-power-panel" class="pbg-panel"></div>
+          </div>
         </div>
 
         <!-- TAB 3: Properties & Contextual Entity Editors -->
@@ -939,7 +960,7 @@
             </div>
           </div>
 
-          <div class="section-hdr mono">00 / LIBRARY MODUL RUANG SIAP PAKAI</div>
+          <div class="section-hdr">Modul Ruang Siap Pakai</div>
           <div class="module-btn-grid">
             <button type="button" class="btn-outline mono stamp-quick-btn" data-mod="bathroom_15x20">+ KM 1.5x2m</button>
             <button type="button" class="btn-outline mono stamp-quick-btn" data-mod="kitchen_25x20">+ Dapur 2.5x2m</button>
@@ -948,7 +969,7 @@
           <div id="custom-blocks-list" class="custom-blocks-list"></div>
           <button id="btn-open-projects-tab" type="button" class="btn-outline full mono" style="margin-top:8px">Manajer Proyek &amp; Riwayat Revisi</button>
 
-          <div class="section-hdr mono">00B / TEMA GAYA ARSITEKTUR (1-KLIK)</div>
+          <div class="section-hdr">Tema Gaya Arsitektur</div>
           <div class="module-btn-grid">
             <button type="button" class="btn-outline mono arch-theme-btn" data-arch-theme="tropis_bali">Tropis Bali</button>
             <button type="button" class="btn-outline mono arch-theme-btn" data-arch-theme="japandi">Japandi</button>
@@ -956,7 +977,7 @@
             <button type="button" class="btn-outline mono arch-theme-btn" data-arch-theme="skandinavia">Skandinavia</button>
           </div>
 
-          <div class="section-hdr mono">00C / MODE RENOVASI (SEBELUM VS SESUDAH)</div>
+          <div class="section-hdr">Mode Renovasi (Sebelum vs Sesudah)</div>
           <div class="prop-form" style="padding:8px 12px 10px">
             <div class="prop-row-2">
               <button id="btn-reno-mark-existing" type="button" class="btn-ink mono" title="Tandai semua dinding, bukaan &amp; custom lantai aktif sebagai Eksisting (Rp 0)">Set Eksisting</button>
@@ -969,7 +990,7 @@
             </div>
           </div>
 
-          <div class="section-hdr mono">01 / KOP GAMBAR PROYEK</div>
+          <div class="section-hdr">Kop Gambar Proyek</div>
           <div class="prop-form">
             <label>
               <span class="mono">NAMA PROYEK</span>
@@ -1065,7 +1086,7 @@
             <button id="btn-apply-props" type="button" class="btn-ink full">Terapkan Info Proyek</button>
           </div>
 
-          <div class="section-hdr mono">02 / DAFTAR RUANGAN</div>
+          <div class="section-hdr">Daftar Ruangan</div>
           <div id="rooms-list" class="ledger-list"></div>
         </div>
       </aside>
@@ -1102,10 +1123,10 @@
       <div class="modal-box">
         <div class="modal-head">
           <div>
-            <div class="micro-label mono">00 / PARAMETRIC ARCHITECTURAL ENGINE</div>
+            <div class="micro-label mono">PARAMETRIC ARCHITECTURAL ENGINE</div>
             <h2 id="gen-modal-title" class="modal-title">Auto-Layout Generator (3 Variasi Denah)</h2>
           </div>
-          <button id="btn-gen-close" type="button" class="btn-outline mono" aria-label="Tutup modal">ESC / X</button>
+          <button id="btn-gen-close" type="button" class="btn-close-x" aria-label="Tutup modal" title="Tutup (Esc)">×</button>
         </div>
 
         <div class="gen-form">
@@ -1149,20 +1170,20 @@
       <div class="modal-box">
         <div class="modal-head">
           <div>
-            <div class="micro-label mono">00 / LOCAL WORKSPACE &amp; VERSIONING</div>
+            <div class="micro-label mono">LOCAL WORKSPACE &amp; VERSIONING</div>
             <h2 id="projects-modal-title" class="modal-title">Manajer Proyek &amp; Riwayat Revisi</h2>
           </div>
-          <button id="btn-proj-close" type="button" class="btn-outline mono" aria-label="Tutup modal proyek">ESC / X</button>
+          <button id="btn-proj-close" type="button" class="btn-close-x" aria-label="Tutup modal proyek" title="Tutup (Esc)">×</button>
         </div>
 
-        <div class="section-hdr mono" style="margin-top:12px">01 / PROYEK LOKAL TERSIMPAN</div>
+        <div class="section-hdr" style="margin-top:12px">Proyek Lokal Tersimpan</div>
         <div class="proj-bar">
           <input id="proj-save-name" type="text" placeholder="Nama proyek baru / pembaruan..." />
           <button id="btn-proj-save" type="button" class="btn-vermilion mono">+ Simpan Proyek Aktif</button>
         </div>
         <div id="proj-list" class="proj-list"></div>
 
-        <div class="section-hdr mono" style="margin-top:16px">02 / SNAPSHOT REVISI (REV 1 / REV 2 / FINAL)</div>
+        <div class="section-hdr" style="margin-top:16px">Snapshot Revisi</div>
         <div class="proj-bar">
           <input id="rev-save-label" type="text" placeholder="Label revisi (mis. Rev 1 - Denah Awal)" />
           <button id="btn-rev-save" type="button" class="btn-ink mono">+ Simpan Snapshot Revisi</button>
@@ -1176,10 +1197,10 @@
       <div class="modal-box">
         <div class="modal-head">
           <div>
-            <div class="micro-label mono">00 / DETERMINISTIC ARCHITECTURAL COPILOT</div>
+            <div class="micro-label mono">DETERMINISTIC ARCHITECTURAL COPILOT</div>
             <h2 id="copilot-modal-title" class="modal-title">Smart Copilot: Bahasa Alami ke Diff &amp; Delta RAB</h2>
           </div>
-          <button id="btn-copilot-close" type="button" class="btn-outline mono" aria-label="Tutup Copilot">ESC / X</button>
+          <button id="btn-copilot-close" type="button" class="btn-close-x" aria-label="Tutup Copilot" title="Tutup (Esc)">×</button>
         </div>
 
         <div class="copilot-chips mono" aria-label="Contoh perintah cepat">
@@ -1207,7 +1228,7 @@
             <div class="micro-label mono">KONFIRMASI UNDUHAN BERKAS</div>
             <h2 id="dl-modal-title" class="modal-title">Simpan File ke Perangkat?</h2>
           </div>
-          <button id="btn-dl-close" type="button" class="btn-outline mono" aria-label="Batal unduh">ESC / X</button>
+          <button id="btn-dl-close" type="button" class="btn-close-x" aria-label="Batal unduh" title="Tutup (Esc)">×</button>
         </div>
 
         <div class="dl-meta-row mono">

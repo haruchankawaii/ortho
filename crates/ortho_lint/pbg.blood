@@ -135,21 +135,21 @@ pub fn check_pbg(doc: ortho_core.PlanDoc, active_rooms: [ortho_core.RoomFace]) -
         issues.push(PbgIssue {
             code: "PBG001"
             severity: "Warning"
-            message: "KDB ${fmt_x10(kdb_pct_x10)}% melebihi batas maks ${lim.max_kdb_pct}% — kurangi tapak lantai dasar atau perluas lahan."
+            message: "KDB ${fmt_x10(kdb_pct_x10)}% melebihi batas maks ${lim.max_kdb_pct}%. Kurangi tapak lantai dasar atau perluas lahan."
         })
     }
     if !klb_ok {
         issues.push(PbgIssue {
             code: "PBG002"
             severity: "Warning"
-            message: "KLB ${fmt_x100(klb_x100)} melebihi batas maks ${fmt_x100(lim.max_klb_x100)} — periksa total luas bangunan lintas lantai."
+            message: "KLB ${fmt_x100(klb_x100)} melebihi batas maks ${fmt_x100(lim.max_klb_x100)}. Periksa total luas bangunan lintas lantai."
         })
     }
     if !kdh_ok {
         issues.push(PbgIssue {
             code: "PBG003"
             severity: "Warning"
-            message: "KDH ${fmt_x10(kdh_pct_x10)}% di bawah minimal ${lim.min_kdh_pct}% — tambahkan area taman/resapan terbuka."
+            message: "KDH ${fmt_x10(kdh_pct_x10)}% di bawah minimal ${lim.min_kdh_pct}%. Tambahkan area taman atau resapan terbuka."
         })
     }
     if !gsb_ok {

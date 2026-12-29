@@ -338,7 +338,8 @@ function setPresentMode3D(active: boolean) {
     }
   }
   updatePresentHud(active ? "Fasad Hero" : undefined)
-  setTimeout(() => viewer3d?.render(), 40)
+  requestAnimationFrame(() => viewer3d?.render())
+  setTimeout(() => viewer3d?.render(), 80)
 }
 let draggingCatalogAssetId: string | null = null
 let drag2DAssetPreview: { item: AssetCatalogItem; pos: PtMm; rot_deg: number; check: CollisionCheckResult; guideX?: number | null; guideY?: number | null } | null = null
@@ -895,7 +896,7 @@ function buildClientShowcaseHtml(): string {
   ${hero3dDataUrl ? `
   <section class="grid-2">
     <div class="card">
-      <h2 class="mono">01 / PRATINJAU 3D ARSITEKTUR${bmkList ? ` (${bmkList})` : ""}</h2>
+      <h2 class="mono">Pratinjau 3D Arsitektur${bmkList ? ` (${bmkList})` : ""}</h2>
       <img class="hero-img" src="${hero3dDataUrl}" alt="Render 3D ${esc(doc.title)}" />
     </div>
   </section>` : ""}
@@ -903,7 +904,7 @@ function buildClientShowcaseHtml(): string {
   ${pano360DataUrl ? `
   <section class="grid-2">
     <div class="card">
-      <h2 class="mono">01B / TUR PANORAMA 360° INTERAKTIF (GESER / SENTUH UNTUK MENENGOK)</h2>
+      <h2 class="mono">Tur Panorama 360° Interaktif</h2>
       <div id="pano-stage" class="pano-stage" aria-label="Viewer Panorama 360 derajat interaktif">
         <canvas id="pano-canvas"></canvas>
       </div>
@@ -916,11 +917,11 @@ function buildClientShowcaseHtml(): string {
 
   <section class="grid-2 split">
     <div class="card">
-      <h2 class="mono">${hero3dDataUrl ? "02" : "01"} / DENAH VEKTOR PRESISI</h2>
+      <h2 class="mono">Denah Vektor Presisi</h2>
       <div class="svg-frame">${svgFloor}</div>
     </div>
     <div class="card">
-      <h2 class="mono">${hero3dDataUrl ? "03" : "02"} / DAFTAR RUANGAN &amp; MATERIAL LANTAI</h2>
+      <h2 class="mono">Daftar Ruangan &amp; Material Lantai</h2>
       <table>
         <thead><tr><th>Ruang</th><th>Luas</th><th>Lantai</th><th>Elevasi</th></tr></thead>
         <tbody>${roomRows}</tbody>
@@ -930,14 +931,14 @@ function buildClientShowcaseHtml(): string {
 
   <section class="grid-2 split">
     <div class="card">
-      <h2 class="mono">${hero3dDataUrl ? "04" : "03"} / RINCIAN RAB BANGUNAN (SNI)</h2>
+      <h2 class="mono">Rincian RAB Bangunan (SNI)</h2>
       <table>
         <thead><tr><th>Kategori</th><th>Uraian</th><th class="r">Volume</th><th class="r">Subtotal</th></tr></thead>
         <tbody>${rabRows}</tbody>
       </table>
     </div>
     <div class="card">
-      <h2 class="mono">${hero3dDataUrl ? "05" : "04"} / BOQ PAKET INTERIOR 1:1 (${intBoq.totalUnits} UNIT)</h2>
+      <h2 class="mono">BOQ Paket Interior 1:1 (${intBoq.totalUnits} Unit)</h2>
       <table>
         <thead><tr><th>Aset 1:1</th><th>Kategori</th><th class="r">Qty</th><th class="r">Subtotal</th></tr></thead>
         <tbody>${intRows}</tbody>
@@ -2352,7 +2353,7 @@ function render3DMatBar() {
     bar.innerHTML = `
       <div class="v3d-mat-head mono">
         <span>3D ASET 1:1 · ${target.label} (${target.rotDeg}°)</span>
-        <button id="v3d-mat-close" type="button" class="btn-flat mono" style="padding:1px 5px">x</button>
+        <button id="v3d-mat-close" type="button" class="btn-close-x compact" aria-label="Tutup" title="Tutup (Esc)">×</button>
       </div>
       <div class="mono" style="font-size:9.5px;color:var(--muted)">Seret langsung objek di lantai 3D (Hijau = Kosong, Merah = Terisi)</div>
       <div class="v3d-mat-row mono">
@@ -2507,7 +2508,7 @@ function render3DMatBar() {
     bar.innerHTML = `
       <div class="v3d-mat-head mono">
         <span>3D CUSTOM · ${cs.label} (${cs.kind}, Z=${Math.round(cs.z_mm / 10)}cm)</span>
-        <button id="v3d-mat-close" type="button" class="btn-flat mono" style="padding:1px 5px">x</button>
+        <button id="v3d-mat-close" type="button" class="btn-close-x compact" aria-label="Tutup" title="Tutup (Esc)">×</button>
       </div>
       <div class="v3d-mat-row mono">
         <button id="v3d-cs-rot15" type="button" class="v3d-fin-btn">+15°</button>
@@ -2621,7 +2622,7 @@ function render3DMatBar() {
     bar.innerHTML = `
       <div class="v3d-mat-head mono">
         <span>3D LANTAI · ${target.roomName}</span>
-        <button id="v3d-mat-close" type="button" class="btn-flat mono" style="padding:1px 5px">x</button>
+        <button id="v3d-mat-close" type="button" class="btn-close-x compact" aria-label="Tutup" title="Tutup (Esc)">×</button>
       </div>
       <div class="mono" style="font-size:9.5px;color:var(--muted)">Ganti lantai bebas 100% tanpa bergantung Area Merah/Hijau</div>
       <div class="v3d-mat-row mono">
@@ -2694,7 +2695,7 @@ function render3DMatBar() {
     bar.innerHTML = `
       <div class="v3d-mat-head mono">
         <span>3D MATERIAL · DINDING #${target.wallId} (${target.floorName})</span>
-        <button id="v3d-mat-close" type="button" class="btn-flat mono" style="padding:1px 5px">x</button>
+        <button id="v3d-mat-close" type="button" class="btn-close-x compact" aria-label="Tutup" title="Tutup (Esc)">×</button>
       </div>
       <div class="v3d-mat-row mono">
         ${finishes.map(([k, lbl]) => `<button type="button" class="v3d-fin-btn ${!hasCustomPaint && target.finish === k ? "active" : ""}" data-fin="${k}">${lbl}</button>`).join("")}
@@ -2765,7 +2766,7 @@ function render3DMatBar() {
     bar.innerHTML = `
       <div class="v3d-mat-head mono">
         <span>3D SOPIE-SOPIE (SEGITIGA ATAP) &amp; ATAP</span>
-        <button id="v3d-mat-close" type="button" class="btn-flat mono" style="padding:1px 5px">x</button>
+        <button id="v3d-mat-close" type="button" class="btn-close-x compact" aria-label="Tutup" title="Tutup (Esc)">×</button>
       </div>
       <div class="mono" style="font-size:9.5px;color:var(--muted)">SOPIE-SOPIE / DINDING SEGITIGA ATAP (TERPISAH DARI GENTENG)</div>
       <div class="v3d-mat-row mono">
@@ -3079,9 +3080,12 @@ function renderAssetCatalog() {
     const dimTxt = `${Math.round(item.width_mm / 10)}x${Math.round(item.depth_mm / 10)} cm`
     const mountTxt = item.mount === "wall" ? "DINDING" : item.mount === "ceiling" ? "PLAFON" : "LANTAI"
     const isArmed = tool === "fixture" && (armedAssetId === item.id || (!armedAssetId && fixtureKind === item.fixtureKind))
+    const previewHtml = item.isCustom
+      ? assetSvgPreview(item)
+      : `<img class="asset-thumb" src="/assets/thumbs/${item.id}.webp" alt="${item.name}" width="280" height="196" loading="lazy" />`
     return `
       <button type="button" class="asset-card ${isArmed ? "armed" : ""}" draggable="true" data-asset-id="${item.id}" title="${item.name} (${dimTxt}, tinggi ${Math.round(item.height_mm / 10)} cm). Drag ke 2D/3D atau klik.">
-        <div class="asset-glyph">${assetSvgPreview(item)}</div>
+        <div class="asset-glyph">${previewHtml}</div>
         <div class="asset-name">${item.name}</div>
         <div class="asset-meta mono">
           <span>${dimTxt}</span>
@@ -4173,6 +4177,22 @@ function syncEntityEditors() {
   }
 }
 
+let activeAuditPane: "summary" | "pbg" | "climate" | "struct" | "mep" = "summary"
+
+function setAuditPane(pane: "summary" | "pbg" | "climate" | "struct" | "mep") {
+  activeAuditPane = pane
+  const panes: ("summary" | "pbg" | "climate" | "struct" | "mep")[] = ["summary", "pbg", "climate", "struct", "mep"]
+  for (const p of panes) {
+    document.getElementById(`audit-pane-${p}`)?.classList.toggle("hidden", p !== pane)
+  }
+  document.querySelectorAll<HTMLButtonElement>("#audit-subtabs [data-audit-pane]").forEach(b => {
+    b.classList.toggle("active", b.dataset.auditPane === pane)
+  })
+  document.querySelectorAll<HTMLButtonElement>("#audit-kpi-strip [data-jump-audit]").forEach(b => {
+    b.classList.toggle("active", b.dataset.jumpAudit === pane)
+  })
+}
+
 function updatePanels() {
   const areaStr = `${(snap.rab.total_floor_m2_x100 / 100).toFixed(2)} m2`
   const wallStr = `${(snap.rab.total_wall_net_m2_x100 / 100).toFixed(2)} m2`
@@ -4447,22 +4467,20 @@ function updatePanels() {
       <div class="termin-cell"><div class="termin-k">RETENSI 5% (M${nW})</div><div class="termin-v">${fmtRp(tot * 0.05)}</div></div>
     `
 
-    // Gantt Phase Ledger
+    // Gantt Phase Ledger (Clean 2-line Swiss layout, non-wrapping cost, crew in tooltip)
     $("sched-tasks").innerHTML = sc.tasks.map((t, idx) => {
       const leftPct = ((t.start_week - 1) / nW) * 100
       const widthPct = Math.max(4, (t.duration_weeks / nW) * 100)
       return `
-        <div class="gantt-row">
+        <div class="gantt-row" title="Tim: ${t.crew_summary} (${t.duration_weeks} minggu)">
           <div class="gantt-head">
-            <span><span class="mono" style="color:var(--accent-fg)">${t.code}</span> ${t.name}</span>
-            <span class="mono">${(t.weight_pct_x10 / 10).toFixed(1)}%</span>
+            <span class="gantt-title">${t.name}</span>
+            <span class="gantt-cost mono">${t.cost_formatted}</span>
           </div>
           <div class="gantt-meta mono">
-            <span>Mg ${t.start_week}-${t.end_week} (${t.duration_weeks} mg) · ${t.crew_summary}</span>
-            <span>${t.cost_formatted}</span>
-          </div>
-          <div class="gantt-track">
-            <div class="gantt-bar ${idx === 1 || idx === 3 ? "accent" : ""}" style="left:${leftPct.toFixed(1)}%;width:${widthPct.toFixed(1)}%"></div>
+            <span class="gantt-wk">Mg ${t.start_week}-${t.end_week}</span>
+            <div class="gantt-track"><div class="gantt-bar ${idx === 1 || idx === 3 ? "accent" : ""}" style="left:${leftPct.toFixed(1)}%;width:${widthPct.toFixed(1)}%"></div></div>
+            <span class="gantt-pct">${(t.weight_pct_x10 / 10).toFixed(1)}%</span>
           </div>
         </div>
       `
@@ -4475,58 +4493,101 @@ function updatePanels() {
   badge.textContent = String(totalIssues)
   badge.className = "tab-count mono" + (snap.lint.error_count > 0 ? " err" : snap.lint.warning_count > 0 ? " warn" : "")
 
+  // Compact 4-Tile Audit KPI Overview Strip (click any tile to open its focused detail sub-tab)
+  const auditStrip = document.getElementById("audit-kpi-strip")
+  if (auditStrip) {
+    const pbgOk = snap.pbg ? snap.pbg.passed : true
+    const pbgVal = snap.pbg ? (pbgOk ? "Lulus" : `${snap.pbg.issues.length} Catatan`) : "-"
+    const climScore = snap.climate ? snap.climate.overall_score : 0
+    const climOk = climScore >= 78
+    const strOk = snap.structure ? snap.structure.passed : true
+    const strVal = snap.structure ? (strOk ? "SNI Pass" : `${snap.structure.diagnostics.length} Cek`) : "-"
+    const plnVal = snap.mep_power ? `${snap.mep_power.pln_va.toLocaleString("id-ID")} VA` : "-"
+    auditStrip.innerHTML = `
+      <button type="button" class="audit-kpi-tile ${pbgOk ? "ok" : "warn"} ${activeAuditPane === "pbg" ? "active" : ""}" data-jump-audit="pbg">
+        <span class="audit-kpi-k">PBG Tata Ruang</span>
+        <span class="audit-kpi-v mono">${pbgVal}</span>
+      </button>
+      <button type="button" class="audit-kpi-tile ${climOk ? "ok" : "warn"} ${activeAuditPane === "climate" ? "active" : ""}" data-jump-audit="climate">
+        <span class="audit-kpi-k">Iklim Tropis</span>
+        <span class="audit-kpi-v mono">${climScore}/100</span>
+      </button>
+      <button type="button" class="audit-kpi-tile ${strOk ? "ok" : "warn"} ${activeAuditPane === "struct" ? "active" : ""}" data-jump-audit="struct">
+        <span class="audit-kpi-k">Struktur SNI</span>
+        <span class="audit-kpi-v mono">${strVal}</span>
+      </button>
+      <button type="button" class="audit-kpi-tile ok ${activeAuditPane === "mep" ? "active" : ""}" data-jump-audit="mep">
+        <span class="audit-kpi-k">Daya PLN</span>
+        <span class="audit-kpi-v mono">${plnVal}</span>
+      </button>
+    `
+    auditStrip.querySelectorAll<HTMLButtonElement>("[data-jump-audit]").forEach(btn => {
+      btn.onclick = () => setAuditPane(btn.dataset.jumpAudit as any)
+    })
+  }
+
   // PBG Compliance Panel (KDB, KLB, KDH, GSB)
   if (snap.pbg) {
     const p = snap.pbg
     const pbgEl = $("pbg-panel")
     pbgEl.innerHTML = `
-      <div class="pbg-badge mono ${p.passed ? "ok" : "warn"}">${p.passed ? "LULUS STANDAR PBG" : `PERLU CEK PBG (${p.issues.length} catatan)`} · LAHAN ${(p.lot_area_m2_x100 / 100).toFixed(1)} m2</div>
+      <div class="pbg-badge mono ${p.passed ? "ok" : "warn"}">${p.passed ? "LULUS PBG" : `${p.issues.length} CATATAN PBG`} · LAHAN ${(p.lot_area_m2_x100 / 100).toFixed(1)} m2</div>
       <div class="pbg-grid mono">
         <div class="pbg-cell ${p.kdb_ok ? "" : "fail"}">
-          <div class="pbg-k">KDB (TAPAK)</div>
+          <div class="pbg-k">KDB (Tapak)</div>
           <div class="pbg-v">${(p.kdb_pct_x10 / 10).toFixed(1)}%</div>
-          <div class="pbg-lim">Maks ${p.limits.max_kdb_pct}% (${(p.ground_footprint_m2_x100 / 100).toFixed(1)} m2)</div>
+          <div class="pbg-lim">Maks ${p.limits.max_kdb_pct}%</div>
         </div>
         <div class="pbg-cell ${p.klb_ok ? "" : "fail"}">
-          <div class="pbg-k">KLB (TOTAL)</div>
+          <div class="pbg-k">KLB (Total)</div>
           <div class="pbg-v">${(p.klb_x100 / 100).toFixed(2)}</div>
-          <div class="pbg-lim">Maks ${(p.limits.max_klb_x100 / 100).toFixed(2)} (${(p.total_floor_m2_x100 / 100).toFixed(1)} m2)</div>
+          <div class="pbg-lim">Maks ${(p.limits.max_klb_x100 / 100).toFixed(2)}</div>
         </div>
         <div class="pbg-cell ${p.kdh_ok ? "" : "fail"}">
-          <div class="pbg-k">KDH (HIJAU)</div>
+          <div class="pbg-k">KDH (Hijau)</div>
           <div class="pbg-v">${(p.kdh_pct_x10 / 10).toFixed(1)}%</div>
-          <div class="pbg-lim">Min ${p.limits.min_kdh_pct}% (${(p.green_area_m2_x100 / 100).toFixed(1)} m2)</div>
+          <div class="pbg-lim">Min ${p.limits.min_kdh_pct}%</div>
         </div>
         <div class="pbg-cell ${p.gsb_ok ? "" : "fail"}">
-          <div class="pbg-k">GSB (DEPAN)</div>
+          <div class="pbg-k">GSB (Depan)</div>
           <div class="pbg-v">${(p.front_setback_mm / 1000).toFixed(2)} m</div>
-          <div class="pbg-lim">Min ${(p.limits.min_gsb_mm / 1000).toFixed(1)} m dari jalan</div>
+          <div class="pbg-lim">Min ${(p.limits.min_gsb_mm / 1000).toFixed(1)} m</div>
         </div>
       </div>
       ${p.issues.map(it => `<div class="lint-card Warning" style="margin-top:6px"><div class="lint-card-head"><span>${it.code}</span><span>PBG</span></div><div>${it.message}</div></div>`).join("")}
     `
   }
 
-  // Tropical Daylight & Cross-Ventilation Panel (#035)
+  // Tropical Daylight & Cross-Ventilation Panel (Compact Swiss Tabular Ledger, zero repeated prose!)
   if (snap.climate) {
     const cl = snap.climate
     const climEl = $("climate-panel")
-    const cls = cl.overall_score >= 78 ? "ok" : cl.overall_score >= 55 ? "warn" : "warn"
+    const cls = cl.overall_score >= 78 ? "ok" : "warn"
     climEl.innerHTML = `
-      <div class="pbg-badge mono ${cls}">SKOR IKLIM TROPIS: ${cl.overall_score}/100 · WFR RATA-RATA ${(cl.avg_wfr_pct_x10 / 10).toFixed(1)}% · SILANG ${cl.cross_vent_rooms}/${cl.total_rooms} RUANG</div>
-      <div style="margin-top:6px">
-        <button id="btn-toggle-climate-map" type="button" class="btn-outline full mono">${showClimate ? "Sembunyikan Peta Aliran Angin 2D" : "Tampilkan Peta Cahaya & Aliran Angin 2D"}</button>
+      <div class="pbg-badge mono ${cls}">SKOR ${cl.overall_score}/100 · WFR ${(cl.avg_wfr_pct_x10 / 10).toFixed(1)}% · SILANG ${cl.cross_vent_rooms}/${cl.total_rooms}</div>
+      <div style="margin-top:4px">
+        <button id="btn-toggle-climate-map" type="button" class="btn-outline full mono">${showClimate ? "Sembunyikan Peta Angin 2D" : "Tampilkan Peta Cahaya &amp; Angin 2D"}</button>
       </div>
-      ${cl.rooms.map(rm => `
-        <div class="climate-row">
-          <div class="climate-row-head">
-            <span>${rm.room_name}</span>
-            <span class="climate-pill mono ${rm.status}">${rm.comfort_score}/100 · ${rm.status.toUpperCase()}</span>
-          </div>
-          <div class="climate-sub mono">WFR ${(rm.wfr_pct_x10 / 10).toFixed(1)}% (jendela ${(rm.window_area_m2_x100 / 100).toFixed(2)} m2) · ${rm.has_cross_vent ? "Ventilasi Silang OK" : "Belum Silang"}${rm.west_exposure_pct > 25 ? ` · Barat ${rm.west_exposure_pct}%` : ""}</div>
-          <div class="climate-sub">${rm.advice}</div>
-        </div>
-      `).join("")}
+      <table class="audit-table">
+        <thead>
+          <tr><th>Ruang</th><th class="num">WFR</th><th class="num">Angin</th><th class="num">Skor</th></tr>
+        </thead>
+        <tbody>
+          ${cl.rooms.map(rm => {
+            const hasWarn = rm.status !== "optimal" || rm.west_exposure_pct > 25 || !rm.has_cross_vent
+            const warnTxt = hasWarn ? `<tr class="audit-note-row"><td colspan="4">${rm.advice}</td></tr>` : ""
+            return `
+              <tr>
+                <td><strong>${rm.room_name}</strong></td>
+                <td class="num mono">${(rm.wfr_pct_x10 / 10).toFixed(1)}%</td>
+                <td class="num mono">${rm.has_cross_vent ? "Silang" : "1 Arah"}</td>
+                <td class="num mono"><span class="climate-pill ${rm.status}">${rm.comfort_score}</span></td>
+              </tr>
+              ${warnTxt}
+            `
+          }).join("")}
+        </tbody>
+      </table>
     `
     const btnMap = document.getElementById("btn-toggle-climate-map")
     if (btnMap) {
@@ -4539,20 +4600,20 @@ function updatePanels() {
     }
   }
 
-  // Structural Linter SNI Panel (#044)
+  // Structural Linter SNI Panel (Compact KPI + Issues)
   if (snap.structure) {
     const st = snap.structure
     const stEl = $("struct-panel")
     const maxSpanM = (st.max_span_mm / 1000).toFixed(2)
     stEl.innerHTML = `
-      <div class="pbg-badge mono ${st.passed ? "ok" : "warn"}">${st.passed ? "STRUKTUR SNI PASS" : "PERLU TINJAUAN STRUKTUR"} · BENTANG MAKS ${maxSpanM} M</div>
+      <div class="pbg-badge mono ${st.passed ? "ok" : "warn"}">${st.passed ? "STRUKTUR SNI PASS" : "PERLU CEK STRUKTUR"}</div>
+      <div class="pbg-grid mono">
+        <div class="pbg-cell"><div class="pbg-k">Bentang Maks</div><div class="pbg-v">${maxSpanM} m</div></div>
+        <div class="pbg-cell ${st.floating_cols > 0 ? "fail" : ""}"><div class="pbg-k">Floating Col</div><div class="pbg-v">${st.floating_cols}</div></div>
+      </div>
       <div class="climate-row" style="margin-top:6px">
-        <div class="climate-row-head">
-          <span>Rekomendasi Balok SNI 2847</span>
-          <span class="mono">L/12</span>
-        </div>
+        <div class="climate-row-head"><span>Balok Induk (L/12)</span></div>
         <div class="climate-sub mono">${st.rec_beam}</div>
-        <div class="climate-sub mono">Floating Column: ${st.floating_cols} · Bentang &gt; 4.5m: ${st.long_spans}</div>
       </div>
       ${st.diagnostics.map((d, idx) => `
         <button type="button" class="lint-card ${d.severity}" data-struct-idx="${idx}" style="margin-top:6px">
@@ -4575,31 +4636,35 @@ function updatePanels() {
     })
   }
 
-  // PLN Power Load, MCB Circuit Groups & MEP Routing Summary (#054)
+  // PLN Power Load, MCB Circuit Groups & MEP Routing Summary (Compact Grid + Table)
   if (snap.mep_power) {
     const mp = snap.mep_power
     const mpEl = document.getElementById("mep-power-panel")
     if (mpEl) {
       mpEl.innerHTML = `
-        <div class="pbg-badge mono ok">REKOMENDASI PLN ${mp.pln_va.toLocaleString("id-ID")} VA · MCB UTAMA ${mp.main_mcb_amp}A (BEBAN ${mp.total_va} VA)</div>
-        <div class="climate-sub mono" style="margin-top:6px">
-          Lampu: ${mp.light_count} · Stop Kontak: ${mp.outlet_count} · AC: ${mp.ac_count} · Kran: ${mp.water_taps} · Drain: ${mp.floor_drains}
+        <div class="pbg-grid mono">
+          <div class="pbg-cell"><div class="pbg-k">Paket PLN</div><div class="pbg-v">${mp.pln_va.toLocaleString("id-ID")} VA</div><div class="pbg-lim">Beban ${mp.total_va} VA</div></div>
+          <div class="pbg-cell"><div class="pbg-k">MCB Utama</div><div class="pbg-v">${mp.main_mcb_amp} A</div><div class="pbg-lim">${mp.light_count} LP · ${mp.outlet_count} SK · ${mp.ac_count} AC</div></div>
         </div>
-        <div class="climate-sub mono" style="margin-top:3px">
-          Kabel: ${(mp.wire_len_m_x10 / 10).toFixed(1)}m · Pipa Bersih: ${(mp.clean_pipe_m_x10 / 10).toFixed(1)}m · Pipa Kotor: ${(mp.waste_pipe_m_x10 / 10).toFixed(1)}m
+        <div class="climate-sub mono" style="margin-top:6px">
+          Kabel ${(mp.wire_len_m_x10 / 10).toFixed(1)}m · Air Bersih ${(mp.clean_pipe_m_x10 / 10).toFixed(1)}m · Air Kotor ${(mp.waste_pipe_m_x10 / 10).toFixed(1)}m
         </div>
         <div style="margin-top:6px">
-          <button id="btn-audit-autoroute-mep" type="button" class="btn-outline full mono">Auto-Route Kabel &amp; Pipa Ortogonal</button>
+          <button id="btn-audit-autoroute-mep" type="button" class="btn-outline full mono">Auto-Route Kabel &amp; Pipa</button>
         </div>
-        ${mp.groups.map(g => `
-          <div class="climate-row">
-            <div class="climate-row-head">
-              <span>Grup ${g.group_no}: ${g.name}</span>
-              <span class="mono">MCB ${g.mcb_amp}A</span>
-            </div>
-            <div class="climate-sub mono">${g.points} titik · ${g.load_va} VA · ${g.cable_spec}</div>
-          </div>
-        `).join("")}
+        <table class="audit-table">
+          <thead><tr><th>Grup MCB</th><th class="num">Titik</th><th class="num">Beban</th><th class="num">MCB</th></tr></thead>
+          <tbody>
+            ${mp.groups.map(g => `
+              <tr>
+                <td>${g.name}</td>
+                <td class="num mono">${g.points}</td>
+                <td class="num mono">${g.load_va} VA</td>
+                <td class="num mono">${g.mcb_amp}A</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
       `
       const btnRoute = document.getElementById("btn-audit-autoroute-mep")
       if (btnRoute) {
@@ -8720,6 +8785,10 @@ function bindEvents() {
     }
 
     if (e.key === "Escape") {
+      if (presentMode3D) {
+        setPresentMode3D(false)
+        return
+      }
       if (!$("download-modal").classList.contains("hidden")) {
         closeDownloadModal(true)
         return
@@ -8734,6 +8803,12 @@ function bindEvents() {
       }
       if (!$("projects-modal").classList.contains("hidden")) {
         $("projects-modal").classList.add("hidden")
+        return
+      }
+      if (picked3DTarget) {
+        picked3DTarget = null
+        viewer3d?.setFootprintOverlays([])
+        render3DMatBar()
         return
       }
     }
@@ -10050,18 +10125,27 @@ function bindEvents() {
   if (btnRabBldg) btnRabBldg.onclick = () => setRabScope(false)
   if (btnRabFull) btnRabFull.onclick = () => setRabScope(true)
 
-  // Schedule sub-toggle: Kurva-S Rencana vs Realisasi Lapangan (#057)
-  const setSchedView = (mode: "plan" | "track") => {
+  // Schedule sub-toggle: Timeline vs Kurva-S & Termin vs Realisasi Lapangan
+  const setSchedView = (mode: "plan" | "curve" | "track") => {
     $("sched-view-plan").classList.toggle("active", mode === "plan")
+    document.getElementById("sched-view-curve")?.classList.toggle("active", mode === "curve")
     $("sched-view-track").classList.toggle("active", mode === "track")
     $("sched-pane-plan").classList.toggle("hidden", mode !== "plan")
+    document.getElementById("sched-pane-curve")?.classList.toggle("hidden", mode !== "curve")
     $("sched-pane-track").classList.toggle("hidden", mode !== "track")
     if (mode === "track") renderFieldTracker()
   }
   const btnScPlan = document.getElementById("sched-view-plan")
+  const btnScCurve = document.getElementById("sched-view-curve")
   const btnScTrack = document.getElementById("sched-view-track")
   if (btnScPlan) btnScPlan.onclick = () => setSchedView("plan")
+  if (btnScCurve) btnScCurve.onclick = () => setSchedView("curve")
   if (btnScTrack) btnScTrack.onclick = () => setSchedView("track")
+
+  // Audit sub-tab switcher (Ringkas | PBG | Iklim | Struktur | Listrik)
+  document.querySelectorAll<HTMLButtonElement>("#audit-subtabs [data-audit-pane]").forEach(btn => {
+    btn.onclick = () => setAuditPane(btn.dataset.auditPane as any)
+  })
   const btnResetTrack = document.getElementById("btn-reset-track")
   if (btnResetTrack) {
     btnResetTrack.onclick = () => {
