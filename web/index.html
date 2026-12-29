@@ -564,18 +564,95 @@
           </div>
         </div>
 
-        <!-- TAB 1c: Curated 1:1 Modular 3D Asset Catalog (Drag & Drop 2D/3D) -->
+        <!-- TAB 1c: Curated 1:1 Modular 3D Asset Catalog + Custom 3D Massing Builder (#076) -->
         <div id="tab-assets" class="tab-pane" role="tabpanel">
-          <div class="asset-intro">
-            <div class="micro-label mono">KATALOG ASET 3D SKALA 1:1 (BLENDER GLB)</div>
-            <p class="asset-hint">Tarik (drag &amp; drop) kartu aset langsung ke kanvas 2D atau viewport 3D (auto-snap ke dinding, lantai &amp; plafon), atau klik untuk memasang.</p>
-            <div class="asset-import-row">
-              <button id="btn-import-custom-glb" type="button" class="btn-outline full mono" title="Impor file model 3D .glb milik Anda sendiri dalam skala 1:1">+ Impor Aset .GLB Kustom (1:1)</button>
-              <input id="custom-glb-input" type="file" accept=".glb" hidden />
-            </div>
+          <div class="rab-subtoggle mono" role="tablist" aria-label="Mode Katalog Aset vs Buat Objek Custom 3D" style="margin:8px 12px 4px">
+            <button id="assets-view-catalog" type="button" class="active">Katalog 40 Aset</button>
+            <button id="assets-view-custom" type="button">Buat Custom 3D</button>
           </div>
-          <div id="asset-cat-strip" class="asset-cat-strip mono" role="group" aria-label="Filter kategori aset"></div>
-          <div id="asset-catalog-grid" class="asset-grid"></div>
+
+          <div id="assets-pane-catalog">
+            <div class="asset-intro">
+              <div class="micro-label mono">KATALOG ASET 3D SKALA 1:1 (BLENDER GLB)</div>
+              <p class="asset-hint">Tarik (drag &amp; drop) kartu aset langsung ke kanvas 2D atau viewport 3D (auto-snap ke dinding, lantai &amp; plafon), atau klik untuk memasang.</p>
+              <div class="asset-import-row">
+                <button id="btn-import-custom-glb" type="button" class="btn-outline full mono" title="Impor file model 3D .glb milik Anda sendiri dalam skala 1:1">+ Impor Aset .GLB Kustom (1:1)</button>
+                <input id="custom-glb-input" type="file" accept=".glb" hidden />
+              </div>
+            </div>
+            <div id="asset-cat-strip" class="asset-cat-strip mono" role="group" aria-label="Filter kategori aset"></div>
+            <div id="asset-catalog-grid" class="asset-grid"></div>
+          </div>
+
+          <div id="assets-pane-custom" class="hidden">
+            <div class="section-hdr mono">01 / TEMPLATE ARSITEKTUR UNIK (1-KLIK)</div>
+            <div class="module-btn-grid" style="padding:0 12px 8px">
+              <button type="button" class="btn-outline mono cs-tpl-btn" data-cs-tpl="canopy">Kanopi Beton</button>
+              <button type="button" class="btn-outline mono cs-tpl-btn" data-cs-tpl="slats">Kisi Kayu</button>
+              <button type="button" class="btn-outline mono cs-tpl-btn" data-cs-tpl="bar">Meja Bar Cor</button>
+              <button type="button" class="btn-outline mono cs-tpl-btn" data-cs-tpl="pillar">Pilar Bulat</button>
+              <button type="button" class="btn-outline mono cs-tpl-btn" data-cs-tpl="arch">Portal Arch</button>
+              <button type="button" class="btn-outline mono cs-tpl-btn" data-cs-tpl="skylight">Skylight Kaca</button>
+              <button type="button" class="btn-outline mono cs-tpl-btn" data-cs-tpl="niche">Relung LED</button>
+            </div>
+
+            <div class="section-hdr mono">02 / PARAMETER OBJEK 3D CUSTOM</div>
+            <div class="prop-form" style="padding:8px 12px">
+              <label>
+                <span class="mono">NAMA OBJEK</span>
+                <input id="cs-label" type="text" value="Kanopi Beton Custom" />
+              </label>
+              <div class="prop-row-2">
+                <label>
+                  <span class="mono">BENTUK 3D</span>
+                  <select id="cs-kind">
+                    <option value="Box">Balok / Plat (Box)</option>
+                    <option value="Cylinder">Silinder / Pilar</option>
+                    <option value="Arch">Lengkungan (Arch)</option>
+                    <option value="Wedge">Prisma Miring (Wedge)</option>
+                    <option value="Slats">Kisi-Kisi (Slats)</option>
+                    <option value="Skylight">Skylight Kaca</option>
+                    <option value="WallNiche">Relung Dinding LED</option>
+                  </select>
+                </label>
+                <label>
+                  <span class="mono">MATERIAL PBR</span>
+                  <select id="cs-mat">
+                    <option value="concrete">Beton Ekspos</option>
+                    <option value="wood">Kayu Jati</option>
+                    <option value="plaster">Plester Putih</option>
+                    <option value="cream">Plester Cream</option>
+                    <option value="stone">Batu Andesit</option>
+                    <option value="brick">Bata Ekspos</option>
+                    <option value="frame">Besi Charcoal</option>
+                    <option value="glass">Kaca Reflektif</option>
+                    <option value="lamp">Lampu LED 3000K</option>
+                  </select>
+                </label>
+              </div>
+              <div class="fin-kpr-inputs">
+                <label><span class="mono">P (CM)</span><input id="cs-w" type="number" min="5" max="2000" step="5" value="220" /></label>
+                <label><span class="mono">L (CM)</span><input id="cs-d" type="number" min="5" max="2000" step="5" value="90" /></label>
+                <label><span class="mono">T (CM)</span><input id="cs-h" type="number" min="3" max="1200" step="5" value="16" /></label>
+              </div>
+              <div class="prop-row-2">
+                <label><span class="mono">ELEVASI Z (CM)</span><input id="cs-z" type="number" min="-50" max="1500" step="5" value="240" /></label>
+                <label><span class="mono">ROTASI (DERAJAT)</span><input id="cs-rot" type="number" min="0" max="345" step="15" value="0" /></label>
+              </div>
+              <div class="prop-row-2" style="align-items:center">
+                <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+                  <input id="cs-use-rgb" type="checkbox" />
+                  <span class="mono">WARNA CAT RGB BEBAS</span>
+                </label>
+                <input id="cs-rgb" type="color" value="#c86446" aria-label="Pilih warna kustom objek 3D" />
+              </div>
+              <button id="btn-cs-place-now" type="button" class="btn-vermilion full mono">Pasang di Lantai Aktif (1-Klik)</button>
+              <button id="btn-cs-place-mode" type="button" class="btn-ink full mono" style="margin-top:4px">Klik Titik di Kanvas 2D</button>
+            </div>
+
+            <div class="section-hdr mono">03 / OBJEK CUSTOM TERPASANG</div>
+            <div id="cs-installed-list" class="ledger-list" style="padding:0 12px 12px"></div>
+          </div>
         </div>
 
         <!-- TAB 2: Architectural Linter, Climate & PBG Compliance -->
@@ -713,6 +790,67 @@
               <button id="btn-del-fix" type="button" class="btn-outline">Hapus (Del)</button>
             </div>
             <button id="btn-save-fix" type="button" class="btn-vermilion full">Simpan Furnitur</button>
+          </div>
+
+          <!-- Contextual Custom 3D Solid Editor (#076) -->
+          <div id="custom-solid-editor" class="prop-form entity-editor hidden">
+            <div class="section-hdr mono">EDIT OBJEK CUSTOM 3D</div>
+            <label>
+              <span class="mono">NAMA OBJEK</span>
+              <input id="cse-label" type="text" />
+            </label>
+            <div class="prop-row-2">
+              <label>
+                <span class="mono">BENTUK 3D</span>
+                <select id="cse-kind">
+                  <option value="Box">Balok (Box)</option>
+                  <option value="Cylinder">Silinder</option>
+                  <option value="Arch">Lengkungan (Arch)</option>
+                  <option value="Wedge">Prisma Miring</option>
+                  <option value="Slats">Kisi-Kisi (Slats)</option>
+                  <option value="Skylight">Skylight Kaca</option>
+                  <option value="WallNiche">Relung LED</option>
+                </select>
+              </label>
+              <label>
+                <span class="mono">MATERIAL PBR</span>
+                <select id="cse-mat">
+                  <option value="concrete">Beton Ekspos</option>
+                  <option value="wood">Kayu Jati</option>
+                  <option value="plaster">Plester Putih</option>
+                  <option value="cream">Plester Cream</option>
+                  <option value="stone">Batu Andesit</option>
+                  <option value="brick">Bata Ekspos</option>
+                  <option value="frame">Besi Charcoal</option>
+                  <option value="glass">Kaca Reflektif</option>
+                  <option value="lamp">Lampu LED 3000K</option>
+                </select>
+              </label>
+            </div>
+            <div class="fin-kpr-inputs">
+              <label><span class="mono">P (CM)</span><input id="cse-w" type="number" min="5" max="2000" step="5" /></label>
+              <label><span class="mono">L (CM)</span><input id="cse-d" type="number" min="5" max="2000" step="5" /></label>
+              <label><span class="mono">T (CM)</span><input id="cse-h" type="number" min="3" max="1200" step="5" /></label>
+            </div>
+            <div class="prop-row-2">
+              <label><span class="mono">ELEVASI Z (CM)</span><input id="cse-z" type="number" min="-50" max="1500" step="5" /></label>
+              <label><span class="mono">ROTASI (°)</span><input id="cse-rot" type="number" min="0" max="345" step="15" /></label>
+            </div>
+            <div class="prop-row-2" style="align-items:center">
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer">
+                <input id="cse-use-rgb" type="checkbox" />
+                <span class="mono">CAT RGB BEBAS</span>
+              </label>
+              <input id="cse-rgb" type="color" value="#c86446" aria-label="Pilih cat RGB objek custom" />
+            </div>
+            <div class="prop-row-2">
+              <button id="btn-cse-rot" type="button" class="btn-ink mono">Putar +90°</button>
+              <button id="btn-cse-dup" type="button" class="btn-outline mono">Duplikat</button>
+            </div>
+            <div class="prop-row-2">
+              <button id="btn-cse-save" type="button" class="btn-vermilion mono">Simpan Custom</button>
+              <button id="btn-cse-del" type="button" class="btn-outline mono">Hapus (Del)</button>
+            </div>
           </div>
 
           <!-- Contextual Room Editor -->

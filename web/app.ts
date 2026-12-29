@@ -1,4 +1,4 @@
-import { OrthoEngine, PlanDoc, EvalSnapshot, PtMm, SnapResult, GeneratedVariantOut } from "./wasm_bridge"
+import { OrthoEngine, PlanDoc, EvalSnapshot, PtMm, SnapResult, GeneratedVariantOut, CustomSolid, CustomSolidKind } from "./wasm_bridge"
 import { OrthoViewer3D, FootprintOverlay3D, FlyTourWaypoint } from "./viewer3d"
 import { CopilotPlanResult, formatCopilotDelta, simulateCopilotAutoFix, simulateCopilotPrompt } from "./copilot"
 import {
@@ -949,6 +949,86 @@ let selectedManualDimId: number | null = null
 let selectedMepNodeId: number | null = null
 let selectedMepRunId: number | null = null
 let selectedRoomId: number | null = null
+let selectedCustomSolidId: number | null = null
+let draggingCustomSolidId: number | null = null
+let placingCustomSolidMode = false
+
+const CUSTOM_SOLID_TEMPLATES: Record<string, { label: string; kind: CustomSolidKind; mat: string; w: number; d: number; h: number; z: number; rot: number }> = {
+  canopy: { label: "Kanopi Beton Custom", kind: "Box", mat: "concrete", w: 220, d: 90, h: 16, z: 240, rot: 0 },
+  slats: { label: "Kisi Fasad Kayu", kind: "Slats", mat: "wood", w: 160, d: 12, h: 240, z: 30, rot: 0 },
+  bar: { label: "Meja Bar Beton Cor", kind: "Box", mat: "concrete", w: 180, d: 55, h: 105, z: 0, rot: 0 },
+  pillar: { label: "Pilar Bulat Tropis", kind: "Cylinder", mat: "stone", w: 30, d: 30, h: 300, z: 0, rot: 0 },
+  arch: { label: "Portal Lengkungan Arch", kind: "Arch", mat: "plaster", w: 180, d: 24, h: 250, z: 0, rot: 0 },
+  skylight: { label: "Skylight Atap Kaca", kind: "Skylight", mat: "glass", w: 160, d: 120, h: 14, z: 315, rot: 0 },
+  niche: { label: "Relung Display LED", kind: "WallNiche", mat: "cream", w: 120, d: 24, h: 140, z: 90, rot: 0 },
+}
+
+function readCustomSolidForm(): Omit<CustomSolid, "id" | "pos"> {
+  const label = ($<HTMLInputElement>("cs-label")?.value || "Objek Custom").trim() || "Objek Custom"
+  const kind = ($<HTMLSelectElement>("cs-kind")?.value || "Box") as CustomSolidKind
+  const material = $<HTMLSelectElement>("cs-mat")?.value || "concrete"
+  const width_mm = Math.max(40, Math.round((Number($<HTMLInputElement>("cs-w")?.value) || 120) * 10))
+  const depth_mm = Math.max(40, Math.round((Number($<HTMLInputElement>("cs-d")?.value) || 40) * 10))
+  const height_mm = Math.max(30, Math.round((Number($<HTMLInputElement>("cs-h")?.value) || 30) * 10))
+  const z_mm = Math.round((Number($<HTMLInputElement>("cs-z")?.value) || 0) * 10)
+  const rot_deg = Math.round(Number($<HTMLInputElement>("cs-rot")?.value) || 0)
+  const useRgb = Boolean($<HTMLInputElement>("cs-use-rgb")?.checked)
+  const color_rgb = useRgb ? hexToRgbU32($<HTMLInputElement>("cs-rgb")?.value || "#c86446") : 0
+  return { label, kind, material, width_mm, depth_mm, height_mm, z_mm, rot_deg, color_rgb }
+}
+
+function placeCustomSolidAt(pos: PtMm) {
+  if (readOnlyShareMode) {
+    setFeedback("Mode Read-Only aktif: tidak bisa menambahkan objek custom.", true)
+    return
+  }
+  const spec = readCustomSolidForm()
+  if (runCmd({ PlaceCustomSolid: { pos, ...spec } })) {
+    const arr = doc.custom_solids || []
+    const last = arr[arr.length - 1]
+    placingCustomSolidMode = false
+    const modeBtn = document.getElementById("btn-cs-place-mode")
+    if (modeBtn) modeBtn.textContent = "Klik Titik di Kanvas 2D"
+    if (last) selectEntity("custom_solid", last.id, false)
+    renderCustomSolidsList()
+  }
+}
+
+function renderCustomSolidsList() {
+  const listEl = document.getElementById("cs-installed-list")
+  if (!listEl) return
+  const arr = doc.custom_solids || []
+  if (arr.length === 0) {
+    listEl.innerHTML = `<div class="rab-row"><span class="rab-lbl">Belum ada objek custom 3D di lantai ini. Pilih template di atas lalu klik Pasang.</span></div>`
+    return
+  }
+  listEl.innerHTML = arr.map(cs => `
+    <div class="rab-row ${cs.id === selectedCustomSolidId ? "selected" : ""}">
+      <div class="rab-row-top">
+        <span class="rab-lbl"><strong>${cs.label}</strong></span>
+        <span class="shop-qty-badge mono">${cs.kind}</span>
+      </div>
+      <div class="mono" style="font-size:10px;color:var(--muted);margin-top:2px">
+        ${Math.round(cs.width_mm / 10)}x${Math.round(cs.depth_mm / 10)}x${Math.round(cs.height_mm / 10)} cm @ Z=${Math.round(cs.z_mm / 10)} cm · ${cs.color_rgb > 0 ? rgbU32ToHex(cs.color_rgb) : cs.material}
+      </div>
+      <div class="prop-row-2" style="margin-top:5px">
+        <button type="button" class="btn-outline mono" data-cs-sel="${cs.id}" style="padding:3px 6px;font-size:10px">Edit</button>
+        <button type="button" class="btn-outline mono" data-cs-del="${cs.id}" style="padding:3px 6px;font-size:10px">Hapus</button>
+      </div>
+    </div>
+  `).join("")
+  listEl.querySelectorAll<HTMLButtonElement>("[data-cs-sel]").forEach(btn => {
+    btn.onclick = () => selectEntity("custom_solid", Number(btn.dataset.csSel), true)
+  })
+  listEl.querySelectorAll<HTMLButtonElement>("[data-cs-del]").forEach(btn => {
+    btn.onclick = () => {
+      const id = Number(btn.dataset.csDel)
+      if (selectedCustomSolidId === id) selectedCustomSolidId = null
+      runCmd({ DeleteCustomSolid: { solid_id: id } })
+      renderCustomSolidsList()
+    }
+  })
+}
 
 interface ClickableDimHit {
   wallId: number
@@ -1287,7 +1367,11 @@ function normalizeDoc(raw: PlanDoc): PlanDoc {
   if (!Array.isArray(raw.price_overrides)) raw.price_overrides = []
   if (!Array.isArray(raw.mep_nodes)) raw.mep_nodes = []
   if (!Array.isArray(raw.mep_runs)) raw.mep_runs = []
+  if (!Array.isArray(raw.custom_solids)) raw.custom_solids = []
   if (!Array.isArray(raw.floors)) raw.floors = []
+  for (const fl of raw.floors) {
+    if (!Array.isArray(fl.custom_solids)) fl.custom_solids = []
+  }
   if (!Array.isArray(raw.lot_polygon)) raw.lot_polygon = []
   if (typeof raw.active_floor !== "number") raw.active_floor = 0
   if (!raw.floor_name) raw.floor_name = "Lantai 1"
@@ -1537,12 +1621,13 @@ function clearSelection() {
   selectedMepNodeId = null
   selectedMepRunId = null
   selectedRoomId = null
+  selectedCustomSolidId = null
   clearMultiSelection()
   syncEntityEditors()
   renderToolOptions()
 }
 
-function selectEntity(kind: "wall" | "opening" | "fixture" | "room" | "column" | "note" | "dim" | "mep_node" | "mep_run", id: number, openPropsTab = true) {
+function selectEntity(kind: "wall" | "opening" | "fixture" | "room" | "column" | "note" | "dim" | "mep_node" | "mep_run" | "custom_solid", id: number, openPropsTab = true) {
   selectedWallId = kind === "wall" ? id : null
   selectedOpeningId = kind === "opening" ? id : null
   selectedFixtureId = kind === "fixture" ? id : null
@@ -1552,8 +1637,9 @@ function selectEntity(kind: "wall" | "opening" | "fixture" | "room" | "column" |
   selectedMepNodeId = kind === "mep_node" ? id : null
   selectedMepRunId = kind === "mep_run" ? id : null
   selectedRoomId = kind === "room" ? id : null
+  selectedCustomSolidId = kind === "custom_solid" ? id : null
   syncEntityEditors()
-  if (openPropsTab && (kind === "wall" || kind === "opening" || kind === "fixture" || kind === "room")) switchTab("props")
+  if (openPropsTab && (kind === "wall" || kind === "opening" || kind === "fixture" || kind === "room" || kind === "custom_solid")) switchTab("props")
   renderCanvas()
 }
 
@@ -1647,6 +1733,7 @@ function syncSplitCompareOverlay() {
 let picked3DTarget:
   | { kind: "wall"; wallId: number; floorIdx: number; floorName: string; finish: string }
   | { kind: "fixture"; fixtureId: number; floorIdx: number; floorName: string; label: string; rotDeg: number }
+  | { kind: "custom_solid"; solidId: number; floorIdx: number; floorName: string; label: string }
   | { kind: "room"; roomId: number; roomName: string; floorSku: string; centroid: PtMm; floorIdx: number }
   | { kind: "roof" }
   | null = null
@@ -1688,14 +1775,32 @@ function handlePick3DRay(origin: [number, number, number], dir: [number, number,
 
   const floors = doc.floors && doc.floors.length > 1
     ? doc.floors.map((fl, idx) => idx === doc.active_floor
-      ? { name: doc.floor_name, elev: doc.floor_elevation_mm, walls: doc.walls, vertices: doc.vertices, fixtures: doc.fixtures, idx }
-      : { name: fl.name, elev: fl.elevation_mm, walls: fl.walls, vertices: fl.vertices, fixtures: fl.fixtures, idx })
-    : [{ name: doc.floor_name || "Lantai 1", elev: doc.floor_elevation_mm || 0, walls: doc.walls, vertices: doc.vertices, fixtures: doc.fixtures, idx: 0 }]
+      ? { name: doc.floor_name, elev: doc.floor_elevation_mm, walls: doc.walls, vertices: doc.vertices, fixtures: doc.fixtures, custom_solids: doc.custom_solids || [], idx }
+      : { name: fl.name, elev: fl.elevation_mm, walls: fl.walls, vertices: fl.vertices, fixtures: fl.fixtures, custom_solids: fl.custom_solids || [], idx })
+    : [{ name: doc.floor_name || "Lantai 1", elev: doc.floor_elevation_mm || 0, walls: doc.walls, vertices: doc.vertices, fixtures: doc.fixtures, custom_solids: doc.custom_solids || [], idx: 0 }]
 
   let roofMinX = Infinity, roofMaxX = -Infinity, roofMinZ = Infinity, roofMaxZ = -Infinity, roofTopY = 3.2
 
   for (const fl of floors) {
     const z0 = fl.elev * 0.001
+    // Test Custom 3D Solids first so user-crafted canopies/pillars/arches/slats/niches can be picked & edited directly in 3D (#076)
+    for (const cs of fl.custom_solids) {
+      const hw = Math.max(0.16, cs.width_mm * 0.0005)
+      const hd = Math.max(0.16, cs.depth_mm * 0.0005)
+      const ch = Math.max(0.12, cs.height_mm * 0.001)
+      const cy0 = z0 + cs.z_mm * 0.001
+      const cx = cs.pos.x * 0.001, cz = -cs.pos.y * 0.001
+      const rad = (cs.rot_deg * Math.PI) / 180
+      const c = Math.cos(rad), s = Math.sin(rad)
+      const rx = ox - cx, rz = oz - cz
+      const lx = rx * c - rz * s, lz = rx * s + rz * c
+      const ldx = dx * c - dz * s, ldz = dx * s + dz * c
+      const csHit = intersectRayBox(lx, oy, lz, ldx, dy, ldz, -hw, hw, cy0, cy0 + ch, -hd, hd)
+      if (csHit !== null && csHit < bestT) {
+        bestT = csHit
+        bestHit = { kind: "custom_solid", solidId: cs.id, floorIdx: fl.idx, floorName: fl.name, label: cs.label }
+      }
+    }
     // Test 1:1 3D Fixtures first (click sofa/bed/kitchen/car directly in 3D to rotate/nudge/delete!)
     for (const f of fl.fixtures) {
       const cat = resolveCatalogForFixture(f, assetCatalog)
@@ -2118,6 +2223,108 @@ function render3DMatBar() {
     $("v3d-mat-close").onclick = () => { picked3DTarget = null; viewer3d?.setFootprintOverlays([]); render3DMatBar() }
     return
   }
+  if (picked3DTarget.kind === "custom_solid") {
+    const target = picked3DTarget
+    const flSolids = doc.floors && doc.floors.length > 1 && target.floorIdx !== doc.active_floor
+      ? (doc.floors[target.floorIdx].custom_solids || [])
+      : (doc.custom_solids || [])
+    const cs = flSolids.find(x => x.id === target.solidId)
+    if (!cs) { picked3DTarget = null; render3DMatBar(); return }
+    const mats: [string, string][] = [
+      ["concrete", "Beton"],
+      ["wood", "Kayu"],
+      ["stone", "Batu"],
+      ["plaster", "Putih"],
+      ["frame", "Besi"],
+      ["glass", "Kaca"],
+    ]
+    bar.innerHTML = `
+      <div class="v3d-mat-head mono">
+        <span>3D CUSTOM · ${cs.label} (${cs.kind}, Z=${Math.round(cs.z_mm / 10)}cm)</span>
+        <button id="v3d-mat-close" type="button" class="btn-flat mono" style="padding:1px 5px">x</button>
+      </div>
+      <div class="v3d-mat-row mono">
+        <button id="v3d-cs-rot15" type="button" class="v3d-fin-btn">+15°</button>
+        <button id="v3d-cs-rot90" type="button" class="v3d-fin-btn">+90°</button>
+        <button id="v3d-cs-zup" type="button" class="v3d-fin-btn">Z +10cm</button>
+        <button id="v3d-cs-zdn" type="button" class="v3d-fin-btn">Z -10cm</button>
+        <button id="v3d-cs-l" type="button" class="v3d-fin-btn">Kiri</button>
+        <button id="v3d-cs-r" type="button" class="v3d-fin-btn">Kanan</button>
+        <button id="v3d-cs-u" type="button" class="v3d-fin-btn">Atas</button>
+        <button id="v3d-cs-d" type="button" class="v3d-fin-btn">Bawah</button>
+      </div>
+      <div class="v3d-mat-row mono">
+        ${mats.map(([mk, ml]) => `<button type="button" class="v3d-fin-btn ${cs.color_rgb === 0 && cs.material === mk ? "active" : ""}" data-cs-mat="${mk}">${ml}</button>`).join("")}
+        <label class="v3d-fin-btn ${cs.color_rgb > 0 ? "active" : ""}" style="display:inline-flex;align-items:center;gap:4px;cursor:pointer">
+          <span>Cat</span>
+          <input id="v3d-cs-rgb" type="color" value="${rgbU32ToHex(cs.color_rgb)}" style="width:18px;height:14px;border:0;padding:0;background:none;cursor:pointer" aria-label="Pilih cat objek custom" />
+        </label>
+        <button id="v3d-cs-dup" type="button" class="v3d-fin-btn">Duplikat</button>
+        <button id="v3d-cs-del" type="button" class="v3d-fin-btn" style="color:var(--accent-fg)">Hapus</button>
+      </div>
+    `
+    const updateCs = (patch: Partial<CustomSolid>, msg: string) => {
+      const next = { ...cs, ...patch }
+      if (runCmd({
+        UpdateCustomSolid: {
+          solid_id: cs.id,
+          pos: next.pos,
+          width_mm: next.width_mm,
+          depth_mm: next.depth_mm,
+          height_mm: next.height_mm,
+          z_mm: next.z_mm,
+          rot_deg: next.rot_deg,
+          kind: next.kind,
+          material: next.material,
+          color_rgb: next.color_rgb,
+          label: next.label,
+        },
+      })) {
+        setFeedback(msg)
+        render3DMatBar()
+      }
+    }
+    $("v3d-cs-rot15").onclick = () => updateCs({ rot_deg: (cs.rot_deg + 15) % 360 }, `${cs.label} diputar +15 derajat.`)
+    $("v3d-cs-rot90").onclick = () => updateCs({ rot_deg: (cs.rot_deg + 90) % 360 }, `${cs.label} diputar +90 derajat.`)
+    $("v3d-cs-zup").onclick = () => updateCs({ z_mm: cs.z_mm + 100 }, `${cs.label} dinaikkan ke Z=${Math.round((cs.z_mm + 100) / 10)} cm.`)
+    $("v3d-cs-zdn").onclick = () => updateCs({ z_mm: Math.max(-200, cs.z_mm - 100) }, `${cs.label} diturunkan ke Z=${Math.round(Math.max(-200, cs.z_mm - 100) / 10)} cm.`)
+    $("v3d-cs-l").onclick = () => updateCs({ pos: { x: cs.pos.x - 200, y: cs.pos.y } }, `${cs.label} digeser kiri 20cm.`)
+    $("v3d-cs-r").onclick = () => updateCs({ pos: { x: cs.pos.x + 200, y: cs.pos.y } }, `${cs.label} digeser kanan 20cm.`)
+    $("v3d-cs-u").onclick = () => updateCs({ pos: { x: cs.pos.x, y: cs.pos.y + 200 } }, `${cs.label} digeser atas 20cm.`)
+    $("v3d-cs-d").onclick = () => updateCs({ pos: { x: cs.pos.x, y: cs.pos.y - 200 } }, `${cs.label} digeser bawah 20cm.`)
+    bar.querySelectorAll<HTMLButtonElement>("[data-cs-mat]").forEach(btn => {
+      btn.onclick = () => updateCs({ material: btn.dataset.csMat!, color_rgb: 0 }, `Material '${cs.label}' diubah ke ${btn.textContent}.`)
+    })
+    const rgbEl = document.getElementById("v3d-cs-rgb") as HTMLInputElement | null
+    if (rgbEl) rgbEl.onchange = () => updateCs({ color_rgb: hexToRgbU32(rgbEl.value) }, `Warna '${cs.label}' diubah ke ${rgbEl.value}.`)
+    $("v3d-cs-dup").onclick = () => {
+      if (runCmd({
+        PlaceCustomSolid: {
+          pos: { x: cs.pos.x + Math.max(400, cs.width_mm + 150), y: cs.pos.y },
+          width_mm: cs.width_mm,
+          depth_mm: cs.depth_mm,
+          height_mm: cs.height_mm,
+          z_mm: cs.z_mm,
+          rot_deg: cs.rot_deg,
+          kind: cs.kind,
+          material: cs.material,
+          color_rgb: cs.color_rgb,
+          label: `${cs.label} Copy`,
+        },
+      })) {
+        renderCustomSolidsList()
+      }
+    }
+    $("v3d-cs-del").onclick = () => {
+      picked3DTarget = null
+      selectedCustomSolidId = null
+      runCmd({ DeleteCustomSolid: { solid_id: cs.id } })
+      render3DMatBar()
+      renderCustomSolidsList()
+    }
+    $("v3d-mat-close").onclick = () => { picked3DTarget = null; render3DMatBar() }
+    return
+  }
   if (picked3DTarget.kind === "room") {
     const target = picked3DTarget
     const floorOpts: [string, string][] = [
@@ -2344,9 +2551,10 @@ function computeShellFingerprint(d: PlanDoc): string {
     walls: any[]
     openings: any[]
     columns: any[]
-    room_meta: any[]
+    room_metas?: any[]
     mep_nodes: any[]
     fixtures: any[]
+    custom_solids?: any[]
   }) => ({
     e: fl.elevation_mm || 0,
     h: fl.floor_height_mm || 3200,
@@ -2354,7 +2562,8 @@ function computeShellFingerprint(d: PlanDoc): string {
     w: fl.walls,
     o: fl.openings,
     c: fl.columns,
-    r: fl.room_meta,
+    r: fl.room_metas || [],
+    cs: fl.custom_solids || [],
     l: fl.mep_nodes.filter(m => m.kind === "LightPoint").map(m => [m.pos.x, m.pos.y]),
     pf: fl.fixtures.filter(isParametricShellFixture),
   })
@@ -2407,6 +2616,17 @@ function ensureViewer3dSynced(force = false) {
       if (mn.kind === "LightPoint") {
         lamps.push({ x: mn.pos.x * 0.001, y: elevM + 2.75, z: -mn.pos.y * 0.001 })
       }
+    }
+  }
+  // Also emit warm 3000K night point lights from backlit CustomSolid WallNiche / lamp solids (#075)
+  for (const cs of (doc.custom_solids || [])) {
+    if (lamps.length >= 11) break
+    if (cs.kind === "WallNiche" || cs.material === "lamp") {
+      lamps.push({
+        x: cs.pos.x * 0.001,
+        y: ((doc.floor_elevation_mm || 0) + cs.z_mm + cs.height_mm * 0.75) * 0.001,
+        z: -cs.pos.y * 0.001,
+      })
     }
   }
   // Add warm exterior front-door wall sconce lights & garden accent lights at dusk/night (#052, #071)
@@ -3322,10 +3542,13 @@ function syncEntityEditors() {
   const oEd = $("opening-editor")
   const fEd = $("fixture-editor")
   const rEd = $("room-editor")
+  const csEd = document.getElementById("custom-solid-editor")
   wEd.classList.add("hidden")
   oEd.classList.add("hidden")
   fEd.classList.add("hidden")
   rEd.classList.add("hidden")
+  if (csEd) csEd.classList.add("hidden")
+  renderCustomSolidsList()
 
   if (selectedWallId != null) {
     const w = doc.walls.find(x => x.id === selectedWallId)
@@ -3387,6 +3610,21 @@ function syncEntityEditors() {
           stairBox.classList.add("hidden")
         }
       }
+    }
+  } else if (selectedCustomSolidId != null && csEd) {
+    const cs = (doc.custom_solids || []).find(x => x.id === selectedCustomSolidId)
+    if (cs) {
+      csEd.classList.remove("hidden")
+      $<HTMLInputElement>("cse-label").value = cs.label
+      $<HTMLSelectElement>("cse-kind").value = cs.kind
+      $<HTMLSelectElement>("cse-mat").value = cs.material || "concrete"
+      $<HTMLInputElement>("cse-w").value = String(Math.round(cs.width_mm / 10))
+      $<HTMLInputElement>("cse-d").value = String(Math.round(cs.depth_mm / 10))
+      $<HTMLInputElement>("cse-h").value = String(Math.round(cs.height_mm / 10))
+      $<HTMLInputElement>("cse-z").value = String(Math.round(cs.z_mm / 10))
+      $<HTMLInputElement>("cse-rot").value = String(cs.rot_deg || 0)
+      $<HTMLInputElement>("cse-use-rgb").checked = cs.color_rgb > 0
+      $<HTMLInputElement>("cse-rgb").value = rgbU32ToHex(cs.color_rgb)
     }
   } else if (selectedRoomId != null) {
     const r = snap.rooms.find(x => x.id === selectedRoomId)
@@ -4001,6 +4239,22 @@ function hitTestFixture(worldPt: PtMm): number | null {
   return null
 }
 
+function hitTestCustomSolid(worldPt: PtMm): number | null {
+  const arr = doc.custom_solids || []
+  for (let i = arr.length - 1; i >= 0; i--) {
+    const cs = arr[i]
+    const rad = (-cs.rot_deg * Math.PI) / 180
+    const c = Math.cos(rad), s = Math.sin(rad)
+    const dx = worldPt.x - cs.pos.x, dy = worldPt.y - cs.pos.y
+    const lx = dx * c - dy * s
+    const ly = dx * s + dy * c
+    if (Math.abs(lx) <= cs.width_mm * 0.5 + 100 && Math.abs(ly) <= cs.depth_mm * 0.5 + 100) {
+      return cs.id
+    }
+  }
+  return null
+}
+
 function hitTestColumn(worldPt: PtMm): number | null {
   for (let i = doc.columns.length - 1; i >= 0; i--) {
     const c = doc.columns[i]
@@ -4528,6 +4782,92 @@ function renderCanvas() {
   }
 
   // 3. Architectural Furniture Symbols (computed directly in Blood Wasm!)
+  // 5b. Custom 3D Architectural Solids 2D Plan Representation (#076)
+  const csList = doc.custom_solids || []
+  if (csList.length > 0) {
+    const matFill: Record<string, string> = {
+      concrete: "rgba(125,130,136,0.22)",
+      wood: "rgba(140,92,48,0.24)",
+      stone: "rgba(76,82,88,0.26)",
+      brick: "rgba(165,82,58,0.24)",
+      frame: "rgba(32,34,38,0.28)",
+      glass: "rgba(38,118,168,0.22)",
+      lamp: "rgba(235,180,55,0.30)",
+      plaster: "rgba(220,218,212,0.28)",
+      cream: "rgba(225,205,175,0.28)",
+    }
+    for (const cs of csList) {
+      const isSel = cs.id === selectedCustomSolidId
+      const sc = worldToScreen(cs.pos)
+      const sw = Math.max(8, cs.width_mm * zoom)
+      const sd = Math.max(8, cs.depth_mm * zoom)
+      ctx.save()
+      ctx.translate(sc.x, sc.y)
+      ctx.rotate((-cs.rot_deg * Math.PI) / 180)
+      ctx.fillStyle = cs.color_rgb > 0 ? `${rgbU32ToHex(cs.color_rgb)}44` : (matFill[cs.material] || matFill.concrete)
+      ctx.strokeStyle = isSel ? pal.accent : (cs.kind === "Skylight" ? pal.winBlue : pal.ink)
+      ctx.lineWidth = isSel ? 2.0 : 1.3
+      if (cs.z_mm >= 1800) ctx.setLineDash([5, 3])
+      if (cs.kind === "Cylinder") {
+        ctx.beginPath()
+        ctx.ellipse(0, 0, sw * 0.5, sd * 0.5, 0, 0, Math.PI * 2)
+        ctx.fill(); ctx.stroke()
+      } else {
+        ctx.fillRect(-sw * 0.5, -sd * 0.5, sw, sd)
+        ctx.strokeRect(-sw * 0.5, -sd * 0.5, sw, sd)
+        if (cs.kind === "Skylight") {
+          ctx.beginPath()
+          ctx.moveTo(-sw * 0.5, -sd * 0.5); ctx.lineTo(sw * 0.5, sd * 0.5)
+          ctx.moveTo(sw * 0.5, -sd * 0.5); ctx.lineTo(-sw * 0.5, sd * 0.5)
+          ctx.stroke()
+        } else if (cs.kind === "Slats") {
+          const n = Math.max(3, Math.min(12, Math.round(cs.width_mm / 180)))
+          for (let i = 1; i < n; i++) {
+            const lx = -sw * 0.5 + (sw * i) / n
+            ctx.beginPath(); ctx.moveTo(lx, -sd * 0.5); ctx.lineTo(lx, sd * 0.5); ctx.stroke()
+          }
+        } else if (cs.kind === "Arch") {
+          ctx.beginPath()
+          ctx.moveTo(-sw * 0.32, -sd * 0.5); ctx.lineTo(-sw * 0.32, sd * 0.5)
+          ctx.moveTo(sw * 0.32, -sd * 0.5); ctx.lineTo(sw * 0.32, sd * 0.5)
+          ctx.stroke()
+        } else if (cs.kind === "WallNiche") {
+          ctx.strokeStyle = "#D49B2A"
+          ctx.lineWidth = 2.0
+          ctx.beginPath(); ctx.moveTo(-sw * 0.4, 0); ctx.lineTo(sw * 0.4, 0); ctx.stroke()
+        }
+      }
+      ctx.restore()
+      if (zoom >= 0.032) {
+        ctx.fillStyle = isSel ? pal.accent : pal.ink
+        ctx.font = '700 8.5px "IBM Plex Mono", Consolas, monospace'
+        ctx.textAlign = "center"
+        const zTag = cs.z_mm !== 0 ? ` +${(cs.z_mm / 1000).toFixed(1)}m` : ""
+        ctx.fillText(`${cs.label.slice(0, 16)}${zTag}`, sc.x, sc.y + sd * 0.5 + 10)
+      }
+    }
+  }
+  if (placingCustomSolidMode && viewMode === "2d") {
+    const spec = readCustomSolidForm()
+    const sp = worldToScreen(currentSnap.pos)
+    const sw = Math.max(10, spec.width_mm * zoom)
+    const sd = Math.max(10, spec.depth_mm * zoom)
+    ctx.save()
+    ctx.translate(sp.x, sp.y)
+    ctx.rotate((-spec.rot_deg * Math.PI) / 180)
+    ctx.fillStyle = "rgba(201, 42, 14, 0.16)"
+    ctx.strokeStyle = "#C92A0E"
+    ctx.setLineDash([4, 3])
+    ctx.lineWidth = 1.6
+    if (spec.kind === "Cylinder") {
+      ctx.beginPath(); ctx.ellipse(0, 0, sw * 0.5, sd * 0.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+    } else {
+      ctx.fillRect(-sw * 0.5, -sd * 0.5, sw, sd); ctx.strokeRect(-sw * 0.5, -sd * 0.5, sw, sd)
+    }
+    ctx.restore()
+    drawTooltip(sp.x, sp.y - sd * 0.5 - 14, `KLIK TARUH: ${spec.label} (Z=${Math.round(spec.z_mm / 10)}cm)`, true)
+  }
+
   if (showFurn && snap.fixture_symbols) {
     for (const fs of snap.fixture_symbols) {
       const isSel = fs.fixture_id === selectedFixtureId || multiFixtures.has(fs.fixture_id)
@@ -4959,7 +5299,12 @@ function renderCanvas() {
       ctx.fillRect(s.x - 3, s.y - 3, 6, 6)
       ctx.strokeRect(s.x - 3, s.y - 3, 6, 6)
     }
-    if (selectedOpeningId != null) {
+    if (selectedCustomSolidId != null) {
+    const id = selectedCustomSolidId
+    selectedCustomSolidId = null
+    runCmd({ DeleteCustomSolid: { solid_id: id } })
+    renderCustomSolidsList()
+  } else if (selectedOpeningId != null) {
       const op = snap.opening_renders.find(x => x.opening_id === selectedOpeningId)
       if (op) {
         const p0 = worldToScreen(op.p_start)
@@ -6458,7 +6803,12 @@ function deleteSelectedEntity() {
     runMultiTransform("delete")
     return
   }
-  if (selectedOpeningId != null) {
+  if (selectedCustomSolidId != null) {
+    const id = selectedCustomSolidId
+    selectedCustomSolidId = null
+    runCmd({ DeleteCustomSolid: { solid_id: id } })
+    renderCustomSolidsList()
+  } else if (selectedOpeningId != null) {
     const id = selectedOpeningId
     selectedOpeningId = null
     runCmd({ DeleteOpening: { opening_id: id } })
@@ -6880,6 +7230,12 @@ function bindEvents() {
       return
     }
 
+    // Custom 3D Solid Click-to-Place Mode (#076)
+    if (placingCustomSolidMode && viewMode === "2d") {
+      placeCustomSolidAt(worldPt)
+      return
+    }
+
     if (tool === "select") {
       closeDimInlineEditor()
       // -2. Clickable 2D Wall Dimension Labels (Click to Type New Wall Length in cm, #068)
@@ -7001,9 +7357,21 @@ function bindEvents() {
         dragMoved = false
         return
       }
+      // 2b. Custom 3D Solid selection + direct drag (#076)
+      const hitCs = hitTestCustomSolid(pointerWorld)
+      if (hitCs != null && !e.shiftKey) {
+        clearMultiSelection()
+        selectEntity("custom_solid", hitCs)
+        draggingCustomSolidId = hitCs
+        dragInitialDoc = structuredClone(doc)
+        dragMoved = false
+        return
+      }
       // 3. Fixture selection + direct drag (with clean Undo snapshot)
       if (showFurn) {
-        const hitFix = hitTestFixture(pointerWorld)
+        const hitCs = hitTestCustomSolid(pointerWorld)
+      if (hitCs != null) { runCmd({ DeleteCustomSolid: { solid_id: hitCs } }); renderCustomSolidsList(); return }
+      const hitFix = hitTestFixture(pointerWorld)
         if (hitFix != null) {
           if (e.shiftKey) {
             if (multiFixtures.has(hitFix)) multiFixtures.delete(hitFix); else multiFixtures.add(hitFix)
@@ -7326,6 +7694,8 @@ function bindEvents() {
       if (hitDim != null) { runCmd({ DeleteManualDim: { dim_id: hitDim } }); return }
       const hitOp = hitTestOpening(pointerWorld)
       if (hitOp != null) { runCmd({ DeleteOpening: { opening_id: hitOp } }); return }
+      const hitCs = hitTestCustomSolid(pointerWorld)
+      if (hitCs != null) { runCmd({ DeleteCustomSolid: { solid_id: hitCs } }); renderCustomSolidsList(); return }
       const hitFix = hitTestFixture(pointerWorld)
       if (hitFix != null) { runCmd({ DeleteFixture: { fixture_id: hitFix } }); return }
       const hitW = currentSnap.wall_id ?? hitTestWall(pointerWorld)
@@ -7501,6 +7871,31 @@ function bindEvents() {
           }
         }
       }
+    } else if (draggingCustomSolidId != null && !readOnlyShareMode) {
+      const cs = (doc.custom_solids || []).find(x => x.id === draggingCustomSolidId)
+      if (cs) {
+        const res = engine.apply(doc, {
+          UpdateCustomSolid: {
+            solid_id: cs.id,
+            pos: currentSnap.pos,
+            width_mm: cs.width_mm,
+            depth_mm: cs.depth_mm,
+            height_mm: cs.height_mm,
+            z_mm: cs.z_mm,
+            rot_deg: cs.rot_deg,
+            kind: cs.kind,
+            material: cs.material,
+            color_rgb: cs.color_rgb,
+            label: cs.label,
+          },
+        })
+        if (res.ok) {
+          doc = normalizeDoc(res.doc)
+          snap = engine.evaluate(doc)
+          dragMoved = true
+          updatePanels()
+        }
+      }
     } else if (draggingFixtureId != null) {
       const f = doc.fixtures.find(x => x.id === draggingFixtureId)
       if (f) {
@@ -7602,7 +7997,23 @@ function bindEvents() {
       dragInitialDoc = null
       dragMoved = false
     }
-    if (draggingVertexId != null || draggingFixtureId != null || draggingWallId != null || draggingOpeningId != null) {
+    if (draggingVertexId != null || draggingFixtureId != null || draggingCustomSolidId != null || draggingWallId != null || draggingOpeningId != null) {
+      if (draggingCustomSolidId != null) {
+        draggingCustomSolidId = null
+        if (dragMoved && dragInitialDoc) {
+          pushUndoSnapshot(dragInitialDoc)
+          if (!readOnlyShareMode) {
+            try { localStorage.setItem("ortho_autosave_v1", JSON.stringify(doc)) } catch {}
+          }
+          syncEntityEditors()
+          if (viewMode === "3d") ensureViewer3dSynced(false)
+          setFeedback("Posisi objek custom 3D diperbarui (bisa Undo Ctrl+Z).")
+        }
+        dragInitialDoc = null
+        dragMoved = false
+        renderCanvas()
+        return
+      }
       if (draggingFixtureId != null) {
         const fid = draggingFixtureId
         const previewPos = dragFixturePreviewPos
@@ -7730,7 +8141,7 @@ function bindEvents() {
 
     if (e.key === "Delete" || e.key === "Backspace") {
       if (
-        selectedWallId != null || selectedOpeningId != null || selectedFixtureId != null ||
+        selectedWallId != null || selectedOpeningId != null || selectedFixtureId != null || selectedCustomSolidId != null ||
         selectedColumnId != null || selectedNoteId != null || selectedManualDimId != null ||
         selectedMepNodeId != null || selectedMepRunId != null
       ) {
@@ -7746,6 +8157,9 @@ function bindEvents() {
         setPresentMode3D(false)
         return
       }
+      placingCustomSolidMode = false
+      const csBtn = document.getElementById("btn-cs-place-mode")
+      if (csBtn) csBtn.textContent = "Klik Titik di Kanvas 2D"
       closeDimInlineEditor()
       $("gen-modal").classList.add("hidden")
       $("projects-modal").classList.add("hidden")
@@ -7828,6 +8242,17 @@ function bindEvents() {
         const btn = document.getElementById(e.shiftKey ? "v3d-fix-rot15" : "v3d-fix-rot") as HTMLButtonElement | null
         btn?.click()
       } else if (tool === "door") cycleDoorSwing()
+      else if (tool === "select" && selectedCustomSolidId != null) {
+        const cs = (doc.custom_solids || []).find(x => x.id === selectedCustomSolidId)
+        if (cs) {
+          runCmd({
+            UpdateCustomSolid: {
+              solid_id: cs.id, pos: cs.pos, width_mm: cs.width_mm, depth_mm: cs.depth_mm, height_mm: cs.height_mm,
+              z_mm: cs.z_mm, rot_deg: (cs.rot_deg + step) % 360, kind: cs.kind, material: cs.material, color_rgb: cs.color_rgb, label: cs.label,
+            },
+          })
+        }
+      }
       else if (tool === "select" && selectedFixtureId != null) rotateSelectedFixture()
       else if (tool === "select" && selectedOpeningId != null) flipSelectedOpening()
     } else if (k === "/" || (k >= "0" && k <= "9") || k === "@") {
@@ -7974,6 +8399,92 @@ function bindEvents() {
   $("rab-view-boq").onclick = () => switchRabSubtab("boq")
   $("rab-view-shop").onclick = () => switchRabSubtab("shop")
   $("rab-view-fin").onclick = () => switchRabSubtab("fin")
+
+  // Tab Aset sub-tabs: Katalog 40 Aset vs Buat Custom 3D (#076)
+  const switchAssetsSubtab = (which: "catalog" | "custom") => {
+    $("assets-view-catalog").classList.toggle("active", which === "catalog")
+    $("assets-view-custom").classList.toggle("active", which === "custom")
+    $("assets-pane-catalog").classList.toggle("hidden", which !== "catalog")
+    $("assets-pane-custom").classList.toggle("hidden", which !== "custom")
+    if (which === "custom") renderCustomSolidsList()
+  }
+  $("assets-view-catalog").onclick = () => switchAssetsSubtab("catalog")
+  $("assets-view-custom").onclick = () => switchAssetsSubtab("custom")
+  document.querySelectorAll<HTMLButtonElement>(".cs-tpl-btn").forEach(btn => {
+    btn.onclick = () => {
+      const tpl = CUSTOM_SOLID_TEMPLATES[btn.dataset.csTpl || "canopy"]
+      if (!tpl) return
+      $<HTMLInputElement>("cs-label").value = tpl.label
+      $<HTMLSelectElement>("cs-kind").value = tpl.kind
+      $<HTMLSelectElement>("cs-mat").value = tpl.mat
+      $<HTMLInputElement>("cs-w").value = String(tpl.w)
+      $<HTMLInputElement>("cs-d").value = String(tpl.d)
+      $<HTMLInputElement>("cs-h").value = String(tpl.h)
+      $<HTMLInputElement>("cs-z").value = String(tpl.z)
+      $<HTMLInputElement>("cs-rot").value = String(tpl.rot)
+      $<HTMLInputElement>("cs-use-rgb").checked = false
+      setFeedback(`Template '${tpl.label}' siap dipasang (${tpl.w}x${tpl.d}x${tpl.h} cm @ Z=${tpl.z} cm).`)
+    }
+  })
+  $("btn-cs-place-now").onclick = () => {
+    const cx = Math.round(((snap.bounds.min_x + snap.bounds.max_x) * 0.5) / 50) * 50
+    const cy = Math.round(((snap.bounds.min_y + snap.bounds.max_y) * 0.5) / 50) * 50
+    placeCustomSolidAt({ x: cx || 3000, y: cy || 4000 })
+  }
+  $("btn-cs-place-mode").onclick = () => {
+    placingCustomSolidMode = !placingCustomSolidMode
+    if (placingCustomSolidMode && viewMode !== "2d") setViewMode("2d")
+    $("btn-cs-place-mode").textContent = placingCustomSolidMode ? "Batal Mode Klik 2D (Esc)" : "Klik Titik di Kanvas 2D"
+    setFeedback(placingCustomSolidMode ? "Klik titik mana saja di denah 2D untuk memasang objek custom 3D." : "Mode pasang objek custom dibatalkan.")
+    renderCanvas()
+  }
+  $("btn-cse-save").onclick = () => {
+    const cs = (doc.custom_solids || []).find(x => x.id === selectedCustomSolidId)
+    if (!cs) return
+    const useRgb = $<HTMLInputElement>("cse-use-rgb").checked
+    runCmd({
+      UpdateCustomSolid: {
+        solid_id: cs.id,
+        pos: cs.pos,
+        width_mm: Math.max(40, Math.round((Number($<HTMLInputElement>("cse-w").value) || 100) * 10)),
+        depth_mm: Math.max(40, Math.round((Number($<HTMLInputElement>("cse-d").value) || 40) * 10)),
+        height_mm: Math.max(30, Math.round((Number($<HTMLInputElement>("cse-h").value) || 30) * 10)),
+        z_mm: Math.round((Number($<HTMLInputElement>("cse-z").value) || 0) * 10),
+        rot_deg: Math.round(Number($<HTMLInputElement>("cse-rot").value) || 0),
+        kind: $<HTMLSelectElement>("cse-kind").value as CustomSolidKind,
+        material: $<HTMLSelectElement>("cse-mat").value,
+        color_rgb: useRgb ? hexToRgbU32($<HTMLInputElement>("cse-rgb").value) : 0,
+        label: $<HTMLInputElement>("cse-label").value.trim() || cs.label,
+      },
+    })
+  }
+  $("btn-cse-rot").onclick = () => {
+    const cs = (doc.custom_solids || []).find(x => x.id === selectedCustomSolidId)
+    if (!cs) return
+    runCmd({
+      UpdateCustomSolid: {
+        solid_id: cs.id, pos: cs.pos, width_mm: cs.width_mm, depth_mm: cs.depth_mm, height_mm: cs.height_mm,
+        z_mm: cs.z_mm, rot_deg: (cs.rot_deg + 90) % 360, kind: cs.kind, material: cs.material, color_rgb: cs.color_rgb, label: cs.label,
+      },
+    })
+  }
+  $("btn-cse-dup").onclick = () => {
+    const cs = (doc.custom_solids || []).find(x => x.id === selectedCustomSolidId)
+    if (!cs) return
+    runCmd({
+      PlaceCustomSolid: {
+        pos: { x: cs.pos.x + Math.max(400, cs.width_mm + 150), y: cs.pos.y },
+        width_mm: cs.width_mm, depth_mm: cs.depth_mm, height_mm: cs.height_mm, z_mm: cs.z_mm, rot_deg: cs.rot_deg,
+        kind: cs.kind, material: cs.material, color_rgb: cs.color_rgb, label: `${cs.label} Copy`,
+      },
+    })
+  }
+  $("btn-cse-del").onclick = () => {
+    if (selectedCustomSolidId == null) return
+    const id = selectedCustomSolidId
+    selectedCustomSolidId = null
+    runCmd({ DeleteCustomSolid: { solid_id: id } })
+  }
   const bindFinInput = (id: string, key: "targetJuta" | "dpPct" | "tenorYr" | "ratePct") => {
     const el = document.getElementById(id) as HTMLInputElement | null
     if (!el) return

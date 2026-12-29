@@ -503,10 +503,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Tambah `EditCmd.PlaceCustomSolid`, `UpdateCustomSolid`, `DeleteCustomSolid`, dan `SetOpeningArchTop` di `ortho_geom` beserta eksportir mesh PBR 3D (`mesh3d.blood`, mendukung 9 material PBR + warna RGB kustom bebas) serta ekspor `.GLB`, `.OBJ`, dan `.IFC` (`IFCBUILDINGELEMENTPROXY`).
 
 ### #076 - Milestone 24.2: Custom 3D Builder UI di 2D & 3D (Buat, Geser, Putar, Atur Elevasi Z & Duplikasi)
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Panel **Custom 3D Builder** di tab `Aset` (sub-panel *Buat Objek Custom*) dengan pratinjau dimensi `P x L x T` (cm), elevasi dasar `Z` dari lantai (cm, untuk objek melayang seperti rak dinding, kanopi, atau lis fasad), sudut rotasi, pilihan material PBR / warna RGB, serta template cepat 1-klik (*Kanopi Beton*, *Kisi Fasad Kayu*, *Meja Bar Cor*, *Pilar Bulat*, *Lengkungan Arch*, *Skylight Kaca*).
-  - [ ] Seleksi, drag pindah langsung, resize, ubah elevasi `Z`, ubah warna/material, dan duplikasi `CustomSolid` langsung di kanvas 2D maupun Viewport 3D (dengan tampilan 2D plan footprint yang rapi).
+  - [x] Panel **Custom 3D Builder** di tab `Aset` (`Buat Custom 3D`) dengan 7 template cepat 1-klik (*Kanopi Beton*, *Kisi Kayu*, *Meja Bar Cor*, *Pilar Bulat*, *Portal Arch*, *Skylight Kaca*, *Relung LED*), parameter `P x L x T` cm, elevasi `Z` cm, rotasi, material PBR / warna RGB bebas, pasang 1-klik atau klik titik 2D, dan daftar objek terpasang.
+  - [x] Seleksi, drag pindah langsung, resize, ubah elevasi `Z`, ubah warna/material, putar (`R`), hapus (`Del`), dan duplikasi `CustomSolid` di kanvas 2D (`#custom-solid-editor`) maupun Viewport 3D (`#v3d-mat-bar`).
 
 ### #077 - Milestone 24.3: Bukaan Fasad Unik (Jendela/Pintu Arch & Wall Niche) + Simpan Rakitan Custom ke Katalog Lokal
 - **Status:** Planned
