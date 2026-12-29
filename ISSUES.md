@@ -587,9 +587,9 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Tambahan lembar **Denah Bongkar-Pasang Renovasi** (legenda Eksisting, Bongkar, Baru + rekap volume bongkaran & puing).
 
 ### #088 - Milestone 27.2: Mode Tampilan `Blueprint` Interaktif di 2D, Tampak/Potongan & 3D WebGL2 Wireframe
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Mode **`Blueprint`** langsung di layar untuk **2D Denah**, **Tampak 4 Sisi & Potongan A-A/B-B**, serta **3D WebGL2 Wireframe Hidden-Line** (`web/viewer3d.ts`, `web/app.ts`):
+  - [x] Mode **`Blueprint`** langsung di layar untuk **2D Denah**, **Tampak 4 Sisi & Potongan A-A/B-B**, serta **3D WebGL2 Wireframe Hidden-Line** (`web/viewer3d.ts`, `web/app.ts`):
     - Otomatis menyembunyikan seluruh perabotan lepas, pohon, dan kendaraan agar fokus 100% pada garis arsitektur & struktur.
     - Di **3D WebGL2**: render *hidden-line technical blueprint* (permukaan terisi warna latar biru Cyanotype agar garis di balik dinding tidak tumpang tindih, tepi dinding/bukaan/kolom/atap/tangga digaris putih tajam beresolusi tinggi, bisa di-orbit 360°, dipotong Section Box, dan dipadukan dengan garis putus-putus Struktur/MEP X-Ray).
 

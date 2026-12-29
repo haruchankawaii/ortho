@@ -157,6 +157,33 @@ function applyGableStyleToViewer() {
 let splitCompare3DSnapA: string | null = null
 let splitCompare3DActive = false
 let presentMode3D = false
+let blueprintViewMode = false
+
+function setBlueprintViewMode(next: boolean) {
+  blueprintViewMode = next
+  const btn = document.getElementById("btn-blueprint-view")
+  if (btn) {
+    btn.classList.toggle("active", next)
+    btn.setAttribute("aria-pressed", String(next))
+  }
+  if (viewer3d) {
+    viewer3d.blueprintMode = next
+    if (next) {
+      viewer3d.xrayMode = false
+      viewer3d.clayMode = false
+      picked3DTarget = null
+      render3DMatBar()
+    }
+    if (viewMode === "3d") viewer3d.render()
+  }
+  renderToolOptions()
+  renderCanvas()
+  setFeedback(
+    next
+      ? "Mode Blueprint Cyanotype aktif: denah 2D, tampak, ISO & 3D garis teknis tanpa perabotan."
+      : "Mode Blueprint dimatikan (kembali ke tampilan standar).",
+  )
+}
 
 function focusRoomCamera3D(rm: { id: number; name: string; polygon: PtMm[]; centroid: PtMm; elevation_mm?: number }) {
   if (!viewer3d || rm.polygon.length < 3) return
@@ -1934,6 +1961,10 @@ function setViewMode(next: "2d" | "elev" | "iso" | "3d") {
     c2d.classList.add("hidden")
     c3d.classList.remove("hidden")
     ensureViewer3dSynced()
+    if (viewer3d) {
+      viewer3d.blueprintMode = blueprintViewMode
+      viewer3d.render()
+    }
   } else {
     c3d.classList.add("hidden")
     c2d.classList.remove("hidden")
@@ -3288,6 +3319,9 @@ function renderToolOptions() {
       </select>
       <button id="btn-3d-walk" type="button" class="${isWalk ? "btn-vermilion" : "btn-outline"} mono">${isWalk ? "Orbit" : "Walk"}</button>
       <button id="btn-3d-xray" type="button" class="${v3?.xrayMode ? "btn-vermilion" : "btn-outline"} mono" title="Mode 3D X-Ray Struktur (Fondasi, Kolom, Sloof, Baja Ringan) &amp; Jalur Pipa/Kabel MEP">X-Ray</button>
+      ${v3?.blueprintMode ? `
+        <button id="btn-bp-xray" type="button" class="${v3.blueprintShowXray ? "btn-vermilion" : "btn-outline"} mono" title="Tampilkan garis kerangka Struktur &amp; MEP tembus pandang di dalam 3D Blueprint">+ Garis Struktur</button>
+      ` : ""}
       ${v3?.xrayMode ? `
         <button id="btn-xray-struct" type="button" class="${v3.xrayLayers.struct ? "btn-ink" : "btn-outline"} mono" title="Tampilkan/sembunyikan Fondasi, Sloof, Kolom, Ring Balok &amp; Rangka Atap">Struktur</button>
         <button id="btn-xray-water" type="button" class="${v3.xrayLayers.water ? "btn-ink" : "btn-outline"} mono" title="Tampilkan/sembunyikan Pipa Air Bersih (Biru) &amp; Air Kotor/Septictank (Hijau)">Pipa Air</button>
@@ -3307,9 +3341,10 @@ function renderToolOptions() {
           </div>
           <div class="pop-section-lbl mono" style="margin-top:10px">MODE PRESENTASI</div>
           <div class="pop-btn-row">
-            <button type="button" class="pop-opt ${!v3?.clayMode && !v3?.xrayMode ? "active" : ""}" data-3d-clay="0">PBR Realistis</button>
-            <button type="button" class="pop-opt ${v3?.clayMode && !v3?.xrayMode ? "active" : ""}" data-3d-clay="1">Maket Clay</button>
+            <button type="button" class="pop-opt ${!v3?.clayMode && !v3?.xrayMode && !v3?.blueprintMode ? "active" : ""}" data-3d-clay="0">PBR Realistis</button>
+            <button type="button" class="pop-opt ${v3?.clayMode && !v3?.xrayMode && !v3?.blueprintMode ? "active" : ""}" data-3d-clay="1">Maket Clay</button>
             <button type="button" class="pop-opt ${v3?.xrayMode ? "active" : ""}" data-3d-xray-pop="1">X-Ray MEP</button>
+            <button type="button" class="pop-opt ${v3?.blueprintMode ? "active" : ""}" data-3d-bp-pop="1">Blueprint 3D</button>
           </div>
           <div class="pop-section-lbl mono" style="margin-top:10px">LINGKUNGAN 3D</div>
           <div class="pop-btn-row">
@@ -3470,6 +3505,8 @@ function renderToolOptions() {
       if (!viewer3d) return
       viewer3d.xrayMode = nextState !== undefined ? nextState : !viewer3d.xrayMode
       if (viewer3d.xrayMode) {
+        if (blueprintViewMode) setBlueprintViewMode(false)
+        viewer3d.blueprintMode = false
         const nextFp = computeXrayFingerprint(doc)
         if (glbXrayFingerprint !== nextFp) {
           viewer3d.loadXrayGlb(engine.exportGlbXray(doc))
@@ -3486,6 +3523,27 @@ function renderToolOptions() {
     if (xrayBtn) xrayBtn.onclick = () => toggleXray3D()
     const xrayPopBtn = document.querySelector<HTMLButtonElement>("[data-3d-xray-pop]")
     if (xrayPopBtn) xrayPopBtn.onclick = () => toggleXray3D(true)
+    const bpPopBtn = document.querySelector<HTMLButtonElement>("[data-3d-bp-pop]")
+    if (bpPopBtn) bpPopBtn.onclick = () => setBlueprintViewMode(true)
+    const bpXrayBtn = document.getElementById("btn-bp-xray")
+    if (bpXrayBtn) {
+      bpXrayBtn.onclick = () => {
+        if (!viewer3d) return
+        viewer3d.blueprintShowXray = !viewer3d.blueprintShowXray
+        if (viewer3d.blueprintShowXray) {
+          const nextFp = computeXrayFingerprint(doc)
+          if (glbXrayFingerprint !== nextFp) {
+            viewer3d.loadXrayGlb(engine.exportGlbXray(doc))
+            glbXrayFingerprint = nextFp
+          }
+          setFeedback("Garis Struktur & MEP X-Ray ditambahkan ke dalam 3D Blueprint.")
+        } else {
+          setFeedback("Garis Struktur X-Ray disembunyikan dari 3D Blueprint.")
+        }
+        viewer3d.render()
+        renderToolOptions()
+      }
+    }
     const bindXrayLayer = (id: string, key: "struct" | "water" | "electric", lbl: string) => {
       const b = document.getElementById(id)
       if (!b || !viewer3d) return
@@ -3504,6 +3562,8 @@ function renderToolOptions() {
     document.querySelectorAll<HTMLButtonElement>("[data-3d-clay]").forEach(btn => {
       btn.onclick = () => {
         if (!viewer3d) return
+        if (blueprintViewMode) setBlueprintViewMode(false)
+        viewer3d.blueprintMode = false
         viewer3d.xrayMode = false
         viewer3d.clayMode = btn.dataset["3dClay"] === "1"
         viewer3d.render()
@@ -4946,9 +5006,43 @@ function hitTestWall(worldPt: PtMm): number | null {
 }
 
 function getCanvasPalette() {
+  if (blueprintViewMode) {
+    return {
+      paper: "#0A3678",
+      surface: "#0D3D85",
+      gridMajor: "rgba(125,211,252,0.22)",
+      gridMinor: "rgba(125,211,252,0.09)",
+      lotStroke: "rgba(125,211,252,0.58)",
+      roomWet: "#0E3F8A",
+      roomStd: "#0B3A80",
+      roomHaloWet: "rgba(10,54,120,0.92)",
+      roomHaloStd: "rgba(10,54,120,0.92)",
+      furnStroke: "#7DD3FC",
+      wallFillConcrete: "#1D56AC",
+      wallFillPart: "#134796",
+      wallFillStd: "#11438E",
+      wallFillSolid: "#DCEBFF",
+      wallStroke: "#F4F8FF",
+      hatchStroke: "#9BC3F7",
+      colFill: "#DCEBFF",
+      dimExt: "rgba(125,211,252,0.45)",
+      dimTotal: "#F4F8FF",
+      dimSub: "#7DD3FC",
+      ink: "#F4F8FF",
+      muted: "#9BC3F7",
+      accent: "#FCA5A5",
+      winBlue: "#7DD3FC",
+      isoLotFill: "#0D3D85",
+      isoLotStroke: "#7DD3FC",
+      isoWallTop: "#DCEBFF",
+      isoWallLight: "#164FA3",
+      isoWallDark: "#0F3F88",
+    }
+  }
   if (themeMode === "dark") {
     return {
       paper: "#141517",
+      surface: "#1B1D21",
       gridMajor: "rgba(239,239,234,0.09)",
       gridMinor: "rgba(239,239,234,0.035)",
       lotStroke: "rgba(239,239,234,0.34)",
@@ -4980,6 +5074,7 @@ function getCanvasPalette() {
   }
   return {
     paper: "#F4F4F0",
+    surface: "#FFFFFF",
     gridMajor: "rgba(17,17,17,0.085)",
     gridMinor: "rgba(17,17,17,0.035)",
     lotStroke: "rgba(17,17,17,0.32)",
@@ -5074,7 +5169,9 @@ function renderCanvas() {
     for (const ax of snap.foundation.x_axes) {
       const p0 = worldToScreen({ x: ax.coord_mm, y: ax.start_mm })
       const p1 = worldToScreen({ x: ax.coord_mm, y: ax.end_mm })
-      ctx.strokeStyle = themeMode === "dark" ? "rgba(239,239,234,0.22)" : "rgba(17,17,17,0.20)"
+      ctx.strokeStyle = blueprintViewMode
+        ? "rgba(125,211,252,0.42)"
+        : themeMode === "dark" ? "rgba(239,239,234,0.22)" : "rgba(17,17,17,0.20)"
       ctx.setLineDash([8, 4, 2, 4])
       ctx.lineWidth = 0.85
       ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke()
@@ -5092,7 +5189,9 @@ function renderCanvas() {
     for (const ay of snap.foundation.y_axes) {
       const p0 = worldToScreen({ x: ay.start_mm, y: ay.coord_mm })
       const p1 = worldToScreen({ x: ay.end_mm, y: ay.coord_mm })
-      ctx.strokeStyle = themeMode === "dark" ? "rgba(239,239,234,0.22)" : "rgba(17,17,17,0.20)"
+      ctx.strokeStyle = blueprintViewMode
+        ? "rgba(125,211,252,0.42)"
+        : themeMode === "dark" ? "rgba(239,239,234,0.22)" : "rgba(17,17,17,0.20)"
       ctx.setLineDash([8, 4, 2, 4])
       ctx.lineWidth = 0.85
       ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke()
@@ -5276,7 +5375,9 @@ function renderCanvas() {
     })
     ctx.closePath()
     if (r.id === selectedRoomId) {
-      ctx.fillStyle = "rgba(230, 51, 18, 0.14)"
+      ctx.fillStyle = blueprintViewMode ? "rgba(125, 211, 252, 0.20)" : "rgba(230, 51, 18, 0.14)"
+    } else if (blueprintViewMode) {
+      ctx.fillStyle = r.floor_sku === "floor_keramik_km_30" ? pal.roomWet : pal.roomStd
     } else if (r.floor_sku === "floor_void") {
       ctx.fillStyle = themeMode === "dark" ? "rgba(20, 22, 26, 0.9)" : "#ECECE7"
     } else if (r.floor_sku === "floor_rumput") {
@@ -5496,6 +5597,11 @@ function renderCanvas() {
 
   if (showFurn && snap.fixture_symbols) {
     for (const fs of snap.fixture_symbols) {
+      if (blueprintViewMode) {
+        const fDoc = doc.fixtures.find(x => x.id === fs.fixture_id)
+        const isStair = fDoc && (fDoc.kind === "StairsStraight" || fDoc.kind === "StairsL" || fDoc.kind === "StairsU")
+        if (!isStair) continue
+      }
       const isSel = fs.fixture_id === selectedFixtureId || multiFixtures.has(fs.fixture_id)
       ctx.strokeStyle = isSel ? pal.accent : pal.furnStroke
       ctx.lineWidth = isSel ? 1.6 : 1.05
@@ -5540,18 +5646,22 @@ function renderCanvas() {
       ctx.save()
       if (wPhase === "Demolish") {
         if (rMode === "after") ctx.globalAlpha = 0.48
-        ctx.fillStyle = isSel ? "rgba(230, 51, 18, 0.30)" : "rgba(201, 42, 14, 0.14)"
+        ctx.fillStyle = blueprintViewMode
+          ? "rgba(252, 165, 165, 0.18)"
+          : isSel ? "rgba(230, 51, 18, 0.30)" : "rgba(201, 42, 14, 0.14)"
         ctx.fill()
         ctx.setLineDash([6, 4])
-        ctx.strokeStyle = "#C92A0E"
+        ctx.strokeStyle = blueprintViewMode ? "#FCA5A5" : "#C92A0E"
         ctx.lineWidth = isSel ? 2.4 : 1.9
         ctx.stroke()
       } else if (wPhase === "Existing") {
-        ctx.fillStyle = isSel
+        ctx.fillStyle = blueprintViewMode
+          ? "#0E3D82"
+          : isSel
           ? "rgba(230, 51, 18, 0.24)"
           : darkTheme ? "#3A3D44" : "#DCDCD6"
         ctx.fill()
-        ctx.strokeStyle = isSel ? pal.accent : (darkTheme ? "#8B909A" : "#686862")
+        ctx.strokeStyle = isSel ? pal.accent : (blueprintViewMode ? "#9BC3F7" : darkTheme ? "#8B909A" : "#686862")
         ctx.lineWidth = isSel ? 2.2 : 1.35
         ctx.stroke()
       } else {
@@ -5560,7 +5670,9 @@ function renderCanvas() {
           ctx.setLineDash([5, 3])
         }
         ctx.fillStyle = isSel
-          ? "rgba(230, 51, 18, 0.24)"
+          ? (blueprintViewMode ? "rgba(125, 211, 252, 0.28)" : "rgba(230, 51, 18, 0.24)")
+          : blueprintViewMode
+          ? (wp.kind === "Concrete200" ? pal.wallFillConcrete : wp.kind === "Partition90" ? pal.wallFillPart : pal.wallFillStd)
           : wDoc?.paint_rgb && wDoc.paint_rgb > 0
           ? rgbU32ToHex(wDoc.paint_rgb)
           : wDoc?.finish && finTint[wDoc.finish]
@@ -6421,20 +6533,20 @@ function renderElevationCanvas(w: number, h: number) {
         ctx.lineWidth = 1.4
         ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh)
       } else if (rc.kind === "Slab") {
-        ctx.fillStyle = themeMode === "dark" ? "#3B3F47" : "#D4D4CE"
+        ctx.fillStyle = blueprintViewMode ? "#134796" : themeMode === "dark" ? "#3B3F47" : "#D4D4CE"
         ctx.strokeStyle = pal.wallStroke
         ctx.lineWidth = 1.1
         ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh)
       } else if (rc.kind === "Column") {
-        ctx.fillStyle = themeMode === "dark" ? "rgba(239,239,234,0.08)" : "rgba(17,17,17,0.06)"
+        ctx.fillStyle = blueprintViewMode ? "rgba(125,211,252,0.16)" : themeMode === "dark" ? "rgba(239,239,234,0.08)" : "rgba(17,17,17,0.06)"
         ctx.strokeStyle = pal.dimSub
         ctx.lineWidth = 0.8
         ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh)
       } else if (rc.kind === "Door") {
         const isArch = Boolean(rc.arch_top) && rw > 8 && rh > 10
         const ar = isArch ? Math.min(rw * 0.5, rh * 0.42) : 0
-        ctx.fillStyle = themeMode === "dark" ? "rgba(240,68,36,0.22)" : "#F6E7DF"
-        ctx.strokeStyle = pal.accent
+        ctx.fillStyle = blueprintViewMode ? "rgba(125,211,252,0.14)" : themeMode === "dark" ? "rgba(240,68,36,0.22)" : "#F6E7DF"
+        ctx.strokeStyle = blueprintViewMode ? pal.winBlue : pal.accent
         ctx.lineWidth = 1.4
         if (isArch) {
           ctx.beginPath()
@@ -6499,7 +6611,7 @@ function renderElevationCanvas(w: number, h: number) {
         }
         ctx.restore()
       } else {
-        ctx.fillStyle = themeMode === "dark" ? "#2E323A" : "#E5E3DC"
+        ctx.fillStyle = blueprintViewMode ? "#11438E" : themeMode === "dark" ? "#2E323A" : "#E5E3DC"
         ctx.strokeStyle = pal.wallStroke
         ctx.lineWidth = 1.2
         ctx.fillRect(rx, ry, rw, rh); ctx.strokeRect(rx, ry, rw, rh)
@@ -6516,7 +6628,7 @@ function renderElevationCanvas(w: number, h: number) {
         else ctx.lineTo(px, py)
       })
       ctx.closePath()
-      ctx.fillStyle = themeMode === "dark" ? "#2B2F37" : "#E6DDD4"
+      ctx.fillStyle = blueprintViewMode ? "#11438E" : themeMode === "dark" ? "#2B2F37" : "#E6DDD4"
       ctx.fill()
       ctx.strokeStyle = pal.wallStroke
       ctx.lineWidth = 1.6
@@ -6738,8 +6850,8 @@ function renderInteriorWallElevations(
       ctx.fillText(`${o.code} (${Math.round(o.width_mm / 10)}x${Math.round(o.height_mm / 10)})`, rx + rw * 0.5, ry + rh * 0.5 + 3)
     }
 
-    // 2. 1:1 Furniture & Wall/Ceiling Assets standing near or mounted on this wall
-    for (const f of doc.fixtures) {
+    // 2. 1:1 Furniture & Wall/Ceiling Assets standing near or mounted on this wall (suppressed in Blueprint mode!)
+    if (!blueprintViewMode) for (const f of doc.fixtures) {
       if (!pointInPoly(f.pos, room.polygon)) continue
       const cat = resolveCatalogForFixture(f, assetCatalog)
       const eff = effectiveFootprintMm(f, cat)
@@ -6877,7 +6989,7 @@ function renderIsoCanvas(w: number, h: number) {
   const sunZ = Math.sin(altRad)
   const shScale = 1.0 / Math.max(0.35, sunZ)
 
-  if (isoShowShadows) {
+  if (isoShowShadows && !blueprintViewMode) {
     ctx.fillStyle = themeMode === "dark" ? "rgba(0, 0, 0, 0.42)" : "rgba(17, 17, 17, 0.14)"
     for (let fi = 0; fi < floors.length; fi++) {
       const fl = floors[fi]
@@ -6928,9 +7040,11 @@ function renderIsoCanvas(w: number, h: number) {
         else ctx.lineTo(s.x, s.y)
       })
       ctx.closePath()
-      ctx.fillStyle = r.floor_sku === "floor_keramik_km_30" ? "rgba(218, 232, 242, 0.92)" : "rgba(255, 255, 255, 0.92)"
+      ctx.fillStyle = blueprintViewMode
+        ? (r.floor_sku === "floor_keramik_km_30" ? "rgba(18, 72, 148, 0.92)" : "rgba(14, 62, 132, 0.92)")
+        : r.floor_sku === "floor_keramik_km_30" ? "rgba(218, 232, 242, 0.92)" : "rgba(255, 255, 255, 0.92)"
       ctx.fill()
-      ctx.strokeStyle = "rgba(17,17,17,0.16)"
+      ctx.strokeStyle = blueprintViewMode ? "rgba(125,211,252,0.45)" : "rgba(17,17,17,0.16)"
       ctx.lineWidth = 0.8
       ctx.stroke()
     }
@@ -6992,8 +7106,8 @@ function renderIsoCanvas(w: number, h: number) {
           faces.push({
             depth: (p0.depth + p1.depth + p2.depth + p3.depth) * 0.25 + 15,
             pts: [p0, p1, p2, p3],
-            fill: "rgba(15, 76, 129, 0.36)",
-            stroke: "#0F4C81",
+            fill: blueprintViewMode ? "rgba(125, 211, 252, 0.24)" : "rgba(15, 76, 129, 0.36)",
+            stroke: blueprintViewMode ? "#7DD3FC" : "#0F4C81",
             lw: 1.1,
           })
         }
@@ -7006,8 +7120,8 @@ function renderIsoCanvas(w: number, h: number) {
         faces.push({
           depth: (h0.depth + t0.depth + t1.depth + h1.depth) * 0.25 + 10,
           pts: [h0, t0, t1, h1],
-          fill: "rgba(230, 51, 18, 0.22)",
-          stroke: "#E63312",
+          fill: blueprintViewMode ? "rgba(125, 211, 252, 0.20)" : "rgba(230, 51, 18, 0.22)",
+          stroke: blueprintViewMode ? "#F4F8FF" : "#E63312",
           lw: 1.1,
         })
       }
@@ -7023,7 +7137,11 @@ function renderIsoCanvas(w: number, h: number) {
           { x: col.pos.x + hw, y: col.pos.y + hd },
           { x: col.pos.x - hw, y: col.pos.y + hd },
         ]
-        pushPrism(pts, z0, z0 + wallH + 35, "#E63312", "#2C2C2A", "#141414", "#111111")
+        if (blueprintViewMode) {
+          pushPrism(pts, z0, z0 + wallH + 35, "#DCEBFF", "#1D56AC", "#11438E", "#F4F8FF")
+        } else {
+          pushPrism(pts, z0, z0 + wallH + 35, "#E63312", "#2C2C2A", "#141414", "#111111")
+        }
       }
     }
 
@@ -9004,6 +9122,8 @@ function bindEvents() {
   $("view-elev").onclick = () => setViewMode("elev")
   $("view-iso").onclick = () => setViewMode("iso")
   $("view-3d").onclick = () => setViewMode("3d")
+  const bpBtn = document.getElementById("btn-blueprint-view")
+  if (bpBtn) bpBtn.onclick = () => setBlueprintViewMode(!blueprintViewMode)
 
   $("layer-sgrid").onclick = () => { showStructGrid = !showStructGrid; syncStatusChips(); renderCanvas() }
   $("layer-fond").onclick = () => { showFoundation = !showFoundation; syncStatusChips(); renderCanvas() }

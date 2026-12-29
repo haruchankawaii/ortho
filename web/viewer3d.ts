@@ -25,6 +25,8 @@ interface GlbPrim {
   isLawn: boolean
   isEnvContext: boolean
   xrayLayer?: "struct" | "water" | "electric"
+  edgeBuf?: WebGLBuffer | null
+  edgeVertCount?: number
 }
 
 export interface AssetInstance3D {
@@ -77,7 +79,9 @@ const POST_VS = `
 const OVERLAY_VS = `
   attribute vec3 aPos;
   uniform mat4 uMvp;
+  varying vec3 vWorldPos;
   void main() {
+    vWorldPos = aPos;
     gl_Position = uMvp * vec4(aPos, 1.0);
   }
 `
@@ -85,7 +89,10 @@ const OVERLAY_VS = `
 const OVERLAY_FS = `
   precision highp float;
   uniform vec4 uColor;
+  uniform vec3 uClipBox;
+  varying vec3 vWorldPos;
   void main() {
+    if (vWorldPos.y > uClipBox.y || vWorldPos.x > uClipBox.x || vWorldPos.z < -uClipBox.z) discard;
     gl_FragColor = uColor;
   }
 `
@@ -581,6 +588,12 @@ const PBR_FS = `
       float ghostA = clamp(uColor.a + edgeG * 0.24, 0.06, 0.40);
       gl_FragColor = vec4(ghostCol, ghostA);
       return;
+    } else if (mid == 94) {
+      // 3D Blueprint Cyanotype Hidden-Line Surface Occluder (#088)
+      float shadeBp = 0.88 + 0.12 * clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
+      vec3 bpFill = vec3(0.039, 0.212, 0.471) * shadeBp;
+      gl_FragColor = vec4(bpFill, 1.0);
+      return;
     } else if (mid == 99) {
       // Distant ground surround (lush parkland OR clean Studio White gallery sweep!)
       if (uStudioMode > 0.5 || uClayMode > 0.5) {
@@ -791,6 +804,78 @@ function mat4Mul(a: Float32Array, b: Float32Array): Float32Array {
   return o
 }
 
+/** Extract crisp architectural sharp edges (boundary + dihedral > 23 deg) while discarding coplanar diagonals (#088). */
+function extractSharpEdges(posBytes: Uint8Array, indices: Uint16Array | Uint32Array): Float32Array {
+  const posF32 = new Float32Array(posBytes.buffer, posBytes.byteOffset, Math.floor(posBytes.byteLength / 4))
+  const vertCount = Math.floor(posF32.length / 3)
+  const canonIds = new Int32Array(vertCount)
+  const canonCoords: number[] = []
+  const posMap = new Map<string, number>()
+
+  for (let i = 0; i < vertCount; i++) {
+    const x = posF32[i * 3]
+    const y = posF32[i * 3 + 1]
+    const z = posF32[i * 3 + 2]
+    const key = `${Math.round(x * 200)},${Math.round(y * 200)},${Math.round(z * 200)}`
+    let cid = posMap.get(key)
+    if (cid === undefined) {
+      cid = canonCoords.length / 3
+      posMap.set(key, cid)
+      canonCoords.push(x, y, z)
+    }
+    canonIds[i] = cid
+  }
+
+  type EdgeRec = { a: number; b: number; nx: number; ny: number; nz: number; count: number; sharp: boolean }
+  const edges = new Map<string, EdgeRec>()
+  const triCount = Math.floor(indices.length / 3)
+  for (let t = 0; t < triCount; t++) {
+    const i0 = indices[t * 3]
+    const i1 = indices[t * 3 + 1]
+    const i2 = indices[t * 3 + 2]
+    const c0 = canonIds[i0], c1 = canonIds[i1], c2 = canonIds[i2]
+    if (c0 === c1 || c1 === c2 || c2 === c0) continue
+
+    const ax = canonCoords[c0 * 3], ay = canonCoords[c0 * 3 + 1], az = canonCoords[c0 * 3 + 2]
+    const bx = canonCoords[c1 * 3], by = canonCoords[c1 * 3 + 1], bz = canonCoords[c1 * 3 + 2]
+    const cx = canonCoords[c2 * 3], cy = canonCoords[c2 * 3 + 1], cz = canonCoords[c2 * 3 + 2]
+    const ux = bx - ax, uy = by - ay, uz = bz - az
+    const vx = cx - ax, vy = cy - ay, vz = cz - az
+    let nx = uy * vz - uz * vy
+    let ny = uz * vx - ux * vz
+    let nz = ux * vy - uy * vx
+    const nl = Math.hypot(nx, ny, nz)
+    if (nl < 1e-7) continue
+    nx /= nl; ny /= nl; nz /= nl
+
+    const pairs: [number, number][] = [[c0, c1], [c1, c2], [c2, c0]]
+    for (const [p, q] of pairs) {
+      const a = p < q ? p : q
+      const b = p < q ? q : p
+      const ek = `${a}_${b}`
+      const rec = edges.get(ek)
+      if (!rec) {
+        edges.set(ek, { a, b, nx, ny, nz, count: 1, sharp: false })
+      } else {
+        const dot = rec.nx * nx + rec.ny * ny + rec.nz * nz
+        if (dot < 0.92) rec.sharp = true
+        rec.count++
+      }
+    }
+  }
+
+  const out: number[] = []
+  for (const e of edges.values()) {
+    if (e.count === 1 || e.sharp) {
+      out.push(
+        canonCoords[e.a * 3], canonCoords[e.a * 3 + 1], canonCoords[e.a * 3 + 2],
+        canonCoords[e.b * 3], canonCoords[e.b * 3 + 1], canonCoords[e.b * 3 + 2],
+      )
+    }
+  }
+  return new Float32Array(out)
+}
+
 export class OrthoViewer3D {
   private canvas: HTMLCanvasElement
   private gl: WebGLRenderingContext | null = null
@@ -841,6 +926,8 @@ export class OrthoViewer3D {
   public envPreset: "garden" | "studio" = "garden"
   public clayMode = false
   public xrayMode = false
+  public blueprintMode = false
+  public blueprintShowXray = false
   public xrayLayers: { struct: boolean; water: boolean; electric: boolean } = { struct: true, water: true, electric: true }
   public ceilingStyle: "drop_cove" | "wood" | "flat" = "drop_cove"
   public gableStyle: "paint" | "concrete" | "brick" | "wood" | "stone" = "paint"
@@ -1039,17 +1126,23 @@ export class OrthoViewer3D {
         const idxBuf = gl.createBuffer()!
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf)
         let idxType: number = gl.UNSIGNED_SHORT
+        let idxCpu: Uint16Array | Uint32Array
         if (idxAcc.componentType === 5123) {
           const raw16 = binBytes.slice(idxOff, idxOff + idxAcc.count * 2)
           gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, raw16, gl.STATIC_DRAW)
+          idxCpu = new Uint16Array(raw16.buffer, raw16.byteOffset, idxAcc.count)
           idxType = gl.UNSIGNED_SHORT
         } else if (idxAcc.componentType === 5125) {
           const raw32 = new Uint32Array(binBytes.buffer, binBytes.byteOffset + idxOff, idxAcc.count)
           if (this.supportsUint32) {
-            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, raw32.slice(), gl.STATIC_DRAW)
+            const copy32 = raw32.slice()
+            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, copy32, gl.STATIC_DRAW)
+            idxCpu = copy32
             idxType = gl.UNSIGNED_INT
           } else {
-            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(raw32), gl.STATIC_DRAW)
+            const copy16 = new Uint16Array(raw32)
+            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, copy16, gl.STATIC_DRAW)
+            idxCpu = copy16
             idxType = gl.UNSIGNED_SHORT
           }
         } else {
@@ -1058,6 +1151,7 @@ export class OrthoViewer3D {
           const u16 = new Uint16Array(idxAcc.count)
           for (let k = 0; k < idxAcc.count; k++) u16[k] = raw8[k]
           gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, u16, gl.STATIC_DRAW)
+          idxCpu = u16
           idxType = gl.UNSIGNED_SHORT
         }
 
@@ -1095,6 +1189,18 @@ export class OrthoViewer3D {
         gl.bindBuffer(gl.ARRAY_BUFFER, normBuf)
         gl.bufferData(gl.ARRAY_BUFFER, normData, gl.STATIC_DRAW)
 
+        let edgeBuf: WebGLBuffer | null = null
+        let edgeVertCount = 0
+        if (!isAsset && !isEnvContext) {
+          const edgeVerts = extractSharpEdges(posData, idxCpu)
+          if (edgeVerts.length >= 6) {
+            edgeBuf = gl.createBuffer()
+            gl.bindBuffer(gl.ARRAY_BUFFER, edgeBuf)
+            gl.bufferData(gl.ARRAY_BUFFER, edgeVerts, gl.STATIC_DRAW)
+            edgeVertCount = edgeVerts.length / 3
+          }
+        }
+
         out.push({
           posBuf,
           normBuf,
@@ -1110,6 +1216,8 @@ export class OrthoViewer3D {
           isLawn,
           isEnvContext,
           xrayLayer,
+          edgeBuf,
+          edgeVertCount,
         })
       }
     }
@@ -1270,10 +1378,11 @@ export class OrthoViewer3D {
       gl.deleteBuffer(p.posBuf)
       gl.deleteBuffer(p.normBuf)
       gl.deleteBuffer(p.idxBuf)
+      if (p.edgeBuf) gl.deleteBuffer(p.edgeBuf)
     }
     const parsed = this.parseGlbToPrims(glb, false)
     this.xrayPrims = parsed.prims
-    if (this.xrayMode) this.render()
+    if (this.xrayMode || (this.blueprintMode && this.blueprintShowXray)) this.render()
   }
 
   public loadGlb(glb: Uint8Array, _lotWidthM: number, _lotDepthM: number, resetCamera = false) {
@@ -1284,6 +1393,7 @@ export class OrthoViewer3D {
       gl.deleteBuffer(p.posBuf)
       gl.deleteBuffer(p.normBuf)
       gl.deleteBuffer(p.idxBuf)
+      if (p.edgeBuf) gl.deleteBuffer(p.edgeBuf)
     }
     this.hasWater = false
     const parsed = this.parseGlbToPrims(glb, false)
@@ -1897,6 +2007,9 @@ export class OrthoViewer3D {
   }
 
   public getStatusText(): string {
+    if (this.blueprintMode) {
+      return "3D BLUEPRINT GARIS TEKNIS (TANPA PERABOTAN) · Drag orbit · Scroll zoom · Section Box aktif"
+    }
     if (this.xrayMode) {
       return "3D X-RAY STRUKTUR & MEP · Struktur (Biru-Abu) · Air Bersih (Biru) · Air Kotor (Hijau) · Listrik (Oranye)"
     }
@@ -1980,9 +2093,123 @@ export class OrthoViewer3D {
     rx /= rl; ry /= rl; rz /= rl
     const ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx
 
-    const usePost = Boolean(this.fxEnabled && this.postProg && this.ensureSceneFbo(w, h))
+    const usePost = !this.blueprintMode && Boolean(this.fxEnabled && this.postProg && this.ensureSceneFbo(w, h))
     gl.bindFramebuffer(gl.FRAMEBUFFER, usePost ? this.sceneFbo : null)
     gl.viewport(0, 0, w, h)
+
+    // 3D Hidden-Line Technical Blueprint Mode (Prussian Cyanotype #0A3678, ZERO loose furniture!) (#088)
+    if (this.blueprintMode) {
+      gl.clearColor(0.039, 0.212, 0.471, 1.0)
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
+      gl.enable(gl.DEPTH_TEST)
+      gl.depthFunc(gl.LEQUAL)
+      gl.depthMask(true)
+      gl.disable(gl.BLEND)
+
+      const idMat4 = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+      const idMat3 = new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1])
+
+      // Pass BP-A: Hidden-Line Depth Occluder Fill (with polygon offset so crisp white wireframe never z-fights!)
+      gl.enable(gl.POLYGON_OFFSET_FILL)
+      gl.polygonOffset(1.6, 1.6)
+      gl.useProgram(this.pbrProg)
+      gl.uniformMatrix4fv(gl.getUniformLocation(this.pbrProg, "uMvp"), false, mvp)
+      gl.uniformMatrix4fv(gl.getUniformLocation(this.pbrProg, "uLightMvp"), false, this.cachedLightMvp)
+      gl.uniformMatrix4fv(gl.getUniformLocation(this.pbrProg, "uModel"), false, idMat4)
+      gl.uniformMatrix3fv(gl.getUniformLocation(this.pbrProg, "uNormalMat"), false, idMat3)
+      gl.uniform3f(gl.getUniformLocation(this.pbrProg, "uClipBox"), clipBox[0], clipBox[1], clipBox[2])
+      gl.uniform1f(gl.getUniformLocation(this.pbrProg, "uMatId"), 94.0)
+      gl.uniform4f(gl.getUniformLocation(this.pbrProg, "uColor"), 0.039, 0.212, 0.471, 1.0)
+      const locPosB = gl.getAttribLocation(this.pbrProg, "aPos")
+      const locNormB = gl.getAttribLocation(this.pbrProg, "aNorm")
+      for (const p of this.prims) {
+        if (p.isEnvContext || p.isTransparent) continue
+        if (p.isRoof && (!this.showRoof || this.cutawayLevel > 0 || effClipY < this.maxY - 0.1)) continue
+        gl.bindBuffer(gl.ARRAY_BUFFER, p.posBuf)
+        gl.enableVertexAttribArray(locPosB)
+        gl.vertexAttribPointer(locPosB, 3, gl.FLOAT, false, 0, 0)
+        gl.bindBuffer(gl.ARRAY_BUFFER, p.normBuf)
+        gl.enableVertexAttribArray(locNormB)
+        gl.vertexAttribPointer(locNormB, 3, gl.FLOAT, false, 0, 0)
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.idxBuf)
+        gl.drawElements(gl.TRIANGLES, p.idxCount, p.idxType, 0)
+      }
+      gl.disable(gl.POLYGON_OFFSET_FILL)
+
+      // Pass BP-B: Crisp Architectural White & Cyan Technical Sharp Edges (Zero diagonals, Zero furniture!)
+      if (this.overlayProg) {
+        gl.useProgram(this.overlayProg)
+        gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uMvp"), false, mvp)
+        gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipBox"), clipBox[0], clipBox[1], clipBox[2])
+        const uOvCol = gl.getUniformLocation(this.overlayProg, "uColor")
+        const locOvPos = gl.getAttribLocation(this.overlayProg, "aPos")
+        gl.enable(gl.BLEND)
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+
+        for (const p of this.prims) {
+          if (p.isEnvContext || !p.edgeBuf || !p.edgeVertCount) continue
+          if (p.isRoof && (!this.showRoof || this.cutawayLevel > 0 || effClipY < this.maxY - 0.1)) continue
+          if (p.matIndex === 3 || p.matIndex === 6) {
+            gl.uniform4f(uOvCol, 0.49, 0.83, 0.99, 0.95)
+          } else if (p.isRoof) {
+            gl.uniform4f(uOvCol, 0.84, 0.92, 1.0, 0.92)
+          } else {
+            gl.uniform4f(uOvCol, 0.96, 0.98, 1.0, 0.98)
+          }
+          gl.bindBuffer(gl.ARRAY_BUFFER, p.edgeBuf)
+          gl.enableVertexAttribArray(locOvPos)
+          gl.vertexAttribPointer(locOvPos, 3, gl.FLOAT, false, 0, 0)
+          gl.drawArrays(gl.LINES, 0, p.edgeVertCount)
+        }
+
+        // Pass BP-C: Optional X-Ray Structural & MEP Wireframe Lines inside Blueprint 3D
+        if (this.blueprintShowXray && this.xrayPrims.length > 0) {
+          gl.disable(gl.DEPTH_TEST)
+          for (const xp of this.xrayPrims) {
+            if (!xp.edgeBuf || !xp.edgeVertCount) continue
+            if (xp.xrayLayer === "struct" && !this.xrayLayers.struct) continue
+            if (xp.xrayLayer === "water" && !this.xrayLayers.water) continue
+            if (xp.xrayLayer === "electric" && !this.xrayLayers.electric) continue
+            if (xp.xrayLayer === "water") gl.uniform4f(uOvCol, 0.36, 0.94, 0.72, 0.65)
+            else if (xp.xrayLayer === "electric") gl.uniform4f(uOvCol, 0.99, 0.78, 0.32, 0.68)
+            else gl.uniform4f(uOvCol, 0.49, 0.83, 0.99, 0.56)
+            gl.bindBuffer(gl.ARRAY_BUFFER, xp.edgeBuf)
+            gl.enableVertexAttribArray(locOvPos)
+            gl.vertexAttribPointer(locOvPos, 3, gl.FLOAT, false, 0, 0)
+            gl.drawArrays(gl.LINES, 0, xp.edgeVertCount)
+          }
+          gl.enable(gl.DEPTH_TEST)
+        }
+
+        // Keep 3D Laser Measure Beam usable inside Blueprint 3D!
+        if (this.measureLine3D && this.overlayBuf) {
+          gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipBox"), 999.0, 999.0, 999.0)
+          gl.bindBuffer(gl.ARRAY_BUFFER, this.overlayBuf)
+          gl.enableVertexAttribArray(locOvPos)
+          gl.vertexAttribPointer(locOvPos, 3, gl.FLOAT, false, 0, 0)
+          gl.disable(gl.DEPTH_TEST)
+          const { a, b } = this.measureLine3D
+          const segs: number[] = [
+            a[0] - 0.14, a[1], a[2], a[0] + 0.14, a[1], a[2],
+            a[0], a[1] - 0.14, a[2], a[0], a[1] + 0.14, a[2],
+          ]
+          if (b) {
+            segs.push(
+              a[0], a[1], a[2], b[0], b[1], b[2],
+              b[0] - 0.14, b[1], b[2], b[0] + 0.14, b[1], b[2],
+              b[0], b[1] - 0.14, b[2], b[0], b[1] + 0.14, b[2],
+            )
+          }
+          gl.uniform4f(uOvCol, 0.99, 0.65, 0.65, 1.0)
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(segs), gl.DYNAMIC_DRAW)
+          gl.drawArrays(gl.LINES, 0, segs.length / 3)
+          gl.enable(gl.DEPTH_TEST)
+        }
+        gl.disable(gl.BLEND)
+      }
+      return
+    }
+
     gl.clear(gl.DEPTH_BUFFER_BIT)
 
     // 3. Physical Sky Dome pass
@@ -2199,6 +2426,7 @@ export class OrthoViewer3D {
     if (this.footprintOverlays.length > 0 && this.overlayProg && this.overlayBuf) {
       gl.useProgram(this.overlayProg)
       gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uMvp"), false, mvp)
+      gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipBox"), 999.0, 999.0, 999.0)
       const uOvCol = gl.getUniformLocation(this.overlayProg, "uColor")
       const locOvPos = gl.getAttribLocation(this.overlayProg, "aPos")
       gl.bindBuffer(gl.ARRAY_BUFFER, this.overlayBuf)
@@ -2257,6 +2485,7 @@ export class OrthoViewer3D {
     if (this.measureLine3D && this.overlayProg && this.overlayBuf) {
       gl.useProgram(this.overlayProg)
       gl.uniformMatrix4fv(gl.getUniformLocation(this.overlayProg, "uMvp"), false, mvp)
+      gl.uniform3f(gl.getUniformLocation(this.overlayProg, "uClipBox"), 999.0, 999.0, 999.0)
       const uOvCol = gl.getUniformLocation(this.overlayProg, "uColor")
       const locOvPos = gl.getAttribLocation(this.overlayProg, "aPos")
       gl.bindBuffer(gl.ARRAY_BUFFER, this.overlayBuf)

@@ -614,6 +614,16 @@ button:active { transform: translateY(0.5px); }
   white-space: nowrap;
 }
 .layer-quick-btn:hover { background: var(--paper); }
+.bp-toggle-btn.active {
+  background: #0A3678;
+  border-color: #0A3678;
+  color: #F4F8FF;
+}
+.bp-toggle-btn.active:hover {
+  background: #104596;
+  border-color: #104596;
+  color: #F4F8FF;
+}
 .layer-btn {
   padding: 6px 11px;
   font-size: var(--text-xs);
