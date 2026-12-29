@@ -455,6 +455,7 @@
           <div class="rab-subtoggle mono" role="tablist" aria-label="Mode Tampilan RAB">
             <button id="rab-view-boq" type="button" class="active">Rincian RAB</button>
             <button id="rab-view-shop" type="button">Belanja Material</button>
+            <button id="rab-view-fin" type="button">Budget &amp; KPR</button>
           </div>
 
           <div id="rab-pane-boq">
@@ -483,6 +484,40 @@
             <div id="shop-lines" class="ledger-list"></div>
             <div class="section-hdr mono">02 / BAR BENDING SCHEDULE (DAFTAR POTONG BESI 12M)</div>
             <div id="shop-bbs-list" class="ledger-list"></div>
+          </div>
+
+          <div id="rab-pane-fin" class="hidden">
+            <div class="section-hdr mono">01 / TARGET BUDGET &amp; SARAN HEMAT SNI</div>
+            <div class="prop-form" style="padding:10px 12px">
+              <label>
+                <span class="mono">TARGET ANGGARAN MAKSIMAL (JUTA RP)</span>
+                <input id="fin-target-juta" type="number" min="30" max="10000" step="10" value="300" />
+              </label>
+              <div id="fin-budget-status" class="fin-status-box mono"></div>
+              <div id="fin-savings-list" class="ledger-list" style="margin-top:4px"></div>
+            </div>
+
+            <div class="section-hdr mono">02 / SIMULASI CICILAN KPR BANK</div>
+            <div class="prop-form" style="padding:10px 12px">
+              <div class="fin-kpr-inputs">
+                <label>
+                  <span class="mono">DP (%)</span>
+                  <input id="fin-dp-pct" type="number" min="5" max="80" step="5" value="20" />
+                </label>
+                <label>
+                  <span class="mono">TENOR (THN)</span>
+                  <input id="fin-tenor-yr" type="number" min="1" max="30" step="1" value="15" />
+                </label>
+                <label>
+                  <span class="mono">BUNGA (%/THN)</span>
+                  <input id="fin-rate-pct" type="number" min="1" max="20" step="0.25" value="8.5" />
+                </label>
+              </div>
+              <div id="fin-kpr-result" class="fin-kpr-grid mono"></div>
+            </div>
+
+            <div class="section-hdr mono">03 / SKEMA RUMAH TUMBUH (BANGUN 2 TAHAP)</div>
+            <div id="fin-stages-box" class="ledger-list"></div>
           </div>
         </div>
 

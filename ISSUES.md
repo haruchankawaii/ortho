@@ -481,10 +481,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Aksi **Cat Seluruh Ruangan / Pasang Accent Wall 1-Klik** (Fluted Panel & Kisi Kayu) pada editor ruang 2D (`#room-editor`) & bar lantai 3D (`#v3d-mat-bar`) dalam 1 Undo atomik.
 
 ### #073 - Milestone 23.3: Tampak Dinding Interior (4 Sisi per Ruang) & Simulator Budget / KPR Bertahap
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Sub-mode **Tampak Interior (4 Sisi Ruangan)** di mode `Tampak` menampilkan elevasi furnitur, AC, TV, kitchen set, dan saklar dari lantai ke plafon untuk panduan tukang interior.
-  - [ ] **Simulator Target Budget, Penghematan SNI, KPR & Bangun 2 Tahap** di tab `RAB`.
+  - [x] Sub-mode **Tampak Interior Ruang (4 Sisi: Utara, Selatan, Timur, Barat)** di mode `Tampak` menampilkan elevasi bukaan, furnitur 1:1 (AC `+2.35m`, TV, kitchen set, lemari, water heater `+1.85m`), titik MEP (saklar `+1.25m`, stop kontak `+0.40m`, kran `+1.10m`), dan garis plafon RCP untuk panduan tukang interior.
+  - [x] Sub-tab **`Budget & KPR`** di tab `RAB`: pembanding target anggaran vs RAB aktif, saran penghematan substitusi material berbasis baris RAB SNI nyata, kalkulator anuitas KPR (DP %, tenor, bunga, syarat DSR 3x), dan pemisahan **Skema Rumah Tumbuh 2 Tahap**.
 
 ### #074 - Milestone 23.4: Ekspor Client Showcase `.HTML` Mandiri Offline & Rilis Ortho v4.4.0
 - **Status:** Planned

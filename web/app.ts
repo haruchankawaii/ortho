@@ -352,7 +352,153 @@ let drag3DState: {
   curPos: PtMm
   check: CollisionCheckResult
 } | null = null
-let elevSubMode: "both" | "4sides" | "sections" | "front" | "back" | "left" | "right" | "section" | "section_bb" = "both"
+let elevSubMode: "both" | "4sides" | "sections" | "front" | "back" | "left" | "right" | "section" | "section_bb" | "interior" = "both"
+let elevInteriorRoomId: number | null = null
+let finSimState = (() => {
+  try {
+    const raw = localStorage.getItem("ortho_fin_sim_v1")
+    if (raw) {
+      const p = JSON.parse(raw)
+      return {
+        targetJuta: Number(p.targetJuta) > 0 ? Number(p.targetJuta) : 300,
+        dpPct: Number(p.dpPct) >= 5 ? Number(p.dpPct) : 20,
+        tenorYr: Number(p.tenorYr) >= 1 ? Number(p.tenorYr) : 15,
+        ratePct: Number(p.ratePct) > 0 ? Number(p.ratePct) : 8.5,
+      }
+    }
+  } catch {}
+  return { targetJuta: 300, dpPct: 20, tenorYr: 15, ratePct: 8.5 }
+})()
+
+function saveFinSimState() {
+  try { localStorage.setItem("ortho_fin_sim_v1", JSON.stringify(finSimState)) } catch {}
+}
+
+function renderFinSimulator(
+  displayTotalIdr: number,
+  rab: EvalSnapshot["rab"],
+  intBoq: ReturnType<typeof computeInteriorBoq>,
+) {
+  const statusEl = document.getElementById("fin-budget-status")
+  const savEl = document.getElementById("fin-savings-list")
+  const kprEl = document.getElementById("fin-kpr-result")
+  const stgEl = document.getElementById("fin-stages-box")
+  const targetInp = document.getElementById("fin-target-juta") as HTMLInputElement | null
+  const dpInp = document.getElementById("fin-dp-pct") as HTMLInputElement | null
+  const tenInp = document.getElementById("fin-tenor-yr") as HTMLInputElement | null
+  const rateInp = document.getElementById("fin-rate-pct") as HTMLInputElement | null
+  if (!statusEl || !savEl || !kprEl || !stgEl) return
+
+  if (targetInp && document.activeElement !== targetInp) targetInp.value = String(finSimState.targetJuta)
+  if (dpInp && document.activeElement !== dpInp) dpInp.value = String(finSimState.dpPct)
+  if (tenInp && document.activeElement !== tenInp) tenInp.value = String(finSimState.tenorYr)
+  if (rateInp && document.activeElement !== rateInp) rateInp.value = String(finSimState.ratePct)
+
+  const targetIdr = Math.max(10_000_000, Math.round(finSimState.targetJuta * 1_000_000))
+  const diff = displayTotalIdr - targetIdr
+  const pct = Math.round((displayTotalIdr / targetIdr) * 100)
+  statusEl.classList.remove("ok", "over")
+  if (diff <= 0) {
+    statusEl.classList.add("ok")
+    statusEl.innerHTML = `<strong>AMAN (${pct}% dari target)</strong><br/>Sisa cadangan dana: <strong>Rp ${Math.abs(diff).toLocaleString("id-ID")}</strong>`
+  } else {
+    statusEl.classList.add("over")
+    statusEl.innerHTML = `<strong>MELEBIHI TARGET (${pct}%)</strong><br/>Selisih di atas target: <strong>+Rp ${diff.toLocaleString("id-ID")}</strong>`
+  }
+
+  // Real data-driven SNI material savings suggestions derived from actual rab.lines
+  const tips: { title: string; saveIdr: number; detail: string }[] = []
+  for (const l of rab.lines) {
+    if (l.sku === "floor_granit_60" || l.sku === "floor_travertine" || l.sku === "floor_terrazzo") {
+      const save = Math.round(l.subtotal_idr * 0.36)
+      if (save >= 500_000) tips.push({ title: `Ganti ${l.label} ke Keramik 40x40`, saveIdr: save, detail: `Hemat ~36% dari Rp ${l.subtotal_idr.toLocaleString("id-ID")}` })
+    } else if (l.sku === "floor_parket_oak") {
+      const save = Math.round(l.subtotal_idr * 0.32)
+      if (save >= 500_000) tips.push({ title: "Ganti Parket Oak Solid ke Vinyl SPC 5mm", saveIdr: save, detail: `Tampilan kayu tetap hangat, hemat ~32%` })
+    } else if (l.sku === "wall_finish_wood" || l.sku === "wall_finish_stone" || l.sku === "wall_finish_fluted") {
+      const save = Math.round(l.subtotal_idr * 0.60)
+      if (save >= 400_000) tips.push({ title: `Kurangi aksen ${l.label} ke cat plester`, saveIdr: save, detail: "Fokuskan aksen hanya di fasad depan" })
+    }
+  }
+  if (includeInteriorRab && intBoq.totalIdr > 0) {
+    tips.push({
+      title: `Tunda Paket Interior 1:1 (${intBoq.totalUnits} unit) ke Tahap 2`,
+      saveIdr: intBoq.totalIdr,
+      detail: "Prioritaskan bangunan siap huni lebih dulu",
+    })
+  }
+  tips.sort((a, b) => b.saveIdr - a.saveIdr)
+  savEl.innerHTML = tips.length === 0
+    ? `<div class="rab-row"><span class="rab-lbl">Spesifikasi saat ini sudah efisien secara biaya material SNI.</span></div>`
+    : tips.slice(0, 4).map(t => `
+        <div class="rab-row">
+          <div class="rab-row-top">
+            <span class="rab-lbl">${t.title}</span>
+            <span class="shop-qty-badge mono">-Rp ${t.saveIdr.toLocaleString("id-ID")}</span>
+          </div>
+          <div class="mono" style="font-size:10px;color:var(--muted);margin-top:2px">${t.detail}</div>
+        </div>
+      `).join("")
+
+  // Real Bank KPR Annuity Formula: M = P * [r(1+r)^n] / [(1+r)^n - 1]
+  const dpPct = Math.max(5, Math.min(80, finSimState.dpPct))
+  const tenorYr = Math.max(1, Math.min(30, finSimState.tenorYr))
+  const ratePct = Math.max(0.5, Math.min(25, finSimState.ratePct))
+  const dpIdr = Math.round(displayTotalIdr * (dpPct / 100))
+  const principal = Math.max(0, displayTotalIdr - dpIdr)
+  const rMonth = (ratePct / 100) / 12
+  const nMonths = tenorYr * 12
+  const pow = Math.pow(1 + rMonth, nMonths)
+  const monthly = principal > 0 ? Math.round(principal * ((rMonth * pow) / (pow - 1))) : 0
+  const minIncome = monthly * 3
+
+  kprEl.innerHTML = `
+    <div class="fin-kpi-cell">
+      <span class="k">UANG MUKA (DP ${dpPct}%)</span>
+      <span class="v">Rp ${dpIdr.toLocaleString("id-ID")}</span>
+    </div>
+    <div class="fin-kpi-cell">
+      <span class="k">PLAFON PINJAMAN</span>
+      <span class="v">Rp ${principal.toLocaleString("id-ID")}</span>
+    </div>
+    <div class="fin-kpi-cell highlight">
+      <span class="k">CICILAN / BULAN (${tenorYr} THN)</span>
+      <span class="v">Rp ${monthly.toLocaleString("id-ID")}</span>
+    </div>
+    <div class="fin-kpi-cell">
+      <span class="k">GAJI AMAN MIN (DSR 33%)</span>
+      <span class="v">Rp ${minIncome.toLocaleString("id-ID")}</span>
+    </div>
+  `
+
+  // 2-Stage Growth House Breakdown (Rumah Tumbuh) from real SNI RAB categories
+  let stage1Idr = 0
+  let stage2BldgIdr = 0
+  for (const l of rab.lines) {
+    const cat = (l.category || "").toLowerCase()
+    const isCore = cat.includes("struktur") || cat.includes("fondasi") || cat.includes("dinding") || cat.includes("atap") || cat.includes("bukaan") || cat.includes("mep")
+    if (isCore) stage1Idr += l.subtotal_idr
+    else stage2BldgIdr += l.subtotal_idr
+  }
+  const stage2TotalIdr = stage2BldgIdr + intBoq.totalIdr
+  const s1Pct = rab.total_idr > 0 ? Math.round((stage1Idr / rab.total_idr) * 100) : 70
+  stgEl.innerHTML = `
+    <div class="rab-row">
+      <div class="rab-row-top">
+        <span class="rab-cat mono">TAHAP 1 (${s1Pct}% BANGUNAN)</span>
+        <strong class="mono">Rp ${stage1Idr.toLocaleString("id-ID")}</strong>
+      </div>
+      <div class="rab-lbl">Struktur, Fondasi, Dinding, Atap, Bukaan Utama &amp; MEP Dasar (Siap Huni)</div>
+    </div>
+    <div class="rab-row">
+      <div class="rab-row-top">
+        <span class="rab-cat mono">TAHAP 2 (FINISHING + INTERIOR)</span>
+        <strong class="mono">Rp ${stage2TotalIdr.toLocaleString("id-ID")}</strong>
+      </div>
+      <div class="rab-lbl">Lantai/Cat/Eksterior (Rp ${stage2BldgIdr.toLocaleString("id-ID")}) + Interior 1:1 (${intBoq.totalUnits} unit: Rp ${intBoq.totalIdr.toLocaleString("id-ID")})</div>
+    </div>
+  `
+}
 let isoYawDeg = -38
 let isoPitchDeg = 32
 let isoCutaway = true
@@ -2264,11 +2410,21 @@ function renderToolOptions() {
   if (viewMode === "elev") {
     hint.textContent = "Tampak 4 Sisi dan Potongan A-A / B-B: proyeksi otomatis dari Wall-Graph lintas lantai."
     const rStyle = doc?.roof_style || "pelana"
+    const intRooms = (snap?.rooms || []).filter(r => r.floor_sku !== "floor_void" && r.polygon.length >= 3)
+    if (elevInteriorRoomId == null || !intRooms.some(r => r.id === elevInteriorRoomId)) {
+      elevInteriorRoomId = (selectedRoomId && intRooms.some(r => r.id === selectedRoomId))
+        ? selectedRoomId
+        : (intRooms[0]?.id ?? null)
+    }
+    const intRoomSel = elevSubMode === "interior" && intRooms.length > 0
+      ? `<select id="opt-elev-room" aria-label="Pilih ruangan tampak interior">${intRooms.map(r => `<option value="${r.id}" ${r.id === elevInteriorRoomId ? "selected" : ""}>Ruang: ${r.name}</option>`).join("")}</select>`
+      : ""
     extra.innerHTML = `
       <select id="opt-elev-mode">
         <option value="both" ${elevSubMode === "both" ? "selected" : ""}>Depan + Potongan A-A</option>
         <option value="4sides" ${elevSubMode === "4sides" ? "selected" : ""}>4 Tampak Penuh (2x2)</option>
         <option value="sections" ${elevSubMode === "sections" ? "selected" : ""}>Potongan A-A + B-B</option>
+        <option value="interior" ${elevSubMode === "interior" ? "selected" : ""}>Tampak Interior Ruang (4 Sisi)</option>
         <option value="front" ${elevSubMode === "front" ? "selected" : ""}>Tampak Depan</option>
         <option value="back" ${elevSubMode === "back" ? "selected" : ""}>Tampak Belakang</option>
         <option value="left" ${elevSubMode === "left" ? "selected" : ""}>Tampak Samping Kiri</option>
@@ -2276,6 +2432,7 @@ function renderToolOptions() {
         <option value="section" ${elevSubMode === "section" ? "selected" : ""}>Potongan A-A</option>
         <option value="section_bb" ${elevSubMode === "section_bb" ? "selected" : ""}>Potongan B-B</option>
       </select>
+      ${intRoomSel}
       <select id="opt-roof-style">
         <option value="pelana" ${rStyle === "pelana" ? "selected" : ""}>Atap Pelana</option>
         <option value="limasan" ${rStyle === "limasan" ? "selected" : ""}>Atap Limasan</option>
@@ -2285,7 +2442,15 @@ function renderToolOptions() {
     `
     $<HTMLSelectElement>("opt-elev-mode").onchange = e => {
       elevSubMode = (e.target as HTMLSelectElement).value as any
+      renderToolOptions()
       renderCanvas()
+    }
+    const rmSel = document.getElementById("opt-elev-room") as HTMLSelectElement | null
+    if (rmSel) {
+      rmSel.onchange = () => {
+        elevInteriorRoomId = Number(rmSel.value) || null
+        renderCanvas()
+      }
     }
     $<HTMLSelectElement>("opt-roof-style").onchange = e => {
       runCmd({ SetRoofStyle: { style: (e.target as HTMLSelectElement).value } })
@@ -3254,6 +3419,8 @@ function updatePanels() {
       `).join("")}
     `
   }
+
+  renderFinSimulator(displayTotalIdr, snap.rab, intBoq)
 
   // Render Construction Schedule & SVG S-Curve (Kurva-S)
   if (snap.schedule) {
@@ -5114,6 +5281,19 @@ function renderElevationCanvas(w: number, h: number) {
 
   const pad = 14
   const availH = h - 76
+  if (elevSubMode === "interior") {
+    const validRooms = snap.rooms.filter(r => r.floor_sku !== "floor_void" && r.polygon.length >= 3)
+    const rm = validRooms.find(r => r.id === elevInteriorRoomId) || validRooms[0]
+    if (rm) {
+      renderInteriorWallElevations(w, h, rm)
+    } else {
+      ctx.fillStyle = pal.muted
+      ctx.font = '600 13px "IBM Plex Mono", Consolas, monospace'
+      ctx.textAlign = "center"
+      ctx.fillText("Buat minimal satu ruang tertutup di denah 2D untuk melihat Tampak Interior 4 Sisi.", w * 0.5, h * 0.5)
+    }
+    return
+  }
   if (elevSubMode === "4sides") {
     const colW = (w - pad * 2 - 10) * 0.5
     const rowH = (availH - 10) * 0.5
@@ -5142,6 +5322,224 @@ function renderElevationCanvas(w: number, h: number) {
     drawPanel(elev.front, pad, pad, w - pad * 2, half)
     drawPanel(elev.section_aa, pad, pad + half + 12, w - pad * 2, half)
   }
+}
+
+/** Render 4-Side Interior Wall Elevations (Utara, Selatan, Timur, Barat) for contractor installation heights (#073). */
+function renderInteriorWallElevations(
+  w: number,
+  h: number,
+  room: { id: number; name: string; polygon: PtMm[]; centroid: PtMm; elevation_mm?: number },
+) {
+  const pal = getCanvasPalette()
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+  for (const p of room.polygon) {
+    if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x
+    if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y
+  }
+  const roomW = Math.max(800, maxX - minX)
+  const roomD = Math.max(800, maxY - minY)
+  const ceilMm = 3045
+  const dropCeilMm = 2820
+  const vMap = new Map(doc.vertices.map(v => [v.id, v.pos]))
+  const wMap = new Map(doc.walls.map(wl => [wl.id, wl]))
+
+  const sides: {
+    key: "N" | "S" | "E" | "W"
+    title: string
+    spanMm: number
+    projectH: (pt: PtMm) => number
+    distToWall: (pt: PtMm) => number
+  }[] = [
+    {
+      key: "N",
+      title: `DINDING UTARA (+Y) · ${room.name} (${(roomW / 1000).toFixed(2)} m)`,
+      spanMm: roomW,
+      projectH: pt => pt.x - minX,
+      distToWall: pt => Math.abs(maxY - pt.y),
+    },
+    {
+      key: "S",
+      title: `DINDING SELATAN (-Y) · ${room.name} (${(roomW / 1000).toFixed(2)} m)`,
+      spanMm: roomW,
+      projectH: pt => maxX - pt.x,
+      distToWall: pt => Math.abs(pt.y - minY),
+    },
+    {
+      key: "E",
+      title: `DINDING TIMUR (+X) · ${room.name} (${(roomD / 1000).toFixed(2)} m)`,
+      spanMm: roomD,
+      projectH: pt => maxY - pt.y,
+      distToWall: pt => Math.abs(maxX - pt.x),
+    },
+    {
+      key: "W",
+      title: `DINDING BARAT (-X) · ${room.name} (${(roomD / 1000).toFixed(2)} m)`,
+      spanMm: roomD,
+      projectH: pt => pt.y - minY,
+      distToWall: pt => Math.abs(pt.x - minX),
+    },
+  ]
+
+  const pad = 14
+  const availH = h - 76
+  const colW = (w - pad * 2 - 10) * 0.5
+  const rowH = (availH - 10) * 0.5
+
+  const drawSide = (side: (typeof sides)[number], px: number, py: number, pw: number, ph: number) => {
+    ctx.fillStyle = pal.surface
+    ctx.strokeStyle = pal.wallStroke
+    ctx.lineWidth = 1.2
+    ctx.fillRect(px, py, pw, ph)
+    ctx.strokeRect(px, py, pw, ph)
+
+    ctx.fillStyle = pal.ink
+    ctx.fillRect(px, py, pw, 22)
+    ctx.fillStyle = pal.surface
+    ctx.font = '700 9.5px "IBM Plex Mono", Consolas, monospace'
+    ctx.textAlign = "left"
+    ctx.fillText(side.title, px + 8, py + 14)
+
+    const padL = 24, padR = 66, padT = 32, padB = 22
+    const drawW = Math.max(80, pw - padL - padR)
+    const drawH = Math.max(70, ph - padT - padB)
+    const scale = Math.min(drawW / side.spanMm, drawH / (ceilMm + 160))
+    const ox = px + padL + (drawW - side.spanMm * scale) * 0.5
+    const oy = py + ph - padB
+    const toX = (uMm: number) => ox + uMm * scale
+    const toY = (zMm: number) => oy - zMm * scale
+
+    // Interior wall plane rectangle
+    ctx.fillStyle = themeMode === "dark" ? "#1E2025" : "#FAF9F6"
+    ctx.strokeStyle = pal.wallStroke
+    ctx.lineWidth = 1.5
+    ctx.fillRect(toX(0), toY(ceilMm), side.spanMm * scale, ceilMm * scale)
+    ctx.strokeRect(toX(0), toY(ceilMm), side.spanMm * scale, ceilMm * scale)
+
+    // Drop ceiling RCP dashed soffit band
+    ctx.save()
+    ctx.strokeStyle = pal.accent
+    ctx.setLineDash([4, 3])
+    ctx.lineWidth = 1.0
+    ctx.beginPath()
+    ctx.moveTo(toX(0), toY(dropCeilMm))
+    ctx.lineTo(toX(side.spanMm), toY(dropCeilMm))
+    ctx.stroke()
+    ctx.restore()
+
+    // Base skirting line (+10cm)
+    ctx.fillStyle = themeMode === "dark" ? "#2E323A" : "#DCDAD2"
+    ctx.fillRect(toX(0), toY(100), side.spanMm * scale, 100 * scale)
+
+    // 1. Openings sitting on this room wall
+    for (const o of doc.openings) {
+      const wl = wMap.get(o.wall_id)
+      if (!wl) continue
+      const va = vMap.get(wl.a), vb = vMap.get(wl.b)
+      if (!va || !vb) continue
+      const dx = vb.x - va.x, dy = vb.y - va.y
+      const len = Math.hypot(dx, dy)
+      if (len < 100) continue
+      const ux = dx / len, uy = dy / len
+      const p0: PtMm = { x: va.x + ux * o.offset_mm, y: va.y + uy * o.offset_mm }
+      const p1: PtMm = { x: va.x + ux * (o.offset_mm + o.width_mm), y: va.y + uy * (o.offset_mm + o.width_mm) }
+      const mid: PtMm = { x: (p0.x + p1.x) * 0.5, y: (p0.y + p1.y) * 0.5 }
+      if (side.distToWall(mid) > 220) continue
+      const u0 = Math.max(0, Math.min(side.spanMm, Math.min(side.projectH(p0), side.projectH(p1))))
+      const u1 = Math.max(0, Math.min(side.spanMm, Math.max(side.projectH(p0), side.projectH(p1))))
+      if (u1 - u0 < 120) continue
+      const k = o.kind as any
+      const sill = k?.Window?.sill_mm ?? k?.Vent?.sill_mm ?? 0
+      const isWin = Boolean(k?.Window || k?.Vent)
+      const rx = toX(u0), ry = toY(sill + o.height_mm)
+      const rw = (u1 - u0) * scale, rh = o.height_mm * scale
+      ctx.fillStyle = isWin ? (themeMode === "dark" ? "#1E3A52" : "#D6E8F6") : (themeMode === "dark" ? "#463526" : "#DFCBB5")
+      ctx.strokeStyle = isWin ? pal.winBlue : pal.wallStroke
+      ctx.lineWidth = 1.4
+      ctx.fillRect(rx, ry, rw, rh)
+      ctx.strokeRect(rx, ry, rw, rh)
+      ctx.fillStyle = pal.ink
+      ctx.font = '700 8px "IBM Plex Mono", Consolas, monospace'
+      ctx.textAlign = "center"
+      ctx.fillText(`${o.code} (${Math.round(o.width_mm / 10)}x${Math.round(o.height_mm / 10)})`, rx + rw * 0.5, ry + rh * 0.5 + 3)
+    }
+
+    // 2. 1:1 Furniture & Wall/Ceiling Assets standing near or mounted on this wall
+    for (const f of doc.fixtures) {
+      if (!pointInPoly(f.pos, room.polygon)) continue
+      const cat = resolveCatalogForFixture(f, assetCatalog)
+      const eff = effectiveFootprintMm(f, cat)
+      const maxReach = Math.max(eff.width_mm, eff.depth_mm) * 0.5 + 480
+      if (side.distToWall(f.pos) > maxReach) continue
+      const rot = (((f.rot_deg || 0) % 180) + 180) % 180
+      const isHorizWall = side.key === "N" || side.key === "S"
+      const spanAxis = isHorizWall
+        ? (rot === 90 ? eff.depth_mm : eff.width_mm)
+        : (rot === 90 ? eff.width_mm : eff.depth_mm)
+      const uMid = side.projectH(f.pos)
+      const u0 = Math.max(0, uMid - spanAxis * 0.5)
+      const u1 = Math.min(side.spanMm, uMid + spanAxis * 0.5)
+      if (u1 - u0 < 80) continue
+      const z0 = cat?.mount === "ceiling" ? Math.max(1800, ceilMm - (cat.height_mm || 600)) : (cat?.mount_z_mm ?? 0)
+      const hMm = cat?.height_mm ?? 850
+      const rx = toX(u0), ry = toY(Math.min(ceilMm, z0 + hMm))
+      const rw = (u1 - u0) * scale, rh = Math.min(ceilMm - z0, hMm) * scale
+      ctx.fillStyle = themeMode === "dark" ? "rgba(180, 145, 110, 0.25)" : "rgba(140, 105, 70, 0.16)"
+      ctx.strokeStyle = pal.ink
+      ctx.lineWidth = 1.2
+      ctx.fillRect(rx, ry, rw, rh)
+      ctx.strokeRect(rx, ry, rw, rh)
+      ctx.fillStyle = pal.ink
+      ctx.font = '600 7.5px "IBM Plex Mono", Consolas, monospace'
+      ctx.textAlign = "center"
+      const shortName = (cat?.name || f.label || f.kind).slice(0, 16)
+      const elevTag = z0 > 100 ? ` +${(z0 / 1000).toFixed(2)}m` : ""
+      ctx.fillText(`${shortName}${elevTag}`, rx + rw * 0.5, Math.max(ry + 9, ry + rh * 0.5 + 3))
+    }
+
+    // 3. MEP Nodes near this wall at exact Indonesian SNI installation heights
+    for (const mn of doc.mep_nodes) {
+      if (!pointInPoly(mn.pos, room.polygon)) continue
+      if (side.distToWall(mn.pos) > 550) continue
+      const u = side.projectH(mn.pos)
+      if (u < 0 || u > side.spanMm) continue
+      const mk = mn.kind
+      const zMm = mk === "Switch" ? 1250
+        : mk === "Outlet" ? 400
+        : mk === "AcPower" ? 2350
+        : mk === "McbPanel" ? 1500
+        : mk === "WaterTap" ? 1100
+        : mk === "LightPoint" ? ceilMm - 30
+        : 100
+      const mx = toX(u), my = toY(zMm)
+      ctx.fillStyle = pal.accent
+      ctx.beginPath(); ctx.arc(mx, my, 3.6, 0, Math.PI * 2); ctx.fill()
+      ctx.font = '700 7px "IBM Plex Mono", Consolas, monospace'
+      ctx.textAlign = "left"
+      ctx.fillText(`${mk} +${(zMm / 1000).toFixed(2)}`, mx + 5, my + 2.5)
+    }
+
+    // 4. Right elevation datum ticks
+    const lblX = toX(side.spanMm) + 6
+    const datums: [number, string][] = [
+      [0, "+0.00 Lantai"],
+      [400, "+0.40 Outlet"],
+      [1250, "+1.25 Saklar"],
+      [2350, "+2.35 AC"],
+      [ceilMm, `+${(ceilMm / 1000).toFixed(2)} Plafon`],
+    ]
+    for (const [zVal, lbl] of datums) {
+      const ly = toY(zVal)
+      ctx.fillStyle = pal.muted
+      ctx.font = '600 7.5px "IBM Plex Mono", Consolas, monospace'
+      ctx.textAlign = "left"
+      ctx.fillText(lbl, lblX, ly + 2.5)
+    }
+  }
+
+  drawSide(sides[0], pad, pad, colW, rowH)
+  drawSide(sides[1], pad + colW + 10, pad, colW, rowH)
+  drawSide(sides[2], pad, pad + rowH + 10, colW, rowH)
+  drawSide(sides[3], pad + colW + 10, pad + rowH + 10, colW, rowH)
 }
 
 function renderIsoCanvas(w: number, h: number) {
@@ -7335,18 +7733,33 @@ function bindEvents() {
     downloadBlob(csv, "ortho-belanja-material-sni.csv", "text/csv;charset=utf-8")
     setFeedback(`Daftar Belanja Material SNI CSV selesai (${(csv.length / 1024).toFixed(1)} KB).`)
   }
-  $("rab-view-boq").onclick = () => {
-    $("rab-view-boq").classList.add("active")
-    $("rab-view-shop").classList.remove("active")
-    $("rab-pane-boq").classList.remove("hidden")
-    $("rab-pane-shop").classList.add("hidden")
+  const switchRabSubtab = (which: "boq" | "shop" | "fin") => {
+    $("rab-view-boq").classList.toggle("active", which === "boq")
+    $("rab-view-shop").classList.toggle("active", which === "shop")
+    $("rab-view-fin").classList.toggle("active", which === "fin")
+    $("rab-pane-boq").classList.toggle("hidden", which !== "boq")
+    $("rab-pane-shop").classList.toggle("hidden", which !== "shop")
+    $("rab-pane-fin").classList.toggle("hidden", which !== "fin")
   }
-  $("rab-view-shop").onclick = () => {
-    $("rab-view-shop").classList.add("active")
-    $("rab-view-boq").classList.remove("active")
-    $("rab-pane-shop").classList.remove("hidden")
-    $("rab-pane-boq").classList.add("hidden")
+  $("rab-view-boq").onclick = () => switchRabSubtab("boq")
+  $("rab-view-shop").onclick = () => switchRabSubtab("shop")
+  $("rab-view-fin").onclick = () => switchRabSubtab("fin")
+  const bindFinInput = (id: string, key: "targetJuta" | "dpPct" | "tenorYr" | "ratePct") => {
+    const el = document.getElementById(id) as HTMLInputElement | null
+    if (!el) return
+    el.oninput = () => {
+      const v = Number(el.value)
+      if (Number.isFinite(v) && v > 0) {
+        finSimState[key] = v
+        saveFinSimState()
+        updatePanels()
+      }
+    }
   }
+  bindFinInput("fin-target-juta", "targetJuta")
+  bindFinInput("fin-dp-pct", "dpPct")
+  bindFinInput("fin-tenor-yr", "tenorYr")
+  bindFinInput("fin-rate-pct", "ratePct")
   $("btn-export-proposal-pdf").onclick = () => triggerExportPdf("A4")
   $("btn-reset-prices").onclick = () => runCmd("ClearPriceOverrides")
 

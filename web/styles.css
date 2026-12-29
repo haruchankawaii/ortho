@@ -1908,6 +1908,58 @@ body.present-mode .stage {
     min-height: 36px;
   }
 }
+
+/* M23.3 Budget, KPR & 2-Stage Growth Simulator */
+.fin-status-box {
+  padding: 8px 10px;
+  border: 1px solid var(--rule-strong);
+  background: var(--paper);
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+.fin-status-box.ok {
+  background: var(--ok-tint);
+  border-color: var(--ok);
+  color: var(--ok);
+}
+.fin-status-box.over {
+  background: var(--accent-tint);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+.fin-kpr-inputs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.fin-kpr-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-top: 6px;
+}
+.fin-kpi-cell {
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  padding: 7px 8px;
+}
+.fin-kpi-cell .k {
+  font-size: 9.5px;
+  color: var(--muted);
+  display: block;
+}
+.fin-kpi-cell .v {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-top: 2px;
+  display: block;
+}
+.fin-kpi-cell.highlight {
+  border-color: var(--rule-strong);
+  background: var(--surface);
+}
 .pin-pop-head {
   display: flex;
   justify-content: space-between;
