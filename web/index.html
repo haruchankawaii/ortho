@@ -391,6 +391,15 @@
         <!-- Floating 3D Click-to-Select Material Picker Bar -->
         <div id="v3d-mat-bar" class="v3d-mat-bar hidden" aria-label="Pemilih Material 3D Langsung"></div>
 
+        <!-- 3D Walk View Interactive Mini-Map Radar (#103) -->
+        <div id="walk-minimap-wrap" class="walk-minimap-wrap hidden" aria-label="Mini-Map Radar Walk View">
+          <div class="walk-mm-head mono">
+            <span id="walk-mm-floor">RADAR LT.1</span>
+            <button id="btn-walk-doors" type="button" class="walk-mm-btn mono" title="Buka atau tutup seluruh pintu 3D sekaligus">Buka Pintu</button>
+          </div>
+          <canvas id="walk-minimap" width="192" height="154" title="Klik ruangan untuk langsung berpindah kamera Walk"></canvas>
+        </div>
+
         <!-- Full-Screen Client Presentation Mode HUD (#070) -->
         <div id="v3d-present-hud" class="v3d-present-hud hidden" aria-label="Mode Presentasi Klien 3D">
           <div class="present-top-row">

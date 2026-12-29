@@ -689,11 +689,11 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Sinkron penuh ke perhitungan panjang busur eksak & volume bata/plester RAB (`wall_length_mm`), poligon 10-segmen mitered (`build_wall_polygons`) untuk 2D, Blueprint, DXF, SVG & PDF, serta ekstrusi lengkung 12-segmen *watertight* di 3D WebGL2 (`mesh3d.blood`).
 
 ### #103 - Milestone 30.4: 3D Walkthrough Pro (Mini-Map Radar, Pintu/Jendela Interaktif & Rekam Video Tur Interior)
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] **Mini-Map Radar 2D** di sudut viewport saat mode `Walk` (posisi kamera, kerucut pandang live, & klik ruang pada mini-map untuk berpindah ruangan instan).
-  - [ ] **Animasi Buka-Tutup Pintu & Jendela Real-Time di 3D** (klik atau otomatis terbuka saat didekati di mode `Walk`).
-  - [ ] **Perekam Video Tur Sinematik Multi-Ruang (`.webm`)** menyusuri jalur ruang dari fasad hingga lantai 2 secara halus.
+  - [x] **Mini-Map Radar 2D (`#walk-minimap-wrap`):** Tampil otomatis di sudut kanan-bawah saat mode `Walk`, menampilkan denah lantai aktif, titik posisi kamera + kerucut pandang 56° *real-time*, status pintu buka/tutup, tombol `Buka/Tutup Pintu`, dan klik ruang untuk teleportasi kamera instan.
+  - [x] **Animasi Buka-Tutup Pintu 3D 60 FPS (`InteractiveDoor3D`):** Klik pintu langsung di 3D atau berjalan mendekat (`< 2.25m`) di mode `Walk` untuk membuka daun pintu kayu/kaca geser secara mulus tanpa membangun ulang mesh Wasm.
+  - [x] **Perekam Video Tur Sinematik Multi-Ruang (`Video Tur`, `.webm`):** Meluncur mulus menyusuri fasad & ruangan interior (`recordFlyTourVideo`) dengan pintu otomatis terbuka dan konfirmasi unduh via `#download-modal`.
 
 ### #104 - Milestone 30.5: Penuntasan Penuh Backlog Blueprint DED `#091` + Verifikasi Penuh
 - **Status:** Planned

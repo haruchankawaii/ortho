@@ -1908,39 +1908,45 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                             push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 24.0, tr_z - 12.0, tr_z + 12.0)
                         }
                         // Recessed reflective architectural glass pane (flat or curved arch fanlight!)
-                        if has_arch {
-                            push_wall_slice(mut m_glass, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 10.0, z0 + sill + f_bar, spring_z)
-                            push_wall_arch_panel(mut m_glass, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 10.0, spring_z, std.num.max<f64>(30.0, arch_r - f_bar))
-                        } else {
-                            push_wall_slice(mut m_glass, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 10.0, z0 + sill + f_bar, z0 + op_top - f_bar)
+                        // For sliding/bifold doors in live WebGL shell (`skip_catalog_fixtures`), interactive animated glass doors are rendered by viewer3d (#103)
+                        if !(skip_catalog_fixtures && is_sliding && !has_arch) {
+                            if has_arch {
+                                push_wall_slice(mut m_glass, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 10.0, z0 + sill + f_bar, spring_z)
+                                push_wall_arch_panel(mut m_glass, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 10.0, spring_z, std.num.max<f64>(30.0, arch_r - f_bar))
+                            } else {
+                                push_wall_slice(mut m_glass, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 10.0, z0 + sill + f_bar, z0 + op_top - f_bar)
+                            }
                         }
                     } else if is_door {
                         // Sleek recessed contemporary teak panel door + 9-slice constant-size pull handles!
+                        // Standard flat doors in live WebGL shell (`skip_catalog_fixtures`) use 60 FPS interactive hinged leaves in viewer3d (#103)
                         let leaf_w = ow - 2.0 * f_bar
                         if leaf_w > 200.0 {
-                            if has_arch {
-                                push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 24.0, z0 + 6.0, spring_z)
-                                push_wall_arch_panel(mut m_wood, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 24.0, spring_z, std.num.max<f64>(30.0, arch_r - f_bar))
-                            } else {
-                                push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 24.0, z0 + 6.0, z0 + op_top - f_bar)
-                            }
-                            let seam_top = if has_arch { z0 + op_top - f_bar - 10.0 } else { z0 + op_top - f_bar }
-                            if is_pivot {
-                                // Signature Pivot Door: 70% wide teak leaf with tall architectural pull bar + 30% glass sidelight (#093)
-                                let div_s = s0 + f_bar + leaf_w * 0.70
-                                push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, div_s - 18.0, div_s + 18.0, f_ht, z0 + 6.0, seam_top)
-                                push_wall_slice(mut m_glass, pax, pay, ux, uy, nx, ny, div_s + 18.0, s1 - f_bar, 12.0, z0 + 38.0, seam_top)
-                                push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, div_s + 18.0, s1 - f_bar, f_ht, z0 + 6.0, z0 + 42.0)
-                                let h_pos = div_s - 115.0
-                                push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, h_pos, h_pos + 26.0, 62.0, z0 + 520.0, z0 + 1680.0)
-                            } else if (o.kind is .DoorDouble { .. }) || leaf_w >= 1250.0 {
-                                let mid_d = (s0 + s1) * 0.5
-                                push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_d - 6.0, mid_d + 6.0, 28.0, z0 + 6.0, seam_top)
-                                push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_d - 95.0, mid_d - 71.0, 56.0, z0 + 780.0, z0 + 1380.0)
-                                push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_d + 71.0, mid_d + 95.0, 56.0, z0 + 780.0, z0 + 1380.0)
-                            } else {
-                                let h_pos = s1 - f_bar - 105.0
-                                push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, h_pos, h_pos + 24.0, 56.0, z0 + 780.0, z0 + 1380.0)
+                            if !(skip_catalog_fixtures && !has_arch && !is_pivot) {
+                                if has_arch {
+                                    push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 24.0, z0 + 6.0, spring_z)
+                                    push_wall_arch_panel(mut m_wood, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 24.0, spring_z, std.num.max<f64>(30.0, arch_r - f_bar))
+                                } else {
+                                    push_wall_slice(mut m_wood, pax, pay, ux, uy, nx, ny, s0 + f_bar, s1 - f_bar, 24.0, z0 + 6.0, z0 + op_top - f_bar)
+                                }
+                                let seam_top = if has_arch { z0 + op_top - f_bar - 10.0 } else { z0 + op_top - f_bar }
+                                if is_pivot {
+                                    // Signature Pivot Door: 70% wide teak leaf with tall architectural pull bar + 30% glass sidelight (#093)
+                                    let div_s = s0 + f_bar + leaf_w * 0.70
+                                    push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, div_s - 18.0, div_s + 18.0, f_ht, z0 + 6.0, seam_top)
+                                    push_wall_slice(mut m_glass, pax, pay, ux, uy, nx, ny, div_s + 18.0, s1 - f_bar, 12.0, z0 + 38.0, seam_top)
+                                    push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, div_s + 18.0, s1 - f_bar, f_ht, z0 + 6.0, z0 + 42.0)
+                                    let h_pos = div_s - 115.0
+                                    push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, h_pos, h_pos + 26.0, 62.0, z0 + 520.0, z0 + 1680.0)
+                                } else if (o.kind is .DoorDouble { .. }) || leaf_w >= 1250.0 {
+                                    let mid_d = (s0 + s1) * 0.5
+                                    push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_d - 6.0, mid_d + 6.0, 28.0, z0 + 6.0, seam_top)
+                                    push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_d - 95.0, mid_d - 71.0, 56.0, z0 + 780.0, z0 + 1380.0)
+                                    push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, mid_d + 71.0, mid_d + 95.0, 56.0, z0 + 780.0, z0 + 1380.0)
+                                } else {
+                                    let h_pos = s1 - f_bar - 105.0
+                                    push_wall_slice(mut m_frames, pax, pay, ux, uy, nx, ny, h_pos, h_pos + 24.0, 56.0, z0 + 780.0, z0 + 1380.0)
+                                }
                             }
                             // Subtle stone threshold strip
                             push_wall_slice(mut m_stone, pax, pay, ux, uy, nx, ny, s0, s1, ht + 25.0, z0 - 4.0, z0 + 14.0)

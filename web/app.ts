@@ -1,5 +1,5 @@
 import { OrthoEngine, PlanDoc, EvalSnapshot, PtMm, SnapResult, GeneratedVariantOut, CustomSolid, CustomSolidKind } from "./wasm_bridge"
-import { OrthoViewer3D, FootprintOverlay3D, FlyTourWaypoint } from "./viewer3d"
+import { OrthoViewer3D, FootprintOverlay3D, FlyTourWaypoint, InteractiveDoor3D } from "./viewer3d"
 import { CopilotPlanResult, formatCopilotDelta, simulateCopilotAutoFix, simulateCopilotPrompt } from "./copilot"
 import { ico, hydrateIcons, categoryIcon } from "./icons"
 import {
@@ -2329,6 +2329,7 @@ function setViewMode(next: "2d" | "elev" | "iso" | "3d" | "split") {
   } else {
     c3d.classList.add("hidden")
     document.getElementById("cad-canvas-3d-hud")?.classList.add("hidden")
+    document.getElementById("walk-minimap-wrap")?.classList.add("hidden")
     c2d.classList.remove("hidden")
     $("v3d-mat-bar").classList.add("hidden")
     viewer3d?.stopLoop()
@@ -2402,6 +2403,14 @@ function intersectRayBox(
 }
 
 function handlePick3DRay(origin: [number, number, number], dir: [number, number, number]) {
+  // Interactive 3D Door Open/Close Toggle when clicking a door in 3D PBR / Walk View (#103)
+  if (viewer3d && !brush3DMode && !measure3DMode && !viewer3d.blueprintMode && !viewer3d.xrayMode) {
+    const toggled = viewer3d.tryToggleDoorByRay(origin, dir)
+    if (toggled) {
+      setFeedback(`Pintu ${toggled.code} ${toggled.open ? "dibuka" : "ditutup"} (klik lagi untuk ubah).`)
+      return
+    }
+  }
   const [ox, oy, oz] = origin
   const [dx, dy, dz] = dir
   let bestT = Infinity
@@ -3736,7 +3745,183 @@ function computeXrayFingerprint(d: PlanDoc): string {
 
 let glbXrayFingerprint = ""
 
+let walkMinimapBounds = { minX: 0, maxX: 6000, minY: 0, maxY: 12000, ox: 10, oy: 10, sc: 0.01 }
+
+function buildInteractiveDoors3D(d: PlanDoc): InteractiveDoor3D[] {
+  const out: InteractiveDoor3D[] = []
+  const floors = d.floors && d.floors.length > 1
+    ? d.floors.map((fl, idx) => idx === d.active_floor
+      ? { elev: d.floor_elevation_mm, walls: d.walls, vertices: d.vertices, openings: d.openings, idx }
+      : { elev: fl.elevation_mm, walls: fl.walls, vertices: fl.vertices, openings: fl.openings, idx })
+    : [{ elev: d.floor_elevation_mm || 0, walls: d.walls, vertices: d.vertices, openings: d.openings, idx: 0 }]
+
+  for (const fl of floors) {
+    const vMap = new Map(fl.vertices.map(v => [v.id, v.pos]))
+    const wMap = new Map(fl.walls.map(w => [w.id, w]))
+    for (const o of fl.openings) {
+      if (o.arch_top) continue
+      const k = o.kind as any
+      let doorKind: "single" | "double" | "sliding" | null = null
+      let swingSign = 1
+      let swingLeft = false
+      if (k && typeof k === "object" && "DoorSingle" in k) {
+        doorKind = "single"
+        swingLeft = Boolean(k.DoorSingle?.swing_left)
+        swingSign = k.DoorSingle?.swing_out ? -1 : 1
+      } else if (k && typeof k === "object" && "DoorDouble" in k) {
+        doorKind = "double"
+        swingSign = k.DoorDouble?.swing_out ? -1 : 1
+      } else if (k === "DoorSliding" || k === "DoorBifold") {
+        doorKind = "sliding"
+      }
+      if (!doorKind) continue
+      const w = wMap.get(o.wall_id)
+      if (!w || w.kind === "SiteBoundary" || Math.abs(w.arc_bulge_mm || 0) >= 10) continue
+      const pa = vMap.get(w.a), pb = vMap.get(w.b)
+      if (!pa || !pb) continue
+      const dx = pb.x - pa.x, dy = pb.y - pa.y
+      const wlen = Math.hypot(dx, dy)
+      if (wlen < 200) continue
+      const ux2 = dx / wlen, uy2 = dy / wlen
+      const fBar = 38
+      const s0 = o.offset_mm + fBar
+      const s1 = o.offset_mm + o.width_mm - fBar
+      const leafW = (s1 - s0) * 0.001
+      if (leafW < 0.2) continue
+      const useEndHinge = doorKind === "single" && swingLeft
+      const hxMm = pa.x + ux2 * (useEndHinge ? s1 : s0)
+      const hyMm = pa.y + uy2 * (useEndHinge ? s1 : s0)
+      const uxGl = (useEndHinge ? -ux2 : ux2)
+      const uzGl = (useEndHinge ? uy2 : -uy2)
+      const hyM = (fl.elev + 6) * 0.001
+      const heightM = Math.max(1.2, (Math.min((w.height_mm || 3000) - 120, o.height_mm) - fBar) * 0.001)
+      out.push({
+        openingId: o.id,
+        floorIdx: fl.idx,
+        code: o.code || "P",
+        kind: doorKind,
+        hx: hxMm * 0.001,
+        hy: hyM,
+        hz: -hyMm * 0.001,
+        ux: uxGl,
+        uz: uzGl,
+        widthM: leafW,
+        heightM,
+        swingSign: useEndHinge ? -swingSign : swingSign,
+        openFrac: 0,
+        targetOpen: 0,
+      })
+    }
+  }
+  return out
+}
+
+function renderWalkMinimap(info: { mode: "orbit" | "walk"; walkPos: [number, number, number]; walkYaw: number }) {
+  const wrap = document.getElementById("walk-minimap-wrap")
+  const cv = document.getElementById("walk-minimap") as HTMLCanvasElement | null
+  if (!wrap || !cv) return
+  const show = is3DVisible() && info.mode === "walk" && !presentMode3D
+  wrap.classList.toggle("hidden", !show)
+  if (!show) return
+
+  const flEl = document.getElementById("walk-mm-floor")
+  if (flEl) flEl.textContent = info.walkPos[1] >= 2.85 && doc.floors.length > 1 ? "RADAR LT.2" : "RADAR LT.1"
+  const doorBtn = document.getElementById("btn-walk-doors")
+  if (doorBtn && viewer3d) {
+    const isOpen = viewer3d.areMostDoorsOpen()
+    doorBtn.textContent = isOpen ? "Tutup Pintu" : "Buka Pintu"
+    doorBtn.classList.toggle("active", isOpen)
+  }
+
+  const cw = 192, ch = 154
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+  if (cv.width !== Math.round(cw * dpr) || cv.height !== Math.round(ch * dpr)) {
+    cv.width = Math.round(cw * dpr)
+    cv.height = Math.round(ch * dpr)
+  }
+  const g = cv.getContext("2d")
+  if (!g) return
+  g.save()
+  g.setTransform(dpr, 0, 0, dpr, 0, 0)
+  const isDark = themeMode === "dark"
+  g.fillStyle = isDark ? "#17191C" : "#F4F4F0"
+  g.fillRect(0, 0, cw, ch)
+
+  const b = snap?.bounds || { min_x: 0, max_x: doc.lot_width_mm, min_y: 0, max_y: doc.lot_depth_mm }
+  const minX = Math.min(0, b.min_x) - 400
+  const maxX = Math.max(doc.lot_width_mm, b.max_x) + 400
+  const minY = Math.min(0, b.min_y) - 400
+  const maxY = Math.max(doc.lot_depth_mm, b.max_y) + 400
+  const spanX = Math.max(1000, maxX - minX)
+  const spanY = Math.max(1000, maxY - minY)
+  const pad = 10
+  const sc = Math.min((cw - pad * 2) / spanX, (ch - pad * 2) / spanY)
+  const ox = (cw - spanX * sc) * 0.5
+  const oy = (ch - spanY * sc) * 0.5
+  walkMinimapBounds = { minX, maxX, minY, maxY, ox, oy, sc }
+
+  const toX = (wxMm: number) => ox + (wxMm - minX) * sc
+  const toY = (wyMm: number) => oy + (maxY - wyMm) * sc
+
+  for (const rm of snap?.rooms || []) {
+    if (rm.is_exterior || rm.polygon.length < 3) continue
+    g.beginPath()
+    rm.polygon.forEach((p, idx) => {
+      if (idx === 0) g.moveTo(toX(p.x), toY(p.y))
+      else g.lineTo(toX(p.x), toY(p.y))
+    })
+    g.closePath()
+    g.fillStyle = isDark ? "rgba(255,255,255,0.06)" : "rgba(17,17,17,0.04)"
+    g.fill()
+  }
+
+  g.fillStyle = isDark ? "#E6E6E0" : "#111111"
+  for (const wp of snap?.wall_polys || []) {
+    if (wp.kind === "SiteBoundary" || wp.corners.length < 3) continue
+    g.beginPath()
+    wp.corners.forEach((c, idx) => {
+      if (idx === 0) g.moveTo(toX(c.x), toY(c.y))
+      else g.lineTo(toX(c.x), toY(c.y))
+    })
+    g.closePath()
+    g.fill()
+  }
+
+  if (viewer3d) {
+    for (const d of viewer3d.getDoorsState()) {
+      const mx = (d.hx + d.ux * d.widthM * 0.5) * 1000
+      const my = -(d.hz + d.uz * d.widthM * 0.5) * 1000
+      g.fillStyle = d.openFrac > 0.45 ? "#1B9A59" : "#D97706"
+      g.fillRect(toX(mx) - 2.5, toY(my) - 2.5, 5, 5)
+    }
+  }
+
+  const camXMm = info.walkPos[0] * 1000
+  const camYMm = -info.walkPos[2] * 1000
+  const px = toX(camXMm)
+  const py = toY(camYMm)
+  const screenDir = -Math.PI * 0.5 + info.walkYaw
+  g.beginPath()
+  g.moveTo(px, py)
+  g.arc(px, py, 24, screenDir - 0.48, screenDir + 0.48)
+  g.closePath()
+  g.fillStyle = "rgba(230, 51, 18, 0.24)"
+  g.fill()
+
+  g.beginPath()
+  g.arc(px, py, 4.2, 0, Math.PI * 2)
+  g.fillStyle = "#E63312"
+  g.fill()
+  g.strokeStyle = "#FFFFFF"
+  g.lineWidth = 1.4
+  g.stroke()
+  g.restore()
+}
+
 function renderBlueprint3DHud(info: {
+  mode: "orbit" | "walk"
+  walkPos: [number, number, number]
+  walkYaw: number
   blueprintMode: boolean
   showGrid: boolean
   exploded: boolean
@@ -3745,6 +3930,7 @@ function renderBlueprint3DHud(info: {
   cssH: number
   project: (wx: number, wy: number, wz: number) => { x: number; y: number; visible: boolean }
 }) {
+  renderWalkMinimap(info)
   const hud = document.getElementById("cad-canvas-3d-hud") as HTMLCanvasElement | null
   const c3d = document.getElementById("cad-canvas-3d") as HTMLCanvasElement | null
   if (!hud || !c3d) return
@@ -4050,7 +4236,8 @@ function ensureViewer3dSynced(force = false) {
       glbXrayFingerprint = nextXrayFp
     }
   }
-  // Sync curated 1:1 Blender Multi-GLB asset instances across all floors instantly (0ms shell rebuild)!
+  // Sync curated 1:1 Blender Multi-GLB asset instances & 60 FPS interactive 3D doors (#103)!
+  viewer3d.setInteractiveDoors(buildInteractiveDoors3D(doc))
   viewer3d.setAssetInstances(buildAssetInstances3D(doc, snap.rooms, assetCatalog))
 }
 
@@ -4412,7 +4599,8 @@ function renderToolOptions() {
           <button id="btn-3d-pano360" type="button" class="btn-ink btn-with-ico full mono" style="margin-top:6px">${ico("pano360", 13)}<span>Ekspor Panorama 360° VR</span></button>
           <div class="pop-btn-row" style="margin-top:6px">
             <button id="btn-3d-video" type="button" class="pop-opt btn-with-ico" title="Rekam Video Tur 360 derajat (.webm)">${ico("video", 12)}<span>Video 360°</span></button>
-            <button id="btn-export-glb-3d" type="button" class="pop-opt btn-with-ico" title="Unduh Model 3D PBR (.glb)">${ico("bimIfc", 12)}<span>Ekspor GLB</span></button>
+            <button id="btn-3d-tour-video" type="button" class="pop-opt btn-with-ico" title="Rekam Video Tur Sinematik Multi-Ruang Interior (.webm)">${ico("walk", 12)}<span>Video Tur</span></button>
+            <button id="btn-export-glb-3d" type="button" class="pop-opt btn-with-ico" title="Unduh Model 3D PBR (.glb)">${ico("bimIfc", 12)}<span>GLB</span></button>
           </div>
         </div>
       </div>
@@ -4859,6 +5047,30 @@ function renderToolOptions() {
         setFeedback(`Video Tur 360° selesai (${(blob.size / 1024).toFixed(0)} KB .webm), siap kirim WhatsApp.`)
       } else {
         setFeedback("Browser tidak mendukung MediaRecorder WebM.", true)
+      }
+    }
+    const btnTourVid = document.getElementById("btn-3d-tour-video") as HTMLButtonElement | null
+    if (btnTourVid) {
+      btnTourVid.onclick = async () => {
+        if (!viewer3d) return
+        const wps = buildFlyTourWaypoints()
+        if (wps.length < 2) {
+          setFeedback("Tambahkan minimal 1 ruangan untuk merekam Video Tur Interior.", true)
+          return
+        }
+        btnTourVid.disabled = true
+        setFeedback(`Merekam Video Tur Sinematik Multi-Ruang (${wps.length} titik, 11 detik)...`)
+        const blob = await viewer3d.recordFlyTourVideo(wps, 11000, pct => {
+          btnTourVid.textContent = `${pct}%`
+        })
+        btnTourVid.disabled = false
+        btnTourVid.innerHTML = `${ico("walk", 12)}<span>Video Tur</span>`
+        if (blob) {
+          downloadBlob(blob, "ortho-tur-interior.webm", blob.type || "video/webm")
+          setFeedback(`Video Tur Interior selesai (${(blob.size / 1024).toFixed(0)} KB .webm), siap dibagikan ke klien.`)
+        } else {
+          setFeedback("Browser tidak mendukung MediaRecorder WebM.", true)
+        }
       }
     }
     $("btn-export-glb-3d").onclick = triggerExportGlb
@@ -11019,6 +11231,29 @@ function bindEvents() {
     setFeedback(`Blueprint SVG (${BP_SHEET_LABELS[bpModalSheet] || bpModalSheet}) siap diunduh.`)
   }
   $("btn-bp-dl-png").onclick = () => { void exportBlueprintCurrentPng() }
+  const walkMmCanvas = document.getElementById("walk-minimap") as HTMLCanvasElement | null
+  if (walkMmCanvas) {
+    walkMmCanvas.onclick = ev => {
+      if (!viewer3d) return
+      const rect = walkMmCanvas.getBoundingClientRect()
+      const mx = ev.clientX - rect.left
+      const my = ev.clientY - rect.top
+      const b = walkMinimapBounds
+      const wxMm = b.minX + (mx - b.ox) / b.sc
+      const wyMm = b.maxY - (my - b.oy) / b.sc
+      viewer3d.teleportWalk(wxMm * 0.001, -wyMm * 0.001)
+      setFeedback(`Kamera Walk dipindahkan ke (${(wxMm / 1000).toFixed(2)}m, ${(wyMm / 1000).toFixed(2)}m).`)
+    }
+  }
+  const btnWalkDoors = document.getElementById("btn-walk-doors")
+  if (btnWalkDoors) {
+    btnWalkDoors.onclick = () => {
+      if (!viewer3d) return
+      const nextOpen = !viewer3d.areMostDoorsOpen()
+      viewer3d.toggleAllDoors(nextOpen)
+      setFeedback(nextOpen ? "Seluruh pintu 3D dibuka (mode Walk)." : "Seluruh pintu 3D ditutup.")
+    }
+  }
   $("btn-bp-dl-pdf").onclick = () => {
     const sheets = getSelectedBpSheets()
     if (sheets.length === 0) {

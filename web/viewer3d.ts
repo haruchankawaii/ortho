@@ -60,6 +60,24 @@ export interface FlyTourWaypoint {
   lookAt: [number, number, number]
 }
 
+export interface InteractiveDoor3D {
+  openingId: number
+  floorIdx: number
+  code: string
+  kind: "single" | "double" | "sliding"
+  hx: number
+  hy: number
+  hz: number
+  ux: number
+  uz: number
+  widthM: number
+  heightM: number
+  swingSign: number
+  openFrac: number
+  targetOpen: number
+  manualLock?: boolean
+}
+
 export interface PointLight3D {
   x: number
   y: number
@@ -915,6 +933,13 @@ export class OrthoViewer3D {
   private groundPosBuf: WebGLBuffer | null = null
   private groundNormBuf: WebGLBuffer | null = null
   private groundIdxBuf: WebGLBuffer | null = null
+  private boxPosBuf: WebGLBuffer | null = null
+  private boxNormBuf: WebGLBuffer | null = null
+  private boxIdxBuf: WebGLBuffer | null = null
+  private interactiveDoors: InteractiveDoor3D[] = []
+  public autoOpenDoorsInWalk = true
+  private doorAnimRaf: number | null = null
+  private lastDoorTick = 0
   private shadowFbo: WebGLFramebuffer | null = null
   private shadowTex: WebGLTexture | null = null
   private sceneFbo: WebGLFramebuffer | null = null
@@ -1029,6 +1054,9 @@ export class OrthoViewer3D {
   public onDrag3DMove: ((clientX: number, clientY: number) => void) | null = null
   public onDrag3DEnd: ((clientX: number, clientY: number) => void) | null = null
   public onPostRender: ((ctx: {
+    mode: "orbit" | "walk"
+    walkPos: [number, number, number]
+    walkYaw: number
     blueprintMode: boolean
     showGrid: boolean
     exploded: boolean
@@ -1207,6 +1235,177 @@ export class OrthoViewer3D {
     this.groundIdxBuf = gl.createBuffer()
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.groundIdxBuf)
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array([0, 2, 1, 0, 3, 2]), gl.STATIC_DRAW)
+
+    // Unit hinge-aligned 3D box [x: 0..1, y: 0..1, z: -0.5..0.5] for 60 FPS interactive swinging/sliding 3D doors (#103)
+    const bPos = new Float32Array([
+      // +Z face
+      0, 0, 0.5,  1, 0, 0.5,  1, 1, 0.5,  0, 1, 0.5,
+      // -Z face
+      1, 0, -0.5, 0, 0, -0.5, 0, 1, -0.5, 1, 1, -0.5,
+      // +X face
+      1, 0, 0.5,  1, 0, -0.5, 1, 1, -0.5, 1, 1, 0.5,
+      // -X face
+      0, 0, -0.5, 0, 0, 0.5,  0, 1, 0.5,  0, 1, -0.5,
+      // +Y face
+      0, 1, 0.5,  1, 1, 0.5,  1, 1, -0.5, 0, 1, -0.5,
+      // -Y face
+      0, 0, -0.5, 1, 0, -0.5, 1, 0, 0.5,  0, 0, 0.5,
+    ])
+    const bNorm = new Float32Array([
+      0, 0, 1,  0, 0, 1,  0, 0, 1,  0, 0, 1,
+      0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1,
+      1, 0, 0,  1, 0, 0,  1, 0, 0,  1, 0, 0,
+      -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0, 0,
+      0, 1, 0,  0, 1, 0,  0, 1, 0,  0, 1, 0,
+      0, -1, 0, 0, -1, 0, 0, -1, 0, 0, -1, 0,
+    ])
+    const bIdx = new Uint16Array([
+      0, 1, 2, 0, 2, 3,
+      4, 5, 6, 4, 6, 7,
+      8, 9, 10, 8, 10, 11,
+      12, 13, 14, 12, 14, 15,
+      16, 17, 18, 16, 18, 19,
+      20, 21, 22, 20, 22, 23,
+    ])
+    this.boxPosBuf = gl.createBuffer()
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.boxPosBuf)
+    gl.bufferData(gl.ARRAY_BUFFER, bPos, gl.STATIC_DRAW)
+    this.boxNormBuf = gl.createBuffer()
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.boxNormBuf)
+    gl.bufferData(gl.ARRAY_BUFFER, bNorm, gl.STATIC_DRAW)
+    this.boxIdxBuf = gl.createBuffer()
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.boxIdxBuf)
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, bIdx, gl.STATIC_DRAW)
+  }
+
+  public setInteractiveDoors(doors: InteractiveDoor3D[]) {
+    const prevMap = new Map(this.interactiveDoors.map(d => [d.openingId, d]))
+    this.interactiveDoors = doors.map(d => {
+      const old = prevMap.get(d.openingId)
+      return old
+        ? { ...d, openFrac: old.openFrac, targetOpen: old.targetOpen, manualLock: old.manualLock }
+        : d
+    })
+  }
+
+  public getDoorsState(): { openingId: number; openFrac: number; hx: number; hz: number; ux: number; uz: number; widthM: number }[] {
+    return this.interactiveDoors.map(d => ({
+      openingId: d.openingId, openFrac: d.openFrac, hx: d.hx, hz: d.hz, ux: d.ux, uz: d.uz, widthM: d.widthM,
+    }))
+  }
+
+  public areMostDoorsOpen(): boolean {
+    if (this.interactiveDoors.length === 0) return false
+    const openCnt = this.interactiveDoors.filter(d => d.targetOpen > 0.5).length
+    return openCnt * 2 >= this.interactiveDoors.length
+  }
+
+  public toggleAllDoors(open: boolean) {
+    for (const d of this.interactiveDoors) {
+      d.targetOpen = open ? 1 : 0
+      d.manualLock = true
+    }
+    this.ensureDoorAnimLoop()
+  }
+
+  public teleportWalk(wxM: number, wzM: number) {
+    this.stopFlyTour()
+    this.walkPos[0] = wxM
+    this.walkPos[2] = wzM
+    if (this.mode !== "walk") this.setMode("walk")
+    else {
+      this.updateWalkDoorProximity()
+      this.render()
+    }
+  }
+
+  public tryToggleDoorByRay(
+    origin: [number, number, number],
+    dir: [number, number, number],
+  ): { openingId: number; code: string; open: boolean } | null {
+    if (this.blueprintMode || this.xrayMode || this.interactiveDoors.length === 0) return null
+    let bestT = 18.0
+    let hit: InteractiveDoor3D | null = null
+    for (const d of this.interactiveDoors) {
+      const cx = d.hx + d.ux * d.widthM * 0.5
+      const cy = d.hy + d.heightM * 0.5
+      const cz = d.hz + d.uz * d.widthM * 0.5
+      const rx = Math.max(0.32, Math.abs(d.ux) * d.widthM * 0.5 + 0.25)
+      const rz = Math.max(0.32, Math.abs(d.uz) * d.widthM * 0.5 + 0.25)
+      const ry = d.heightM * 0.5 + 0.05
+      const minX = cx - rx, maxX = cx + rx, minY = cy - ry, maxY = cy + ry, minZ = cz - rz, maxZ = cz + rz
+      let tmin = 0.05, tmax = 40.0
+      const axes: [number, number, number, number][] = [
+        [origin[0], dir[0], minX, maxX],
+        [origin[1], dir[1], minY, maxY],
+        [origin[2], dir[2], minZ, maxZ],
+      ]
+      let ok = true
+      for (const [o, dd, lo, hi] of axes) {
+        if (Math.abs(dd) < 1e-6) {
+          if (o < lo || o > hi) { ok = false; break }
+        } else {
+          let t1 = (lo - o) / dd, t2 = (hi - o) / dd
+          if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp }
+          tmin = Math.max(tmin, t1); tmax = Math.min(tmax, t2)
+          if (tmin > tmax) { ok = false; break }
+        }
+      }
+      if (ok && tmin < bestT) {
+        bestT = tmin
+        hit = d
+      }
+    }
+    if (!hit) return null
+    hit.targetOpen = hit.targetOpen > 0.5 ? 0 : 1
+    hit.manualLock = true
+    this.ensureDoorAnimLoop()
+    return { openingId: hit.openingId, code: hit.code, open: hit.targetOpen > 0.5 }
+  }
+
+  private updateWalkDoorProximity() {
+    if (!this.autoOpenDoorsInWalk || this.mode !== "walk") return
+    let changed = false
+    for (const d of this.interactiveDoors) {
+      if (d.manualLock) continue
+      const cx = d.hx + d.ux * d.widthM * 0.5
+      const cz = d.hz + d.uz * d.widthM * 0.5
+      const distH = Math.hypot(this.walkPos[0] - cx, this.walkPos[2] - cz)
+      const distV = Math.abs(this.walkPos[1] - (d.hy + 1.1))
+      const want = distH < 2.25 && distV < 1.85 ? 1 : 0
+      if (d.targetOpen !== want) {
+        d.targetOpen = want
+        changed = true
+      }
+    }
+    if (changed) this.ensureDoorAnimLoop()
+  }
+
+  private ensureDoorAnimLoop() {
+    if (this.doorAnimRaf !== null) return
+    this.lastDoorTick = performance.now()
+    const tick = (now: number) => {
+      const dt = Math.min(0.06, Math.max(0.008, (now - this.lastDoorTick) / 1000))
+      this.lastDoorTick = now
+      let anyMoving = false
+      for (const d of this.interactiveDoors) {
+        const diff = d.targetOpen - d.openFrac
+        if (Math.abs(diff) > 0.004) {
+          d.openFrac += diff * Math.min(1, dt * 9.0)
+          anyMoving = true
+        } else if (d.openFrac !== d.targetOpen) {
+          d.openFrac = d.targetOpen
+          anyMoving = true
+        }
+      }
+      this.render()
+      if (anyMoving) {
+        this.doorAnimRaf = requestAnimationFrame(tick)
+      } else {
+        this.doorAnimRaf = null
+      }
+    }
+    this.doorAnimRaf = requestAnimationFrame(tick)
   }
 
   private initShadowFbo() {
@@ -1924,6 +2123,84 @@ export class OrthoViewer3D {
     })
   }
 
+  /** Record a smooth multi-room cinematic interior walkthrough video (.webm) along FlyTour waypoints (#103). */
+  public recordFlyTourVideo(
+    waypoints: FlyTourWaypoint[],
+    durationMs = 11000,
+    onProgress?: (pct: number) => void,
+  ): Promise<Blob | null> {
+    if (this.recording || waypoints.length < 2 || typeof MediaRecorder === "undefined" || typeof this.canvas.captureStream !== "function") {
+      return Promise.resolve(null)
+    }
+    this.stopFlyTour()
+    this.recording = true
+    const prevMode = this.mode
+    const prevWalkPos: [number, number, number] = [...this.walkPos]
+    const prevWalkYaw = this.walkYaw
+    const prevWalkPitch = this.walkPitch
+    this.mode = "walk"
+    // Open doors gracefully during interior video tour so camera glides seamlessly between rooms!
+    for (const d of this.interactiveDoors) { d.openFrac = 1; d.targetOpen = 1 }
+
+    const stream = this.canvas.captureStream(30)
+    const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9")
+      ? "video/webm;codecs=vp9"
+      : MediaRecorder.isTypeSupported("video/webm;codecs=vp8")
+      ? "video/webm;codecs=vp8"
+      : "video/webm"
+    const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4_800_000 })
+    const chunks: Blob[] = []
+    recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data) }
+
+    const segCount = waypoints.length - 1
+    return new Promise<Blob | null>(resolve => {
+      recorder.onstop = () => {
+        this.recording = false
+        this.walkPos = prevWalkPos
+        this.walkYaw = prevWalkYaw
+        this.walkPitch = prevWalkPitch
+        this.mode = prevMode
+        this.render()
+        resolve(new Blob(chunks, { type: mime }))
+      }
+      recorder.start()
+      const t0 = performance.now()
+      const tick = (now: number) => {
+        const frac = Math.min(1, (now - t0) / durationMs)
+        const scaled = frac * segCount
+        const i0 = Math.min(segCount - 1, Math.floor(scaled))
+        const i1 = Math.min(waypoints.length - 1, i0 + 1)
+        const u = scaled - i0
+        const s = u * u * (3 - 2 * u)
+        const wp0 = waypoints[i0]
+        const wp1 = waypoints[i1]
+        const eye: [number, number, number] = [
+          wp0.eye[0] + (wp1.eye[0] - wp0.eye[0]) * s,
+          wp0.eye[1] + (wp1.eye[1] - wp0.eye[1]) * s,
+          wp0.eye[2] + (wp1.eye[2] - wp0.eye[2]) * s,
+        ]
+        const look: [number, number, number] = [
+          wp0.lookAt[0] + (wp1.lookAt[0] - wp0.lookAt[0]) * s,
+          wp0.lookAt[1] + (wp1.lookAt[1] - wp0.lookAt[1]) * s,
+          wp0.lookAt[2] + (wp1.lookAt[2] - wp0.lookAt[2]) * s,
+        ]
+        this.walkPos = eye
+        const dx = look[0] - eye[0], dy = look[1] - eye[1], dz = look[2] - eye[2]
+        const hz = Math.hypot(dx, dz) || 1
+        this.walkYaw = Math.atan2(dx, -dz)
+        this.walkPitch = Math.max(-1.0, Math.min(0.85, Math.atan2(dy, hz)))
+        this.render()
+        onProgress?.(Math.round(frac * 100))
+        if (frac < 1 && this.recording) {
+          requestAnimationFrame(tick)
+        } else if (recorder.state !== "inactive") {
+          recorder.stop()
+        }
+      }
+      requestAnimationFrame(tick)
+    })
+  }
+
   private getCameraBasis(aspect: number): {
     eye: [number, number, number]
     fwd: [number, number, number]
@@ -2003,6 +2280,10 @@ export class OrthoViewer3D {
       window.clearTimeout(this.settleTimer)
       this.settleTimer = null
     }
+    if (this.doorAnimRaf !== null) {
+      cancelAnimationFrame(this.doorAnimRaf)
+      this.doorAnimRaf = null
+    }
     this.interacting = false
   }
 
@@ -2030,6 +2311,7 @@ export class OrthoViewer3D {
         }
         if (this.keysHeld.has("e")) this.walkPos[1] = Math.min(8.5, this.walkPos[1] + speed * 0.8)
         if (this.keysHeld.has("q")) this.walkPos[1] = Math.max(0.6, this.walkPos[1] - speed * 0.8)
+        this.updateWalkDoorProximity()
         this.render()
       }
       if (this.mode === "walk") this.animFrame = requestAnimationFrame(step)
@@ -2663,6 +2945,9 @@ export class OrthoViewer3D {
       }
       if (this.onPostRender && !overrideEye) {
         this.onPostRender({
+          mode: this.mode,
+          walkPos: [...this.walkPos] as [number, number, number],
+          walkYaw: this.walkYaw,
           blueprintMode: true,
           showGrid: this.blueprintShowGrid,
           exploded: this.blueprintExploded,
@@ -2904,20 +3189,114 @@ export class OrthoViewer3D {
         gl.drawElements(gl.TRIANGLES, p.idxCount, p.idxType, 0)
       }
     } else {
-      // Pass A: Opaque PBR geometry (Parametric Building Shell + Curated 1:1 Blender Assets)
+      // Pass A: Opaque PBR geometry (Parametric Building Shell + Interactive Hinged Doors + Curated 1:1 Blender Assets)
       gl.disable(gl.BLEND)
       gl.depthMask(true)
       for (const p of this.prims) {
         if (!p.isTransparent) drawPrim(p)
       }
+      // Animated 60 FPS hinged teak doors + pull handles (#103)
+      if (this.boxPosBuf && this.boxNormBuf && this.boxIdxBuf && this.interactiveDoors.length > 0) {
+        const m4 = this.tmpMat4
+        const n3 = this.tmpMat3
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.boxPosBuf)
+        gl.enableVertexAttribArray(locPos)
+        gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0)
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.boxNormBuf)
+        gl.enableVertexAttribArray(locNorm)
+        gl.vertexAttribPointer(locNorm, 3, gl.FLOAT, false, 0, 0)
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.boxIdxBuf)
+
+        const drawBoxOriented = (
+          ox: number, oy: number, oz: number,
+          dirX: number, dirZ: number,
+          sx: number, sy: number, sz: number,
+          r: number, g: number, b: number, a: number,
+          matId: number, rough: number, metal: number,
+        ) => {
+          const perpX = -dirZ, perpZ = dirX
+          m4[0] = dirX * sx;  m4[1] = 0;  m4[2] = dirZ * sx;  m4[3] = 0
+          m4[4] = 0;          m4[5] = sy; m4[6] = 0;          m4[7] = 0
+          m4[8] = perpX * sz; m4[9] = 0;  m4[10] = perpZ * sz; m4[11] = 0
+          m4[12] = ox;        m4[13] = oy; m4[14] = oz;       m4[15] = 1
+          n3[0] = dirX;  n3[1] = 0; n3[2] = dirZ
+          n3[3] = 0;     n3[4] = 1; n3[5] = 0
+          n3[6] = perpX; n3[7] = 0; n3[8] = perpZ
+          gl.uniformMatrix4fv(uModel, false, m4)
+          gl.uniformMatrix3fv(uNormalMat, false, n3)
+          gl.uniform4f(uColor, r, g, b, a)
+          gl.uniform1f(uMetal, metal)
+          gl.uniform1f(uRough, rough)
+          gl.uniform1f(uMatId, matId)
+          gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0)
+        }
+
+        for (const d of this.interactiveDoors) {
+          if (d.kind === "sliding") continue
+          const baseAng = Math.atan2(d.uz, d.ux)
+          if (d.kind === "double") {
+            const halfW = d.widthM * 0.5 - 0.005
+            const angL = baseAng + d.swingSign * d.openFrac * 1.42
+            const cL = Math.cos(angL), sL = Math.sin(angL)
+            drawBoxOriented(d.hx, d.hy, d.hz, cL, sL, halfW, d.heightM, 0.048, 0.44, 0.27, 0.16, 1.0, 5.0, 0.45, 0.0)
+            drawBoxOriented(d.hx + cL * (halfW - 0.08), d.hy + 0.78, d.hz + sL * (halfW - 0.08), cL, sL, 0.024, 0.56, 0.095, 0.18, 0.19, 0.21, 1.0, 6.0, 0.35, 0.7)
+            const rHx = d.hx + d.ux * d.widthM, rHz = d.hz + d.uz * d.widthM
+            const angR = baseAng + Math.PI - d.swingSign * d.openFrac * 1.42
+            const cR = Math.cos(angR), sR = Math.sin(angR)
+            drawBoxOriented(rHx, d.hy, rHz, cR, sR, halfW, d.heightM, 0.048, 0.44, 0.27, 0.16, 1.0, 5.0, 0.45, 0.0)
+            drawBoxOriented(rHx + cR * (halfW - 0.08), d.hy + 0.78, rHz + sR * (halfW - 0.08), cR, sR, 0.024, 0.56, 0.095, 0.18, 0.19, 0.21, 1.0, 6.0, 0.35, 0.7)
+          } else {
+            const ang = baseAng + d.swingSign * d.openFrac * 1.45
+            const cd = Math.cos(ang), sd = Math.sin(ang)
+            drawBoxOriented(d.hx, d.hy, d.hz, cd, sd, d.widthM, d.heightM, 0.048, 0.44, 0.27, 0.16, 1.0, 5.0, 0.45, 0.0)
+            drawBoxOriented(d.hx + cd * (d.widthM - 0.09), d.hy + 0.78, d.hz + sd * (d.widthM - 0.09), cd, sd, 0.024, 0.56, 0.095, 0.18, 0.19, 0.21, 1.0, 6.0, 0.35, 0.7)
+          }
+        }
+        gl.uniformMatrix4fv(uModel, false, idMat4)
+        gl.uniformMatrix3fv(uNormalMat, false, idMat3)
+      }
       drawAssets(false)
 
-      // Pass B: Physical Fresnel reflective Glass (Shell + Curated Assets)
+      // Pass B: Physical Fresnel reflective Glass (Shell + Sliding/Bifold Interactive Glass Doors + Curated Assets)
       gl.enable(gl.BLEND)
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
       gl.depthMask(false)
       for (const p of this.prims) {
         if (p.isTransparent) drawPrim(p)
+      }
+      if (this.boxPosBuf && this.boxNormBuf && this.boxIdxBuf && this.interactiveDoors.length > 0) {
+        const m4 = this.tmpMat4
+        const n3 = this.tmpMat3
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.boxPosBuf)
+        gl.enableVertexAttribArray(locPos)
+        gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0)
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.boxNormBuf)
+        gl.enableVertexAttribArray(locNorm)
+        gl.vertexAttribPointer(locNorm, 3, gl.FLOAT, false, 0, 0)
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.boxIdxBuf)
+        for (const d of this.interactiveDoors) {
+          if (d.kind !== "sliding") continue
+          const panelW = d.widthM * (1.0 - d.openFrac * 0.56)
+          const slideOff = d.openFrac * d.widthM * 0.56
+          const ox = d.hx + d.ux * slideOff, oz = d.hz + d.uz * slideOff
+          const perpX = -d.uz, perpZ = d.ux
+          m4[0] = d.ux * panelW; m4[1] = 0;         m4[2] = d.uz * panelW; m4[3] = 0
+          m4[4] = 0;             m4[5] = d.heightM; m4[6] = 0;             m4[7] = 0
+          m4[8] = perpX * 0.022; m4[9] = 0;         m4[10] = perpZ * 0.022; m4[11] = 0
+          m4[12] = ox;           m4[13] = d.hy;     m4[14] = oz;           m4[15] = 1
+          n3[0] = d.ux; n3[1] = 0; n3[2] = d.uz
+          n3[3] = 0;    n3[4] = 1; n3[5] = 0
+          n3[6] = perpX; n3[7] = 0; n3[8] = perpZ
+          gl.uniformMatrix4fv(uModel, false, m4)
+          gl.uniformMatrix3fv(uNormalMat, false, n3)
+          gl.uniform4f(uColor, 0.25, 0.36, 0.44, 0.42)
+          gl.uniform1f(uMetal, 0.1)
+          gl.uniform1f(uRough, 0.08)
+          gl.uniform1f(uMatId, 3.0)
+          gl.drawElements(gl.TRIANGLES, 36, gl.UNSIGNED_SHORT, 0)
+        }
+        gl.uniformMatrix4fv(uModel, false, idMat4)
+        gl.uniformMatrix3fv(uNormalMat, false, idMat3)
       }
       drawAssets(true)
     }
@@ -3052,6 +3431,9 @@ export class OrthoViewer3D {
     }
     if (this.onPostRender && !overrideEye) {
       this.onPostRender({
+        mode: this.mode,
+        walkPos: [...this.walkPos] as [number, number, number],
+        walkYaw: this.walkYaw,
         blueprintMode: false,
         showGrid: false,
         exploded: false,
