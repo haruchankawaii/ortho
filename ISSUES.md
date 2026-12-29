@@ -607,9 +607,18 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 
 ---
 
-## Backlog Polish Visual
+## Backlog Polish & Penyempurnaan Masa Depan
 
-### #001 — Visual Polish: Swiss International UI Refinement
+### #091 - Backlog Masa Depan: Penyempurnaan Lanjutan Blueprint 2D & 3D (ISO 128 / 5456 / DED)
+- **Status:** Backlog
+- **Area:** `crates/ortho_export/blueprint.blood`, `web/viewer3d.ts`, `web/app.ts`
+- **Target:**
+  - [ ] **Label Angka Dimensi & Elevasi Langsung di Viewport 3D Blueprint:** Tampilkan teks dimensi panjang/lebar (`6.00 m`, `12.00 m`), angka elevasi (`-0.82`, `±0.00`, `+3.00`), serta gelembung Grid As (`A-B-C` / `1-2-3`) terproyeksi tajam di atas kanvas 3D Blueprint.
+  - [ ] **True Vector Hidden-Line Clipping di `BP-02` SVG/PDF:** Pisahkan garis depan (solid tegas) vs garis tersembunyi belakang (putus-putus halus) secara eksak per segmen pada proyeksi vektor 3D `BP-02` (saat ini mode tembus pandang menggambar wireframe utuh + struktur di atasnya).
+  - [ ] **Pemilih Lantai Multi-Story di `Blueprint Studio`:** Pilih cetak semua lantai otomatis (`BP-01A Lt.1`, `BP-01B Lt.2`) pada paket PDF Blueprint beserta detail penulangan kolom/sloof/footplat skala 1:20 dan kontrol kustom margin kertas.
+  - [ ] **Rantai Dimensi 3-Lapis Penuh & Simbol Tangga Lengkap:** Pisahkan rantai dimensi luar menjadi 3 tingkat sejajar (bukaan & pilar dinding -> jarak as kolom -> total terluar), tambahkan panah `NAIK / UP` + nomor anak tangga pada `BP-01`, serta arsiran material potongan standar SNI (beton bertulang titik-segitiga, bata merah diagonal ganda, tanah urug) pada `BP-03`.
+
+### #001 - Visual Polish: Swiss International UI Refinement
 - **Status:** Done (Diselesaikan bersama Milestone 5)
 - **Area:** `web/index.html`, `web/styles.css`, `web/app.ts`
 - **Summary:**
