@@ -588,6 +588,7 @@ interface OrthoExports {
   ortho_wasm_export_obj: WasmFn
   ortho_wasm_export_glb: WasmFn
   ortho_wasm_export_glb_shell: WasmFn
+  ortho_wasm_export_glb_xray: WasmFn
   ortho_wasm_export_ifc: WasmFn
   ortho_wasm_import_dxf: WasmFn
   ortho_wasm_import_ifc: WasmFn
@@ -703,6 +704,10 @@ export class OrthoEngine {
 
   exportGlbShell(doc: PlanDoc): Uint8Array {
     return this.callRaw(this.api.ortho_wasm_export_glb_shell, JSON.stringify(doc))
+  }
+
+  exportGlbXray(doc: PlanDoc): Uint8Array {
+    return this.callRaw(this.api.ortho_wasm_export_glb_xray, JSON.stringify(doc))
   }
 
   exportIfc(doc: PlanDoc): string {

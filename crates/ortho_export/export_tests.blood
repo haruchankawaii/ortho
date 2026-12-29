@@ -603,3 +603,18 @@ test "M26.2 Renovation 3D reno_view (before / after / all) and PDF phase renderi
     let pdf = export_pdf(doc, rooms.view_of(), rab, .A4Landscape)
     assert pdf.len() > 15_000
 }
+
+test "M26.3 Pure-Blood 3D X-Ray Structure & MEP GLB exports footings, columns, trusses and MEP conduits" {
+    let doc = ortho_core.preset_tipe70_2lt()
+    let _ = ortho_geom.apply_command(mut doc, .AutoRouteMep)?
+    let xray = export_glb_xray(doc)
+    assert xray.len() > 10_000 && xray.len() < 400_000
+    // Verify valid glTF 2.0 binary magic "glTF"
+    assert xray[0] == 0x67u8 && xray[1] == 0x6Cu8 && xray[2] == 0x54u8 && xray[3] == 0x46u8
+    // Verify JSON chunk declares all 4 engineering X-Ray materials
+    let txt = std.text.from_utf8_lossy(xray.view_of())
+    assert txt.contains("XrayStruct")
+    assert txt.contains("XrayWaterClean")
+    assert txt.contains("XrayWaterWaste")
+    assert txt.contains("XrayElectric")
+}

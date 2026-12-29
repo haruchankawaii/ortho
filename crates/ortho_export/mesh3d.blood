@@ -2246,6 +2246,366 @@ pub fn export_glb_shell(doc: ortho_core.PlanDoc) -> Vec<u8> {
     encode_glb_parts(doc, parts)
 }
 
+/// Push a 3D square-section beam or pipe connecting arbitrary world-mm endpoints `A -> B` (#085).
+priv fn push_beam_3d_mm(
+    mut m: MeshPart,
+    ax: f64, ay: f64, az: f64,
+    bx: f64, by: f64, bz: f64,
+    half_r: f64,
+) {
+    let dx = bx - ax; let dy = by - ay; let dz = bz - az
+    let len = std.f64.sqrt(dx * dx + dy * dy + dz * dz)
+    if len < 8.0 || half_r < 2.0 { return }
+    let tx = dx / len; let ty = dy / len; let tz = dz / len
+    // Pick stable up vector not parallel to tangent
+    let (rx, ry, rz): (f64, f64, f64) = if tz.abs() > 0.92 { (1.0, 0.0, 0.0) } else { (0.0, 0.0, 1.0) }
+    // u = normalize(cross(t, ref))
+    let ux0 = ty * rz - tz * ry
+    let uy0 = tz * rx - tx * rz
+    let uz0 = tx * ry - ty * rx
+    let ul = std.f64.sqrt(ux0 * ux0 + uy0 * uy0 + uz0 * uz0)
+    if ul < 1e-6 { return }
+    let ux = (ux0 / ul) * half_r; let uy = (uy0 / ul) * half_r; let uz = (uz0 / ul) * half_r
+    // v = cross(u_unit, t) * half_r
+    let vx = ((uy0 / ul) * tz - (uz0 / ul) * ty) * half_r
+    let vy = ((uz0 / ul) * tx - (ux0 / ul) * tz) * half_r
+    let vz = ((ux0 / ul) * ty - (uy0 / ul) * tx) * half_r
+
+    let a0 = mm_to_gltf(ax - ux - vx, ay - uy - vy, az - uz - vz)
+    let a1 = mm_to_gltf(ax + ux - vx, ay + uy - vy, az + uz - vz)
+    let a2 = mm_to_gltf(ax + ux + vx, ay + uy + vy, az + uz + vz)
+    let a3 = mm_to_gltf(ax - ux + vx, ay - uy + vy, az - uz + vz)
+
+    let b0 = mm_to_gltf(bx - ux - vx, by - uy - vy, bz - uz - vz)
+    let b1 = mm_to_gltf(bx + ux - vx, by + uy - vy, bz + uz - vz)
+    let b2 = mm_to_gltf(bx + ux + vx, by + uy + vy, bz + uz + vz)
+    let b3 = mm_to_gltf(bx - ux + vx, by - uy + vy, bz - uz + vz)
+
+    push_quad(mut m, a0, a1, b1, b0)
+    push_quad(mut m, a1, a2, b2, b1)
+    push_quad(mut m, a2, a3, b3, b2)
+    push_quad(mut m, a3, a0, b0, b3)
+    push_quad(mut m, a3, a2, a1, a0)
+    push_quad(mut m, b0, b1, b2, b3)
+}
+
+/// Build lean color-coded 3D X-Ray Structure & MEP skeleton meshes (#085):
+/// - `XrayStruct`: Batu Kali strip footings, Footplat cakar ayam, Sloof beams, ALL KP/K1/K2 columns, Ring Balok, & Baja Ringan C75 roof trusses
+/// - `XrayWaterClean`: Clean water PVC supply pipes + vertical risers to taps
+/// - `XrayWaterWaste`: Sub-slab waste pipes + floor drain traps + Bio Septictank cylinder
+/// - `XrayElectric`: Overhead electrical conduits, vertical drops, MCB panel, switches, outlets, & ceiling light junctions
+priv fn build_xray_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
+    let m_struct = MeshPart.new("XrayStruct")
+    let m_wclean = MeshPart.new("XrayWaterClean")
+    let m_wwaste = MeshPart.new("XrayWaterWaste")
+    let m_elec = MeshPart.new("XrayElectric")
+
+    let rview = if doc.reno_view.is_empty() { "after" } else { doc.reno_view.clone() }
+    let fnd = build_foundation_plan(doc)
+
+    // 1. Ground Foundation: Batu Kali continuous strip footings + Sloof beams
+    for st in fnd.strips {
+        let ax = st.a.x.to_f64(); let ay = st.a.y.to_f64()
+        let bx = st.b.x.to_f64(); let by = st.b.y.to_f64()
+        let dx = bx - ax; let dy = by - ay
+        let wlen = std.f64.sqrt(dx * dx + dy * dy)
+        if wlen < 40.0 { continue }
+        let ux = dx / wlen; let uy = dy / wlen
+        let nx = -uy; let ny = ux
+        // Batu Kali footing base (-820..-320mm, 540mm wide) + Sloof concrete tie beam (-240..-20mm, 160mm wide)
+        push_wall_slice(mut m_struct, ax, ay, ux, uy, nx, ny, -160.0, wlen + 160.0, 270.0, -820.0, -320.0)
+        push_wall_slice(mut m_struct, ax, ay, ux, uy, nx, ny, -80.0, wlen + 80.0, 80.0, -240.0, -20.0)
+    }
+
+    // 2. Reinforced Concrete Footplat (Cakar Ayam) pads + pedestal necks
+    for fp in fnd.footplats {
+        let cx = fp.pos.x.to_f64(); let cy = fp.pos.y.to_f64()
+        let hw = fp.width_mm.to_f64() * 0.5
+        let hd = fp.depth_mm.to_f64() * 0.5
+        push_aabb_mm(mut m_struct, cx - hw, cy - hd, cx + hw, cy + hd, -1160.0, -880.0)
+        push_aabb_mm(mut m_struct, cx - 125.0, cy - 125.0, cx + 125.0, cy + 125.0, -880.0, -200.0)
+    }
+
+    // 3. Per-story structural skeleton (Columns + Ring Balok + Slab tie ribs) & 3D MEP routing
+    let stories = collect_stories(doc)
+    let top_x0: f64 = 0.0; let top_x1: f64 = 0.0
+    let top_y0: f64 = 0.0; let top_y1: f64 = 0.0
+    let top_z: f64 = 3200.0
+    let has_top = false
+
+    for fi in 0..stories.len() {
+        let z0 = stories[fi].z0.to_f64()
+        let story_h = if stories[fi].height_mm > 1000 { stories[fi].height_mm.to_f64() } else { 3200.0 }
+
+        if story_wall_bounds(stories[fi].doc) is .Some((sx0, sx1, sy0, sy1, sh)) {
+            if sh.to_f64() > story_h { story_h = sh.to_f64() }
+            top_x0 = sx0.to_f64(); top_x1 = sx1.to_f64()
+            top_y0 = sy0.to_f64(); top_y1 = sy1.to_f64()
+            top_z = z0 + story_h
+            has_top = true
+
+            // Upper story slab structural tie grid (every 2.2m)
+            if fi >= 1 {
+                let gx = top_x0 + 1400.0
+                while gx < top_x1 - 600.0 {
+                    push_beam_3d_mm(mut m_struct, gx, top_y0, z0 - 80.0, gx, top_y1, z0 - 80.0, 55.0)
+                    gx += 2200.0
+                }
+            }
+        }
+
+        // ALL structural & practical columns (including embedded columns hidden inside plaster walls!)
+        for col in stories[fi].doc.columns {
+            let cx = col.pos.x.to_f64(); let cy = col.pos.y.to_f64()
+            let hw = std.num.max<f64>(75.0, col.width_mm.to_f64() * 0.5)
+            let hd = std.num.max<f64>(75.0, col.depth_mm.to_f64() * 0.5)
+            push_aabb_mm(mut m_struct, cx - hw, cy - hd, cx + hw, cy + hd, z0 - 40.0, z0 + story_h)
+            // Compact ground pedestal foot if not already covered by a full Footplat
+            if fi == 0 && fnd.footplats.is_empty() {
+                push_aabb_mm(mut m_struct, cx - 220.0, cy - 220.0, cx + 220.0, cy + 220.0, -960.0, -760.0)
+                push_aabb_mm(mut m_struct, cx - 105.0, cy - 105.0, cx + 105.0, cy + 105.0, -760.0, -40.0)
+            }
+        }
+
+        // Ring Balok concrete crown beams along every active structural wall
+        for w in stories[fi].doc.walls {
+            if !w.kind.is_structural() || (w.kind is .Partition90) { continue }
+            if !phase_visible_in_reno_view(w.phase, rview) { continue }
+            let .Some((pa, pb)) = ortho_geom.wall_endpoints(stories[fi].doc, w) else { continue }
+            let ax = pa.x.to_f64(); let ay = pa.y.to_f64()
+            let bx = pb.x.to_f64(); let by = pb.y.to_f64()
+            let dx = bx - ax; let dy = by - ay
+            let wlen = std.f64.sqrt(dx * dx + dy * dy)
+            if wlen < 40.0 { continue }
+            let ux = dx / wlen; let uy = dy / wlen
+            let nx = -uy; let ny = ux
+            push_wall_slice(mut m_struct, ax, ay, ux, uy, nx, ny, -75.0, wlen + 75.0, 75.0, z0 + story_h - 210.0, z0 + story_h - 10.0)
+        }
+
+        // 3D MEP Runs (Wire at ceiling, CleanWater at +115cm wall chase, WasteWater under slab at -11cm)
+        let z_elec = z0 + story_h - 190.0
+        let z_clean = z0 + 1150.0
+        let z_waste = z0 - 110.0
+
+        for mr in stories[fi].doc.mep_runs {
+            let ax = mr.a.x.to_f64(); let ay = mr.a.y.to_f64()
+            let bx = mr.b.x.to_f64(); let by = mr.b.y.to_f64()
+            match mr.kind {
+                .Wire => push_beam_3d_mm(mut m_elec, ax, ay, z_elec, bx, by, z_elec, 20.0)
+                .CleanWater => push_beam_3d_mm(mut m_wclean, ax, ay, z_clean, bx, by, z_clean, 26.0)
+                .WasteWater => push_beam_3d_mm(mut m_wwaste, ax, ay, z_waste, bx, by, z_waste, 40.0)
+            }
+        }
+
+        // 3D MEP Nodes with vertical risers/drops so wiring & plumbing connect realistically from ceiling/floor
+        for mn in stories[fi].doc.mep_nodes {
+            let nx = mn.pos.x.to_f64(); let ny = mn.pos.y.to_f64()
+            match mn.kind {
+                .LightPoint => {
+                    push_aabb_mm(mut m_elec, nx - 75.0, ny - 75.0, nx + 75.0, ny + 75.0, z_elec - 35.0, z_elec + 35.0)
+                }
+                .SwitchSingle | .SwitchDouble => {
+                    push_beam_3d_mm(mut m_elec, nx, ny, z0 + 1250.0, nx, ny, z_elec, 18.0)
+                    push_aabb_mm(mut m_elec, nx - 55.0, ny - 55.0, nx + 55.0, ny + 55.0, z0 + 1190.0, z0 + 1320.0)
+                }
+                .Outlet => {
+                    push_beam_3d_mm(mut m_elec, nx, ny, z0 + 400.0, nx, ny, z_elec, 18.0)
+                    push_aabb_mm(mut m_elec, nx - 55.0, ny - 55.0, nx + 55.0, ny + 55.0, z0 + 340.0, z0 + 470.0)
+                }
+                .McbPanel => {
+                    push_beam_3d_mm(mut m_elec, nx, ny, z0 + 1600.0, nx, ny, z_elec, 28.0)
+                    push_aabb_mm(mut m_elec, nx - 120.0, ny - 75.0, nx + 120.0, ny + 75.0, z0 + 1440.0, z0 + 1780.0)
+                }
+                .WaterTap => {
+                    push_beam_3d_mm(mut m_wclean, nx, ny, z0 - 60.0, nx, ny, z_clean, 24.0)
+                    push_aabb_mm(mut m_wclean, nx - 55.0, ny - 55.0, nx + 55.0, ny + 55.0, z_clean - 55.0, z_clean + 55.0)
+                }
+                .FloorDrain => {
+                    push_beam_3d_mm(mut m_wwaste, nx, ny, z_waste, nx, ny, z0 + 25.0, 36.0)
+                    push_aabb_mm(mut m_wwaste, nx - 75.0, ny - 75.0, nx + 75.0, ny + 75.0, z0 - 20.0, z0 + 30.0)
+                }
+                .SepticTank => {
+                    push_oriented_cylinder_mm(mut m_wwaste, nx, ny, 520.0, 520.0, -1180.0, -240.0, 1.0, 0.0, 12)
+                    push_aabb_mm(mut m_wwaste, nx - 180.0, ny - 180.0, nx + 180.0, ny + 180.0, -240.0, -110.0)
+                }
+            }
+        }
+    }
+
+    // 4. Baja Ringan C75 Roof Truss Skeleton (Kuda-Kuda @ 1.2m + Nok + Gording)
+    if has_top && top_x1 > top_x0 + 200.0 && top_y1 > top_y0 + 200.0 {
+        let rstyle = if doc.roof_style.is_empty() { "pelana" } else { doc.roof_style.clone() }
+        if rstyle != "datar" {
+            let ov: f64 = if doc.roof_overhang_mm > 0 { doc.roof_overhang_mm.to_f64() } else { 850.0 }
+            let rx0 = top_x0 - ov; let rx1 = top_x1 + ov
+            let ry0 = top_y0 - ov; let ry1 = top_y1 + ov
+            let span = top_x1 - top_x0
+            let ridge_h = if doc.roof_pitch_deg > 0 {
+                let rad = (doc.roof_pitch_deg.to_f64() * std.f64.PI) / 180.0
+                let tan_p = std.f64.sin(rad) / std.num.max<f64>(0.2, std.f64.cos(rad))
+                std.num.max<f64>(650.0, std.num.min<f64>(3800.0, (span * 0.5) * tan_p))
+            } else {
+                std.num.max<f64>(1350.0, std.num.min<f64>(2450.0, span * 0.27))
+            }
+            let mid_x = (rx0 + rx1) * 0.5
+            let z_eave = top_z + 25.0
+            let z_peak = top_z + ridge_h
+
+            let length_y = ry1 - ry0
+            let bays = std.num.max<i64>(2, std.num.min<i64>(10, std.f64.round(length_y / 1350.0).to_i64()))
+            for bi in 0..=bays {
+                let ty = ry0 + (bi.to_f64() / bays.to_f64()) * length_y
+                if rstyle == "miring" {
+                    let z_f = top_z + ridge_h * 0.85
+                    let z_b = top_z + 180.0
+                    let t_y = (ty - ry0) / std.num.max<f64>(100.0, length_y)
+                    let z_cur = z_f + t_y * (z_b - z_f)
+                    push_beam_3d_mm(mut m_struct, rx0, ty, z_cur, rx1, ty, z_cur, 36.0)
+                } else {
+                    // Triangular Baja Ringan C75 Kuda-Kuda truss (bottom tie + 2 rafters + king post + 2 web diagonals)
+                    push_beam_3d_mm(mut m_struct, rx0, ty, z_eave, rx1, ty, z_eave, 36.0)
+                    push_beam_3d_mm(mut m_struct, rx0, ty, z_eave, mid_x, ty, z_peak, 38.0)
+                    push_beam_3d_mm(mut m_struct, rx1, ty, z_eave, mid_x, ty, z_peak, 38.0)
+                    push_beam_3d_mm(mut m_struct, mid_x, ty, z_eave, mid_x, ty, z_peak, 30.0)
+                    let qx_l = (rx0 + mid_x) * 0.5
+                    let qx_r = (rx1 + mid_x) * 0.5
+                    let qz = (z_eave + z_peak) * 0.5
+                    push_beam_3d_mm(mut m_struct, mid_x, ty, z_eave, qx_l, ty, qz, 26.0)
+                    push_beam_3d_mm(mut m_struct, mid_x, ty, z_eave, qx_r, ty, qz, 26.0)
+                }
+            }
+            // Longitudinal ridge beam (Nok) + mid-slope purlins (Gording) + side eave beams
+            if rstyle != "miring" {
+                push_beam_3d_mm(mut m_struct, mid_x, ry0, z_peak, mid_x, ry1, z_peak, 42.0)
+                let qx_l = (rx0 + mid_x) * 0.5
+                let qx_r = (rx1 + mid_x) * 0.5
+                let qz = (z_eave + z_peak) * 0.5
+                push_beam_3d_mm(mut m_struct, qx_l, ry0, qz, qx_l, ry1, qz, 30.0)
+                push_beam_3d_mm(mut m_struct, qx_r, ry0, qz, qx_r, ry1, qz, 30.0)
+                push_beam_3d_mm(mut m_struct, rx0, ry0, z_eave, rx0, ry1, z_eave, 32.0)
+                push_beam_3d_mm(mut m_struct, rx1, ry0, z_eave, rx1, ry1, z_eave, 32.0)
+            }
+        }
+    }
+
+    let parts: Vec<MeshPart> = []
+    if !m_struct.indices.is_empty() { parts.push(move m_struct) }
+    if !m_wclean.indices.is_empty() { parts.push(move m_wclean) }
+    if !m_wwaste.indices.is_empty() { parts.push(move m_wwaste) }
+    if !m_elec.indices.is_empty() { parts.push(move m_elec) }
+    parts
+}
+
+/// Export pure-Blood 3D X-Ray Structure & MEP `.GLB` (Footplat, Batu Kali, Sloof, Columns,
+/// Ring Balok, Baja Ringan C75 trusses, Clean/Waste Water pipes & Electrical conduits) (#085).
+pub fn export_glb_xray(doc: ortho_core.PlanDoc) -> Vec<u8> {
+    let parts = build_xray_meshes(doc)
+    let bin = std.bytes.Bytes.with_capacity(65_536)
+    let bv_json = std.bytes.Bytes.with_capacity(2048)
+    let acc_json = std.bytes.Bytes.with_capacity(4096)
+    let prim_json = std.bytes.Bytes.with_capacity(2048)
+
+    let bv_idx: u64 = 0
+    let acc_idx: u64 = 0
+
+    for pi in 0..parts.len() {
+        let vcount = parts[pi].positions.len()
+        let icount = parts[pi].indices.len()
+        if vcount == 0 || icount == 0 { continue }
+
+        let min_x = parts[pi].positions[0].x; let max_x = min_x
+        let min_y = parts[pi].positions[0].y; let max_y = min_y
+        let min_z = parts[pi].positions[0].z; let max_z = min_z
+        for p in parts[pi].positions {
+            if p.x < min_x { min_x = p.x }; if p.x > max_x { max_x = p.x }
+            if p.y < min_y { min_y = p.y }; if p.y > max_y { max_y = p.y }
+            if p.z < min_z { min_z = p.z }; if p.z > max_z { max_z = p.z }
+        }
+
+        let pos_off = bin.len()
+        for p in parts[pi].positions {
+            push_f32_le(mut bin, p.x); push_f32_le(mut bin, p.y); push_f32_le(mut bin, p.z)
+        }
+        let pos_len = bin.len() - pos_off
+        let pos_bv = bv_idx; bv_idx += 1
+        let pos_acc = acc_idx; acc_idx += 1
+
+        let norm_off = bin.len()
+        for n in parts[pi].normals {
+            push_f32_le(mut bin, n.x); push_f32_le(mut bin, n.y); push_f32_le(mut bin, n.z)
+        }
+        let norm_len = bin.len() - norm_off
+        let norm_bv = bv_idx; bv_idx += 1
+        let norm_acc = acc_idx; acc_idx += 1
+
+        let idx_off = bin.len()
+        for ix in parts[pi].indices {
+            push_u32_le(mut bin, ix)
+        }
+        let idx_len = bin.len() - idx_off
+        let idx_bv = bv_idx; bv_idx += 1
+        let idx_acc = acc_idx; acc_idx += 1
+
+        if bv_json.len() > 0 { bv_json.push_byte(',') }
+        bv_json.push_str("{\"buffer\":0,\"byteOffset\":${pos_off},\"byteLength\":${pos_len},\"target\":34962},")
+        bv_json.push_str("{\"buffer\":0,\"byteOffset\":${norm_off},\"byteLength\":${norm_len},\"target\":34962},")
+        bv_json.push_str("{\"buffer\":0,\"byteOffset\":${idx_off},\"byteLength\":${idx_len},\"target\":34963}")
+
+        if acc_json.len() > 0 { acc_json.push_byte(',') }
+        acc_json.push_str("{\"bufferView\":${pos_bv},\"componentType\":5126,\"count\":${vcount},\"type\":\"VEC3\",\"min\":[")
+        push_f64_2(mut acc_json, min_x); acc_json.push_byte(',')
+        push_f64_2(mut acc_json, min_y); acc_json.push_byte(',')
+        push_f64_2(mut acc_json, min_z); acc_json.push_str("],\"max\":[")
+        push_f64_2(mut acc_json, max_x); acc_json.push_byte(',')
+        push_f64_2(mut acc_json, max_y); acc_json.push_byte(',')
+        push_f64_2(mut acc_json, max_z); acc_json.push_str("]},")
+        acc_json.push_str("{\"bufferView\":${norm_bv},\"componentType\":5126,\"count\":${vcount},\"type\":\"VEC3\"},")
+        acc_json.push_str("{\"bufferView\":${idx_bv},\"componentType\":5125,\"count\":${icount},\"type\":\"SCALAR\"}")
+
+        let mat_i: u64 = match parts[pi].name {
+            "XrayWaterClean" => 1
+            "XrayWaterWaste" => 2
+            "XrayElectric" => 3
+            _ => 0
+        }
+        if prim_json.len() > 0 { prim_json.push_byte(',') }
+        prim_json.push_str("{\"attributes\":{\"POSITION\":${pos_acc},\"NORMAL\":${norm_acc}},\"indices\":${idx_acc},\"material\":${mat_i}}")
+    }
+
+    while bin.len() % 4 != 0 { bin.push_byte(0u8) }
+    let bin_len = bin.len()
+
+    let json = std.bytes.Bytes.with_capacity(8192)
+    json.push_str("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Ortho X-Ray Structural/MEP Engine (Blood)\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"name\":\"OrthoXray\",\"mesh\":0}],\"materials\":[")
+    json.push_str("{\"name\":\"XrayStruct\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.34,0.47,0.62,1.0],\"metallicFactor\":0.32,\"roughnessFactor\":0.42}},")
+    json.push_str("{\"name\":\"XrayWaterClean\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.06,0.65,0.92,1.0],\"metallicFactor\":0.18,\"roughnessFactor\":0.30}},")
+    json.push_str("{\"name\":\"XrayWaterWaste\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.09,0.68,0.32,1.0],\"metallicFactor\":0.14,\"roughnessFactor\":0.36}},")
+    json.push_str("{\"name\":\"XrayElectric\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.98,0.46,0.09,1.0],\"metallicFactor\":0.12,\"roughnessFactor\":0.32}}")
+    json.push_str("],\"meshes\":[{\"name\":\"XraySkeleton\",\"primitives\":[")
+    json.push_bytes(prim_json.view_of())
+    json.push_str("]}],\"accessors\":[")
+    json.push_bytes(acc_json.view_of())
+    json.push_str("],\"bufferViews\":[")
+    json.push_bytes(bv_json.view_of())
+    json.push_str("],\"buffers\":[{\"byteLength\":${bin_len}}]}")
+
+    while json.len() % 4 != 0 { json.push_byte(0x20u8) }
+    let json_len = json.len()
+    let total_len = 12 + 8 + json_len + 8 + bin_len
+
+    let out = std.bytes.Bytes.with_capacity(total_len)
+    push_u32_le(mut out, 0x4654_6C67u32)
+    push_u32_le(mut out, 2u32)
+    push_u32_le(mut out, total_len.to_u32())
+    push_u32_le(mut out, json_len.to_u32())
+    push_u32_le(mut out, 0x4E4F_534Au32)
+    out.push_bytes(json.view_of())
+    push_u32_le(mut out, bin_len.to_u32())
+    push_u32_le(mut out, 0x004E_4942u32)
+    out.push_bytes(bin.view_of())
+    std.bytes.Bytes.into_vec(move out)
+}
+
 priv fn encode_glb_parts(doc: ortho_core.PlanDoc, parts: Vec<MeshPart>) -> Vec<u8> {
     let bin = std.bytes.Bytes.with_capacity(131_072)
     let bv_json = std.bytes.Bytes.with_capacity(4096)
