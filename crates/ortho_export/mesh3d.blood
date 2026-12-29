@@ -2142,8 +2142,6 @@ pub fn export_obj(doc: ortho_core.PlanDoc) -> str {
     out.push_str("\n\n")
 
     let v_offset: u64 = 1
-    let extra_mats_json = std.bytes.Bytes.with_capacity(512)
-    let next_extra_mat: u64 = 19
 
     for part in parts {
         out.push_str("o ")
@@ -2319,7 +2317,7 @@ priv fn encode_glb_parts(doc: ortho_core.PlanDoc, parts: Vec<MeshPart>) -> Vec<u
     let gable_rgba = parse_hex_rgba_json(doc.gable_color_hex, "[0.94,0.92,0.89,1.0]")
 
     let json = std.bytes.Bytes.with_capacity(14_336)
-    json.push_str("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Ortho v4.5.0 Studio Pro (Blood)\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"name\":\"OrthoBuilding\",\"mesh\":0}],\"materials\":[")
+    json.push_str("{\"asset\":{\"version\":\"2.0\",\"generator\":\"Ortho v4.6.0 Studio Pro (Blood)\"},\"scene\":0,\"scenes\":[{\"nodes\":[0]}],\"nodes\":[{\"name\":\"OrthoBuilding\",\"mesh\":0}],\"materials\":[")
     json.push_str("{\"name\":\"Walls\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.94,0.92,0.89,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.86}},")
     json.push_str("{\"name\":\"Columns\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.86,0.84,0.80,1.0],\"metallicFactor\":0.0,\"roughnessFactor\":0.82}},")
     json.push_str("{\"name\":\"Slabs\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.82,0.81,0.78,1.0],\"metallicFactor\":0.02,\"roughnessFactor\":0.42}},")

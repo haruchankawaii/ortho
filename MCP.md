@@ -1,6 +1,6 @@
-# Ortho AI Copilot - Panduan Integrasi MCP v4.5 (`ortho mcp`)
+# Ortho AI Copilot - Panduan Integrasi MCP v4.6 (`ortho mcp`)
 
-**Ortho v4.5** menyertakan server **Model Context Protocol (MCP)** bawaan berbasis stdio (`pkg/mcp` + `pkg/mcp/stdio` di Blood).
+**Ortho v4.6** menyertakan server **Model Context Protocol (MCP)** bawaan berbasis stdio (`pkg/mcp` + `pkg/mcp/stdio` di Blood `0.0.26`).
 Dengan `ortho mcp`, agen AI (Claude Desktop, Cursor, Antigravity, dll.) dapat merancang denah (8 preset termasuk Ruko 2 Lt, Rumah Hook 3 KT & Villa Tropis Bali), membuat objek arsitektur 3D bebas (`CustomSolid`: kanopi beton, kisi kayu, pilar bulat, portal arch, skylight, relung LED) & bukaan melengkung (`Arch Top`), mengatur cat dinding kustom, tema gaya arsitektur, sopie-sopie, kusen, plafon, elevasi split-level, kontur lahan & stempel studio PDF, menjalankan Auto-Routing MEP, mengaudit **PBG (`KDB`/`KLB`/`KDH`/`GSB`)**, **Iklim Tropis (`WFR` & Ventilasi Silang)**, **Struktur SNI (`STR001` sampai `STR004`)**, **Kolisi Interior (`INT001`)**, dan **Daya PLN / Grup MCB**, menghitung RAB (termasuk kategori `Custom 3D`), **Daftar Belanja Toko Bangunan AHSP SNI**, **Bar Bending Schedule (BBS 12m)**, & **Kurva-S**, serta mengekspor **Paket PBG/IMB & Interior 12 Lembar PDF, Excel `.XLSX` 6-Sheet Berumus Hidup (+ BOQ Interior 1:1), Open-BIM `.IFC` (IFC4 + `IFCBUILDINGELEMENTPROXY`), & 3D Studio Pro `.GLB`** secara langsung.
 
 ---
@@ -20,14 +20,14 @@ Dengan `ortho mcp`, agen AI (Claude Desktop, Cursor, Antigravity, dll.) dapat me
 
 ---
 
-## 2. Daftar Tool MCP v4.5 Tersedia (14 Tools)
+## 2. Daftar Tool MCP v4.6 Tersedia (14 Tools)
 
 | Tool | Fungsi | Argumen Utama |
 |---|---|---|
 | `plan_preset` | Buat `.ortho.json` dari 8 preset (`tipe45`, `tipe70`, `ruko2lt`, `hook8x14`, `villa`, `tipe36`, `studio`, `empty`) | `preset`, `out_path` |
 | `plan_generate` | Hasilkan denah parametrik valid (`0 ERR`) dari ukuran lahan, kamar, lantai, & carport | `lot_width_mm`, `lot_depth_mm`, `bedrooms`, `floors`, `has_carport?`, `zone?`, `out_path` |
 | `plan_inspect` | Inspeksi lengkap: lantai, jumlah `custom_solids`, daftar ruang (`m2`), linter `ARCH001`..`ARCH009`, & RAB | `path` |
-| `plan_apply` | Terapkan `EditCmd` (`AddWall`, `TrimWallAt`, `AutoRouteMep`, `SetSiteContour`, `AddWallRect`, `AddArcWall`, `MoveWall`, `TransformSelection`, `SetSectionCuts`, `SetRoomElevation`, `SetStudioBadge`, `PlaceRoomModule`, `PlaceFixture`, `SetFixtureAsset`, `PlaceCustomSolid`, `UpdateCustomSolid`, `DeleteCustomSolid`, `AutoPlaceColumns`, `PlaceOpening`, `UpdateOpening`, `SetOpeningArchTop`, `PlaceMepNode`, `SetWallFinish`, `SetWallPaint`, `SetArchStyle`, `ApplyArchTheme`, `SetRoofFinish`, `SetRoofStyle`, `SetLotPolygon`, `SetPriceOverride`, `AddFloor`, `SwitchFloor`) | `path`, `cmd` |
+| `plan_apply` | Terapkan `EditCmd` (`AddWall`, `AddWallRect`, `AddArcWall`, `MoveWall`, `TransformSelection`, `SetRoofConfig`, `SetExteriorStyle`, `SaveCameraBookmark`, `DeleteCameraBookmark`, `PlaceCustomSolid`, `UpdateCustomSolid`, `DeleteCustomSolid`, `SetOpeningArchTop`, `ApplyArchTheme`, `SetArchStyle`, `SetWallPaint`, `SetWallFinish`, `SetRoofFinish`, `SetRoofStyle`, `PlaceFixture`, `SetFixtureAsset`, `PlaceRoomModule`, `AutoPlaceColumns`, `PlaceOpening`, `UpdateOpening`, `PlaceMepNode`, `AutoRouteMep`, `SetSiteContour`, `SetRoomElevation`, `SetStudioBadge`, `SetLotPolygon`, `SetPriceOverride`, `AddFloor`, `SwitchFloor`) | `path`, `cmd` |
 | `plan_lint` | Audit arsitektur, ergonomi tangga, kolisi furnitur & MEP (`ARCH001`..`ARCH009`, `INT001`) | `path` |
 | `plan_pbg` | Audit tata ruang **PBG Indonesia** (`KDB <= 60%`, `KLB <= 1.20`, `KDH >= 15%`, `GSB >= 3.0m`) | `path` |
 | `plan_climate` | Analisis **Iklim Tropis**: rasio cahaya alami **WFR SNI (>= 10%)**, jalur **ventilasi silang**, paparan panas **Barat**, & skor kenyamanan 0..100 | `path` |

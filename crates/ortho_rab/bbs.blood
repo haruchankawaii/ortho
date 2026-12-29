@@ -106,8 +106,8 @@ pub fn build_bbs(doc: ortho_core.PlanDoc, rab: RabReport) -> BbsReport {
         }
     } else {
         for fi in 0..doc.floors.len() {
-            let fdoc = if fi == doc.active_floor { doc.clone() } else { doc.doc_for_layer(doc.floors[fi]) }
-            for c in fdoc.columns {
+            let cols = if fi == doc.active_floor { doc.columns.view_of() } else { doc.floors[fi].columns.view_of() }
+            for c in cols {
                 total_cols += 1
                 if !(c.kind is .Praktis150) { heavy_cols += 1 }
             }

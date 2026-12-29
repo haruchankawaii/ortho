@@ -9,10 +9,15 @@
   "north_deg": 0,
   "roof_style": "pelana",
   "roof_finish": "terracotta",
+  "roof_pitch_deg": 0,
+  "roof_overhang_mm": 0,
+  "roof_courtyard_cut": false,
   "gable_style": "white",
   "gable_color_hex": "#EFECE6",
   "frame_color": "charcoal",
   "ceiling_style": "drop_cove",
+  "fence_style": "wood_slats",
+  "driveway_style": "stone",
   "section_cut_y_mm": 0,
   "section_cut_x_mm": 0,
   "lot_width_mm": 6000,
@@ -1099,5 +1104,6 @@
       "kind": "WasteWater"
     }
   ],
-  "floors": []
+  "floors": [],
+  "camera_bookmarks": []
 }

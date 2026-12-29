@@ -65,7 +65,6 @@ priv fn studio_monogram(badge: str) -> str {
     if out.len() == 1 {
         for b in raw {
             if (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') {
-                let up = if b >= 'a' && b <= 'z' { b - 32u8 } else { b }
                 if out.len() < 2 {
                     // Use second letter if single word
                     if raw.len() > 1 {
@@ -2266,15 +2265,13 @@ priv fn build_sheet12_floor_interior_stream(
     y -= 14.0
 
     let total_assets: u64 = 0
-    let floor_count = if doc.floors.len() > 1 { doc.floors.len() } else { 1 }
+    let multi = doc.floors.len() > 1
+    let floor_count = if multi { doc.floors.len() } else { 1 }
     for fi in 0..floor_count {
-        let fl_doc = if doc.floors.len() > 1 {
-            if fi == doc.active_floor { doc.clone() } else { doc.doc_for_layer(doc.floors[fi]) }
-        } else {
-            doc.clone()
-        }
-        let fl_name = if doc.floors.len() > 1 { doc.floors[fi].name.clone() } else { doc.floor_name.clone() }
-        for f in fl_doc.fixtures {
+        let is_act = (!multi) || (fi == doc.active_floor)
+        let fl_name = if multi { doc.floors[fi].name } else { doc.floor_name }
+        let fix_list = if is_act { doc.fixtures.view_of() } else { doc.floors[fi].fixtures.view_of() }
+        for f in fix_list {
             total_assets += 1
             if y < margin + 38.0 { continue }
             s.push_str("0.14 0.18 0.24 rg\n")

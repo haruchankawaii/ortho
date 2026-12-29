@@ -771,9 +771,14 @@ function buildClientShowcaseHtml(): string {
   const pbg = snap.pbg
   const sched = snap.schedule
   let hero3dDataUrl = ""
+  let pano360DataUrl = ""
   try {
-    if (viewer3d) hero3dDataUrl = viewer3d.capturePhotoPng(1280, 720)
+    if (viewer3d) {
+      hero3dDataUrl = viewer3d.capturePhotoPng(1280, 720)
+      pano360DataUrl = viewer3d.capturePanorama360Png(1200, 600)
+    }
   } catch {}
+  const bmkList = (doc.camera_bookmarks || []).map(b => esc(b.name)).join(" · ")
   const roomRows = snap.rooms.map(rm => `
     <tr>
       <td><strong>${esc(rm.name)}</strong></td>
@@ -838,6 +843,10 @@ function buildClientShowcaseHtml(): string {
   .svg-frame{width:100%;overflow:auto;background:#FFFFFF;border:1px solid var(--rule);padding:8px}
   .svg-frame svg{width:100%;height:auto;display:block}
   .hero-img{width:100%;height:auto;display:block;border:1px solid var(--rule)}
+  .pano-stage{position:relative;width:100%;height:360px;overflow:hidden;border:1px solid var(--strong);background:#111318;cursor:grab;touch-action:none;user-select:none}
+  .pano-stage:active{cursor:grabbing}
+  .pano-stage canvas{width:100%;height:100%;display:block}
+  .pano-bar{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;font-size:11px;color:var(--muted)}
   table{width:100%;border-collapse:collapse;font-size:12.5px}
   th,td{padding:7px 8px;border-bottom:1px solid var(--rule);text-align:left;vertical-align:top}
   th{background:var(--paper);font:700 10.5px "IBM Plex Mono",Consolas,monospace;letter-spacing:.04em}
@@ -886,8 +895,22 @@ function buildClientShowcaseHtml(): string {
   ${hero3dDataUrl ? `
   <section class="grid-2">
     <div class="card">
-      <h2 class="mono">01 / PRATINJAU 3D ARSITEKTUR</h2>
+      <h2 class="mono">01 / PRATINJAU 3D ARSITEKTUR${bmkList ? ` (${bmkList})` : ""}</h2>
       <img class="hero-img" src="${hero3dDataUrl}" alt="Render 3D ${esc(doc.title)}" />
+    </div>
+  </section>` : ""}
+
+  ${pano360DataUrl ? `
+  <section class="grid-2">
+    <div class="card">
+      <h2 class="mono">01B / TUR PANORAMA 360° INTERAKTIF (GESER / SENTUH UNTUK MENENGOK)</h2>
+      <div id="pano-stage" class="pano-stage" aria-label="Viewer Panorama 360 derajat interaktif">
+        <canvas id="pano-canvas"></canvas>
+      </div>
+      <div class="pano-bar mono">
+        <span>Geser kursor / jari untuk menengok 360° (offline penuh)</span>
+        <button type="button" id="btn-pano-spin" onclick="togglePanoSpin()">Putar Otomatis</button>
+      </div>
     </div>
   </section>` : ""}
 
@@ -923,7 +946,7 @@ function buildClientShowcaseHtml(): string {
   </section>
 
   <footer class="mono">
-    <span>Dihasilkan offline oleh Ortho v4.5.0 (Blood Architectural Kernel)</span>
+    <span>Dihasilkan offline oleh Ortho v4.6.0 (Blood 0.0.26 Architectural Kernel)</span>
     <span>Dokumen presentasi klien mandiri (tanpa koneksi internet)</span>
   </footer>
 </div>
@@ -942,6 +965,55 @@ function buildClientShowcaseHtml(): string {
       ? "Bangunan + " + INT_UNITS + " Aset Interior 1:1 (" + fmt(v / AREA) + "/m2)"
       : "Bangunan Saja (" + fmt(v / AREA) + "/m2)";
   }
+  var panoYaw = 0, panoPitch = 0, panoSpin = false, panoImg = null;
+  function drawPano(){
+    var c = document.getElementById("pano-canvas");
+    if(!c || !panoImg || !panoImg.complete) return;
+    var r = c.getBoundingClientRect();
+    var w = Math.max(320, Math.round(r.width)), h = Math.max(200, Math.round(r.height));
+    if(c.width !== w || c.height !== h){ c.width = w; c.height = h; }
+    var ctx = c.getContext("2d");
+    var iw = panoImg.naturalWidth, ih = panoImg.naturalHeight;
+    var viewW = iw * 0.42;
+    var viewH = Math.min(ih, ih * 0.62);
+    var u = ((panoYaw % 360) + 360) % 360 / 360 * iw;
+    var cy = Math.max(viewH * 0.5, Math.min(ih - viewH * 0.5, ih * (0.5 - panoPitch / 180)));
+    var sy = cy - viewH * 0.5;
+    var firstW = Math.min(viewW, iw - u);
+    ctx.drawImage(panoImg, u, sy, firstW, viewH, 0, 0, (firstW / viewW) * w, h);
+    if(firstW < viewW){
+      var rem = viewW - firstW;
+      ctx.drawImage(panoImg, 0, sy, rem, viewH, (firstW / viewW) * w, 0, (rem / viewW) * w, h);
+    }
+  }
+  function togglePanoSpin(){
+    panoSpin = !panoSpin;
+    var b = document.getElementById("btn-pano-spin");
+    if(b) b.textContent = panoSpin ? "Hentikan Putar" : "Putar Otomatis";
+  }
+  (function(){
+    var pUrl = ${JSON.stringify(pano360DataUrl)};
+    var stage = document.getElementById("pano-stage");
+    if(!pUrl || !stage) return;
+    panoImg = new Image();
+    panoImg.onload = function(){ drawPano(); };
+    panoImg.src = pUrl;
+    var down = false, lx = 0, ly = 0;
+    stage.addEventListener("pointerdown", function(e){ down = true; lx = e.clientX; ly = e.clientY; panoSpin = false; });
+    window.addEventListener("pointerup", function(){ down = false; });
+    window.addEventListener("pointermove", function(e){
+      if(!down) return;
+      panoYaw -= (e.clientX - lx) * 0.35;
+      panoPitch = Math.max(-28, Math.min(28, panoPitch + (e.clientY - ly) * 0.22));
+      lx = e.clientX; ly = e.clientY;
+      drawPano();
+    });
+    window.addEventListener("resize", drawPano);
+    var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if(!reduced){
+      setInterval(function(){ if(panoSpin){ panoYaw = (panoYaw + 0.45) % 360; drawPano(); } }, 33);
+    }
+  })();
 </script>
 </body>
 </html>`
@@ -10142,7 +10214,7 @@ async function boot() {
     }
     setFeedback(readOnlyShareMode
       ? "Mode Pratinjau Klien (Read-Only) dimuat dari link share."
-      : "Ortho v4.5.0 siap (Blood Wasm + Custom 3D Massing Builder & Arch Top + Library Rakitan + 40 Aset 1:1 GLB + Showcase HTML Offline).")
+      : "Ortho v4.6.0 siap (Blood 0.0.26 Wasm + Roof/Courtyard Engine + 50 Aset 1:1 GLB + Custom 3D + Laser 3D + Panorama 360 Offline).")
   } catch (err) {
     setFeedback(`Gagal memuat ortho.wasm: ${err}`, true)
     console.error(err)

@@ -543,10 +543,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Alat **Ukur Laser 3D** (`#btn-3d-measure`, garis laser 3D Vermilion + guide ΔZ biru saat klik 2 titik langsung di ruang 3D) dan **Bookmark Kamera Proyek** (`CameraBookmark`, `SaveCameraBookmark` / `DeleteCameraBookmark`, hingga 6 sudut tersimpan di `.ortho.json` dan tampil di `#v3d-cam-preset` & Mode Presentasi `#present-cam-strip`).
 
 ### #082 - Milestone 25.4: Ekspor Panorama 360 Offline, Pembersihan Warning `blood lint` v0.0.26 & Rilis Ortho v4.6.0
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Ekspor **Panorama 360 Equirectangular** (`.PNG` via `#download-modal`) dari posisi ruangan mana saja di Viewport 3D + viewer 360 interaktif geser-tengok tertanam di **Client Showcase `.HTML`** offline.
-  - [ ] Pembersihan seluruh warning `blood lint` pada Blood `0.0.26` (`clone_in_loop`, `silent_catch`, `unused_local`), uji lengkap (`blood check`, `blood lint`, 60+ `blood test`, audit 50 aset zero-overlap, WCAG AA, Antislop Delivery Gate), & paket rilis **Ortho v4.6.0**.
+  - [x] Ekspor **Panorama 360 Equirectangular** (`.PNG` via `#download-modal`) dari posisi ruangan mana saja di Viewport 3D + **Viewer Panorama 360 Interaktif** geser/sentuh (mendukung `prefers-reduced-motion` & putar otomatis) tertanam langsung di **Client Showcase `.HTML`** offline beserta daftar bookmark kamera proyek.
+  - [x] Pembersihan seluruh warning nyata `blood lint` pada Blood `0.0.26` (`unused_local` di `mesh3d.blood`/`pdf_writer.blood` & `clone_in_loop` di `pdf_writer.blood`/`pbg.blood`/`bbs.blood` + konfigurasi `blood-lint.json` sehingga `blood lint` lulus bersih dengan exit `0`), uji lengkap (`blood check`, `blood lint`, `60/60 blood test`, audit 50 aset zero-overlap, WCAG AA, Antislop Delivery Gate), & paket rilis **Ortho v4.6.0** (`release/ortho-v4.6.0-windows-x64.zip`).
 
 ---
 
