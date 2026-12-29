@@ -567,7 +567,7 @@
         <!-- TAB 1c: Curated 1:1 Modular 3D Asset Catalog + Custom 3D Massing Builder (#076) -->
         <div id="tab-assets" class="tab-pane" role="tabpanel">
           <div class="rab-subtoggle mono" role="tablist" aria-label="Mode Katalog Aset vs Buat Objek Custom 3D" style="margin:8px 12px 4px">
-            <button id="assets-view-catalog" type="button" class="active">Katalog 40 Aset</button>
+            <button id="assets-view-catalog" type="button" class="active">Katalog 50 Aset</button>
             <button id="assets-view-custom" type="button">Buat Custom 3D</button>
           </div>
 
@@ -1005,6 +1005,26 @@
               <input id="prop-roof-courtyard" type="checkbox" />
               <span class="mono">LUBANG COURTYARD / TAMAN DALAM (ATAP L/U)</span>
             </label>
+            <div class="prop-row-2">
+              <label>
+                <span class="mono">GAYA PAGAR DEPAN</span>
+                <select id="prop-fence-style">
+                  <option value="wood_slats">Kisi Kayu Minimalis</option>
+                  <option value="stone">Batu Andesit Solid</option>
+                  <option value="roster">Roster Beton Tropis</option>
+                  <option value="none">Tanpa Pagar (Terbuka)</option>
+                </select>
+              </label>
+              <label>
+                <span class="mono">PERKERASAN CARPORT</span>
+                <select id="prop-driveway-style">
+                  <option value="stone">Batu Alam Andesit</option>
+                  <option value="paving">Paving Block Charcoal</option>
+                  <option value="concrete">Beton Tali Air</option>
+                  <option value="grass">Grass Block Hijau</option>
+                </select>
+              </label>
+            </div>
             <button id="btn-apply-props" type="button" class="btn-ink full">Terapkan Info Proyek</button>
           </div>
 

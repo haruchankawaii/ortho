@@ -927,6 +927,26 @@ pub fn apply_command(
             doc.rev += 1
             "Gaya arsitektur (sopie-sopie/kusen/plafon) disimpan ke dokumen"
         }
+        .SetExteriorStyle { fence_style, driveway_style } => {
+            if !fence_style.is_empty() {
+                doc.fence_style = match fence_style {
+                    "stone" => "stone"
+                    "roster" => "roster"
+                    "none" => "none"
+                    _ => "wood_slats"
+                }
+            }
+            if !driveway_style.is_empty() {
+                doc.driveway_style = match driveway_style {
+                    "paving" => "paving"
+                    "concrete" => "concrete"
+                    "grass" => "grass"
+                    _ => "stone"
+                }
+            }
+            doc.rev += 1
+            "Gaya eksterior diperbarui (pagar: ${doc.fence_style}, carport: ${doc.driveway_style})"
+        }
         .ApplyArchTheme { theme } => {
             let (base_fin, accent_fin, roof_fin, g_style, g_hex, f_col, c_style, floor_sku, label) = if theme == "tropis_bali" {
                 (ortho_core.WallFinish.WarmCream, ortho_core.WallFinish.WoodSlats, "terracotta", "custom", "#8f5438", "teak", "wood", "floor_travertine", "Tropis Bali")

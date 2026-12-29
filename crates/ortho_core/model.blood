@@ -460,6 +460,8 @@ pub struct PlanDoc {
     pub gable_color_hex: str = "#EFECE6"
     pub frame_color: str = "charcoal"
     pub ceiling_style: str = "drop_cove"
+    pub fence_style: str = "wood_slats"
+    pub driveway_style: str = "stone"
     pub section_cut_y_mm: i64 = 0
     pub section_cut_x_mm: i64 = 0
     pub lot_width_mm: i64 = 6000

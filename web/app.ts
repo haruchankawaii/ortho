@@ -2717,6 +2717,8 @@ function computeShellFingerprint(d: PlanDoc): string {
     rp: d.roof_pitch_deg || 0,
     ro: d.roof_overhang_mm || 0,
     rcy: Boolean(d.roof_courtyard_cut),
+    fn: d.fence_style || "wood_slats",
+    dv: d.driveway_style || "stone",
     road: d.road_side || "front",
     slope: d.slope_front_back_mm || 0,
     fl: d.floors && d.floors.length > 1
@@ -2762,7 +2764,7 @@ function ensureViewer3dSynced(force = false) {
       }
     }
   }
-  // Also emit warm 3000K night point lights from backlit CustomSolid WallNiche / lamp solids (#075)
+  // Also emit warm 3000K night point lights from backlit CustomSolid WallNiche / lamp solids (#075) & garden bollards (#080)
   for (const cs of (doc.custom_solids || [])) {
     if (lamps.length >= 11) break
     if (cs.kind === "WallNiche" || cs.material === "lamp") {
@@ -2770,6 +2772,16 @@ function ensureViewer3dSynced(force = false) {
         x: cs.pos.x * 0.001,
         y: ((doc.floor_elevation_mm || 0) + cs.z_mm + cs.height_mm * 0.75) * 0.001,
         z: -cs.pos.y * 0.001,
+      })
+    }
+  }
+  for (const f of doc.fixtures) {
+    if (lamps.length >= 11) break
+    if (f.asset_id === "garden_lamp_bollard") {
+      lamps.push({
+        x: f.pos.x * 0.001,
+        y: ((doc.floor_elevation_mm || 0) + 660) * 0.001,
+        z: -f.pos.y * 0.001,
       })
     }
   }
@@ -3075,6 +3087,20 @@ function renderToolOptions() {
             <button type="button" class="pop-opt" data-3d-frame="teak">Jati</button>
             <button type="button" class="pop-opt" data-3d-frame="bronze">Bronze</button>
           </div>
+          <div class="pop-section-lbl mono" style="margin-top:10px">PAGAR DEPAN (1-KLIK)</div>
+          <div class="pop-btn-row">
+            <button type="button" class="pop-opt ${(doc.fence_style || "wood_slats") === "wood_slats" ? "active" : ""}" data-3d-fence="wood_slats">Kisi Kayu</button>
+            <button type="button" class="pop-opt ${doc.fence_style === "stone" ? "active" : ""}" data-3d-fence="stone">Andesit</button>
+            <button type="button" class="pop-opt ${doc.fence_style === "roster" ? "active" : ""}" data-3d-fence="roster">Roster</button>
+            <button type="button" class="pop-opt ${doc.fence_style === "none" ? "active" : ""}" data-3d-fence="none">Terbuka</button>
+          </div>
+          <div class="pop-section-lbl mono" style="margin-top:10px">CARPORT &amp; HALAMAN (1-KLIK)</div>
+          <div class="pop-btn-row">
+            <button type="button" class="pop-opt ${(doc.driveway_style || "stone") === "stone" ? "active" : ""}" data-3d-drive="stone">Andesit</button>
+            <button type="button" class="pop-opt ${doc.driveway_style === "paving" ? "active" : ""}" data-3d-drive="paving">Paving</button>
+            <button type="button" class="pop-opt ${doc.driveway_style === "concrete" ? "active" : ""}" data-3d-drive="concrete">Beton</button>
+            <button type="button" class="pop-opt ${doc.driveway_style === "grass" ? "active" : ""}" data-3d-drive="grass">Grass Block</button>
+          </div>
           <div class="pop-section-lbl mono" style="margin-top:10px">LIVE SECTION BOX (POTONG 3D)</div>
           <label class="pop-slider mono"><span>Tinggi Z: <strong id="v3d-clipy-lbl">${(v3?.sectionClipY ?? 99) > 12 ? "Penuh" : `${(v3?.sectionClipY ?? 9).toFixed(1)}m`}</strong></span>
             <input id="v3d-clipy" type="range" min="1.0" max="10.0" step="0.2" value="${Math.min(10, v3?.sectionClipY ?? 10)}" />
@@ -3191,6 +3217,20 @@ function renderToolOptions() {
         runCmd({ SetArchStyle: { gable_style: "", gable_color_hex: "", frame_color: fk, ceiling_style: "" } })
         viewer3d.render()
         setFeedback(`Warna kusen & listplank: ${btn.textContent} (tersimpan di proyek).`)
+      }
+    })
+    document.querySelectorAll<HTMLButtonElement>("[data-3d-fence]").forEach(btn => {
+      btn.onclick = () => {
+        const fs = btn.dataset["3dFence"] || "wood_slats"
+        runCmd({ SetExteriorStyle: { fence_style: fs, driveway_style: "" } })
+        renderToolOptions()
+      }
+    })
+    document.querySelectorAll<HTMLButtonElement>("[data-3d-drive]").forEach(btn => {
+      btn.onclick = () => {
+        const ds = btn.dataset["3dDrive"] || "stone"
+        runCmd({ SetExteriorStyle: { fence_style: "", driveway_style: ds } })
+        renderToolOptions()
       }
     })
     $<HTMLInputElement>("v3d-clipy").oninput = e => {
@@ -4325,6 +4365,10 @@ function updatePanels() {
   if (roInp) roInp.value = String(Math.round((doc.roof_overhang_mm && doc.roof_overhang_mm > 0 ? doc.roof_overhang_mm : 850) / 10))
   const rcyCb = document.getElementById("prop-roof-courtyard") as HTMLInputElement | null
   if (rcyCb) rcyCb.checked = Boolean(doc.roof_courtyard_cut)
+  const fnSel = document.getElementById("prop-fence-style") as HTMLSelectElement | null
+  if (fnSel) fnSel.value = doc.fence_style || "wood_slats"
+  const dvSel = document.getElementById("prop-driveway-style") as HTMLSelectElement | null
+  if (dvSel) dvSel.value = doc.driveway_style || "stone"
   $<HTMLSelectElement>("zone-select").value = doc.zone
   $<HTMLSelectElement>("scale-select").value = String(doc.scale_denom)
 
@@ -9308,6 +9352,15 @@ function bindEvents() {
   if (prp) prp.onchange = applyPropRoofConfig
   if (pro) pro.onchange = applyPropRoofConfig
   if (prc) prc.onchange = applyPropRoofConfig
+  const applyPropExteriorStyle = () => {
+    const fence_style = ($<HTMLSelectElement>("prop-fence-style")?.value || "wood_slats")
+    const driveway_style = ($<HTMLSelectElement>("prop-driveway-style")?.value || "stone")
+    runCmd({ SetExteriorStyle: { fence_style, driveway_style } })
+  }
+  const pfn = document.getElementById("prop-fence-style")
+  const pdv = document.getElementById("prop-driveway-style")
+  if (pfn) pfn.onchange = applyPropExteriorStyle
+  if (pdv) pdv.onchange = applyPropExteriorStyle
 
   const opArchCb = document.getElementById("op-edit-arch-top") as HTMLInputElement | null
   if (opArchCb) {

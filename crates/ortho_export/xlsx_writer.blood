@@ -574,7 +574,15 @@ priv fn interior_asset_meta(asset_id: str, kind: ortho_core.FixtureKind) -> (str
         if asset_id == "indoor_dry_garden" { return ("indoor_dry_garden", "Taman Kering Indoor", "Eksterior", 3_200_000) }
         if asset_id == "mini_gazebo" { return ("mini_gazebo", "Gazebo Mini Belakang", "Eksterior", 14_500_000) }
         if asset_id == "vertical_garden" { return ("vertical_garden", "Vertical Garden Dinding", "Eksterior", 2_850_000) }
-        if asset_id == "scooter_motorbike" || asset_id == "carport_car" {
+        if asset_id == "fish_pond_koi" { return ("fish_pond_koi", "Kolam Ikan Koi Minimalis", "Eksterior", 8_500_000) }
+        if asset_id == "outdoor_patio_set" { return ("outdoor_patio_set", "Set Meja Kursi Teras Rotan", "Eksterior", 5_800_000) }
+        if asset_id == "bbq_grill_station" { return ("bbq_grill_station", "Stasiun BBQ Taman Outdoor", "Eksterior", 6_400_000) }
+        if asset_id == "pergola_louvre_alu" { return ("pergola_louvre_alu", "Pergola Kisi Aluminium", "Eksterior", 12_800_000) }
+        if asset_id == "tree_frangipani" { return ("tree_frangipani", "Pohon Kamboja Bali 1:1", "Eksterior", 1_850_000) }
+        if asset_id == "tree_palm_tropical" { return ("tree_palm_tropical", "Pohon Palem Tropis 1:1", "Eksterior", 1_450_000) }
+        if asset_id == "garden_lamp_bollard" { return ("garden_lamp_bollard", "Lampu Taman Bollard 3000K", "Eksterior", 650_000) }
+        if asset_id == "fence_wood_slat_panel" { return ("fence_wood_slat_panel", "Modul Pagar Kisi Kayu 2m", "Eksterior", 2_400_000) }
+        if asset_id == "scooter_motorbike" || asset_id == "carport_car" || asset_id == "car_suv_modern" || asset_id == "motorcycle_scooter" {
             return (asset_id.clone(), "Kendaraan Pribadi", "Eksterior", 0)
         }
         return (asset_id.clone(), asset_id.clone(), "Interior Kustom", 1_500_000)

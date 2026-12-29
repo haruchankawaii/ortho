@@ -509,3 +509,31 @@ test "M25.1 Roof pitch, overhang and courtyard cutout sync across 3D PBR, RoofPl
     let _ = ortho_geom.apply_command(mut doc, .SetRoofStyle { style: "datar" })?
     assert export_glb_shell(doc).len() < 600_000
 }
+
+test "M25.2 Exterior fence/driveway styles and Batch 4 outdoor assets BOQ export cleanly" {
+    let doc = ortho_core.preset_tipe45()
+    let _ = ortho_geom.apply_command(mut doc, .SetExteriorStyle { fence_style: "roster", driveway_style: "paving" })?
+    assert doc.fence_style == "roster"
+    assert doc.driveway_style == "paving"
+    assert export_glb(doc).len() < 600_000
+
+    let _ = ortho_geom.apply_command(mut doc, .SetExteriorStyle { fence_style: "stone", driveway_style: "grass" })?
+    assert export_glb_shell(doc).len() < 600_000
+
+    let _ = ortho_geom.apply_command(mut doc, .SetExteriorStyle { fence_style: "none", driveway_style: "concrete" })?
+    assert export_glb_shell(doc).len() < 600_000
+
+    // Verify Batch 4 outdoor assets price accurately in pure-Blood Excel BOQ summary
+    let _ = ortho_geom.apply_command(mut doc, .PlaceFixture {
+        pos: ortho_core.PtMm.new(4500, 1200), width_mm: 2200, depth_mm: 1400, rot_deg: 0,
+        label: "Kolam Ikan Koi", kind: .IndoorPlant,
+    })?
+    let fid = doc.fixtures[doc.fixtures.len() - 1].id
+    let _ = ortho_geom.apply_command(mut doc, .SetFixtureAsset { fixture_id: fid, asset_id: "fish_pond_koi" })?
+    let boq = compute_interior_boq(doc)
+    let found_koi = false
+    for it in boq.items {
+        if it.asset_id == "fish_pond_koi" && it.unit_price_idr == 8_500_000 { found_koi = true }
+    }
+    assert found_koi
+}

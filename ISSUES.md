@@ -531,10 +531,10 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
   - [x] Sinkronisasi penuh ke **3D PBR (`mesh3d.blood`)**, **Rencana Atap 2D (`structure.blood`)**, **Tampak 4 Sisi (`elevation.blood`)**, **RAB baja ringan C75/reng/genteng (`rab.blood`)**, serta kontrol UI langsung di Studio 3D (`#v3d-mat-bar`) & tab `Info`.
 
 ### #080 - Milestone 25.2: Exterior & Landscape Studio (Batch 4: +10 Aset Blender 1:1 -> 50 Aset & Gaya Pagar/Carport)
-- **Status:** Planned
+- **Status:** Done
 - **Target:**
-  - [ ] Produksi 10 aset eksterior & lansekap baru di Blender 4.5.17 LTS skala `1:1` (`car_suv_modern`, `motorcycle_scooter`, `fish_pond_koi`, `outdoor_patio_set`, `bbq_grill_station`, `pergola_louvre_alu`, `tree_frangipani`, `tree_palm_tropical`, `garden_lamp_bollard`, `fence_wood_slat_panel`) lengkap dengan preview SVG & BOQ Excel/RAB sehingga total katalog mencapai **50 aset 1:1**.
-  - [ ] Pengatur gaya pagar depan (`wood_slats`, `stone`, `roster`, `none`) & material halaman/carport (`stone`, `paving`, `concrete`, `grass`) 1-klik di Studio 3D + persisten di `PlanDoc` (`EditCmd.SetExteriorStyle`).
+  - [x] Produksi 10 aset eksterior & lansekap baru di Blender 4.5.17 LTS skala `1:1` (`car_suv_modern`, `motorcycle_scooter`, `fish_pond_koi`, `outdoor_patio_set`, `bbq_grill_station`, `pergola_louvre_alu`, `tree_frangipani`, `tree_palm_tropical`, `garden_lamp_bollard`, `fence_wood_slat_panel`, semua `Ymin=0`) lengkap dengan BOQ Excel/RAB & lampu taman malam 3000K sehingga total katalog mencapai **50 aset 1:1**.
+  - [x] Pengatur gaya pagar depan (`wood_slats`, `stone`, `roster`, `none`) & material halaman/carport (`stone`, `paving`, `concrete`, `grass`) 1-klik di Studio 3D (`#v3d-studio-pop`) & tab `Info` + persisten di `PlanDoc` (`EditCmd.SetExteriorStyle`).
 
 ### #081 - Milestone 25.3: 3D Studio Realism v2, Pengukur Laser 3D & Bookmark Kamera Proyek
 - **Status:** Planned

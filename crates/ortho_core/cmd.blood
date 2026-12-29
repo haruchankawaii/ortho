@@ -51,6 +51,7 @@ pub enum EditCmd {
     SetWallFinish { wall_id: u64, finish: WallFinish }
     SetWallPaint { wall_id: u64, paint_rgb: u32 }
     SetArchStyle { gable_style: str, gable_color_hex: str, frame_color: str, ceiling_style: str }
+    SetExteriorStyle { fence_style: str, driveway_style: str }
     ApplyArchTheme { theme: str }
     SetOpeningArchTop { opening_id: u64, arch_top: bool }
     PlaceCustomSolid {

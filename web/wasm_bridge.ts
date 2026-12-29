@@ -145,6 +145,8 @@ export interface PlanDoc {
   gable_color_hex?: string
   frame_color?: string
   ceiling_style?: string
+  fence_style?: string
+  driveway_style?: string
   section_cut_y_mm?: number
   section_cut_x_mm?: number
   lot_width_mm: number
