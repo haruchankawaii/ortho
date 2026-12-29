@@ -26,6 +26,9 @@
 
 Setiap perubahan pada denah langsung memperbarui model 3D WebGL2, estimasi biaya material dan upah tukang, hasil audit PBG/struktur/iklim, serta lembar gambar kerja DED secara bersamaan dari satu grafik dinding (*planar wall-graph*).
 
+> [!NOTE]
+> **Disclaimer Pengembangan Aktif:** Ortho akan terus menerima pembaruan secara sangat dinamis. Bahasa pemrograman **Blood** (`v0.0.26`) saat ini masih berstatus eksperimental dan belum mencapai rilis stabil sepenuhnya, sehingga struktur kernel, API internal, format berkas proyek, dan fungsionalitas Ortho dapat berubah cepat mengikuti perkembangan kompiler serta ekosistem Blood.
+
 ---
 
 ## Tangkapan Layar
