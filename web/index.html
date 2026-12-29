@@ -292,6 +292,7 @@
               <button id="view-elev" type="button" class="layer-btn" title="Tampak 4 Sisi dan Potongan A-A / B-B (4)">Tampak</button>
               <button id="view-iso" type="button" class="layer-btn" title="Preview Isometrik 2.5D (3)">ISO</button>
               <button id="view-3d" type="button" class="layer-btn" title="Viewport 3D Real-Time WebGL dan Walkthrough (5)">3D</button>
+              <button id="view-split" type="button" class="layer-btn" title="Layar Belah Live 2D + 3D Real-Time Sync (6)">2D+3D</button>
             </div>
             <button id="btn-blueprint-view" type="button" class="layer-quick-btn bp-toggle-btn" aria-pressed="false" title="Mode Blueprint Cyanotype: gambar teknis 2D, Tampak, ISO &amp; 3D garis tanpa perabotan">Blueprint</button>
             <button id="btn-bp-preview-bar" type="button" class="layer-quick-btn hidden" title="Buka pratinjau lembar cetak Blueprint (PDF / SVG / PNG HD)">Pratinjau Lembar</button>
@@ -320,8 +321,11 @@
           </div>
         </div>
 
-        <canvas id="cad-canvas" aria-label="Kanvas interaktif denah rumah"></canvas>
-        <canvas id="cad-canvas-3d" class="hidden" aria-label="Viewport 3D WebGL interaktif"></canvas>
+        <div id="viewport-stage" class="viewport-stage">
+          <canvas id="cad-canvas" aria-label="Kanvas interaktif denah rumah"></canvas>
+          <div id="split-resizer" class="split-resizer hidden" role="separator" aria-orientation="vertical" aria-label="Geser rasio layar 2D dan 3D" title="Seret kiri/kanan untuk mengatur rasio 2D vs 3D"></div>
+          <canvas id="cad-canvas-3d" class="hidden" aria-label="Viewport 3D WebGL interaktif"></canvas>
+        </div>
 
         <!-- 3D Before/After Split-Screen Comparison Curtain (#053) -->
         <div id="v3d-split-overlay" class="v3d-split-overlay hidden" aria-label="Perbandingan 3D Opsi A vs B">

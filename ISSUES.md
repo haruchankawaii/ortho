@@ -607,6 +607,34 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 
 ---
 
+## Roadmap Fase 28 (Dual-Viewport Live 2D+3D, Bukaan Arsitektur Pro, Kuas 3D & MCP v5.0)
+
+### #092 - Milestone 28.1: Dual-Viewport Layar Belah `2D + 3D` Live Sync
+- **Status:** Done
+- **Target:**
+  - [x] Mode **`2D+3D`** (shortcut `6`) membelah viewport menjadi kanvas drafting 2D di kiri dan Viewport 3D PBR/Blueprint WebGL2 di kanan secara bersamaan dengan pembatas vertikal geser (`30%` sampai `70%`, tersimpan di `localStorage`).
+  - [x] Sinkronisasi *real-time* 2 arah: menggambar/menggeser dinding, pintu, jendela, kolom, atau furnitur di 2D langsung memperbarui 3D di kanan, dan klik-edit material/bukaan di 3D langsung memperbarui 2D di kiri.
+
+### #093 - Milestone 28.2: 4 Bukaan Arsitektur Modern Pro (Kernel Blood + 2D + Tampak + 3D + RAB)
+- **Status:** Planned
+- **Target:**
+  - [ ] Tambah 4 jenis bukaan modern pada `OpeningKind` (`crates/ortho_core/model.blood`): **`DoorBifold`** (*Pintu Lipat Kaca Taman*), **`DoorPivot`** (*Pintu Pivot Utama + Sidelight Kaca*), **`WindowCorner`** (*Jendela Kaca Sudut*), dan **`LouverVent`** (*Bukaan Jalusi / Kisi Kayu*) lengkap dengan kode otomatis (`PL`, `PP`, `JS`, `JL`).
+  - [ ] Sinkron penuh ke simbol 2D presisi, proyeksi Tampak/Potongan, geometri 3D PBR (`mesh3d.blood`), Blueprint 2D/3D, Ekspor DXF/SVG/PDF/IFC, perhitungan WFR cahaya alami (`climate.blood`), jadwal bukaan & harga satuan SNI (`rab.blood`), serta UI Web Studio (`#opening-editor`, `DOOR`/`WIN`, & `#v3d-mat-bar`).
+
+### #094 - Milestone 28.3: Kuas Material 3D (*Eyedropper + Paint Brush*) & Batch Render Galeri 4 Sudut
+- **Status:** Planned
+- **Target:**
+  - [ ] Mode **Kuas Material 3D (`Kuas 3D`)** langsung di Viewport 3D: pilih material dinding/cat RGB/material lantai (atau ambil lewat *Eyedropper*), lalu klik beruntun ke banyak dinding/ruang di 3D untuk mengecat secara instan dalam 1 klik per elemen.
+  - [ ] Fitur **Galeri Render 4 Sudut (`Galeri 4x`, `#gallery-modal`)**: render otomatis 4 sudut arsitektur (*Fasad Hero*, *Sudut 3/4*, *Bird-Eye*, *Ruang Utama Interior*), pratinjau grid 2x2, unduh lembar kontak 2x2 HD (`1920x1080` PNG) maupun foto satuan via `#download-modal`, serta tanam otomatis ke **Client Showcase `.HTML`**.
+
+### #095 - Milestone 28.4: Upgrade AI-Native MCP v5.0 & CLI Blueprint/X-Ray/Renovasi + Verifikasi Penuh
+- **Status:** Planned
+- **Target:**
+  - [ ] Perluas CLI `ortho export` & MCP `plan_export` mendukung format **`blueprint_pdf`**, **`blueprint_svg`**, dan **`glb_xray`** (dengan opsi tema `cyanotype`/`mono` & pilihan lembar), plus tool MCP ke-15 **`plan_renovation`** untuk ringkasan fase renovasi & biaya bongkaran/puing.
+  - [ ] Uji menyeluruh (`blood check --all-errors`, `blood lint`, `blood test`, live browser E2E, WCAG AA, & 4-Block Antislop Delivery Gate) serta pembaruan `README.md` & `MCP.md`.
+
+---
+
 ## Backlog Polish & Penyempurnaan Masa Depan
 
 ### #091 - Backlog Masa Depan: Penyempurnaan Lanjutan Blueprint 2D & 3D (ISO 128 / 5456 / DED)

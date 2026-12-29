@@ -85,7 +85,14 @@ let zoom = 0.055
 // Drafting state & layers
 let tool: Tool = "select"
 let themeMode: "light" | "dark" = "light"
-let viewMode: "2d" | "elev" | "iso" | "3d" = "2d"
+let viewMode: "2d" | "elev" | "iso" | "3d" | "split" = "2d"
+let splitRatioPct = 52
+try {
+  const savedSp = Number(localStorage.getItem("ortho_split_pct_v1"))
+  if (savedSp >= 28 && savedSp <= 72) splitRatioPct = savedSp
+} catch {}
+const is2DVisible = () => viewMode === "2d" || viewMode === "split"
+const is3DVisible = () => viewMode === "3d" || viewMode === "split"
 let viewer3d: OrthoViewer3D | null = null
 let glbDirtyRev = -1
 let glbShellFingerprint = ""
@@ -315,7 +322,7 @@ function setBlueprintViewMode(next: boolean) {
       render3DMatBar()
       syncXrayForViewer3D()
     }
-    if (viewMode === "3d") viewer3d.render()
+    if (is3DVisible()) viewer3d.render()
   }
   renderToolOptions()
   renderCanvas()
@@ -2089,17 +2096,34 @@ function cycleDoorSwing() {
   renderCanvas()
 }
 
-function setViewMode(next: "2d" | "elev" | "iso" | "3d") {
+function setViewMode(next: "2d" | "elev" | "iso" | "3d" | "split") {
+  const prev = viewMode
   viewMode = next
   $("view-2d").classList.toggle("active", viewMode === "2d")
   $("view-elev").classList.toggle("active", viewMode === "elev")
   $("view-iso").classList.toggle("active", viewMode === "iso")
   $("view-3d").classList.toggle("active", viewMode === "3d")
-  $("layer-vis-strip").classList.toggle("hidden", viewMode !== "2d")
+  document.getElementById("view-split")?.classList.toggle("active", viewMode === "split")
+  $("layer-vis-strip").classList.toggle("hidden", !is2DVisible())
+  const stage = document.getElementById("viewport-stage")
+  const resizer = document.getElementById("split-resizer")
   const c2d = $("cad-canvas")
   const c3d = $("cad-canvas-3d")
+  stage?.classList.toggle("split-active", viewMode === "split")
+  if (stage && viewMode === "split") stage.style.setProperty("--split-pct", `${splitRatioPct}%`)
+  resizer?.classList.toggle("hidden", viewMode !== "split")
+
   if (viewMode === "3d") {
     c2d.classList.add("hidden")
+    c3d.classList.remove("hidden")
+    ensureViewer3dSynced()
+    if (viewer3d) {
+      viewer3d.blueprintMode = blueprintViewMode
+      if (blueprintViewMode) syncXrayForViewer3D()
+      viewer3d.render()
+    }
+  } else if (viewMode === "split") {
+    c2d.classList.remove("hidden")
     c3d.classList.remove("hidden")
     ensureViewer3dSynced()
     if (viewer3d) {
@@ -2119,7 +2143,12 @@ function setViewMode(next: "2d" | "elev" | "iso" | "3d") {
   }
   syncSplitCompareOverlay()
   renderToolOptions()
-  renderCanvas()
+  if (viewMode === "split" && prev !== "split") {
+    fitToView()
+    setFeedback("Mode Layar Belah 2D+3D aktif: gambar di kiri (2D), lihat perubahan 3D PBR/Blueprint langsung di kanan.")
+  } else {
+    renderCanvas()
+  }
 }
 
 function syncSplitCompareOverlay() {
@@ -2335,7 +2364,7 @@ function handlePick3DRay(origin: [number, number, number], dir: [number, number,
 }
 
 function sync3DSelectedOverlay() {
-  if (!viewer3d || viewMode !== "3d") return
+  if (!viewer3d || !is3DVisible()) return
   if (drag3DState) return
   if (picked3DTarget && picked3DTarget.kind === "fixture") {
     const fl = doc.floors && doc.floors.length > 1 && picked3DTarget.floorIdx !== doc.active_floor
@@ -2387,7 +2416,7 @@ function pushFootprintOverlays3D(cand: FootprintBox, check: CollisionCheckResult
 }
 
 function handleTryStart3DDrag(origin: [number, number, number], dir: [number, number, number]): boolean {
-  if (readOnlyShareMode || viewMode !== "3d" || !picked3DTarget || picked3DTarget.kind !== "fixture") return false
+  if (readOnlyShareMode || !is3DVisible() || !picked3DTarget || picked3DTarget.kind !== "fixture") return false
   if (picked3DTarget.floorIdx !== doc.active_floor) return false
   const f = doc.fixtures.find(x => x.id === picked3DTarget!.fixtureId)
   if (!f) return false
@@ -2516,7 +2545,7 @@ function handleDrag3DEnd() {
 
 function render3DMatBar() {
   const bar = $("v3d-mat-bar")
-  if (viewMode !== "3d" || !picked3DTarget) {
+  if (!is3DVisible() || !picked3DTarget) {
     bar.classList.add("hidden")
     return
   }
@@ -3405,7 +3434,7 @@ function renderAssetCatalog() {
       drag2DAssetPreview = null
       viewer3d?.setFootprintOverlays([])
       viewer3d?.setGhostAsset(null)
-      if (viewMode === "2d") renderCanvas()
+      if (is2DVisible()) renderCanvas()
     }
     card.onclick = () => {
       armedAssetId = item.id
@@ -3459,7 +3488,7 @@ function dropCatalogAssetAt(assetId: string, clientX: number, clientY: number, i
   viewer3d?.setGhostAsset(null)
   if (!check.ok) {
     setFeedback(`AREA MERAH: Tidak bisa menaruh '${item.name}', bertabrakan dengan ${check.collidedLabel}. Geser ke area hijau.`, true)
-    if (viewMode === "2d") renderCanvas()
+    if (is2DVisible()) renderCanvas()
     return
   }
 
@@ -4145,7 +4174,7 @@ function renderToolOptions() {
 
   if (tool === "select") {
     const mc = multiCount()
-    $("layer-vis-strip").classList.toggle("hidden", viewMode !== "2d" || mc > 0)
+    $("layer-vis-strip").classList.toggle("hidden", !is2DVisible() || mc > 0)
     if (mc > 0) {
       hint.textContent = `Multi-Select (${mc} elemen)`
       extra.innerHTML = `
@@ -4173,7 +4202,7 @@ function renderToolOptions() {
       hint.textContent = "Select: drag ruang kosong untuk kotak Multi-Select, drag dinding/pintu langsung, Shift+Klik tambah seleksi."
     }
   } else {
-    $("layer-vis-strip").classList.toggle("hidden", viewMode !== "2d")
+    $("layer-vis-strip").classList.toggle("hidden", !is2DVisible())
   }
   if (tool === "select") {
     return
@@ -4476,7 +4505,7 @@ function recomputeAndRender() {
   if (selectedRoomId != null && !snap.rooms.some(r => r.id === selectedRoomId)) selectedRoomId = null
   updatePanels()
   syncEntityEditors()
-  if (viewMode === "3d") ensureViewer3dSynced(true)
+  if (is3DVisible()) ensureViewer3dSynced(true)
   renderCanvas()
 }
 
@@ -5466,7 +5495,7 @@ function applyTheme(next: "light" | "dark") {
   try { localStorage.setItem("ortho_theme_v1", next) } catch {}
   const btn = $("btn-theme")
   if (btn) btn.textContent = next === "dark" ? "Terang" : "Gelap"
-  if (viewer3d) { viewer3d.darkMode = next === "dark"; if (viewMode === "3d") viewer3d.render() }
+  if (viewer3d) { viewer3d.darkMode = next === "dark"; if (is3DVisible()) viewer3d.render() }
   if (snap) renderCanvas()
 }
 
@@ -5929,7 +5958,7 @@ function renderCanvas() {
       }
     }
   }
-  if (placingCustomSolidMode && viewMode === "2d") {
+  if (placingCustomSolidMode && is2DVisible()) {
     const spec = readCustomSolidForm()
     const sp = worldToScreen(currentSnap.pos)
     const sw = Math.max(10, spec.width_mm * zoom)
@@ -8146,7 +8175,7 @@ function handleCommandLine(raw: string) {
       : "skandinavia"
     if (runCmd({ ApplyArchTheme: { theme: key } })) {
       applyDocArchStylesToViewer()
-      if (viewMode === "3d") ensureViewer3dSynced(true)
+      if (is3DVisible()) ensureViewer3dSynced(true)
     }
     return
   }
@@ -8315,7 +8344,10 @@ function closeAllPopovers() {
 }
 
 function bindEvents() {
-  window.addEventListener("resize", () => renderCanvas())
+  window.addEventListener("resize", () => {
+    renderCanvas()
+    if (is3DVisible()) viewer3d?.render()
+  })
   document.addEventListener("click", e => {
     const tgt = e.target as HTMLElement | null
     if (!tgt?.closest(".popover-anchor")) closeAllPopovers()
@@ -8419,7 +8451,7 @@ function bindEvents() {
     }
 
     // Custom 3D Solid Click-to-Place Mode (#076)
-    if (placingCustomSolidMode && viewMode === "2d") {
+    if (placingCustomSolidMode && is2DVisible()) {
       placeCustomSolidAt(worldPt)
       return
     }
@@ -9112,7 +9144,7 @@ function bindEvents() {
 
     $("status-coords").textContent = `X: ${currentSnap.pos.x}  Y: ${currentSnap.pos.y} mm`
     $("status-snap").textContent = `SNAP: ${currentSnap.kind.toUpperCase()}`
-    if (tool === "select" && viewMode === "2d" && showDims && draggingVertexId == null && draggingWallId == null && draggingFixtureId == null && draggingOpeningId == null && !panning) {
+    if (tool === "select" && is2DVisible() && showDims && draggingVertexId == null && draggingWallId == null && draggingFixtureId == null && draggingOpeningId == null && !panning) {
       const hHit = clickableDimHits.find(h => Math.abs(sx - h.cx) <= h.hw + 2 && Math.abs(sy - h.cy) <= h.hh + 2)
       hoveredDimWallId = hHit ? hHit.wallId : null
       canvas.style.cursor = hHit ? "pointer" : ""
@@ -9192,7 +9224,7 @@ function bindEvents() {
             try { localStorage.setItem("ortho_autosave_v1", JSON.stringify(doc)) } catch {}
           }
           syncEntityEditors()
-          if (viewMode === "3d") ensureViewer3dSynced(false)
+          if (is3DVisible()) ensureViewer3dSynced(false)
           setFeedback("Posisi objek custom 3D diperbarui (bisa Undo Ctrl+Z).")
         }
         dragInitialDoc = null
@@ -9394,6 +9426,7 @@ function bindEvents() {
     else if (k === "3") setViewMode("iso")
     else if (k === "4") setViewMode("elev")
     else if (k === "5") setViewMode("3d")
+    else if (k === "6") setViewMode("split")
     else if (k === "g") { showGrid = !showGrid; syncStatusChips(); renderCanvas() }
     else if (k === "r") {
       const step = e.shiftKey ? 15 : 90
@@ -9445,7 +9478,7 @@ function bindEvents() {
         fixtureRotDeg = (fixtureRotDeg + step) % 360
         renderToolOptions()
         renderCanvas()
-      } else if (viewMode === "3d" && picked3DTarget?.kind === "fixture") {
+      } else if (is3DVisible() && picked3DTarget?.kind === "fixture") {
         const btn = document.getElementById(e.shiftKey ? "v3d-fix-rot15" : "v3d-fix-rot") as HTMLButtonElement | null
         btn?.click()
       } else if (tool === "door") cycleDoorSwing()
@@ -9489,6 +9522,39 @@ function bindEvents() {
   $("view-elev").onclick = () => setViewMode("elev")
   $("view-iso").onclick = () => setViewMode("iso")
   $("view-3d").onclick = () => setViewMode("3d")
+  const vSplitBtn = document.getElementById("view-split")
+  if (vSplitBtn) vSplitBtn.onclick = () => setViewMode("split")
+
+  // Draggable Swiss Vertical Resizer for Dual-Viewport 2D+3D Split Mode (#092)
+  const splitResizer = document.getElementById("split-resizer")
+  if (splitResizer) {
+    let splitDragging = false
+    splitResizer.addEventListener("mousedown", e => {
+      e.preventDefault()
+      splitDragging = true
+      splitResizer.classList.add("dragging")
+      document.body.style.cursor = "col-resize"
+    })
+    window.addEventListener("mousemove", e => {
+      if (!splitDragging) return
+      const st = document.getElementById("viewport-stage")
+      if (!st) return
+      const r = st.getBoundingClientRect()
+      if (r.width < 200) return
+      const pct = Math.max(28, Math.min(72, Math.round(((e.clientX - r.left) / r.width) * 100)))
+      splitRatioPct = pct
+      st.style.setProperty("--split-pct", `${pct}%`)
+      renderCanvas()
+      viewer3d?.render()
+    })
+    window.addEventListener("mouseup", () => {
+      if (!splitDragging) return
+      splitDragging = false
+      splitResizer.classList.remove("dragging")
+      document.body.style.cursor = ""
+      try { localStorage.setItem("ortho_split_pct_v1", String(splitRatioPct)) } catch {}
+    })
+  }
   const bpBtn = document.getElementById("btn-blueprint-view")
   if (bpBtn) bpBtn.onclick = () => setBlueprintViewMode(!blueprintViewMode)
   const bpPrevBar = document.getElementById("btn-bp-preview-bar")
@@ -10562,7 +10628,7 @@ function bindEvents() {
       const theme = btn.dataset.archTheme || "tropis_bali"
       if (runCmd({ ApplyArchTheme: { theme } })) {
         applyDocArchStylesToViewer()
-        if (viewMode === "3d") ensureViewer3dSynced(true)
+        if (is3DVisible()) ensureViewer3dSynced(true)
       }
     }
   })
@@ -11045,7 +11111,7 @@ async function boot() {
       const customs = assetCatalog.filter(a => a.isCustom)
       assetCatalog = [...customs, ...list]
       renderAssetCatalog()
-      if (viewMode === "3d") ensureViewer3dSynced(false)
+      if (is3DVisible()) ensureViewer3dSynced(false)
     })
     bindEvents()
     syncStatusChips()
