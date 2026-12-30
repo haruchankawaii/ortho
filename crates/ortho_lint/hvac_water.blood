@@ -1,0 +1,217 @@
+namespace ortho_lint
+
+/// Per-room tropical cooling load (BTU/h) & Indonesian AC PK recommendation (#112).
+@derive(Eq, Show, std.Json)
+pub struct RoomHvacInfo {
+    pub room_id: u64
+    pub room_name: str
+    pub area_m2_x100: i64
+    pub btu_needed: i64
+    pub recommended_pk: str
+    pub pk_x10: i64
+    pub estimated_watt: i64
+    pub note: str
+}
+
+/// Complete residential HVAC (BTU/PK), Clean Water Tank (Toren), Water Heater & SNI 2398 Septic Audit (#112).
+@derive(Eq, Show, std.Json)
+pub struct HvacWaterReport {
+    pub standard: str
+    pub rooms: Vec<RoomHvacInfo>
+    pub total_btu: i64
+    pub total_ac_pk_x10: i64
+    pub total_ac_watt: i64
+    pub bedroom_count: u64
+    pub occupant_est: u64
+    pub water_tank_liters: u64
+    pub water_heater_liters: u64
+    pub septic_count: u64
+    pub septic_ok: bool
+    pub septic_note: str
+}
+
+priv fn is_ac_conditioned_room(room_name: str, floor_sku: str) -> bool {
+    if floor_sku == "floor_void" || floor_sku == "floor_rumput" || floor_sku == "floor_paving" {
+        return false
+    }
+    let ln = ascii_lower(room_name)
+    if ln.contains("mandi") || ln.contains("wc") || ln.contains("toilet") || ln.contains("bath") { return false }
+    if ln.contains("carport") || ln.contains("garasi") || ln.contains("teras") || ln.contains("balkon") { return false }
+    if ln.contains("taman") || ln.contains("garden") || ln.contains("gudang") || ln.contains("laundry") || ln.contains("void") { return false }
+    true
+}
+
+priv fn is_bedroom_name(room_name: str) -> bool {
+    let ln = ascii_lower(room_name)
+    if ln.contains("mandi") || ln.contains("bath") { return false }
+    ln.contains("kamar") || ln.contains("tidur") || ln.contains("bed") || ln.contains("master")
+}
+
+/// Compute per-room AC BTU/h & PK sizing (SNI 6390 tropical rule), residential clean water tank (SNI 8153),
+/// water heater sizing, and SNI 2398 septic tank placement audit (`SEP001`).
+pub fn analyze_hvac_water(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> HvacWaterReport {
+    let out: Vec<RoomHvacInfo> = []
+    let total_btu: i64 = 0
+    let total_pk_x10: i64 = 0
+    let total_watt: i64 = 0
+
+    let upper_factor: i64 = if doc.active_floor > 0 { 108 } else { 100 }
+
+    for r in rooms {
+        if r.is_exterior || !is_ac_conditioned_room(r.name, r.floor_sku) { continue }
+        let area_m2_x100 = std.num.max<i64>(200, r.area_mm2 / 10_000)
+        // Base tropical cooling load: 537 BTU/h per m2 (SNI 6390 / Indonesian HVAC residential standard)
+        let ln = ascii_lower(r.name)
+        let room_factor: i64 = if ln.contains("dapur") || ln.contains("kitchen") || ln.contains("keluarga") || ln.contains("tamu") || ln.contains("living") || area_m2_x100 >= 1800 {
+            112
+        } else {
+            100
+        }
+        let btu = (area_m2_x100 * 537 * room_factor * upper_factor) / 1_000_000
+        let btu_clamped = std.num.max<i64>(2500, btu)
+
+        let (rec_pk, pk_x10, watt) = if btu_clamped <= 5200 {
+            ("0.5 PK", 5i64, 380i64)
+        } else if btu_clamped <= 7200 {
+            ("0.75 PK", 7i64, 580i64)
+        } else if btu_clamped <= 9600 {
+            ("1 PK", 10i64, 750i64)
+        } else if btu_clamped <= 13500 {
+            ("1.5 PK", 15i64, 1120i64)
+        } else if btu_clamped <= 18500 {
+            ("2 PK", 20i64, 1550i64)
+        } else {
+            ("2.5 PK (2x 1.5 PK)", 25i64, 2100i64)
+        }
+
+        let note = if btu_clamped > 18500 {
+            "Ruang luas: disarankan 2 unit AC Split 1.5 PK Inverter untuk distribusi sejuk merata."
+        } else if doc.active_floor > 0 {
+            "Termasuk faktor beban panas atap lantai atas (+8%)."
+        } else {
+            "Kapasitas optimal untuk beban termal residensial tropis."
+        }
+
+        total_btu += btu_clamped
+        total_pk_x10 += pk_x10
+        total_watt += watt
+        out.push(RoomHvacInfo {
+            room_id: r.id
+            room_name: r.name.clone()
+            area_m2_x100
+            btu_needed: btu_clamped
+            recommended_pk: rec_pk
+            pk_x10
+            estimated_watt: watt
+            note
+        })
+    }
+
+    // Count total bedrooms & ground-floor septic / water taps across all stories
+    let fdocs: Vec<ortho_core.PlanDoc> = []
+    if doc.floors.len() <= 1 {
+        fdocs.push(doc.clone())
+    } else {
+        for fi in 0..doc.floors.len() {
+            if fi == doc.active_floor {
+                fdocs.push(doc.clone())
+            } else {
+                fdocs.push(doc.doc_for_layer(doc.floors[fi]))
+            }
+        }
+    }
+
+    let bedroom_count: u64 = 0
+    for fi in 0..fdocs.len() {
+        let frooms = if fi == doc.active_floor {
+            let tmp: Vec<ortho_core.RoomFace> = []
+            for rr in rooms { tmp.push(rr.clone()) }
+            tmp
+        } else {
+            ortho_geom.detect_rooms(fdocs[fi])
+        }
+        for rm in frooms {
+            if !rm.is_exterior && is_bedroom_name(rm.name) {
+                bedroom_count += 1
+            }
+        }
+    }
+    let eff_bedrooms = if bedroom_count == 0 { 1u64 } else { bedroom_count }
+    let occupant_est = std.num.max<u64>(2, eff_bedrooms * 2)
+
+    // SNI 8153 residential clean water reserve (~200 L/orang/hari) rounded to commercial Indonesian toren sizes
+    let raw_liters = occupant_est * 200
+    let water_tank_liters: u64 = if raw_liters <= 500 {
+        500
+    } else if raw_liters <= 650 {
+        650
+    } else if raw_liters <= 1000 {
+        1000
+    } else if raw_liters <= 1500 {
+        1500
+    } else {
+        2000
+    }
+    let water_heater_liters: u64 = if occupant_est <= 2 {
+        15
+    } else if occupant_est <= 4 {
+        30
+    } else if occupant_est <= 6 {
+        50
+    } else {
+        80
+    }
+
+    // SNI 2398 Septic Tank audit on ground floor (SEP001)
+    let ground = fdocs[0].clone()
+    let septics: Vec<ortho_core.PtMm> = []
+    let taps: Vec<ortho_core.PtMm> = []
+    for n in ground.mep_nodes {
+        match n.kind {
+            .SepticTank => { septics.push(n.pos) }
+            .WaterTap => { taps.push(n.pos) }
+            _ => ()
+        }
+    }
+    let septic_count = septics.len()
+    let septic_ok = true
+    let septic_note = "SNI 2398: Septic tank terpasang aman."
+    if septic_count == 0 {
+        septic_ok = false
+        septic_note = "SEP001: Belum ada simbol Septic Tank (ST) pada Lantai 1 (letakkan di area carport/taman depan, jarak >= 10 m dari sumur resapan)."
+    } else if !taps.is_empty() {
+        let min_d: i64 = 999_999
+        for sp in septics {
+            for tp in taps {
+                let d = ortho_geom.dist_mm(sp, tp)
+                if d < min_d { min_d = d }
+            }
+        }
+        let d_cm = min_d / 100
+        if min_d < 2500 {
+            septic_ok = false
+            septic_note = "SEP001: Jarak Septic Tank ke keran air terdekat hanya ${d_cm / 10}.${d_cm % 10} m (< 2.5 m). Geser Septic Tank menjauh dari titik air bersih."
+        } else {
+            septic_ok = true
+            septic_note = "PASS SNI 2398: ${septic_count} unit Septic Tank (jarak titik air terdekat ${d_cm / 10}.${d_cm % 10} m)."
+        }
+    } else {
+        septic_ok = true
+        septic_note = "PASS SNI 2398: ${septic_count} unit Septic Tank terdeteksi pada denah dasar."
+    }
+
+    HvacWaterReport {
+        standard: "SNI 6390 / SNI 8153 / SNI 2398"
+        rooms: move out
+        total_btu
+        total_ac_pk_x10: total_pk_x10
+        total_ac_watt: total_watt
+        bedroom_count: eff_bedrooms
+        occupant_est
+        water_tank_liters
+        water_heater_liters
+        septic_count
+        septic_ok
+        septic_note
+    }
+}

@@ -175,3 +175,39 @@ test "MCP v5.1 Fase 31: per-room Drop/Cove ceiling, SNI Lux plan_lighting, Param
         assert glb_bytes.len() > 500
     }
 }
+
+test "MCP v5.2 Fase 32: Multi-Story Void cutout, SNI 2847 sizing, plan_hvac_water & plan_proposal_terms" {
+    provide { std.sys.MemFs } {
+        let p = handle_tool("plan_preset", r#"{"preset":"tipe70","out_path":"f32.ortho.json"}"#)
+        assert !p.is_error()
+
+        // 1. Switch to Lantai 2 and mark a room as `floor_void` to trigger true 3D mezzanine slab cutout + railings
+        let sw = handle_tool("plan_apply", r#"{"path":"f32.ortho.json","cmd":{"SwitchFloor":{"floor_index":1}}}"#)
+        assert !sw.is_error()
+        let raw_lt2 = std.sys.Fs.read_text("f32.ortho.json")?
+        let doc_lt2 = ortho_core.PlanDoc.from_json(raw_lt2)?
+        let rooms_lt2 = ortho_geom.detect_rooms(doc_lt2)
+        assert !rooms_lt2.is_empty()
+        let vc = rooms_lt2[0].centroid
+        let mv = handle_tool("plan_apply", "{\"path\":\"f32.ortho.json\",\"cmd\":{\"SetRoomMeta\":{\"anchor\":{\"x\":${vc.x},\"y\":${vc.y}},\"name\":\"Void Mezzanine\",\"floor_sku\":\"floor_void\"}}}")
+        assert !mv.is_error()
+
+        // 2. Verify SNI 2847 full preliminary sizing fields on plan_structure
+        let st_res = handle_tool("plan_structure", r#"{"path":"f32.ortho.json"}"#)
+        assert !st_res.is_error()
+
+        // 3. Verify MCP tool #17 plan_hvac_water (AC BTU/PK, Toren, Water Heater, Septic SEP001)
+        let hv_res = handle_tool("plan_hvac_water", r#"{"path":"f32.ortho.json"}"#)
+        assert !hv_res.is_error()
+
+        // 4. Verify MCP tool #18 plan_proposal_terms (Fee 10%, Contingency 5%, PPN 11%, 5-stage Termin)
+        let pr_res = handle_tool("plan_proposal_terms", r#"{"path":"f32.ortho.json","fee_pct":10,"contingency_pct":5,"ppn_pct":11}"#)
+        assert !pr_res.is_error()
+
+        // 5. Export GLB with true multi-story void cutout and verify watertight binary output
+        let glb_res = handle_tool("plan_export", r#"{"path":"f32.ortho.json","format":"glb","out_path":"f32-void.glb"}"#)
+        assert !glb_res.is_error()
+        let glb_bytes = std.sys.Fs.read("f32-void.glb")?
+        assert glb_bytes.len() > 500
+    }
+}

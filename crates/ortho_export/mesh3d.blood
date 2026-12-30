@@ -1471,6 +1471,86 @@ priv fn detect_courtyard_cutout(
     if cx1 > cx0 + 600.0 && cy1 > cy0 + 600.0 { .Some((cx0, cy0, cx1, cy1)) } else { .None }
 }
 
+/// Ultra-lean minimalist frameless glass + teak handrail balustrade for interior stairwell & mezzanine voids (#110).
+priv fn push_void_rail_segment(
+    mut m_frames: MeshPart,
+    mut m_wood: MeshPart,
+    mut m_glass: MeshPart,
+    x0: f64, y0: f64, x1: f64, y1: f64, z0: f64,
+) {
+    let dx = x1 - x0; let dy = y1 - y0
+    let len = std.f64.sqrt(dx * dx + dy * dy)
+    if len < 160.0 { return }
+    let ux = dx / len; let uy = dy / len
+    let nx = -uy; let ny = ux
+    push_wall_slice(mut m_frames, x0, y0, ux, uy, nx, ny, 0.0, len, 20.0, z0, z0 + 65.0)
+    push_wall_slice(mut m_glass, x0, y0, ux, uy, nx, ny, 15.0, len - 15.0, 9.0, z0 + 65.0, z0 + 960.0)
+    push_wall_slice(mut m_wood, x0, y0, ux, uy, nx, ny, -10.0, len + 10.0, 28.0, z0 + 960.0, z0 + 1010.0)
+}
+
+@derive(Copy)
+priv struct SlabRect {
+    pub x0: f64
+    pub y0: f64
+    pub x1: f64
+    pub y1: f64
+}
+
+priv fn subtract_slab_rect(rects: Vec<SlabRect>, vx0: f64, vy0: f64, vx1: f64, vy1: f64) -> Vec<SlabRect> {
+    let out: Vec<SlabRect> = []
+    for r in rects {
+        if vx1 <= r.x0 + 5.0 || vx0 >= r.x1 - 5.0 || vy1 <= r.y0 + 5.0 || vy0 >= r.y1 - 5.0 {
+            out.push(r)
+            continue
+        }
+        let cx0 = std.num.max<f64>(r.x0, vx0)
+        let cx1 = std.num.min<f64>(r.x1, vx1)
+        let cy0 = std.num.max<f64>(r.y0, vy0)
+        let cy1 = std.num.min<f64>(r.y1, vy1)
+        if cx0 > r.x0 + 10.0 {
+            out.push(SlabRect { x0: r.x0, y0: r.y0, x1: cx0, y1: r.y1 })
+        }
+        if r.x1 > cx1 + 10.0 {
+            out.push(SlabRect { x0: cx1, y0: r.y0, x1: r.x1, y1: r.y1 })
+        }
+        if cy0 > r.y0 + 10.0 && cx1 > cx0 + 10.0 {
+            out.push(SlabRect { x0: cx0, y0: r.y0, x1: cx1, y1: cy0 })
+        }
+        if r.y1 > cy1 + 10.0 && cx1 > cx0 + 10.0 {
+            out.push(SlabRect { x0: cx0, y0: cy1, x1: cx1, y1: r.y1 })
+        }
+    }
+    out
+}
+
+priv fn edge_has_wall_nearby(doc: ortho_core.PlanDoc, x0: f64, y0: f64, x1: f64, y1: f64) -> bool {
+    let mx = (x0 + x1) * 0.5
+    let my = (y0 + y1) * 0.5
+    let horiz = (y1 - y0).abs() < 40.0
+    for w in doc.walls {
+        if !w.kind.is_structural() { continue }
+        let .Some((pa, pb)) = ortho_geom.wall_endpoints(doc, w) else { continue }
+        let ax = pa.x.to_f64(); let ay = pa.y.to_f64()
+        let bx = pb.x.to_f64(); let by = pb.y.to_f64()
+        if horiz {
+            if (ay - by).abs() > 180.0 { continue }
+            let wy = (ay + by) * 0.5
+            let wx0 = std.num.min<f64>(ax, bx); let wx1 = std.num.max<f64>(ax, bx)
+            if (wy - my).abs() <= 240.0 && mx >= wx0 - 150.0 && mx <= wx1 + 150.0 {
+                return true
+            }
+        } else {
+            if (ax - bx).abs() > 180.0 { continue }
+            let wx = (ax + bx) * 0.5
+            let wy0 = std.num.min<f64>(ay, by); let wy1 = std.num.max<f64>(ay, by)
+            if (wx - mx).abs() <= 240.0 && my >= wy0 - 150.0 && my <= wy1 + 150.0 {
+                return true
+            }
+        }
+    }
+    false
+}
+
 priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
     build_scene_meshes_opt(doc, false)
 }
@@ -1690,8 +1770,12 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
             let dx0 = sx0 - deck_pad; let dx1 = sx1 + deck_pad
             let dy0 = sy0 - deck_pad; let dy1 = sy1 + deck_pad
 
-            let has_stair_void = false
-            let vx0: f64 = 0.0; let vy0: f64 = 0.0; let vx1: f64 = 0.0; let vy1: f64 = 0.0
+            // Collect ALL true 3D slab cutouts on this deck:
+            // (a) Stairwell openings on intermediate stories
+            // (b) Explicit mezzanine/double-height `floor_void` rooms on the floor directly above (#110)
+            // (c) Open courtyard cutout on the top story when `roof_courtyard_cut` is enabled
+            let cutouts: Vec<SlabRect> = []
+            let rail_voids: Vec<SlabRect> = []
             if !is_top_story {
                 for sf in d.fixtures {
                     if sf.kind is .StairsStraight | .StairsL | .StairsU {
@@ -1701,7 +1785,6 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                         let cx1 = std.num.min<f64>(sx1 - 180.0, sf.pos.x.to_f64() + hw_s)
                         let cy0 = std.num.max<f64>(sy0 + 180.0, sf.pos.y.to_f64() - hd_s)
                         let cy1 = std.num.min<f64>(sy1 - 180.0, sf.pos.y.to_f64() + hd_s)
-                        // Also keep void strictly inside upper floor footprint so balcony deck never has an open drop!
                         if fi + 1 < stories.len() && b_has[fi + 1] {
                             cx0 = std.num.max<f64>(cx0, b_x0[fi + 1] + 180.0)
                             cx1 = std.num.min<f64>(cx1, b_x1[fi + 1] - 180.0)
@@ -1709,9 +1792,35 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                             cy1 = std.num.min<f64>(cy1, b_y1[fi + 1] - 180.0)
                         }
                         if cx1 > cx0 + 450.0 && cy1 > cy0 + 450.0 {
-                            vx0 = cx0; vy0 = cy0; vx1 = cx1; vy1 = cy1
-                            has_stair_void = true
+                            let rc = SlabRect { x0: cx0, y0: cy0, x1: cx1, y1: cy1 }
+                            cutouts.push(SlabRect { x0: cx0, y0: cy0, x1: cx1, y1: cy1 })
+                            rail_voids.push(rc)
                             break
+                        }
+                    }
+                }
+                if fi + 1 < stories.len() {
+                    let up_doc = stories[fi + 1].doc.clone()
+                    let up_rooms = ortho_geom.detect_rooms(up_doc)
+                    for ur in up_rooms {
+                        if ur.is_exterior || ur.polygon.len() < 3 { continue }
+                        if ur.floor_sku != "floor_void" { continue }
+                        let rx0 = ur.polygon[0].x.to_f64(); let rx1 = rx0
+                        let ry0 = ur.polygon[0].y.to_f64(); let ry1 = ry0
+                        for pt in ur.polygon {
+                            let px = pt.x.to_f64(); let py = pt.y.to_f64()
+                            if px < rx0 { rx0 = px }
+                            if px > rx1 { rx1 = px }
+                            if py < ry0 { ry0 = py }
+                            if py > ry1 { ry1 = py }
+                        }
+                        let vx0 = std.num.max<f64>(sx0 + 180.0, rx0 + 60.0)
+                        let vx1 = std.num.min<f64>(sx1 - 180.0, rx1 - 60.0)
+                        let vy0 = std.num.max<f64>(sy0 + 180.0, ry0 + 60.0)
+                        let vy1 = std.num.min<f64>(sy1 - 180.0, ry1 - 60.0)
+                        if vx1 > vx0 + 500.0 && vy1 > vy0 + 500.0 {
+                            cutouts.push(SlabRect { x0: vx0, y0: vy0, x1: vx1, y1: vy1 })
+                            rail_voids.push(SlabRect { x0: vx0, y0: vy0, x1: vx1, y1: vy1 })
                         }
                     }
                 }
@@ -1721,23 +1830,34 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                 if detect_courtyard_cutout(d.clone(), sx0, sy0, sx1, sy1) is .Some((ux0, uy0, ux1, uy1)) {
                     has_cy_cut = true
                     cy_x0 = ux0; cy_y0 = uy0; cy_x1 = ux1; cy_y1 = uy1
-                    vx0 = ux0; vy0 = uy0; vx1 = ux1; vy1 = uy1
-                    has_stair_void = true
+                    cutouts.push(SlabRect { x0: ux0, y0: uy0, x1: ux1, y1: uy1 })
                 }
             }
 
-            if has_stair_void {
-                // 4 watertight rectangular slab strips framing the genuine open 3D stairwell or courtyard void!
-                push_aabb_mm(mut m_slabs, dx0, dy0, vx0, dy1, deck_z0, deck_z1)
-                push_aabb_mm(mut m_slabs, vx1, dy0, dx1, dy1, deck_z0, deck_z1)
-                push_aabb_mm(mut m_slabs, vx0, dy0, vx1, vy0, deck_z0, deck_z1)
-                push_aabb_mm(mut m_slabs, vx0, vy1, vx1, dy1, deck_z0, deck_z1)
-                if !is_top_story {
-                    // Sleek stairwell guardrail on upper floor edge
-                    push_balcony_rail_segment(mut m_frames, mut m_wood, mut m_glass, vx0, vy0, vx0, vy1, deck_z1)
+            let slab_rects: Vec<SlabRect> = [SlabRect { x0: dx0, y0: dy0, x1: dx1, y1: dy1 }]
+            for cut in cutouts {
+                slab_rects = subtract_slab_rect(slab_rects, cut.x0, cut.y0, cut.x1, cut.y1)
+            }
+            for sr in slab_rects {
+                push_aabb_mm(mut m_slabs, sr.x0, sr.y0, sr.x1, sr.y1, deck_z0, deck_z1)
+            }
+            if !is_top_story && !rail_voids.is_empty() {
+                let up_doc_r = stories[fi + 1].doc.clone()
+                for rv in rail_voids {
+                    // Place sleek frameless glass/wood safety guardrails along open interior void edges (never inside walls!)
+                    if !edge_has_wall_nearby(up_doc_r, rv.x0, rv.y0, rv.x0, rv.y1) {
+                        push_void_rail_segment(mut m_frames, mut m_wood, mut m_glass, rv.x0, rv.y0, rv.x0, rv.y1, deck_z1)
+                    }
+                    if !edge_has_wall_nearby(up_doc_r, rv.x1, rv.y0, rv.x1, rv.y1) {
+                        push_void_rail_segment(mut m_frames, mut m_wood, mut m_glass, rv.x1, rv.y0, rv.x1, rv.y1, deck_z1)
+                    }
+                    if !edge_has_wall_nearby(up_doc_r, rv.x0, rv.y0, rv.x1, rv.y0) {
+                        push_void_rail_segment(mut m_frames, mut m_wood, mut m_glass, rv.x0, rv.y0, rv.x1, rv.y0, deck_z1)
+                    }
+                    if !edge_has_wall_nearby(up_doc_r, rv.x0, rv.y1, rv.x1, rv.y1) {
+                        push_void_rail_segment(mut m_frames, mut m_wood, mut m_glass, rv.x0, rv.y1, rv.x1, rv.y1, deck_z1)
+                    }
                 }
-            } else {
-                push_aabb_mm(mut m_slabs, dx0, dy0, dx1, dy1, deck_z0, deck_z1)
             }
             if !is_top_story {
                 push_aabb_mm(mut m_frames, dx0 - 10.0, dy0 - 10.0, dx1 + 10.0, dy0 + 16.0, deck_z0 - 8.0, deck_z1 + 6.0)

@@ -9,12 +9,16 @@ pub struct StructDiag {
     pub at: ortho_core.PtMm
 }
 
-/// Real-time structural integrity & SNI 2847 beam sizing quick-check report.
+/// Real-time structural integrity & SNI 2847 beam/column/slab/footplat sizing report.
 @derive(Eq, Show, std.Json)
 pub struct StructReport {
     pub passed: bool
     pub max_span_mm: i64
     pub rec_beam: str
+    pub rec_column: str
+    pub rec_secondary_beam: str
+    pub rec_slab: str
+    pub rec_footplat: str
     pub floating_cols: u64
     pub long_spans: u64
     pub diagnostics: Vec<StructDiag>
@@ -142,7 +146,7 @@ pub fn check_structure(doc: ortho_core.PlanDoc) -> StructReport {
         }
     }
 
-    // 4. STR004: SNI 2847 Beam Sizing Guidance (h ~= L/12)
+    // 4. STR004: SNI 2847 Preliminary Structural Sizing (Beam L/12, Secondary Beam L/15, Slab L/30, Column & Footplat)
     let rec_beam = if max_span_mm <= 3500 {
         "Balok Induk 15x25 cm (4D10 + Sengkang D8-150)"
     } else if max_span_mm <= 4500 {
@@ -153,10 +157,55 @@ pub fn check_structure(doc: ortho_core.PlanDoc) -> StructReport {
         "Balok Induk 20x45 cm (6D16 + Sengkang D10-100)"
     }
 
+    let stories = fdocs.len()
+    let rec_column = if stories <= 1 {
+        if max_span_mm > 4500 {
+            "Kolom K1 20x20 cm (4D13 + Sengkang D8-150)"
+        } else {
+            "Kolom K1 15x20 cm (4D12 + Sengkang D8-150)"
+        }
+    } else if stories == 2 {
+        if max_span_mm > 4500 {
+            "Kolom K1 25x30 cm (8D13 + Sengkang D8-120)"
+        } else {
+            "Kolom K1 20x30 cm (6D13 + Sengkang D8-120)"
+        }
+    } else {
+        "Kolom K2 25x35 cm (8D16 + Sengkang D10-100)"
+    }
+
+    let rec_secondary_beam = if max_span_mm <= 3500 {
+        "Balok Anak 12x20 cm (4D10 + Sengkang D8-150)"
+    } else if max_span_mm <= 4500 {
+        "Balok Anak 15x25 cm (4D12 + Sengkang D8-150)"
+    } else {
+        "Balok Anak 15x30 cm (4D12 + Sengkang D8-120)"
+    }
+
+    let rec_slab = if max_span_mm <= 3600 {
+        "Pelat Lantai t=12 cm (Wiremesh M8 2 lapis)"
+    } else if max_span_mm <= 4500 {
+        "Pelat Lantai t=13 cm (Wiremesh M8 / D10-150 2 lapis)"
+    } else {
+        "Pelat Lantai t=15 cm (Tulangan D10-125 2 lapis)"
+    }
+
+    let rec_footplat = if stories <= 1 {
+        "Batu Kali + Sloof 15x20 cm (Footplat 80x80x25 cm di kolom utama)"
+    } else if stories == 2 {
+        "Footplat 100x100x30 cm (D13-150) + Sloof 15x30 cm"
+    } else {
+        "Footplat 120x120x35 cm (D16-125) + Sloof 20x35 cm"
+    }
+
     StructReport {
         passed: floating_cols == 0 && long_spans == 0
         max_span_mm
         rec_beam
+        rec_column
+        rec_secondary_beam
+        rec_slab
+        rec_footplat
         floating_cols
         long_spans
         diagnostics: move diags

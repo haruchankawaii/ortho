@@ -1,8 +1,9 @@
 import { OrthoEngine, PlanDoc, EvalSnapshot, PtMm, SnapResult, GeneratedVariantOut, CustomSolid, CustomSolidKind, Millwork, MillworkKind, MillworkFinish } from "./wasm_bridge"
-import { OrthoViewer3D, FootprintOverlay3D, FlyTourWaypoint, InteractiveDoor3D } from "./viewer3d"
+import { OrthoViewer3D, FootprintOverlay3D, FlyTourWaypoint, InteractiveDoor3D, StairRamp3D } from "./viewer3d"
 import { CopilotPlanResult, formatCopilotDelta, simulateCopilotAutoFix, simulateCopilotPrompt } from "./copilot"
 import { ico, hydrateIcons, categoryIcon } from "./icons"
 import { packOrthoZip, unpackOrthoZip } from "./zip_bundle"
+import { Lang, getLang, bi, applyLanguageToDom } from "./i18n"
 import {
   AssetCatalogItem,
   AutoFurnishStyle,
@@ -621,14 +622,137 @@ let finSimState = (() => {
         dpPct: Number(p.dpPct) >= 5 ? Number(p.dpPct) : 20,
         tenorYr: Number(p.tenorYr) >= 1 ? Number(p.tenorYr) : 15,
         ratePct: Number(p.ratePct) > 0 ? Number(p.ratePct) : 8.5,
+        feePct: Number.isFinite(Number(p.feePct)) ? Number(p.feePct) : 10,
+        contPct: Number.isFinite(Number(p.contPct)) ? Number(p.contPct) : 5,
+        ppnPct: Number.isFinite(Number(p.ppnPct)) ? Number(p.ppnPct) : 11,
       }
     }
   } catch {}
-  return { targetJuta: 300, dpPct: 20, tenorYr: 15, ratePct: 8.5 }
+  return { targetJuta: 300, dpPct: 20, tenorYr: 15, ratePct: 8.5, feePct: 10, contPct: 5, ppnPct: 11 }
 })()
 
 function saveFinSimState() {
   try { localStorage.setItem("ortho_fin_sim_v1", JSON.stringify(finSimState)) } catch {}
+}
+
+function computeProposalTerms(baseSubIdr: number) {
+  const feePct = Math.max(0, Math.min(30, Math.round(finSimState.feePct)))
+  const contPct = Math.max(0, Math.min(20, Math.round(finSimState.contPct)))
+  const ppnPct = Math.max(0, Math.min(15, Math.round(finSimState.ppnPct)))
+  const feeIdr = Math.round((baseSubIdr * feePct) / 100)
+  const contIdr = Math.round((baseSubIdr * contPct) / 100)
+  const taxable = baseSubIdr + feeIdr + contIdr
+  const ppnIdr = Math.round((taxable * ppnPct) / 100)
+  const grandTotalIdr = taxable + ppnIdr
+  const t1 = Math.round((grandTotalIdr * 30) / 100)
+  const t2 = Math.round((grandTotalIdr * 30) / 100)
+  const t3 = Math.round((grandTotalIdr * 25) / 100)
+  const t4 = Math.round((grandTotalIdr * 10) / 100)
+  const t5 = grandTotalIdr - t1 - t2 - t3 - t4
+  const stages = [
+    { no: 1, pct: 30, amountIdr: t1, title: bi("Termin 1 (DP / Mobilisasi)", "Stage 1 (Down Payment / Mobilization)"), desc: bi("Penandatanganan SPK & persiapan lahan", "Contract signing & site preparation") },
+    { no: 2, pct: 30, amountIdr: t2, title: bi("Termin 2 (Pondasi & Struktur)", "Stage 2 (Foundation & Structure)"), desc: bi("Selesai sloof, kolom, ring balok & dak", "Completion of tie beams, columns & slabs") },
+    { no: 3, pct: 25, amountIdr: t3, title: bi("Termin 3 (Atap, Dinding & MEP)", "Stage 3 (Roof, Walls & MEP)"), desc: bi("Selesai dinding, rangka atap & instalasi MEP", "Completion of masonry, roof truss & MEP") },
+    { no: 4, pct: 10, amountIdr: t4, title: bi("Termin 4 (Finishing & BAST 1)", "Stage 4 (Finishing & Handover)"), desc: bi("Serah terima kunci & checklist akhir", "Key handover & final snag inspection") },
+    { no: 5, pct: 5, amountIdr: t5, title: bi("Termin 5 (Retensi 90 Hari)", "Stage 5 (90-Day Retention)"), desc: bi("Masa pemeliharaan bebas cacat konstruksi", "Defect liability maintenance period") },
+  ]
+  return { baseSubIdr, feePct, feeIdr, contPct, contIdr, ppnPct, ppnIdr, grandTotalIdr, stages }
+}
+
+function exportCommercialProposalHtml() {
+  const intBoq = computeInteriorBoq(doc, assetCatalog, interiorPriceOverrides)
+  const baseSubIdr = includeInteriorRab ? snap.rab.total_idr + intBoq.totalIdr : snap.rab.total_idr
+  const prop = computeProposalTerms(baseSubIdr)
+  const floorM2 = (snap.rab.total_floor_m2_x100 / 100).toFixed(2)
+  const dateStr = new Date().toLocaleDateString(getLang() === "en" ? "en-US" : "id-ID", { year: "numeric", month: "long", day: "numeric" })
+  const fmt = (n: number) => `Rp ${Math.round(n).toLocaleString("id-ID")}`
+  const rowsHtml = snap.rab.lines.map((l, idx) =>
+    `<tr><td class="mono">${idx + 1}</td><td>${l.category}</td><td>${l.label}</td><td class="num mono">${l.qty_display} ${l.unit}</td><td class="num mono">${fmt(l.unit_price_idr)}</td><td class="num mono">${fmt(l.subtotal_idr)}</td></tr>`
+  ).join("")
+  const terminRows = prop.stages.map(s =>
+    `<tr><td class="mono">0${s.no}</td><td><strong>${s.title}</strong><div class="sub">${s.desc}</div></td><td class="num mono">${s.pct}%</td><td class="num mono"><strong>${fmt(s.amountIdr)}</strong></td></tr>`
+  ).join("")
+  const hvacNote = snap.hvac_water
+    ? `${bi("Total AC", "Total AC")}: ${(snap.hvac_water.total_ac_pk_x10 / 10).toFixed(1)} PK (${snap.hvac_water.total_ac_watt} W) | ${bi("Toren Air", "Water Tank")}: ${snap.hvac_water.water_tank_liters} L | Water Heater: ${snap.hvac_water.water_heater_liters} L`
+    : ""
+  const html = `<!DOCTYPE html>
+<html lang="${getLang()}">
+<head>
+<meta charset="UTF-8" />
+<title>${bi("Proposal Penawaran Konstruksi", "Construction Commercial Proposal")} - ${doc.title}</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: "Inter", "Segoe UI", system-ui, sans-serif; color: #111; background: #fff; margin: 0; padding: 32px; line-height: 1.45; }
+  .sheet { max-width: 900px; margin: 0 auto; border: 2px solid #111; padding: 28px 32px; }
+  .mono { font-family: "JetBrains Mono", "Consolas", monospace; }
+  .head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 3px solid #111; padding-bottom: 14px; margin-bottom: 18px; }
+  .eyebrow { font-size: 11px; letter-spacing: 0.14em; color: #C92A0E; font-weight: 700; text-transform: uppercase; }
+  h1 { margin: 4px 0 0; font-size: 26px; letter-spacing: -0.02em; }
+  .meta-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 18px; border: 1px solid #111; padding: 12px; background: #F7F7F4; }
+  .meta-k { font-size: 10px; color: #555; text-transform: uppercase; letter-spacing: 0.08em; }
+  .meta-v { font-size: 13px; font-weight: 700; margin-top: 2px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; border-bottom: 1.5px solid #111; padding-bottom: 5px; margin: 22px 0 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { border: 1px solid #D4D4CE; padding: 7px 8px; text-align: left; vertical-align: top; }
+  th { background: #111; color: #fff; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; }
+  .num { text-align: right; white-space: nowrap; }
+  .sub { font-size: 11px; color: #555; margin-top: 2px; }
+  .summary-box { margin-top: 14px; margin-left: auto; width: 380px; border: 1.5px solid #111; }
+  .sum-row { display: flex; justify-content: space-between; padding: 7px 12px; border-bottom: 1px solid #DDD; font-size: 12.5px; }
+  .sum-row.grand { background: #111; color: #fff; font-size: 15px; font-weight: 700; border-bottom: none; }
+  .sig-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; margin-top: 34px; }
+  .sig-box { border-top: 1px solid #111; padding-top: 8px; text-align: center; font-size: 12px; margin-top: 56px; }
+  .print-btn { position: fixed; top: 16px; right: 16px; padding: 10px 16px; background: #C92A0E; color: #fff; border: none; font-weight: 700; cursor: pointer; }
+  @media print { .print-btn { display: none; } body { padding: 0; } .sheet { border: none; padding: 12px; } }
+</style>
+</head>
+<body>
+<button class="print-btn mono" onclick="window.print()">${bi("CETAK / SIMPAN PDF", "PRINT / SAVE PDF")}</button>
+<div class="sheet">
+  <div class="head">
+    <div>
+      <div class="eyebrow mono">ORTHO STUDIO · ${bi("PROPOSAL PENAWARAN KOMERSIAL", "COMMERCIAL CONSTRUCTION QUOTATION")}</div>
+      <h1>${doc.title}</h1>
+    </div>
+    <div class="mono" style="text-align:right;font-size:11.5px">
+      <div>${dateStr}</div>
+      <div>${bi("Wilayah Harga", "Pricing Zone")}: <strong>${snap.rab.zone_label}</strong></div>
+    </div>
+  </div>
+  <div class="meta-grid">
+    <div><div class="meta-k mono">${bi("KLIEN", "CLIENT")}</div><div class="meta-v">${doc.client_name || "-"}</div></div>
+    <div><div class="meta-k mono">${bi("ARSITEK / KONTRAKTOR", "ARCHITECT / CONTRACTOR")}</div><div class="meta-v">${doc.architect_name || "Ortho Studio"}</div></div>
+    <div><div class="meta-k mono">${bi("LUAS BANGUNAN", "FLOOR AREA")}</div><div class="meta-v mono">${floorM2} m2 (${snap.rab.floor_count} ${bi("Lt", "Fl")})</div></div>
+    <div><div class="meta-k mono">${bi("NILAI KONTRAK TOTAL", "GRAND CONTRACT TOTAL")}</div><div class="meta-v mono" style="color:#C92A0E">${fmt(prop.grandTotalIdr)}</div></div>
+  </div>
+  ${hvacNote ? `<div class="mono" style="font-size:11px;padding:8px 10px;border:1px solid #D4D4CE;margin-bottom:12px">${hvacNote}</div>` : ""}
+  <h2>1. ${bi("Rincian Anggaran Biaya (RAB SNI)", "Bill of Quantities (BOQ Breakdown)")}</h2>
+  <table>
+    <thead><tr><th>No</th><th>${bi("Kategori", "Category")}</th><th>${bi("Uraian Pekerjaan", "Item Description")}</th><th class="num">${bi("Volume", "Qty")}</th><th class="num">${bi("Harga Satuan", "Unit Price")}</th><th class="num">${bi("Subtotal", "Subtotal")}</th></tr></thead>
+    <tbody>${rowsHtml}</tbody>
+  </table>
+  <div class="summary-box">
+    <div class="sum-row"><span>${bi("Subtotal RAB Konstruksi", "Construction BOQ Subtotal")}</span><span class="mono">${fmt(prop.baseSubIdr)}</span></div>
+    <div class="sum-row"><span>${bi("Fee Kontraktor", "Contractor Fee")} (${prop.feePct}%)</span><span class="mono">${fmt(prop.feeIdr)}</span></div>
+    <div class="sum-row"><span>${bi("Biaya Tak Terduga (Contingency)", "Contingency Reserve")} (${prop.contPct}%)</span><span class="mono">${fmt(prop.contIdr)}</span></div>
+    <div class="sum-row"><span>${bi("PPN", "VAT / Tax")} (${prop.ppnPct}%)</span><span class="mono">${fmt(prop.ppnIdr)}</span></div>
+    <div class="sum-row grand"><span>${bi("TOTAL NILAI PENAWARAN", "GRAND TOTAL QUOTATION")}</span><span class="mono">${fmt(prop.grandTotalIdr)}</span></div>
+  </div>
+  <h2>2. ${bi("Jadwal Pembayaran Termin (5 Tahap)", "5-Stage Termin Payment Schedule")}</h2>
+  <table>
+    <thead><tr><th>No</th><th>${bi("Tahap & Pencapaian Lapangan", "Stage & Site Milestone")}</th><th class="num">${bi("Bobot", "Share")}</th><th class="num">${bi("Nilai Pembayaran", "Amount")}</th></tr></thead>
+    <tbody>${terminRows}</tbody>
+  </table>
+  <div class="sig-grid">
+    <div><div class="mono" style="font-size:11px;text-align:center">${bi("Disetujui oleh Klien", "Approved by Client")}</div><div class="sig-box">${doc.client_name || bi("Pemilik Proyek", "Project Owner")}</div></div>
+    <div><div class="mono" style="font-size:11px;text-align:center">${bi("Diajukan oleh Kontraktor / Arsitek", "Submitted by Contractor / Architect")}</div><div class="sig-box">${doc.architect_name || "Ortho Studio"}</div></div>
+  </div>
+</div>
+</body>
+</html>`
+  const slug = (doc.title || "ortho-proposal").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "ortho-proposal"
+  downloadBlob(html, `${slug}-proposal.html`, "text/html;charset=utf-8")
+  setFeedback(bi(`Proposal Penawaran & Termin '${slug}-proposal.html' siap diunduh.`, `Commercial Proposal '${slug}-proposal.html' ready to download.`))
 }
 
 function renderFinSimulator(
@@ -742,19 +866,51 @@ function renderFinSimulator(
   stgEl.innerHTML = `
     <div class="rab-row">
       <div class="rab-row-top">
-        <span class="rab-cat mono">TAHAP 1 (${s1Pct}% BANGUNAN)</span>
+        <span class="rab-cat mono">${bi("TAHAP 1", "STAGE 1")} (${s1Pct}% ${bi("BANGUNAN", "BUILDING")})</span>
         <strong class="mono">Rp ${stage1Idr.toLocaleString("id-ID")}</strong>
       </div>
-      <div class="rab-lbl">Struktur, Fondasi, Dinding, Atap, Bukaan Utama &amp; MEP Dasar (Siap Huni)</div>
+      <div class="rab-lbl">${bi("Struktur, Fondasi, Dinding, Atap, Bukaan Utama & MEP Dasar (Siap Huni)", "Structure, Foundation, Walls, Roof, Openings & Core MEP (Habitable)")}</div>
     </div>
     <div class="rab-row">
       <div class="rab-row-top">
-        <span class="rab-cat mono">TAHAP 2 (FINISHING + INTERIOR)</span>
+        <span class="rab-cat mono">${bi("TAHAP 2 (FINISHING + INTERIOR)", "STAGE 2 (FINISHING + INTERIOR)")}</span>
         <strong class="mono">Rp ${stage2TotalIdr.toLocaleString("id-ID")}</strong>
       </div>
-      <div class="rab-lbl">Lantai/Cat/Eksterior (Rp ${stage2BldgIdr.toLocaleString("id-ID")}) + Interior 1:1 (${intBoq.totalUnits} unit: Rp ${intBoq.totalIdr.toLocaleString("id-ID")})</div>
+      <div class="rab-lbl">${bi("Lantai/Cat/Eksterior", "Floor/Paint/Exterior")} (Rp ${stage2BldgIdr.toLocaleString("id-ID")}) + Interior 1:1 (${intBoq.totalUnits} unit: Rp ${intBoq.totalIdr.toLocaleString("id-ID")})</div>
     </div>
   `
+
+  // Commercial Proposal Quotation & 5-Stage Termin Payment Schedule (#113)
+  const feeInp = document.getElementById("fin-fee-pct") as HTMLInputElement | null
+  const contInp = document.getElementById("fin-cont-pct") as HTMLInputElement | null
+  const ppnSel = document.getElementById("fin-ppn-pct") as HTMLSelectElement | null
+  if (feeInp && document.activeElement !== feeInp) feeInp.value = String(finSimState.feePct)
+  if (contInp && document.activeElement !== contInp) contInp.value = String(finSimState.contPct)
+  if (ppnSel && document.activeElement !== ppnSel) ppnSel.value = String(finSimState.ppnPct)
+  const propEl = document.getElementById("fin-proposal-box")
+  if (propEl) {
+    const prop = computeProposalTerms(displayTotalIdr)
+    propEl.innerHTML = `
+      <div class="rab-row" style="border-left:3px solid var(--accent);padding-left:8px">
+        <div class="rab-row-top">
+          <span class="rab-cat mono">${bi("TOTAL PENAWARAN KONTRAKTOR", "CONTRACTOR QUOTATION TOTAL")}</span>
+          <strong class="mono">Rp ${prop.grandTotalIdr.toLocaleString("id-ID")}</strong>
+        </div>
+        <div class="mono" style="font-size:10px;color:var(--muted);margin-top:2px">
+          RAB Rp ${prop.baseSubIdr.toLocaleString("id-ID")} + Fee ${prop.feePct}% (Rp ${prop.feeIdr.toLocaleString("id-ID")}) + Cont ${prop.contPct}% + PPN ${prop.ppnPct}%
+        </div>
+      </div>
+      ${prop.stages.map(s => `
+        <div class="rab-row">
+          <div class="rab-row-top">
+            <span class="rab-lbl"><strong>${s.pct}%</strong> · ${s.title}</span>
+            <strong class="mono">Rp ${s.amountIdr.toLocaleString("id-ID")}</strong>
+          </div>
+          <div class="mono" style="font-size:9.5px;color:var(--muted)">${s.desc}</div>
+        </div>
+      `).join("")}
+    `
+  }
 }
 let isoYawDeg = -38
 let isoPitchDeg = 32
@@ -3819,6 +3975,99 @@ function buildInteractiveDoors3D(d: PlanDoc): InteractiveDoor3D[] {
   return out
 }
 
+function buildStairRamps3D(d: PlanDoc): StairRamp3D[] {
+  const ramps: StairRamp3D[] = []
+  const floors = d.floors && d.floors.length > 1
+    ? d.floors.map((fl, i) => ({
+        idx: i,
+        elev: i === d.active_floor ? (d.floor_elevation_mm || fl.elevation_mm || i * 3200) : (fl.elevation_mm || i * 3200),
+        h: fl.floor_height_mm || 3200,
+        fixtures: i === d.active_floor ? d.fixtures : (fl.fixtures || []),
+      }))
+    : []
+  for (let fi = 0; fi < floors.length - 1; fi++) {
+    const fl = floors[fi]
+    const nextFl = floors[fi + 1]
+    for (const fx of fl.fixtures) {
+      if (fx.kind !== "StairsStraight" && fx.kind !== "StairsL" && fx.kind !== "StairsU") continue
+      const rot = ((fx.rot_deg || 0) % 360 + 360) % 360
+      const swapped = (rot % 180) !== 0
+      const hw = ((swapped ? fx.depth_mm : fx.width_mm) * 0.5) * 0.001
+      const hd = ((swapped ? fx.width_mm : fx.depth_mm) * 0.5) * 0.001
+      const cx = fx.pos.x * 0.001
+      const cz = -fx.pos.y * 0.001
+      const axis: "x" | "z" = swapped ? "x" : "z"
+      const dir: 1 | -1 = (rot === 90 || rot === 180) ? 1 : -1
+      ramps.push({
+        x0_m: cx - hw,
+        x1_m: cx + hw,
+        z0_m: cz - hd,
+        z1_m: cz + hd,
+        yLow_m: fl.elev * 0.001,
+        yHigh_m: nextFl.elev * 0.001,
+        axis,
+        dir,
+      })
+    }
+  }
+  return ramps
+}
+
+let customTexWallDataUrl: string | null = null
+let customTexFloorDataUrl: string | null = null
+let customTexTileSizeM = 0.80
+
+function applyCustomTextureDataUrl(slot: "wall" | "floor", dataUrl: string | null) {
+  if (slot === "wall") customTexWallDataUrl = dataUrl
+  else customTexFloorDataUrl = dataUrl
+  if (!dataUrl) {
+    viewer3d?.setCustomTexture(slot, null)
+    renderToolOptions()
+    return
+  }
+  const img = new Image()
+  img.onload = () => {
+    viewer3d?.setCustomTexture(slot, img, customTexTileSizeM)
+    renderToolOptions()
+  }
+  img.src = dataUrl
+}
+
+let sunTimelapseRaf: number | null = null
+function stopSunTimelapse() {
+  if (sunTimelapseRaf !== null) {
+    cancelAnimationFrame(sunTimelapseRaf)
+    sunTimelapseRaf = null
+    renderToolOptions()
+  }
+}
+function toggleSunTimelapse() {
+  if (sunTimelapseRaf !== null) {
+    stopSunTimelapse()
+    setFeedback(bi("Timelapse bayangan dihentikan.", "Shadow study timelapse paused."))
+    return
+  }
+  if (!viewer3d) return
+  viewer3d.showSunPath = true
+  let lastTs = performance.now()
+  const tick = (now: number) => {
+    if (!viewer3d || !is3DVisible()) { stopSunTimelapse(); return }
+    const dt = Math.min(0.1, (now - lastTs) / 1000)
+    lastTs = now
+    isoSunHour += dt * 2.4
+    if (isoSunHour > 18.0 || isoSunHour < 6.2) isoSunHour = 6.2
+    viewer3d.sunHour = isoSunHour
+    viewer3d.invalidateShadows()
+    viewer3d.render()
+    const slider = document.getElementById("v3d-sun-slider") as HTMLInputElement | null
+    if (slider) slider.value = isoSunHour.toFixed(1)
+    sunTimelapseRaf = requestAnimationFrame(tick)
+  }
+  sunTimelapseRaf = requestAnimationFrame(tick)
+  renderToolOptions()
+  setFeedback(bi("Timelapse studi bayangan 06:00-18:00 berjalan.", "Shadow study timelapse (06:00-18:00) running."))
+}
+
 function renderWalkMinimap(info: { mode: "orbit" | "walk"; walkPos: [number, number, number]; walkYaw: number }) {
   const wrap = document.getElementById("walk-minimap-wrap")
   const cv = document.getElementById("walk-minimap") as HTMLCanvasElement | null
@@ -3828,18 +4077,27 @@ function renderWalkMinimap(info: { mode: "orbit" | "walk"; walkPos: [number, num
   document.body.classList.toggle("walk-minimap-open", show)
   if (!show) return
 
+  const floorCount = Math.max(1, doc.floors?.length || 1)
+  const walkFlIdx = Math.min(floorCount - 1, Math.max(0, Math.round((info.walkPos[1] - 1.65) / 3.2)))
   const flEl = document.getElementById("walk-mm-floor")
-  if (flEl) flEl.textContent = info.walkPos[1] >= 2.85 && doc.floors.length > 1 ? "RADAR LT.2" : "RADAR LT.1"
+  if (flEl) flEl.textContent = `RADAR LT.${walkFlIdx + 1}`
+  const flBtn = document.getElementById("btn-walk-floor")
+  if (flBtn) {
+    flBtn.classList.toggle("hidden", floorCount <= 1)
+    const nextFl = (walkFlIdx + 1) % floorCount
+    flBtn.textContent = `Lt.${nextFl + 1}`
+    flBtn.title = bi(`Pindah cepat ke Lantai ${nextFl + 1} di Walk View`, `Jump to Floor ${nextFl + 1} in Walk View`)
+  }
   const doorBtn = document.getElementById("btn-walk-doors")
   if (doorBtn && viewer3d) {
     const isOpen = viewer3d.areMostDoorsOpen()
-    doorBtn.textContent = isOpen ? "Tutup Pintu" : "Buka Pintu"
+    doorBtn.textContent = isOpen ? bi("Tutup Pintu", "Close Doors") : bi("Buka Pintu", "Open Doors")
     doorBtn.classList.toggle("active", isOpen)
   }
   const lightBtn = document.getElementById("btn-walk-lights")
   if (lightBtn && viewer3d) {
     const lit = viewer3d.interiorLightsOn === true || (viewer3d.interiorLightsOn === null && isoSunHour >= 17.5)
-    lightBtn.textContent = lit ? "Lampu ON" : "Lampu"
+    lightBtn.textContent = lit ? bi("Lampu ON", "Lights ON") : bi("Lampu", "Lights")
     lightBtn.classList.toggle("active", lit)
   }
 
@@ -3873,7 +4131,11 @@ function renderWalkMinimap(info: { mode: "orbit" | "walk"; walkPos: [number, num
   const toX = (wxMm: number) => ox + (wxMm - minX) * sc
   const toY = (wyMm: number) => oy + (maxY - wyMm) * sc
 
-  for (const rm of snap?.rooms || []) {
+  const mmFloorIso = snap?.floors_iso?.[walkFlIdx]
+  const mmRooms = mmFloorIso?.rooms || snap?.rooms || []
+  const mmWalls = mmFloorIso?.wall_polys || snap?.wall_polys || []
+
+  for (const rm of mmRooms) {
     if (rm.is_exterior || rm.polygon.length < 3) continue
     g.beginPath()
     rm.polygon.forEach((p, idx) => {
@@ -3886,7 +4148,7 @@ function renderWalkMinimap(info: { mode: "orbit" | "walk"; walkPos: [number, num
   }
 
   g.fillStyle = isDark ? "#E6E6E0" : "#111111"
-  for (const wp of snap?.wall_polys || []) {
+  for (const wp of mmWalls) {
     if (wp.kind === "SiteBoundary" || wp.corners.length < 3) continue
     g.beginPath()
     wp.corners.forEach((c, idx) => {
@@ -4246,9 +4508,12 @@ function ensureViewer3dSynced(force = false) {
       glbXrayFingerprint = nextXrayFp
     }
   }
-  // Sync curated 1:1 Blender Multi-GLB asset instances & 60 FPS interactive 3D doors (#103)!
+  // Sync curated 1:1 Blender Multi-GLB asset instances, 60 FPS interactive 3D doors & multi-story stair ramps (#103, #110)!
   viewer3d.setInteractiveDoors(buildInteractiveDoors3D(doc))
+  viewer3d.setStairRamps(buildStairRamps3D(doc))
   viewer3d.setAssetInstances(buildAssetInstances3D(doc, snap.rooms, assetCatalog))
+  if (customTexWallDataUrl && !viewer3d.hasCustomTexture("wall")) applyCustomTextureDataUrl("wall", customTexWallDataUrl)
+  if (customTexFloorDataUrl && !viewer3d.hasCustomTexture("floor")) applyCustomTextureDataUrl("floor", customTexFloorDataUrl)
 }
 
 function renderAssetCatalog() {
@@ -4456,7 +4721,9 @@ function renderToolOptions() {
     const timeStr = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`
     const isWalk = v3?.mode === "walk"
     const cutLvl = v3?.cutawayLevel ?? 0
-    const cutTxt = cutLvl === 0 ? (v3?.showRoof === false ? "Tanpa Atap" : "Atap Penuh") : cutLvl === 1 ? "Potong Lt.1" : "Potong Lt.2"
+    const cutTxt = cutLvl === 0
+      ? (v3?.showRoof === false ? bi("Tanpa Atap", "No Roof") : bi("Atap Penuh", "Full Roof"))
+      : cutLvl === 1 ? bi("Potong Lt.1", "Cut Fl.1") : bi("Potong Lt.2", "Cut Fl.2")
     const envTxt = v3?.envPreset === "studio" ? "Studio" : "Taman"
     const roomCamOpts = (snap?.rooms || [])
       .filter(r => r.floor_sku !== "floor_void" && r.area_mm2 >= 1_500_000)
@@ -4497,9 +4764,9 @@ function renderToolOptions() {
         <button id="btn-xray-water" type="button" class="${v3.xrayLayers.water ? "btn-ink" : "btn-outline"} btn-with-ico mono" title="Tampilkan/sembunyikan Pipa Air Bersih (Biru) &amp; Air Kotor/Septictank (Hijau)">${ico("catBath", 12)}<span>Pipa Air</span></button>
         <button id="btn-xray-elec" type="button" class="${v3.xrayLayers.electric ? "btn-ink" : "btn-outline"} btn-with-ico mono" title="Tampilkan/sembunyikan Conduit Kabel Listrik, MCB &amp; Titik Lampu (Oranye)">${ico("bulb", 12)}<span>Listrik</span></button>
       ` : ""}
-      <button id="btn-3d-measure" type="button" class="${measure3DMode ? "btn-vermilion" : "btn-outline"} btn-with-ico mono" title="Alat Ukur Laser 3D: klik 2 titik di ruang 3D untuk mengukur jarak &amp; beda tinggi">${ico("measure3d", 13)}<span>Ukur 3D</span></button>
-      <button id="btn-3d-brush" type="button" class="${brush3DMode ? "btn-vermilion" : "btn-outline"} btn-with-ico mono" title="Kuas Material 3D + Eyedropper: cat banyak dinding atau lantai secara beruntun langsung di 3D">${ico("brush3d", 13)}<span>Kuas 3D</span></button>
-      <button id="btn-3d-cut" type="button" class="btn-outline btn-with-ico mono" title="Ganti potongan: Atap Penuh, Tanpa Atap, Potong Lt.1">${ico("cutRoof", 13)}<span>${cutTxt}</span></button>
+      <button id="btn-3d-measure" type="button" class="${measure3DMode ? "btn-vermilion" : "btn-outline"} btn-with-ico mono" title="${bi("Alat Ukur Laser 3D: klik 2 titik di ruang 3D untuk mengukur jarak & beda tinggi", "3D Laser Measure: click 2 points in 3D space to measure distance & delta Z")}">${ico("measure3d", 13)}<span>${bi("Ukur 3D", "Measure")}</span></button>
+      <button id="btn-3d-brush" type="button" class="${brush3DMode ? "btn-vermilion" : "btn-outline"} btn-with-ico mono" title="${bi("Kuas Material 3D + Eyedropper: cat banyak dinding atau lantai secara beruntun langsung di 3D", "3D Material Brush + Eyedropper: paint walls or floors directly in 3D")}">${ico("brush3d", 13)}<span>${bi("Kuas 3D", "Brush")}</span></button>
+      <button id="btn-3d-cut" type="button" class="btn-outline btn-with-ico mono" title="${bi("Ganti potongan: Atap Penuh, Tanpa Atap, Potong Lt.1", "Cycle cutaway: Full Roof, No Roof, Floor 1 Cut")}">${ico("cutRoof", 13)}<span>${cutTxt}</span></button>
       <div class="popover-anchor">
         <button id="btn-3d-studio" type="button" class="btn-outline btn-with-ico mono" aria-expanded="false" title="Mode Clay, Section Box 3D, Suasana, Lampu, Kompas, warna kusen &amp; lingkungan">${ico("sliders", 13)}<span>Studio</span>${ico("chevronDown", 11, "ico-caret")}</button>
         <div id="v3d-studio-pop" class="swiss-popover hidden" role="dialog" aria-label="Pengaturan Studio 3D">
@@ -4547,9 +4814,22 @@ function renderToolOptions() {
             <button type="button" class="pop-opt ${isoNorthDeg === 270 ? "active" : ""}" data-3d-north="270">Barat 270°</button>
           </div>
           <div class="pop-btn-row" style="margin-top:4px">
-            <button type="button" class="pop-opt ${(!v3 || v3.sunSeason === "jun") ? "active" : ""}" data-3d-season="jun">Juni (Utara)</button>
-            <button type="button" class="pop-opt ${v3?.sunSeason === "dec" ? "active" : ""}" data-3d-season="dec">Desember (Selatan)</button>
+            <button type="button" class="pop-opt ${(!v3 || v3.sunSeason === "jun") ? "active" : ""}" data-3d-season="jun">${bi("Juni (Utara)", "June (North)")}</button>
+            <button type="button" class="pop-opt ${v3?.sunSeason === "dec" ? "active" : ""}" data-3d-season="dec">${bi("Desember (Selatan)", "December (South)")}</button>
           </div>
+          <div class="pop-btn-row" style="margin-top:4px">
+            <button id="btn-3d-sunpath" type="button" class="pop-opt btn-with-ico ${v3?.showSunPath ? "active" : ""}">${ico("sunPath", 11)}<span>${bi("Busur Matahari", "Sun Path Arc")}</span></button>
+            <button id="btn-3d-timelapse" type="button" class="pop-opt btn-with-ico ${sunTimelapseRaf !== null ? "active" : ""}">${ico("sun", 11)}<span>${sunTimelapseRaf !== null ? bi("Stop Bayangan", "Pause Shadow") : bi("Putar Bayangan", "Shadow Timelapse")}</span></button>
+          </div>
+          <div class="pop-section-lbl mono" style="margin-top:10px">${ico("texture", 12)}<span>${bi("TEKSTUR PBR KUSTOM (FOTO KERAMIK / HPL)", "CUSTOM PBR TEXTURES (PHOTO TILE / HPL)")}</span></div>
+          <div class="pop-btn-row">
+            <button id="btn-3d-tex-wall" type="button" class="pop-opt ${customTexWallDataUrl ? "active" : ""}">${customTexWallDataUrl ? bi("Dinding: Aktif", "Wall: Active") : bi("+ Foto Dinding", "+ Wall Photo")}</button>
+            <button id="btn-3d-tex-floor" type="button" class="pop-opt ${customTexFloorDataUrl ? "active" : ""}">${customTexFloorDataUrl ? bi("Lantai: Aktif", "Floor: Active") : bi("+ Foto Lantai", "+ Floor Photo")}</button>
+            <button id="btn-3d-tex-clear" type="button" class="pop-opt">${bi("Reset", "Reset")}</button>
+          </div>
+          <label class="pop-slider mono"><span>${bi("Skala Ubin Foto", "Photo Tile Scale")}: <strong id="v3d-tex-scale-lbl">${Math.round(customTexTileSizeM * 100)} cm</strong></span>
+            <input id="v3d-tex-scale" type="range" min="0.25" max="2.4" step="0.05" value="${customTexTileSizeM.toFixed(2)}" />
+          </label>
           <div class="pop-section-lbl mono" style="margin-top:10px">${ico("catExterior", 12)}<span>LINGKUNGAN, PLAFON &amp; EKSTERIOR</span></div>
           <div class="pop-btn-row">
             <button type="button" class="pop-opt ${v3?.envPreset !== "studio" ? "active" : ""}" data-3d-env="garden">Taman Tropis</button>
@@ -4639,8 +4919,8 @@ function renderToolOptions() {
         <span>${timeStr}</span>
         <input id="v3d-sun-slider" type="range" min="6" max="22" step="0.5" value="${isoSunHour}" style="width:58px" />
       </label>
-      <button id="btn-3d-present" type="button" class="btn-ink btn-with-ico mono" title="Mode Presentasi Klien Layar Penuh + Tur Kamera Otomatis">${ico("present", 13)}<span>Presentasi</span></button>
-      <button id="btn-3d-photo" type="button" class="btn-vermilion btn-with-ico mono" title="Render Foto HD 1920x1080 PNG">${ico("camera", 13)}<span>Foto HD</span></button>
+      <button id="btn-3d-present" type="button" class="btn-ink btn-with-ico mono" title="${bi("Mode Presentasi Klien Layar Penuh + Tur Kamera Otomatis", "Full-Screen Client Presentation Mode + Auto Fly-Tour")}">${ico("present", 13)}<span>${bi("Presentasi", "Present")}</span></button>
+      <button id="btn-3d-photo" type="button" class="btn-vermilion btn-with-ico mono" title="${bi("Render Foto HD 1920x1080 PNG", "Render HD Photo 1920x1080 PNG")}">${ico("camera", 13)}<span>${bi("Foto HD", "HD Photo")}</span></button>
     `
     $<HTMLSelectElement>("v3d-cam-preset").onchange = e => {
       const val = (e.target as HTMLSelectElement).value
@@ -4900,6 +5180,41 @@ function renderToolOptions() {
         setFeedback(`Simulasi deklinasi matahari Indonesia: ${s === "dec" ? "Desember (Selatan)" : "Juni (Utara)"}.`)
       }
     })
+    const btnSunPath = document.getElementById("btn-3d-sunpath")
+    if (btnSunPath) {
+      btnSunPath.onclick = () => {
+        if (!viewer3d) return
+        viewer3d.showSunPath = !viewer3d.showSunPath
+        viewer3d.render()
+        renderToolOptions()
+        setFeedback(viewer3d.showSunPath
+          ? bi("Overlay Busur Matahari 3D (06:00-18:00) + Kompas Utara aktif.", "3D Solar Sun Path Arc (06:00-18:00) + North Compass enabled.")
+          : bi("Overlay Busur Matahari dimatikan.", "3D Sun Path Arc hidden."))
+      }
+    }
+    const btnTimelapse = document.getElementById("btn-3d-timelapse")
+    if (btnTimelapse) btnTimelapse.onclick = () => toggleSunTimelapse()
+    const btnTexWall = document.getElementById("btn-3d-tex-wall")
+    if (btnTexWall) btnTexWall.onclick = () => $<HTMLInputElement>("custom-tex-wall-input").click()
+    const btnTexFloor = document.getElementById("btn-3d-tex-floor")
+    if (btnTexFloor) btnTexFloor.onclick = () => $<HTMLInputElement>("custom-tex-floor-input").click()
+    const btnTexClear = document.getElementById("btn-3d-tex-clear")
+    if (btnTexClear) {
+      btnTexClear.onclick = () => {
+        applyCustomTextureDataUrl("wall", null)
+        applyCustomTextureDataUrl("floor", null)
+        setFeedback(bi("Tekstur PBR kustom direset ke material prosedural standar.", "Custom PBR textures reset to procedural defaults."))
+      }
+    }
+    const texScaleInp = document.getElementById("v3d-tex-scale") as HTMLInputElement | null
+    if (texScaleInp) {
+      texScaleInp.oninput = () => {
+        customTexTileSizeM = Number(texScaleInp.value) || 0.80
+        const lbl = document.getElementById("v3d-tex-scale-lbl")
+        if (lbl) lbl.textContent = `${Math.round(customTexTileSizeM * 100)} cm`
+        viewer3d?.setCustomTexTileSize(customTexTileSizeM)
+      }
+    }
     document.querySelectorAll<HTMLButtonElement>("[data-3d-env]").forEach(btn => {
       btn.onclick = () => {
         if (!viewer3d) return
@@ -5710,11 +6025,11 @@ function syncEntityEditors() {
   }
 }
 
-let activeAuditPane: "summary" | "pbg" | "climate" | "lighting" | "struct" | "mep" = "summary"
+let activeAuditPane: "summary" | "pbg" | "climate" | "lighting" | "struct" | "mep" | "hvac" = "summary"
 
-function setAuditPane(pane: "summary" | "pbg" | "climate" | "lighting" | "struct" | "mep") {
+function setAuditPane(pane: "summary" | "pbg" | "climate" | "lighting" | "struct" | "mep" | "hvac") {
   activeAuditPane = pane
-  const panes: ("summary" | "pbg" | "climate" | "lighting" | "struct" | "mep")[] = ["summary", "pbg", "climate", "lighting", "struct", "mep"]
+  const panes: ("summary" | "pbg" | "climate" | "lighting" | "struct" | "mep" | "hvac")[] = ["summary", "pbg", "climate", "lighting", "struct", "mep", "hvac"]
   for (const p of panes) {
     document.getElementById(`audit-pane-${p}`)?.classList.toggle("hidden", p !== pane)
   }
@@ -6030,27 +6345,27 @@ function updatePanels() {
   const auditStrip = document.getElementById("audit-kpi-strip")
   if (auditStrip) {
     const pbgOk = snap.pbg ? snap.pbg.passed : true
-    const pbgVal = snap.pbg ? (pbgOk ? "Lulus" : `${snap.pbg.issues.length} Catatan`) : "-"
+    const pbgVal = snap.pbg ? (pbgOk ? bi("Lulus", "Pass") : `${snap.pbg.issues.length} ${bi("Catatan", "Notes")}`) : "-"
     const climScore = snap.climate ? snap.climate.overall_score : 0
     const climOk = climScore >= 78
     const strOk = snap.structure ? snap.structure.passed : true
-    const strVal = snap.structure ? (strOk ? "SNI Pass" : `${snap.structure.diagnostics.length} Cek`) : "-"
+    const strVal = snap.structure ? (strOk ? "SNI Pass" : `${snap.structure.diagnostics.length} ${bi("Cek", "Check")}`) : "-"
     const plnVal = snap.mep_power ? `${snap.mep_power.pln_va.toLocaleString("id-ID")} VA` : "-"
     auditStrip.innerHTML = `
       <button type="button" class="audit-kpi-tile ${pbgOk ? "ok" : "warn"} ${activeAuditPane === "pbg" ? "active" : ""}" data-jump-audit="pbg">
-        <span class="audit-kpi-k">PBG Tata Ruang</span>
+        <span class="audit-kpi-k">${bi("PBG Tata Ruang", "PBG Zoning")}</span>
         <span class="audit-kpi-v mono">${pbgVal}</span>
       </button>
       <button type="button" class="audit-kpi-tile ${climOk ? "ok" : "warn"} ${activeAuditPane === "climate" ? "active" : ""}" data-jump-audit="climate">
-        <span class="audit-kpi-k">Iklim Tropis</span>
+        <span class="audit-kpi-k">${bi("Iklim Tropis", "Tropical Climate")}</span>
         <span class="audit-kpi-v mono">${climScore}/100</span>
       </button>
       <button type="button" class="audit-kpi-tile ${strOk ? "ok" : "warn"} ${activeAuditPane === "struct" ? "active" : ""}" data-jump-audit="struct">
-        <span class="audit-kpi-k">Struktur SNI</span>
+        <span class="audit-kpi-k">${bi("Struktur SNI", "SNI Structure")}</span>
         <span class="audit-kpi-v mono">${strVal}</span>
       </button>
       <button type="button" class="audit-kpi-tile ok ${activeAuditPane === "mep" ? "active" : ""}" data-jump-audit="mep">
-        <span class="audit-kpi-k">Daya PLN</span>
+        <span class="audit-kpi-k">${bi("Daya PLN", "Power Load")}</span>
         <span class="audit-kpi-v mono">${plnVal}</span>
       </button>
     `
@@ -6171,21 +6486,41 @@ function updatePanels() {
     }
   }
 
-  // Structural Linter SNI Panel (Compact KPI + Issues)
+  // Structural Linter SNI 2847 Panel (Preliminary Column, Beams, Slab, Footplat + Issues #112)
   if (snap.structure) {
     const st = snap.structure
     const stEl = $("struct-panel")
     const maxSpanM = (st.max_span_mm / 1000).toFixed(2)
     stEl.innerHTML = `
-      <div class="pbg-badge mono ${st.passed ? "ok" : "warn"}">${st.passed ? "STRUKTUR SNI PASS" : "PERLU CEK STRUKTUR"}</div>
+      <div class="pbg-badge mono ${st.passed ? "ok" : "warn"}">${st.passed ? bi("STRUKTUR SNI 2847 PASS", "SNI 2847 STRUCTURE PASS") : bi("PERLU CEK STRUKTUR", "STRUCTURAL REVIEW NEEDED")}</div>
       <div class="pbg-grid mono">
-        <div class="pbg-cell"><div class="pbg-k">Bentang Maks</div><div class="pbg-v">${maxSpanM} m</div></div>
+        <div class="pbg-cell"><div class="pbg-k">${bi("Bentang Maks", "Max Span")}</div><div class="pbg-v">${maxSpanM} m</div></div>
         <div class="pbg-cell ${st.floating_cols > 0 ? "fail" : ""}"><div class="pbg-k">Floating Col</div><div class="pbg-v">${st.floating_cols}</div></div>
       </div>
       <div class="climate-row" style="margin-top:6px">
-        <div class="climate-row-head"><span>Balok Induk (L/12)</span></div>
+        <div class="climate-row-head"><span>${bi("Balok Induk (L/12)", "Primary Beam (L/12)")}</span></div>
         <div class="climate-sub mono">${st.rec_beam}</div>
       </div>
+      ${st.rec_column ? `
+      <div class="climate-row" style="margin-top:5px">
+        <div class="climate-row-head"><span>${bi("Kolom Struktur SNI", "Structural Column")}</span></div>
+        <div class="climate-sub mono">${st.rec_column}</div>
+      </div>` : ""}
+      ${st.rec_secondary_beam ? `
+      <div class="climate-row" style="margin-top:5px">
+        <div class="climate-row-head"><span>${bi("Balok Anak (L/15)", "Secondary Beam (L/15)")}</span></div>
+        <div class="climate-sub mono">${st.rec_secondary_beam}</div>
+      </div>` : ""}
+      ${st.rec_slab ? `
+      <div class="climate-row" style="margin-top:5px">
+        <div class="climate-row-head"><span>${bi("Pelat Lantai (L/30)", "Floor Slab (L/30)")}</span></div>
+        <div class="climate-sub mono">${st.rec_slab}</div>
+      </div>` : ""}
+      ${st.rec_footplat ? `
+      <div class="climate-row" style="margin-top:5px">
+        <div class="climate-row-head"><span>${bi("Pondasi & Footplat", "Foundation & Footplat")}</span></div>
+        <div class="climate-sub mono">${st.rec_footplat}</div>
+      </div>` : ""}
       ${st.diagnostics.map((d, idx) => `
         <button type="button" class="lint-card ${d.severity}" data-struct-idx="${idx}" style="margin-top:6px">
           <div class="lint-card-head"><span>${d.code}</span><span>${d.severity.toUpperCase()}</span></div>
@@ -6205,6 +6540,37 @@ function updatePanels() {
         }
       }
     })
+  }
+
+  // Tropical HVAC (BTU/PK), Clean Water Tank (Toren), Water Heater & SNI 2398 Septic Panel (#112)
+  if (snap.hvac_water) {
+    const hv = snap.hvac_water
+    const hvEl = document.getElementById("hvac-water-panel")
+    if (hvEl) {
+      hvEl.innerHTML = `
+        <div class="pbg-badge mono ${hv.septic_ok ? "ok" : "warn"}">${hv.standard} · ${(hv.total_ac_pk_x10 / 10).toFixed(1)} PK (${hv.total_ac_watt} W)</div>
+        <div class="pbg-grid mono">
+          <div class="pbg-cell"><div class="pbg-k">${bi("Toren Air Bersih", "Overhead Tank")}</div><div class="pbg-v">${hv.water_tank_liters} L</div><div class="pbg-lim">${hv.occupant_est} ${bi("penghuni", "occupants")} (${hv.bedroom_count} KT)</div></div>
+          <div class="pbg-cell"><div class="pbg-k">Water Heater</div><div class="pbg-v">${hv.water_heater_liters} L</div><div class="pbg-lim">${hv.total_btu.toLocaleString("id-ID")} BTU/h</div></div>
+        </div>
+        <div class="lux-card" style="margin-top:6px;border-left:3px solid ${hv.septic_ok ? "var(--ok)" : "var(--warn)"}">
+          <div class="lux-head">
+            <span>${bi("Audit Septic Tank (SNI 2398)", "Septic Tank Audit (SNI 2398)")}</span>
+            <span class="lux-pill mono ${hv.septic_ok ? "ok" : "warn"}">${hv.septic_ok ? "PASS" : "SEP001"}</span>
+          </div>
+          <div class="climate-sub mono">${hv.septic_note}</div>
+        </div>
+        ${hv.rooms.map(rm => `
+          <div class="lux-card">
+            <div class="lux-head">
+              <span>${rm.room_name} (${(rm.area_m2_x100 / 100).toFixed(1)} m2)</span>
+              <span class="lux-pill mono ok">${rm.recommended_pk}</span>
+            </div>
+            <div class="climate-sub mono">${rm.btu_needed.toLocaleString("id-ID")} BTU/h · ~${rm.estimated_watt} W · ${rm.note}</div>
+          </div>
+        `).join("")}
+      `
+    }
   }
 
   // PLN Power Load, MCB Circuit Groups & MEP Routing Summary (Compact Grid + Table)
@@ -11179,6 +11545,20 @@ function bindEvents() {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") { e.preventDefault(); doRedo(); return }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); void saveProjectToDisk(e.shiftKey); return }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") { e.preventDefault(); setInspectorCollapsed(!inspectorCollapsed); return }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "p") {
+      e.preventDefault()
+      openCommandPalette()
+      return
+    }
+    const activeTag = document.activeElement?.tagName
+    const editingInput = activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT"
+    if (!editingInput && (e.ctrlKey || e.metaKey)) {
+      const lk = e.key.toLowerCase()
+      const hasSelText = Boolean(window.getSelection()?.toString())
+      if (lk === "c" && !hasSelText && copySelectedToClipboard()) { e.preventDefault(); return }
+      if (lk === "v" && !hasSelText && pasteFromClipboard()) { e.preventDefault(); return }
+      if (lk === "d") { e.preventDefault(); duplicateSelectedEntity(); return }
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
       e.preventDefault()
       $("copilot-modal").classList.remove("hidden")
@@ -11217,6 +11597,10 @@ function bindEvents() {
       }
       if (!document.getElementById("snapshots-modal")?.classList.contains("hidden")) {
         document.getElementById("snapshots-modal")?.classList.add("hidden")
+        return
+      }
+      if (!document.getElementById("cmd-palette-modal")?.classList.contains("hidden")) {
+        closeCommandPalette()
         return
       }
       if (brush3DMode) {
@@ -11519,6 +11903,17 @@ function bindEvents() {
       setFeedback(`Kamera Walk dipindahkan ke (${(wxMm / 1000).toFixed(2)}m, ${(wyMm / 1000).toFixed(2)}m).`)
     }
   }
+  const btnWalkFloor = document.getElementById("btn-walk-floor")
+  if (btnWalkFloor) {
+    btnWalkFloor.onclick = () => {
+      if (!viewer3d || !doc.floors || doc.floors.length <= 1) return
+      const curFl = viewer3d.getWalkFloorIndex()
+      const nextFl = (curFl + 1) % doc.floors.length
+      const nextElevM = (doc.floors[nextFl]?.elevation_mm ?? nextFl * 3200) * 0.001
+      viewer3d.setWalkFloorElevation(nextElevM)
+      setFeedback(bi(`Kamera Walk berpindah ke Lantai ${nextFl + 1} (+${nextElevM.toFixed(1)}m).`, `Walk camera moved to Floor ${nextFl + 1} (+${nextElevM.toFixed(1)}m).`))
+    }
+  }
   const btnWalkLights = document.getElementById("btn-walk-lights")
   if (btnWalkLights) {
     btnWalkLights.onclick = () => {
@@ -11571,6 +11966,38 @@ function bindEvents() {
   $("layer-hatch").onclick = () => { showHatch = !showHatch; syncStatusChips(); renderCanvas() }
   $("layer-climate").onclick = () => { showClimate = !showClimate; syncStatusChips(); updatePanels(); renderCanvas() }
   $("layer-audit").onclick = () => { showAudit = !showAudit; syncStatusChips(); renderCanvas() }
+
+  // Solo Layer Isolation presets (#114)
+  const applySoloLayer = (mode: "all" | "struct" | "mep" | "arch") => {
+    if (mode === "all") {
+      showStructGrid = true; showFoundation = false; showRoofPlan = false; showRcp = false
+      showCols = true; showMep = true; showFurn = true; showDims = true
+      showNotes = true; showHatch = true; showAudit = true
+    } else if (mode === "struct") {
+      showStructGrid = true; showFoundation = true; showCols = true; showDims = true
+      showRoofPlan = false; showRcp = false; showMep = false; showFurn = false
+      showNotes = false; showHatch = false; showAudit = true
+    } else if (mode === "mep") {
+      showMep = true; showRcp = true; showDims = true; showAudit = true
+      showStructGrid = false; showFoundation = false; showRoofPlan = false
+      showCols = false; showFurn = false; showNotes = false; showHatch = false
+    } else {
+      showHatch = true; showFurn = true; showDims = true; showNotes = true
+      showStructGrid = false; showFoundation = false; showRoofPlan = false
+      showRcp = false; showCols = false; showMep = false; showAudit = false
+    }
+    for (const m of ["all", "struct", "mep", "arch"]) {
+      document.getElementById(`layer-solo-${m}`)?.classList.toggle("active", m === mode)
+    }
+    syncStatusChips()
+    renderCanvas()
+    const lbl = mode === "all" ? bi("Semua layer standar", "All standard layers") : mode === "struct" ? bi("Solo Struktur (Grid As + Fondasi + Kolom)", "Solo Structure (Grid + Foundation + Columns)") : mode === "mep" ? bi("Solo MEP (Listrik, Plumbing & RCP)", "Solo MEP (Power, Plumbing & RCP)") : bi("Solo Arsitektur (Dinding, Furnitur & Dimensi)", "Solo Architecture (Walls, Furniture & Dims)")
+    setFeedback(`Layer: ${lbl}.`)
+  }
+  document.getElementById("layer-solo-all")?.addEventListener("click", () => applySoloLayer("all"))
+  document.getElementById("layer-solo-struct")?.addEventListener("click", () => applySoloLayer("struct"))
+  document.getElementById("layer-solo-mep")?.addEventListener("click", () => applySoloLayer("mep"))
+  document.getElementById("layer-solo-arch")?.addEventListener("click", () => applySoloLayer("arch"))
 
   $<HTMLSelectElement>("preset-select").onchange = e => {
     const name = (e.target as HTMLSelectElement).value
@@ -11626,6 +12053,38 @@ function bindEvents() {
   }
 
   $("btn-theme").onclick = () => applyTheme(themeMode === "dark" ? "light" : "dark")
+  document.getElementById("btn-lang")?.addEventListener("click", () => toggleAppLanguage())
+  document.getElementById("btn-open-cmd-palette")?.addEventListener("click", () => { closeAllPopovers(); openCommandPalette() })
+  document.getElementById("btn-cmd-palette-close")?.addEventListener("click", () => closeCommandPalette())
+  const cmdPalInp = document.getElementById("cmd-palette-input") as HTMLInputElement | null
+  if (cmdPalInp) {
+    cmdPalInp.addEventListener("input", () => { cmdPaletteSelectedIdx = 0; renderCommandPaletteList() })
+    cmdPalInp.addEventListener("keydown", e => {
+      if (e.key === "ArrowDown") { e.preventDefault(); cmdPaletteSelectedIdx++; renderCommandPaletteList() }
+      else if (e.key === "ArrowUp") { e.preventDefault(); cmdPaletteSelectedIdx = Math.max(0, cmdPaletteSelectedIdx - 1); renderCommandPaletteList() }
+      else if (e.key === "Enter") { e.preventDefault(); executeSelectedPaletteItem() }
+      else if (e.key === "Escape") { e.preventDefault(); closeCommandPalette() }
+    })
+  }
+  const bindCustomTexInput = (id: string, slot: "wall" | "floor") => {
+    const inp = document.getElementById(id) as HTMLInputElement | null
+    if (!inp) return
+    inp.onchange = () => {
+      const f = inp.files?.[0]
+      if (!f) return
+      const reader = new FileReader()
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          applyCustomTextureDataUrl(slot, reader.result)
+          setFeedback(bi(`Tekstur PBR kustom (${slot === "wall" ? "Dinding" : "Lantai"}) '${f.name}' diterapkan.`, `Custom PBR texture (${slot}) '${f.name}' applied.`))
+        }
+      }
+      reader.readAsDataURL(f)
+      inp.value = ""
+    }
+  }
+  bindCustomTexInput("custom-tex-wall-input", "wall")
+  bindCustomTexInput("custom-tex-floor-input", "floor")
   const btnToggleSb = document.getElementById("btn-toggle-sidebar")
   if (btnToggleSb) btnToggleSb.onclick = () => setInspectorCollapsed(!inspectorCollapsed)
   const btnRestoreSb = document.getElementById("btn-restore-sidebar")
@@ -11894,22 +12353,28 @@ function bindEvents() {
       setFeedback("Gagal membaca file JSON Library Custom.", true)
     }
   }
-  const bindFinInput = (id: string, key: "targetJuta" | "dpPct" | "tenorYr" | "ratePct") => {
-    const el = document.getElementById(id) as HTMLInputElement | null
+  const bindFinInput = (id: string, key: "targetJuta" | "dpPct" | "tenorYr" | "ratePct" | "feePct" | "contPct" | "ppnPct") => {
+    const el = document.getElementById(id) as HTMLInputElement | HTMLSelectElement | null
     if (!el) return
-    el.oninput = () => {
+    const handler = () => {
       const v = Number(el.value)
-      if (Number.isFinite(v) && v > 0) {
+      if (Number.isFinite(v) && v >= 0) {
         finSimState[key] = v
         saveFinSimState()
         updatePanels()
       }
     }
+    el.addEventListener("input", handler)
+    el.addEventListener("change", handler)
   }
   bindFinInput("fin-target-juta", "targetJuta")
   bindFinInput("fin-dp-pct", "dpPct")
   bindFinInput("fin-tenor-yr", "tenorYr")
   bindFinInput("fin-rate-pct", "ratePct")
+  bindFinInput("fin-fee-pct", "feePct")
+  bindFinInput("fin-cont-pct", "contPct")
+  bindFinInput("fin-ppn-pct", "ppnPct")
+  document.getElementById("btn-export-proposal-html")?.addEventListener("click", () => exportCommercialProposalHtml())
   $("btn-export-proposal-pdf").onclick = () => triggerExportPdf("A4")
   $("btn-reset-prices").onclick = () => runCmd("ClearPriceOverrides")
 
@@ -12403,6 +12868,15 @@ function bindEvents() {
             viewer3d?.registerAssetGlb(aid, data)
             restoredGlbs += 1
           }
+        }
+        const texMetaBytes = files.get("textures/meta.json")
+        if (texMetaBytes) {
+          try {
+            const tm = JSON.parse(dec.decode(texMetaBytes))
+            if (typeof tm.tileSizeM === "number") customTexTileSizeM = tm.tileSizeM
+            if (typeof tm.wallDataUrl === "string") applyCustomTextureDataUrl("wall", tm.wallDataUrl)
+            if (typeof tm.floorDataUrl === "string") applyCustomTextureDataUrl("floor", tm.floorDataUrl)
+          } catch {}
         }
         clearSelection()
         commitDoc(parsed, `Bundel '${file.name}' dibuka (${parsed.walls.length} dinding${restoredGlbs > 0 ? `, ${restoredGlbs} aset GLB` : ""}).`)
@@ -13381,10 +13855,214 @@ async function exportPortableOrthoZip() {
     { name: "project.ortho.json", data: enc.encode(JSON.stringify(doc, null, 2)) },
     { name: "snapshots.json", data: enc.encode(JSON.stringify(loadRevisionSnapshotsList(), null, 2)) },
   ]
+  if (customTexWallDataUrl || customTexFloorDataUrl) {
+    entries.push({
+      name: "textures/meta.json",
+      data: enc.encode(JSON.stringify({
+        tileSizeM: customTexTileSizeM,
+        wallDataUrl: customTexWallDataUrl,
+        floorDataUrl: customTexFloorDataUrl,
+      })),
+    })
+  }
   const zipBytes = packOrthoZip(entries)
   const slug = (doc.title || "ortho-proyek").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "ortho-proyek"
   downloadBlob(zipBytes, `${slug}.ortho.zip`, "application/zip")
-  setFeedback(`Bundel portabel '${slug}.ortho.zip' siap diunduh (${(zipBytes.length / 1024).toFixed(1)} KB).`)
+  setFeedback(bi(`Bundel portabel '${slug}.ortho.zip' siap diunduh (${(zipBytes.length / 1024).toFixed(1)} KB).`, `Portable bundle '${slug}.ortho.zip' ready (${(zipBytes.length / 1024).toFixed(1)} KB).`))
+}
+
+// 2D CAD Copy / Paste / Duplicate (Ctrl+C, Ctrl+V, Ctrl+D) across stories (#114)
+type CadClipboardEntry =
+  | { kind: "wall"; floor: number; pa: PtMm; pb: PtMm; thickness_mm: number; height_mm: number; wall_kind: string; arc_bulge_mm: number }
+  | { kind: "fixture"; floor: number; fixture: PlanDoc["fixtures"][number] }
+  | { kind: "column"; floor: number; col: PlanDoc["columns"][number] }
+  | { kind: "custom_solid"; floor: number; solid: CustomSolid }
+  | { kind: "millwork"; floor: number; mw: Millwork }
+
+let cadClipboard: CadClipboardEntry | null = null
+
+function copySelectedToClipboard(): boolean {
+  if (selectedFixtureId != null) {
+    const f = doc.fixtures.find(x => x.id === selectedFixtureId)
+    if (f) {
+      cadClipboard = { kind: "fixture", floor: doc.active_floor, fixture: JSON.parse(JSON.stringify(f)) }
+      setFeedback(bi(`Disalin: '${f.label || f.kind}' (Ctrl+V untuk tempel, lintas lantai didukung).`, `Copied: '${f.label || f.kind}' (Ctrl+V to paste, cross-floor supported).`))
+      return true
+    }
+  }
+  if (selectedWallId != null) {
+    const w = doc.walls.find(x => x.id === selectedWallId)
+    const pa = w ? doc.vertices.find(v => v.id === w.a)?.pos : null
+    const pb = w ? doc.vertices.find(v => v.id === w.b)?.pos : null
+    if (w && pa && pb) {
+      cadClipboard = { kind: "wall", floor: doc.active_floor, pa: { ...pa }, pb: { ...pb }, thickness_mm: w.thickness_mm, height_mm: w.height_mm, wall_kind: w.kind, arc_bulge_mm: w.arc_bulge_mm || 0 }
+      setFeedback(bi(`Disalin: Dinding #${w.id} (Ctrl+V untuk tempel).`, `Copied: Wall #${w.id} (Ctrl+V to paste).`))
+      return true
+    }
+  }
+  if (selectedColumnId != null) {
+    const c = doc.columns.find(x => x.id === selectedColumnId)
+    if (c) {
+      cadClipboard = { kind: "column", floor: doc.active_floor, col: JSON.parse(JSON.stringify(c)) }
+      setFeedback(bi(`Disalin: Kolom #${c.id} (Ctrl+V untuk tempel).`, `Copied: Column #${c.id} (Ctrl+V to paste).`))
+      return true
+    }
+  }
+  if (selectedCustomSolidId != null) {
+    const s = (doc.custom_solids || []).find(x => x.id === selectedCustomSolidId)
+    if (s) {
+      cadClipboard = { kind: "custom_solid", floor: doc.active_floor, solid: JSON.parse(JSON.stringify(s)) }
+      setFeedback(bi(`Disalin: Custom 3D '${s.label}' (Ctrl+V untuk tempel).`, `Copied: Custom 3D '${s.label}' (Ctrl+V to paste).`))
+      return true
+    }
+  }
+  const mws = doc.millworks || []
+  if (mws.length > 0 && selectedFixtureId == null && selectedWallId == null && selectedColumnId == null && selectedCustomSolidId == null) {
+    return false
+  }
+  return false
+}
+
+function pasteFromClipboard(forceOffsetMm?: number): boolean {
+  if (!cadClipboard) return false
+  const sameFloor = cadClipboard.floor === doc.active_floor
+  const off = forceOffsetMm !== undefined ? forceOffsetMm : (sameFloor ? 600 : 0)
+  if (cadClipboard.kind === "wall") {
+    const a = { x: cadClipboard.pa.x + off, y: cadClipboard.pa.y + off }
+    const b = { x: cadClipboard.pb.x + off, y: cadClipboard.pb.y + off }
+    if (Math.abs(cadClipboard.arc_bulge_mm) >= 10) {
+      runCmd({ AddArcWall: { a, b, bulge_mm: cadClipboard.arc_bulge_mm, thickness_mm: cadClipboard.thickness_mm, height_mm: cadClipboard.height_mm, kind: cadClipboard.wall_kind } })
+    } else {
+      runCmd({ AddWall: { a, b, thickness_mm: cadClipboard.thickness_mm, height_mm: cadClipboard.height_mm, kind: cadClipboard.wall_kind } })
+    }
+    return true
+  }
+  if (cadClipboard.kind === "fixture") {
+    const f = cadClipboard.fixture
+    const pos = { x: f.pos.x + off, y: f.pos.y + off }
+    runCmd({ PlaceFixture: { pos, width_mm: f.width_mm, depth_mm: f.depth_mm, rot_deg: f.rot_deg, label: f.label, kind: f.kind, asset_id: f.asset_id || "" } })
+    return true
+  }
+  if (cadClipboard.kind === "column") {
+    const c = cadClipboard.col
+    runCmd({ PlaceColumn: { pos: { x: c.pos.x + off, y: c.pos.y + off }, kind: c.kind } })
+    return true
+  }
+  if (cadClipboard.kind === "custom_solid") {
+    const s = cadClipboard.solid
+    runCmd({ PlaceCustomSolid: { pos: { x: s.pos.x + off, y: s.pos.y + off }, width_mm: s.width_mm, depth_mm: s.depth_mm, height_mm: s.height_mm, z_mm: s.z_mm, rot_deg: s.rot_deg, kind: s.kind, material: s.material, color_rgb: s.color_rgb, label: s.label } })
+    return true
+  }
+  return false
+}
+
+function duplicateSelectedEntity() {
+  if (copySelectedToClipboard()) {
+    pasteFromClipboard(600)
+  } else {
+    setFeedback(bi("Pilih dinding, furnitur, kolom, atau objek 3D terlebih dahulu untuk duplikat (Ctrl+D).", "Select a wall, fixture, column, or 3D solid first to duplicate (Ctrl+D)."))
+  }
+}
+
+// Command Palette (Ctrl+Shift+P) (#114)
+interface CmdPaletteAction {
+  id: string
+  cat: string
+  labelId: string
+  labelEn: string
+  kbd?: string
+  run: () => void
+}
+let cmdPaletteSelectedIdx = 0
+let cmdPaletteFiltered: CmdPaletteAction[] = []
+
+function getCommandPaletteActions(): CmdPaletteAction[] {
+  return [
+    { id: "v-2d", cat: "VIEW", labelId: "Mode Drafting 2D", labelEn: "Switch to 2D Drafting", kbd: "2", run: () => setViewMode("2d") },
+    { id: "v-elev", cat: "VIEW", labelId: "Tampak & Potongan 4 Sisi", labelEn: "4-Side Elevations & Sections", kbd: "4", run: () => setViewMode("elev") },
+    { id: "v-iso", cat: "VIEW", labelId: "Preview Isometrik 2.5D", labelEn: "2.5D Isometric Cutaway", kbd: "3", run: () => setViewMode("iso") },
+    { id: "v-3d", cat: "VIEW", labelId: "Viewport 3D PBR Real-Time", labelEn: "Real-Time 3D PBR Viewport", kbd: "5", run: () => setViewMode("3d") },
+    { id: "v-split", cat: "VIEW", labelId: "Layar Belah Live 2D + 3D", labelEn: "Live Split-Screen 2D + 3D", kbd: "6", run: () => setViewMode("split") },
+    { id: "v-bp", cat: "VIEW", labelId: "Toggle Mode Blueprint Cyanotype", labelEn: "Toggle Blueprint Cyanotype Mode", run: () => setBlueprintViewMode(!blueprintViewMode) },
+    { id: "v-sunpath", cat: "3D", labelId: "Toggle Busur Matahari 3D & Kompas", labelEn: "Toggle 3D Sun Path Arc & Compass", run: () => { if (!is3DVisible()) setViewMode("3d"); if (viewer3d) { viewer3d.showSunPath = !viewer3d.showSunPath; viewer3d.render(); renderToolOptions() } } },
+    { id: "v-timelapse", cat: "3D", labelId: "Putar / Stop Timelapse Bayangan (06:00-18:00)", labelEn: "Play / Pause Shadow Study Timelapse", run: () => { if (!is3DVisible()) setViewMode("3d"); toggleSunTimelapse() } },
+    { id: "t-autofurn", cat: "INTERIOR", labelId: "Auto-Furnish 1-Klik Seluruh Rumah", labelEn: "1-Click Auto-Furnish Whole Home", run: () => document.getElementById("btn-autofurnish-house")?.click() },
+    { id: "t-autogen", cat: "DESIGN", labelId: "Buka Generator Auto Denah", labelEn: "Open Parametric Auto Plan Generator", run: () => document.getElementById("btn-generator")?.click() },
+    { id: "t-bpstudio", cat: "EXPORT", labelId: "Buka Blueprint Studio (7 Lembar DED)", labelEn: "Open Blueprint Studio (7 DED Sheets)", run: () => openBlueprintModal() },
+    { id: "t-snaps", cat: "PROJECT", labelId: "Riwayat Revisi & Visual Diff 2D", labelEn: "Revision Snapshots & 2D Visual Diff", run: () => openSnapshotsModal() },
+    { id: "t-gallery", cat: "RENDER", labelId: "Render Galeri 4 Sudut Klien (HD)", labelEn: "Render 4-Angle Client Gallery (HD)", run: () => openGallery4Modal() },
+    { id: "a-hvac", cat: "AUDIT", labelId: "Buka Audit AC (BTU/PK), Toren & Septic", labelEn: "Open HVAC (BTU/PK), Water Tank & Septic Audit", run: () => { switchTab("lint"); setAuditPane("hvac") } },
+    { id: "a-struct", cat: "AUDIT", labelId: "Buka Audit Struktur SNI 2847", labelEn: "Open SNI 2847 Structural Audit", run: () => { switchTab("lint"); setAuditPane("struct") } },
+    { id: "a-light", cat: "AUDIT", labelId: "Buka Audit Cahaya SNI 03-6575 (Lux)", labelEn: "Open SNI 03-6575 Lighting Lux Audit", run: () => { switchTab("lint"); setAuditPane("lighting") } },
+    { id: "e-prop", cat: "EXPORT", labelId: "Ekspor Proposal Penawaran & Termin (.HTML)", labelEn: "Export Commercial Proposal & Termin (.HTML)", run: () => exportCommercialProposalHtml() },
+    { id: "e-pdf", cat: "EXPORT", labelId: "Ekspor Paket Gambar Kerja 12 Lembar (PDF)", labelEn: "Export 12-Sheet Construction PDF", run: () => triggerExportPdf("A4") },
+    { id: "e-xlsx", cat: "EXPORT", labelId: "Ekspor Excel RAB 6-Sheet (.XLSX)", labelEn: "Export 6-Sheet Excel BOQ (.XLSX)", run: () => document.getElementById("btn-export-xlsx")?.click() },
+    { id: "e-ifc", cat: "EXPORT", labelId: "Ekspor Open-BIM IFC4 (.IFC)", labelEn: "Export Open-BIM IFC4 (.IFC)", run: () => document.getElementById("btn-export-ifc")?.click() },
+    { id: "e-zip", cat: "PROJECT", labelId: "Simpan Bundel Portabel (.ortho.zip)", labelEn: "Save Portable Bundle (.ortho.zip)", run: () => { void exportPortableOrthoZip() } },
+    { id: "c-dup", cat: "CAD", labelId: "Duplikat Objek Terpilih", labelEn: "Duplicate Selected Entity", kbd: "Ctrl+D", run: () => duplicateSelectedEntity() },
+    { id: "u-sidebar", cat: "UI", labelId: "Sembunyikan / Tampilkan Sidebar Kanan", labelEn: "Toggle Right Inspector Sidebar", kbd: "Ctrl+B", run: () => setInspectorCollapsed(!inspectorCollapsed) },
+    { id: "u-lang", cat: "UI", labelId: "Ganti Bahasa (Indonesia / English)", labelEn: "Switch Language (Indonesian / English)", run: () => toggleAppLanguage() },
+    { id: "u-theme", cat: "UI", labelId: "Ganti Tema Gelap / Terang", labelEn: "Toggle Dark / Light Theme", run: () => applyTheme(themeMode === "dark" ? "light" : "dark") },
+  ]
+}
+
+function renderCommandPaletteList() {
+  const listEl = document.getElementById("cmd-palette-list")
+  const inp = document.getElementById("cmd-palette-input") as HTMLInputElement | null
+  if (!listEl) return
+  const q = (inp?.value || "").trim().toLowerCase()
+  const all = getCommandPaletteActions()
+  cmdPaletteFiltered = q
+    ? all.filter(a => `${a.cat} ${a.labelId} ${a.labelEn} ${a.kbd || ""}`.toLowerCase().includes(q))
+    : all
+  if (cmdPaletteSelectedIdx >= cmdPaletteFiltered.length) cmdPaletteSelectedIdx = Math.max(0, cmdPaletteFiltered.length - 1)
+  listEl.innerHTML = cmdPaletteFiltered.length === 0
+    ? `<div class="rab-row"><span class="rab-lbl">${bi("Tidak ada perintah yang cocok.", "No matching commands.")}</span></div>`
+    : cmdPaletteFiltered.map((a, idx) => `
+        <button type="button" class="cmd-pal-item ${idx === cmdPaletteSelectedIdx ? "selected" : ""}" data-pal-idx="${idx}" role="option">
+          <span><span class="cmd-pal-cat mono" style="margin-right:8px">[${a.cat}]</span>${getLang() === "en" ? a.labelEn : a.labelId}</span>
+          ${a.kbd ? `<kbd class="cmd-pal-kbd mono">${a.kbd}</kbd>` : ""}
+        </button>
+      `).join("")
+  listEl.querySelectorAll<HTMLButtonElement>("[data-pal-idx]").forEach(btn => {
+    btn.onclick = () => {
+      cmdPaletteSelectedIdx = Number(btn.dataset.palIdx) || 0
+      executeSelectedPaletteItem()
+    }
+  })
+}
+
+function executeSelectedPaletteItem() {
+  const item = cmdPaletteFiltered[cmdPaletteSelectedIdx]
+  if (!item) return
+  closeCommandPalette()
+  item.run()
+}
+
+function openCommandPalette() {
+  closeAllPopovers()
+  const modal = document.getElementById("cmd-palette-modal")
+  const inp = document.getElementById("cmd-palette-input") as HTMLInputElement | null
+  if (!modal) return
+  modal.classList.remove("hidden")
+  cmdPaletteSelectedIdx = 0
+  if (inp) { inp.value = ""; setTimeout(() => inp.focus(), 10) }
+  renderCommandPaletteList()
+}
+
+function closeCommandPalette() {
+  document.getElementById("cmd-palette-modal")?.classList.add("hidden")
+}
+
+// Full ID / EN Bilingual Switcher (#115)
+function toggleAppLanguage(forceLang?: Lang) {
+  const next: Lang = forceLang || (getLang() === "id" ? "en" : "id")
+  applyLanguageToDom(next)
+  renderToolOptions()
+  updatePanels()
+  renderAssetCatalog()
+  renderCanvas()
+  setFeedback(next === "en" ? "Language switched to English (EN)." : "Bahasa diubah ke Bahasa Indonesia (ID).")
 }
 
 function switchTab(name: string) {
@@ -13399,7 +14077,8 @@ function switchTab(name: string) {
 async function boot() {
   try {
     hydrateIcons(document)
-    setFeedback("Memuat mesin Blood WebAssembly (ortho.wasm)...")
+    applyLanguageToDom(getLang())
+    setFeedback(bi("Memuat mesin Blood WebAssembly (ortho.wasm)...", "Loading Blood WebAssembly kernel (ortho.wasm)..."))
     engine = await OrthoEngine.load("/ortho.wasm")
     const shared = await decodeShareHash(window.location.hash)
     if (shared) {

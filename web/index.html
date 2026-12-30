@@ -77,6 +77,7 @@
             <button id="btn-open-snapshots" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="history" data-sz="14"></span><span>Riwayat Revisi &amp; Visual Diff 2D</span></span><span class="pop-hint mono">A vs B</span></button>
             <button id="btn-projects" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="projects" data-sz="14"></span><span>Manajer Proyek &amp; Revisi</span></span><span class="pop-hint">Workspace</span></button>
             <button id="btn-share-link" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="shareLink" data-sz="14"></span><span>Bagikan Link Klien (Read-Only)</span></span><span class="pop-hint">Offline</span></button>
+            <button id="btn-open-cmd-palette" type="button" class="pop-menu-item" role="menuitem"><span class="pop-item-main"><span class="pop-ico" data-ico="command" data-sz="14"></span><span>Command Palette (Aksi Cepat)</span></span><kbd class="mono">Ctrl+Shift+P</kbd></button>
           </div>
         </div>
 
@@ -94,11 +95,14 @@
           <button id="btn-redo" type="button" class="btn-ico-only" title="Redo (Ctrl+Y)" aria-label="Redo (Ctrl+Y)"><span data-ico="redo" data-sz="15"></span></button>
           <button id="btn-fit" type="button" class="btn-ico-only" title="Pas ke Layar (Z)" aria-label="Pas ke Layar (Z)"><span data-ico="fit" data-sz="15"></span></button>
           <button id="btn-theme" type="button" class="btn-ico-only" title="Ganti ke Tema Gelap" aria-label="Ganti ke Tema Gelap"><span data-ico="moon" data-sz="15"></span></button>
+          <button id="btn-lang" type="button" class="btn-ico-only btn-lang-toggle mono" title="Ganti bahasa ke English (EN)" aria-label="Ganti bahasa ke English (EN)">ID</button>
           <button id="btn-toggle-sidebar" type="button" class="btn-ico-only" title="Sembunyikan Panel Kanan (Ctrl+B)" aria-label="Sembunyikan Panel Kanan (Ctrl+B)" aria-pressed="false"><span data-ico="panelRight" data-sz="15"></span></button>
         </div>
 
         <input id="file-open-input" type="file" accept=".json,.ortho.json,.zip,.ortho.zip,.dxf,.ifc" hidden />
         <input id="trace-file-input" type="file" accept="image/*" hidden />
+        <input id="custom-tex-wall-input" type="file" accept="image/*" hidden />
+        <input id="custom-tex-floor-input" type="file" accept="image/*" hidden />
 
         <div class="export-split">
           <button id="btn-export-pdf" type="button" class="btn-vermilion btn-with-ico" title="Unduh Paket Gambar Kerja PBG/IMB 12 Lembar (PDF A4)">
@@ -331,7 +335,14 @@
               <div class="popover-anchor">
                 <button id="btn-menu-layers" type="button" class="layer-quick-btn btn-with-ico" aria-expanded="false" aria-controls="menu-layers-pop"><span data-ico="layers" data-sz="13"></span><span>Layer</span> <span id="layer-active-count" class="mono">8/12</span><span class="ico-caret" data-ico="chevronDown" data-sz="11"></span></button>
                 <div id="menu-layers-pop" class="swiss-popover layers-pop hidden" role="dialog" aria-label="Pengaturan visibilitas layer">
-                  <div class="pop-section-lbl mono">LAYER GAMBAR 2D</div>
+                  <div class="pop-section-lbl mono">ISOLASI SOLO LAYER (1-KLIK)</div>
+                  <div class="solo-layer-strip mono" role="group" aria-label="Isolasi Solo Layer">
+                    <button id="layer-solo-all" type="button" class="solo-layer-btn active">Semua</button>
+                    <button id="layer-solo-struct" type="button" class="solo-layer-btn">Solo Struktur</button>
+                    <button id="layer-solo-mep" type="button" class="solo-layer-btn">Solo MEP</button>
+                    <button id="layer-solo-arch" type="button" class="solo-layer-btn">Solo Arsitektur</button>
+                  </div>
+                  <div class="pop-section-lbl mono" style="margin-top:8px">LAYER GAMBAR 2D</div>
                   <div class="layers-grid">
                     <button id="layer-sgrid" type="button" class="layer-item active"><span data-ico="layerGrid" data-sz="13"></span><span>Grid As (A-1)</span></button>
                     <button id="layer-fond" type="button" class="layer-item"><span data-ico="layerFond" data-sz="13"></span><span>Denah Fondasi</span></button>
@@ -404,6 +415,7 @@
           <div class="walk-mm-head mono">
             <span id="walk-mm-floor">RADAR LT.1</span>
             <div style="display:flex;gap:3px">
+              <button id="btn-walk-floor" type="button" class="walk-mm-btn mono hidden" title="Pindah cepat antara Lantai 1 dan Lantai 2 di Walk View">Lt.2</button>
               <button id="btn-walk-lights" type="button" class="walk-mm-btn mono" title="Nyalakan atau matikan lampu interior ruangan">Lampu</button>
               <button id="btn-walk-doors" type="button" class="walk-mm-btn mono" title="Buka atau tutup seluruh pintu 3D sekaligus">Buka Pintu</button>
             </div>
@@ -483,7 +495,7 @@
         <!-- TAB 1: Live Parametric RAB -->
         <div id="tab-rab" class="tab-pane active" role="tabpanel">
           <section class="rab-hero">
-            <div class="micro-label mono">ESTIMASI BIAYA MATERIAL &amp; PASANG</div>
+            <div class="micro-label mono" data-i18n-id="ESTIMASI BIAYA MATERIAL & PASANG" data-i18n-en="ESTIMATED MATERIAL & LABOR COST">ESTIMASI BIAYA MATERIAL &amp; PASANG</div>
             <div id="rab-total" class="rab-macro mono">Rp 0</div>
             <div class="rab-sub mono">
               <span id="rab-per-m2">Rp 0/m2</span>
@@ -497,11 +509,11 @@
             </div>
             <dl class="rab-kpi-grid">
               <div>
-                <dt class="mono">LUAS LANTAI</dt>
+                <dt class="mono" data-i18n-id="LUAS LANTAI" data-i18n-en="FLOOR AREA">LUAS LANTAI</dt>
                 <dd id="rab-floor-m2" class="mono">0.00 m2</dd>
               </div>
               <div>
-                <dt class="mono">DINDING NETO</dt>
+                <dt class="mono" data-i18n-id="DINDING NETO" data-i18n-en="NET WALL AREA">DINDING NETO</dt>
                 <dd id="rab-wall-m2" class="mono">0.00 m2</dd>
               </div>
             </dl>
@@ -516,11 +528,11 @@
           </section>
 
           <div class="spec-preset-box">
-            <div class="micro-label mono">PAKET SPESIFIKASI KUALITAS (1-KLIK)</div>
+            <div class="micro-label mono" data-i18n-id="PAKET SPESIFIKASI KUALITAS (1-KLIK)" data-i18n-en="SPECIFICATION TIER (1-CLICK)">PAKET SPESIFIKASI KUALITAS (1-KLIK)</div>
             <div id="rab-spec-strip" class="spec-btn-grid mono" role="group" aria-label="Pilih paket spesifikasi material 1-klik">
-              <button type="button" class="btn-outline" data-spec="ekonomis" title="Bata Merah 15cm, Keramik 40x40, Cat Putih, Atap Terracotta">Ekonomis</button>
-              <button type="button" class="btn-outline" data-spec="standar" title="Hebel 10cm, Granit 60x60, Cat Putih, Atap Charcoal">Standar</button>
-              <button type="button" class="btn-outline" data-spec="premium" title="Hebel 10cm, Fasad Andesit &amp; Kisi Kayu, Parket Oak di Kamar, Atap Slate">Premium</button>
+              <button type="button" class="btn-outline" data-spec="ekonomis" data-i18n-id="Ekonomis" data-i18n-en="Economy" title="Bata Merah 15cm, Keramik 40x40, Cat Putih, Atap Terracotta">Ekonomis</button>
+              <button type="button" class="btn-outline" data-spec="standar" data-i18n-id="Standar" data-i18n-en="Standard" title="Hebel 10cm, Granit 60x60, Cat Putih, Atap Charcoal">Standar</button>
+              <button type="button" class="btn-outline" data-spec="premium" data-i18n-id="Premium" data-i18n-en="Premium" title="Hebel 10cm, Fasad Andesit &amp; Kisi Kayu, Parket Oak di Kamar, Atap Slate">Premium</button>
             </div>
           </div>
 
@@ -532,16 +544,16 @@
 
           <div id="rab-pane-boq">
             <div class="section-hdr-row">
-              <span>Rincian Volume &amp; Material</span>
+              <span data-i18n-id="Rincian Volume & Material" data-i18n-en="Volume & Material Breakdown">Rincian Volume &amp; Material</span>
               <button id="btn-reset-prices" type="button" class="btn-link-reset mono hidden" title="Kembalikan semua harga kustom ke standar wilayah">Reset Harga</button>
             </div>
             <div id="rab-lines" class="ledger-list"></div>
 
-            <div class="section-hdr">Jadwal Pintu &amp; Jendela</div>
+            <div class="section-hdr" data-i18n-id="Jadwal Pintu & Jendela" data-i18n-en="Door & Window Schedule">Jadwal Pintu &amp; Jendela</div>
             <div id="rab-schedule" class="ledger-list"></div>
 
             <div class="section-hdr-row">
-              <span>BOQ Paket Interior 1:1</span>
+              <span data-i18n-id="BOQ Paket Interior 1:1" data-i18n-en="1:1 Interior Package BOQ">BOQ Paket Interior 1:1</span>
               <span id="rab-interior-sum" class="mono" style="font-size:10.5px;color:var(--muted)">Rp 0</span>
             </div>
             <div id="rab-interior-list" class="ledger-list"></div>
@@ -588,7 +600,30 @@
               <div id="fin-kpr-result" class="fin-kpr-grid mono"></div>
             </div>
 
-            <div class="section-hdr">Skema Rumah Tumbuh (2 Tahap)</div>
+            <div class="section-hdr" data-i18n-id="Proposal Penawaran & Termin (5 Tahap)" data-i18n-en="Commercial Proposal & 5-Stage Termin">Proposal Penawaran &amp; Termin (5 Tahap)</div>
+            <div class="prop-form" style="padding:10px 12px">
+              <div class="fin-kpr-inputs">
+                <label>
+                  <span class="mono" data-i18n-id="FEE (%)" data-i18n-en="FEE (%)">FEE (%)</span>
+                  <input id="fin-fee-pct" type="number" min="0" max="30" step="1" value="10" />
+                </label>
+                <label>
+                  <span class="mono" data-i18n-id="CONT. (%)" data-i18n-en="CONT. (%)">CONT. (%)</span>
+                  <input id="fin-cont-pct" type="number" min="0" max="20" step="1" value="5" />
+                </label>
+                <label>
+                  <span class="mono" data-i18n-id="PPN (%)" data-i18n-en="VAT (%)">PPN (%)</span>
+                  <select id="fin-ppn-pct">
+                    <option value="0">0%</option>
+                    <option value="11" selected>11%</option>
+                  </select>
+                </label>
+              </div>
+              <div id="fin-proposal-box" class="ledger-list" style="margin-top:6px"></div>
+              <button id="btn-export-proposal-html" type="button" class="btn-vermilion full mono" style="margin-top:8px">Ekspor Proposal Penawaran (.HTML)</button>
+            </div>
+
+            <div class="section-hdr" data-i18n-id="Skema Rumah Tumbuh (2 Tahap)" data-i18n-en="Phased Construction (2 Stages)">Skema Rumah Tumbuh (2 Tahap)</div>
             <div id="fin-stages-box" class="ledger-list"></div>
           </div>
         </div>
@@ -821,38 +856,44 @@
             <button type="button" data-audit-pane="lighting">Cahaya</button>
             <button type="button" data-audit-pane="struct">Struktur</button>
             <button type="button" data-audit-pane="mep">Listrik</button>
+            <button type="button" data-audit-pane="hvac">HVAC/Air</button>
           </div>
 
           <div id="audit-pane-summary">
-            <div class="section-hdr">Temuan Arsitektur &amp; Ergonomi</div>
+            <div class="section-hdr" data-i18n-id="Temuan Arsitektur & Ergonomi" data-i18n-en="Architecture & Ergonomics Findings">Temuan Arsitektur &amp; Ergonomi</div>
             <div id="lint-list" class="ledger-list"></div>
-            <div class="section-hdr">Catatan Review Klien</div>
+            <div class="section-hdr" data-i18n-id="Catatan Review Klien" data-i18n-en="Client Review Pins">Catatan Review Klien</div>
             <div id="review-pins-panel" class="pbg-panel"></div>
           </div>
 
           <div id="audit-pane-pbg" class="hidden">
-            <div class="section-hdr">Kepatuhan PBG (KDB, KLB, KDH, GSB)</div>
+            <div class="section-hdr" data-i18n-id="Kepatuhan PBG (KDB, KLB, KDH, GSB)" data-i18n-en="PBG Zoning Compliance (Coverage, FAR, Green, Setback)">Kepatuhan PBG (KDB, KLB, KDH, GSB)</div>
             <div id="pbg-panel" class="pbg-panel"></div>
           </div>
 
           <div id="audit-pane-climate" class="hidden">
-            <div class="section-hdr">Iklim Tropis (WFR &amp; Ventilasi)</div>
+            <div class="section-hdr" data-i18n-id="Iklim Tropis (WFR & Ventilasi)" data-i18n-en="Tropical Climate (Daylight WFR & Cross-Ventilation)">Iklim Tropis (WFR &amp; Ventilasi)</div>
             <div id="climate-panel" class="pbg-panel"></div>
           </div>
 
           <div id="audit-pane-lighting" class="hidden">
-            <div class="section-hdr">Audit Pencahayaan SNI 03-6575 (Lux) &amp; Plafon</div>
+            <div class="section-hdr" data-i18n-id="Audit Pencahayaan SNI 03-6575 (Lux) & Plafon" data-i18n-en="SNI 03-6575 Illuminance (Lux) & Ceiling Audit">Audit Pencahayaan SNI 03-6575 (Lux) &amp; Plafon</div>
             <div id="lighting-panel" class="pbg-panel"></div>
           </div>
 
           <div id="audit-pane-struct" class="hidden">
-            <div class="section-hdr">Audit Struktur SNI</div>
+            <div class="section-hdr" data-i18n-id="Audit Struktur SNI 2847" data-i18n-en="SNI 2847 Structural Engineering Audit">Audit Struktur SNI 2847</div>
             <div id="struct-panel" class="pbg-panel"></div>
           </div>
 
           <div id="audit-pane-mep" class="hidden">
-            <div class="section-hdr">Daya PLN, Grup MCB &amp; Piping</div>
+            <div class="section-hdr" data-i18n-id="Daya PLN, Grup MCB & Piping" data-i18n-en="Power Load, MCB Groups & Piping">Daya PLN, Grup MCB &amp; Piping</div>
             <div id="mep-power-panel" class="pbg-panel"></div>
+          </div>
+
+          <div id="audit-pane-hvac" class="hidden">
+            <div class="section-hdr" data-i18n-id="Kebutuhan AC (BTU/PK), Toren Air & Septic SNI" data-i18n-en="AC Cooling Load (BTU/PK), Water Tank & Septic SNI">Kebutuhan AC (BTU/PK), Toren Air &amp; Septic SNI</div>
+            <div id="hvac-water-panel" class="pbg-panel"></div>
           </div>
         </div>
 
@@ -1612,6 +1653,26 @@
           <button id="btn-dl-cancel" type="button" class="btn-outline mono">Batal</button>
           <button id="btn-dl-confirm" type="button" class="btn-vermilion mono">Unduh Berkas</button>
         </div>
+      </div>
+    </div>
+
+    <!-- Command Palette Quick-Action Modal (Ctrl+Shift+P) (#114) -->
+    <div id="cmd-palette-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cmd-palette-title">
+      <div class="modal-box cmd-palette-box">
+        <div class="modal-head">
+          <div class="modal-head-title">
+            <span class="modal-head-ico" data-ico="command" data-sz="18"></span>
+            <div>
+              <div class="micro-label mono">AKSI CEPAT KEYBOARD · FUZZY SEARCH</div>
+              <h2 id="cmd-palette-title" class="modal-title">Command Palette (Ctrl+Shift+P)</h2>
+            </div>
+          </div>
+          <button id="btn-cmd-palette-close" type="button" class="btn-close-x" aria-label="Tutup Command Palette" title="Tutup (Esc)">×</button>
+        </div>
+        <div style="padding:10px 14px 6px">
+          <input id="cmd-palette-input" type="text" class="cmd-palette-input mono" placeholder="Ketik perintah, mode tampilan, audit, atau ekspor..." autocomplete="off" />
+        </div>
+        <div id="cmd-palette-list" class="cmd-palette-list" role="listbox" aria-label="Daftar perintah cepat"></div>
       </div>
     </div>
   </div>

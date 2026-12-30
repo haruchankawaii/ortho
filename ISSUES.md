@@ -739,6 +739,46 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 
 ---
 
+## Roadmap Fase 32 (Multi-Story Void & Walk Climbing, Custom PBR Textures & Sun Path, SNI 2847/HVAC/Water, Proposal Termin, CAD Pro & Bilingual ID/EN)
+
+### #110 - Milestone 32.1: Multi-Story Void / Mezzanine 3D Cutout & Walk View Naik-Turun Tangga
+- **Status:** Done
+- **Area:** `crates/ortho_export/mesh3d.blood`, `web/viewer3d.ts`, `web/app.ts`
+- **Target:**
+  - [x] Pemotongan dak lantai 3D nyata (`subtract_slab_rect`) untuk seluruh lubang tangga dan ruang `floor_void` lantai atas dengan railing kaca tempered frameless + pegangan kayu jati otomatis hanya di tepi void terbuka (`edge_has_wall_nearby`), menjaga anggaran ukuran GLB < 600 KB.
+  - [x] **Multi-Story Walk View Climbing (`StairRamp3D`)** dengan interpolasi elevasi mata halus saat berjalan naik/turun tangga antar lantai + tombol pindah cepat **`Lt.1` / `Lt.2`** di `#walk-minimap-wrap` (`RADAR`) yang memperbarui denah radar lantai aktif.
+
+### #111 - Milestone 32.2: Custom PBR Texture Uploader & Interactive 3D Sun Path / Shadow Study Timelapse
+- **Status:** Done
+- **Target:**
+  - [x] **Custom PBR Texture Uploader** (slot `TEXTURE1` dinding & `TEXTURE2` lantai di `PBR_FS` dengan auto power-of-two `512x512` mipmap + kontrol skala ubin cm) di `Studio 3D`, sekaligus terbungkus & terpulihkan otomatis dalam bundel portabel **`.ortho.zip`**.
+  - [x] **Overlay Busur Matahari 3D (`06:00`..`18:00`) + Kompas Utara** (`showSunPath`) dan tombol **`Putar Bayangan`** (*Shadow Study Timelapse* real-time) di `Studio 3D`.
+
+### #112 - Milestone 32.3: Sizing Struktur SNI 2847 Lengkap + Modul Pure-Blood HVAC (BTU/PK) & Air/Septic
+- **Status:** Done
+- **Target:**
+  - [x] Perluasan `StructReport` (`structure_lint.blood`) dengan rekomendasi dimensi awal SNI 2847 untuk Kolom (`K1`/`K2`), Balok Induk (`L/12`), Balok Anak (`L/15`), Pelat Lantai (`L/30`), dan Footplat/Sloof berdasarkan bentang & jumlah lantai.
+  - [x] Modul pure-Blood **`crates/ortho_lint/hvac_water.blood`** (`caps: []`): kalkulasi beban pendinginan AC per ruang (`BTU/h` & `0.5..2.5 PK`), kapasitas Toren Air (`SNI 8153`), Water Heater, dan audit jarak Septic Tank (`SNI 2398` / `SEP001`), tampil pada sub-tab **`Audit -> HVAC/Air`**.
+
+### #113 - Milestone 32.4: Proposal Penawaran Komersial & Jadwal 5 Termin Pembayaran (`.HTML`)
+- **Status:** Done
+- **Target:**
+  - [x] Kontrol `Fee Kontraktor (%)`, `Contingency (%)`, `PPN (0/11%)`, dan tabel live **5-Tahap Termin** (`30% / 30% / 25% / 10% / 5%`) di `RAB -> KPR / Finance`, plus ekspor 1-klik **Proposal Penawaran Komersial (`.HTML` siap cetak PDF)** sesuai bahasa aktif (`ID` / `EN`) melalui `#download-modal`.
+
+### #114 - Milestone 32.5: 2D CAD Productivity Pro (`Ctrl+C/V/D`, Solo Layer, Command Palette) & AI MCP v5.2 (18 Tools)
+- **Status:** Done
+- **Target:**
+  - [x] **Copy / Paste / Duplicate (`Ctrl+C`, `Ctrl+V`, `Ctrl+D`)** untuk dinding, furnitur, kolom, & objek Custom 3D (mendukung tempel lintas lantai pada koordinat persis), **Isolasi Solo Layer** (`Semua` / `Solo Struktur` / `Solo MEP` / `Solo Arsitektur`), dan **Command Palette (`Ctrl+Shift+P`)** dengan pencarian fuzzy & navigasi keyboard.
+  - [x] Upgrade **MCP v5.2 (18 Tools)** di `crates/ortho_mcp/server.blood`: tambah tool #17 **`plan_hvac_water`** dan #18 **`plan_proposal_terms`** + unit test penuh (`73/73 blood test` PASS).
+
+### #115 - Milestone 32.6: Kompatibilitas Penuh Bahasa Indonesia (`ID`) & Bahasa Inggris (`EN`)
+- **Status:** Done
+- **Area:** `web/i18n.ts`, `web/index.html`, `web/app.ts`, `web/styles.css`
+- **Target:**
+  - [x] Modul **`web/i18n.ts`** (`applyLanguageToDom` + `bi(id, en)`) dan tombol switch ringkas **`ID` / `EN`** (`#btn-lang`, tersimpan di `localStorage` `ortho_lang_v1`) yang menerjemahkan topbar, menu File/Ekspor, bar tampilan, layer, tab inspektor, sub-tab Audit/RAB/Jadwal/Aset, modal, Studio 3D, Command Palette, dan ekspor Proposal secara instan tanpa muat ulang halaman.
+
+---
+
 ## Backlog Polish & Penyempurnaan Masa Depan
 
 ### #091 - Backlog Masa Depan: Penyempurnaan Lanjutan Blueprint 2D & 3D (ISO 128 / 5456 / DED)

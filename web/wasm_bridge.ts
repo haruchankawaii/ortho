@@ -412,6 +412,10 @@ export interface StructReport {
   passed: boolean
   max_span_mm: number
   rec_beam: string
+  rec_column?: string
+  rec_secondary_beam?: string
+  rec_slab?: string
+  rec_footplat?: string
   floating_cols: number
   long_spans: number
   diagnostics: StructDiag[]
@@ -505,6 +509,32 @@ export interface LightingReport {
   fail_count: number
 }
 
+export interface RoomHvacInfo {
+  room_id: number
+  room_name: string
+  area_m2_x100: number
+  btu_needed: number
+  recommended_pk: string
+  pk_x10: number
+  estimated_watt: number
+  note: string
+}
+
+export interface HvacWaterReport {
+  standard: string
+  rooms: RoomHvacInfo[]
+  total_btu: number
+  total_ac_pk_x10: number
+  total_ac_watt: number
+  bedroom_count: number
+  occupant_est: number
+  water_tank_liters: number
+  water_heater_liters: number
+  septic_count: number
+  septic_ok: boolean
+  septic_note: string
+}
+
 export interface EvalSnapshot {
   rev: number
   bounds: { min_x: number; min_y: number; max_x: number; max_y: number }
@@ -552,6 +582,7 @@ export interface EvalSnapshot {
   structure?: StructReport
   mep_power?: MepPowerReport
   lighting?: LightingReport
+  hvac_water?: HvacWaterReport
   rab: {
     zone: string
     zone_label: string

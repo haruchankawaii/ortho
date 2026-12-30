@@ -38,6 +38,16 @@ const GLYPHS: Record<string, string> = {
   sun:
     '<circle cx="8" cy="8" r="3" stroke="currentColor" stroke-width="1.5"/>' +
     '<path d="M8 1.5V3.3M8 12.7V14.5M1.5 8H3.3M12.7 8H14.5M3.4 3.4L4.7 4.7M11.3 11.3L12.6 12.6M12.6 3.4L11.3 4.7M4.7 11.3L3.4 12.6" stroke="currentColor" stroke-width="1.4"/>',
+  sunPath:
+    '<path d="M2 12.5A6 6 0 0 1 14 12.5" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 1.4"/>' +
+    '<circle cx="10.8" cy="6.4" r="1.9" fill="currentColor"/>' +
+    '<path d="M1.5 13H14.5" stroke="currentColor" stroke-width="1.3"/>',
+  texture:
+    '<rect x="2" y="2" width="12" height="12" stroke="currentColor" stroke-width="1.4"/>' +
+    '<path d="M2 6H14M2 10H14M6 2V6M10 6V10M6 10V14" stroke="currentColor" stroke-width="1.2"/>',
+  command:
+    '<rect x="2" y="3" width="12" height="10" stroke="currentColor" stroke-width="1.4"/>' +
+    '<path d="M4.8 6.4L7 8.2L4.8 10M8.2 10H11.5" stroke="currentColor" stroke-width="1.4"/>',
   moon:
     '<path d="M12.8 10.3A5.3 5.3 0 0 1 5.7 3.2A5.5 5.5 0 1 0 12.8 10.3Z" stroke="currentColor" stroke-width="1.5"/>',
   pdfExport:

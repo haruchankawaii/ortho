@@ -4,11 +4,11 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Kernel-Blood_0.0.26-111111?style=flat-square" alt="Blood 0.0.26" />
-  <img src="https://img.shields.io/badge/Tests-72%2F72_Passing-1B6B44?style=flat-square" alt="72/72 Blood Tests Passing" />
+  <img src="https://img.shields.io/badge/Tests-73%2F73_Passing-1B6B44?style=flat-square" alt="73/73 Blood Tests Passing" />
   <img src="https://img.shields.io/badge/Runtime-WebAssembly_%2B_WebGL2-0A3678?style=flat-square" alt="WebAssembly + WebGL2" />
   <img src="https://img.shields.io/badge/Assets-50_GLB_1%3A1-111111?style=flat-square" alt="50 1:1 GLB Assets" />
-  <img src="https://img.shields.io/badge/Blueprint_DED-7_Sheets_ISO-0A3678?style=flat-square" alt="7-Sheet ISO Blueprint DED" />
-  <img src="https://img.shields.io/badge/AI_Copilot-MCP_v5.1_(16_Tools)-E63312?style=flat-square" alt="MCP v5.1 16 Tools" />
+  <img src="https://img.shields.io/badge/UI-Bilingual_ID_%2F_EN-111111?style=flat-square" alt="Bilingual Indonesian and English" />
+  <img src="https://img.shields.io/badge/AI_Copilot-MCP_v5.2_(18_Tools)-E63312?style=flat-square" alt="MCP v5.2 18 Tools" />
 </p>
 
 <p align="center">
@@ -83,7 +83,7 @@ Setiap perubahan pada denah langsung memperbarui model 3D WebGL2, estimasi biaya
 | **Kavling Poligon & Kontur Miring** | Preset lahan `Persegi`, `Trapesium`, `Ngantong`, dan `Hook` dengan grip sudut `K1..Kn` yang dapat digeser langsung di 2D. Kemiringan lahan (`slope_front_back_mm`) menghasilkan kontur tanah 3D, dinding penahan tanah (*Talud*) 3D, dan item RAB talud batu kali otomatis. |
 | **10 Jenis Bukaan Arsitektur** | Mendukung pintu standar, ganda, geser, arch, jendela, serta 4 bukaan modern pro (`DoorBifold`, `DoorPivot`, `WindowCorner`, `LouverVent`) yang tersinkron ke simbol 2D, tampak, 3D PBR, WFR iklim, dan jadwal bukaan. |
 | **Tangga Dinamis 3 Gaya & Custom 3D** | Gaya tangga `concrete`, `floating`, dan `industrial` lengkap dengan penomoran anak tangga + panah `NAIK` di 2D/Blueprint. Tersedia pula 7 bentuk Custom 3D parametrik untuk kanopi, dak, kisi, dan aksen fasad bebas. |
-| **Alur Kerja Kanvas Cepat** | Menu klik kanan kontekstual 2D (`#ctx-menu-2d`) menyesuaikan objek di bawah kursor, Multi-Select Align/Distribute (6 arah rata + sebar X/Y), geser kanvas via klik kanan tahan / klik-tengah / 2 jari touchpad, Image Trace kalibrasi 2 titik, serta impor `.DXF` dan `.IFC`. |
+| **Alur Kerja Kanvas Cepat & Bilingual ID/EN** | Menu klik kanan kontekstual 2D (`#ctx-menu-2d`), **Copy / Paste / Duplicate lintas lantai (`Ctrl+C/V/D`)**, **Solo Layer Isolation** (Struktur / MEP / Arsitektur), **Command Palette (`Ctrl+Shift+P`)**, **Bilingual UI instan (`ID` / `EN`)**, Multi-Select Align/Distribute, geser kanvas via klik kanan tahan / klik-tengah / 2 jari touchpad, Image Trace kalibrasi 2 titik, serta impor `.DXF` dan `.IFC`. |
 
 ### 2. 3D Studio Pro 60 FPS, Interior 1:1 & Walkthrough
 
@@ -91,7 +91,7 @@ Setiap perubahan pada denah langsung memperbarui model 3D WebGL2, estimasi biaya
 |---|---|
 | **Mesin Optimasi Walk View 60 FPS** | Frame coalescing `requestAnimationFrame`, Frustum Culling per aset GLB, pengurutan Early-Z depan-ke-belakang, pre-cache uniform WebGL tanpa alokasi matriks per frame, Adaptive DPR saat bergerak (`0.76x` + bayangan 1-tap, pulih tajam + SSAO/Bloom dalam `130ms` saat diam), serta profil grafis `Tinggi`, `Seimbang 60 FPS`, dan `Cepat`. |
 | **50 Aset 1:1 Blender `.GLB` + Auto-Furnish Pro** | Katalog 50 model 1:1 berthumbnail studio asli dengan validasi area kosong (Hijau/Merah) agar furnitur tidak saling menembus. Fitur Auto-Furnish Pro menyediakan 4 tema (`Japandi`, `Tropis Modern`, `Industrial`, `Keluarga Lengkap`) dengan tombol `Isi Rumah` 1-klik. |
-| **3D Walkthrough Pro & Video Tur** | Mini-Map Radar 2D di sudut kanan-bawah lengkap dengan kerucut pandang 56 derajat, status pintu, dan klik ruang untuk teleportasi. Pintu 3D terbuka otomatis saat diklik atau didekati (`< 2.25 m`) pada 60 FPS tanpa rebuild Wasm, ditambah perekam video tur interior `.WEBM`. |
+| **3D Walkthrough Multi-Lantai, Void Mezzanine & Custom PBR** | Pemotongan dak lantai 3D nyata untuk ruang `floor_void` / mezzanine + railing kaca otomatis, **Walk View naik-turun tangga antar lantai** + tombol pindah lantai `Lt.1`/`Lt.2` di `RADAR`, **Custom PBR Texture Uploader** (foto keramik/marmer/HPL tiled + terbungkus `.ortho.zip`), serta **Busur Matahari 3D + Shadow Study Timelapse (`06:00`..`18:00`)**. |
 | **Direct 3D Editing, Section Box & Kuas Material** | Pasang/edit bukaan dan fase renovasi langsung di dinding 3D, **Live 3D Section Box 6-sisi** (X/Y/Z dengan rim potongan & sinkronisasi ke Potongan 2D), ubah material dinding/lantai lewat `Kuas 3D`, desain **plafon bertingkat per ruang** (*Drop+LED*, *Coffered*, *Kayu*, *Rata*) + saklar lampu ruangan, simulasi Kompas Matahari Tropis, serta render `Galeri 4x` HD dan Client Showcase `.HTML` offline. |
 | **Parametric Built-In Millwork (`m'`) & Site Pro** | Builder *built-in* dinamis (`Kitchen Set`, `Wardrobe Plafon Penuh`, `Backdrop TV Fluted`) yang menyesuaikan panjang dinding (`0.8..8.0 m`) dengan harga RAB per meter lari (`m'`), ditambah **Site & Outdoor Living Pro** (Kolam Renang, Kanopi Carport 3 gaya, Gerbang Geser, dan Jalan Setapak Batu Andesit). |
 
@@ -109,8 +109,8 @@ Setiap perubahan pada denah langsung memperbarui model 3D WebGL2, estimasi biaya
 | Modul | Rincian Teknis |
 |---|---|
 | **Kalkulasi RAB Parametrik** | Perhitungan biaya bangunan dan `+ Interior 1:1` berbasis koefisien wilayah Indonesia (Jabodetabek, Jawa Barat, Jawa Tengah, Jawa Timur, Bali, dll.), override harga satuan per item, perbandingan Baseline Opsi A vs B, serta pemisahan otomatis antara Material dan Upah Tukang. |
-| **Audit Real-Time Terpadu** | Linter arsitektur (`ARCH001`..`ARCH009`), struktur SNI 2847 (`STR001`..`STR004`: *floating column*, bentang > `4.5 m`, sudut tanpa kolom, tinggi balok `L/12`), tata ruang PBG (`KDB`, `KLB`, `KDH`, `GSB`), iklim tropis (`WFR >= 10%`, ventilasi silang, paparan panas Barat), pencahayaan ruang **SNI 03-6575 (Lux / `LUX001`)**, kapasitas daya PLN (`900`..`7700 VA`) + grup MCB PUIL, serta deteksi tabrakan interior (`INT001`). |
-| **Riwayat Revisi, Diff 2D & `.ortho.zip`** | Simpan snapshot revisi berlabel, bandingkan **Visual Diff 2D** (merah putus-putus = dihapus, hijau = baru) + selisih RAB & audit, serta kemas proyek, revisi, dan aset `.GLB` kustom ke dalam 1 berkas portabel **`.ortho.zip`**. |
+| **Audit Real-Time Terpadu & Engineering SNI** | Linter arsitektur (`ARCH001`..`ARCH009`), **Struktur SNI 2847** (`STR001`..`STR004`: *floating column*, bentang > `4.5 m`, sizing awal Kolom, Balok Induk `L/12`, Balok Anak `L/15`, Pelat `L/30`, & Footplat), tata ruang PBG (`KDB`, `KLB`, `KDH`, `GSB`), iklim tropis (`WFR >= 10%`, ventilasi silang), pencahayaan **SNI 03-6575 (Lux)**, **HVAC AC (`BTU/h` & PK per ruang), Toren Air & Septic SNI 2398 (`SEP001`)**, daya PLN + grup MCB PUIL, dan kolisi interior (`INT001`). |
+| **Proposal Komersial, 5-Tahap Termin & `.ortho.zip`** | Generator **Proposal Penawaran & Jadwal 5 Termin (`.HTML` siap cetak PDF)** dengan Fee Kontraktor, Contingency & PPN, simpan snapshot revisi + **Visual Diff 2D**, serta kemas proyek, revisi, tekstur kustom, & aset `.GLB` ke dalam 1 berkas portabel **`.ortho.zip`**. |
 | **Mode Renovasi & Bongkaran** | Penandaan elemen `New`, `Existing`, atau `Demolish` untuk memisahkan pekerjaan eksisting, pekerjaan baru, biaya bongkaran, dan angkutan puing di kalkulasi RAB maupun lembar `BP-06`. |
 
 ---

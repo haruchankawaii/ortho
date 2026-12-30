@@ -60,6 +60,46 @@ priv struct RenovationOut {
 }
 
 @derive(std.Json)
+priv struct ProposalArgs {
+    pub path: str
+    pub zone: str = ""
+    pub fee_pct: i64 = 10
+    pub contingency_pct: i64 = 5
+    pub ppn_pct: i64 = 11
+}
+
+@derive(std.Json)
+priv struct TerminStage {
+    pub stage_no: u64
+    pub label: str
+    pub milestone: str
+    pub pct: i64
+    pub amount_idr: i64
+    pub amount_formatted: str
+}
+
+@derive(std.Json)
+priv struct ProposalTermsOut {
+    pub title: str
+    pub zone_label: str
+    pub floor_count: u64
+    pub rab_subtotal_idr: i64
+    pub rab_subtotal_formatted: str
+    pub fee_pct: i64
+    pub fee_idr: i64
+    pub fee_formatted: str
+    pub contingency_pct: i64
+    pub contingency_idr: i64
+    pub contingency_formatted: str
+    pub ppn_pct: i64
+    pub ppn_idr: i64
+    pub ppn_formatted: str
+    pub grand_total_idr: i64
+    pub grand_total_formatted: str
+    pub termins: Vec<TerminStage>
+}
+
+@derive(std.Json)
 priv struct GenArgs {
     pub out_path: str
     pub lot_width_mm: i64 = 6000
@@ -117,12 +157,14 @@ pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
     let s_path_str = s_path.clone()
     let s_path_mep = s_path.clone()
     let s_path_light = s_path.clone()
+    let s_path_hvac = s_path.clone()
     let s_path_sched = s_path.clone()
     let s_path_shop = s_path.clone()
     let s_path_reno = s_path.clone()
     let s_preset = mcp.Schema.parse(r#"{"type":"object","properties":{"preset":{"type":"string"},"out_path":{"type":"string"}},"required":["preset","out_path"]}"#)?
     let s_apply = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"cmd":{"type":"object"}},"required":["path","cmd"]}"#)?
     let s_rab = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"zone":{"type":"string"}},"required":["path"]}"#)?
+    let s_prop = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"zone":{"type":"string"},"fee_pct":{"type":"integer"},"contingency_pct":{"type":"integer"},"ppn_pct":{"type":"integer"}},"required":["path"]}"#)?
     let s_mat = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"wall_id":{"type":"integer"},"finish":{"type":"string"},"roof_finish":{"type":"string"}},"required":["path"]}"#)?
     let s_export = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"format":{"type":"string"},"out_path":{"type":"string"},"paper":{"type":"string"},"style":{"type":"string"},"sheets":{"type":"string"}},"required":["path","format","out_path"]}"#)?
     let s_gen = mcp.Schema.parse(r#"{"type":"object","properties":{"lot_width_mm":{"type":"integer"},"lot_depth_mm":{"type":"integer"},"bedrooms":{"type":"integer"},"floors":{"type":"integer"},"has_carport":{"type":"boolean"},"zone":{"type":"string"},"out_path":{"type":"string"}},"required":["out_path"]}"#)?
@@ -138,7 +180,9 @@ pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
         mcp.Tool.new("plan_structure", "Run SNI 2847 structural quick-check (STR001 floating column detection, STR002 long spans > 4.5m, STR003 corner columns, STR004 L/12 beam sizing).", move s_path_str),
         mcp.Tool.new("plan_mep_summary", "Calculate residential electrical load (VA), recommended Indonesian PLN subscription tier, PUIL MCB circuit groups, and orthogonal wire/pipe totals across all stories.", move s_path_mep),
         mcp.Tool.new("plan_lighting", "Audit per-room SNI 03-6575 interior illuminance (Lux), ceiling design (flat, drop_cove, coffered, wood), light point counts, and LED recommendations.", move s_path_light),
+        mcp.Tool.new("plan_hvac_water", "Calculate per-room tropical AC cooling load (BTU/h & Indonesian PK inverter sizing), overhead clean water tank (Toren L), water heater sizing, and SNI 2398 septic tank placement audit.", move s_path_hvac),
         mcp.Tool.new("plan_rab", "Calculate parametric BOQ & exact Rupiah RAB across all floors (foundation, structure, walls, cladding, tiling, ceiling, roof C75/reng, openings, MEP, renovation demolition, and custom price overrides).", move s_rab),
+        mcp.Tool.new("plan_proposal_terms", "Compute commercial contractor proposal quotation (RAB subtotal + Contractor Fee % + Contingency % + PPN %) and exact 5-stage Rupiah termin payment schedule (DP 30%, Structure 30%, Roof/MEP 25%, Handover 10%, Retention 5%).", move s_prop),
         mcp.Tool.new("plan_renovation", "Summarize Renovation Mode phases (New, Existing, Demolish counts across all stories) plus exact demolition, debris removal, new construction, and total Rupiah RAB.", move s_path_reno),
         mcp.Tool.new("plan_shopping", "Convert RAB into an actionable SNI AHSP hardware-store shopping list (cement sacks, sand/split/hebel m3, rebar bars & kg, paint pails, tiles, gypsum, baja ringan) plus Material vs Labor split.", move s_path_shop),
         mcp.Tool.new("plan_schedule", "Generate deterministic construction timeline (7 phases, duration weeks, crew recommendation, and weekly cumulative S-Curve / Kurva-S) from the plan's RAB.", move s_path_sched),
@@ -287,6 +331,69 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
                 mcp.Tool.Result.text(std.json.encode<ortho_lint.LightingReport>(rep))
             } catch {
                 _ => mcp.Tool.Result.error("Failed to run SNI 03-6575 lighting audit.")
+            }
+        }
+        "plan_hvac_water" => {
+            try {
+                let a = std.json.decode<PathArgs>(args_json)?
+                let doc = load_plan(a.path)?
+                let rooms = ortho_geom.detect_rooms(doc)
+                let rep = ortho_lint.analyze_hvac_water(doc, rooms.view_of())
+                mcp.Tool.Result.text(std.json.encode<ortho_lint.HvacWaterReport>(rep))
+            } catch {
+                _ => mcp.Tool.Result.error("Failed to calculate HVAC BTU/PK and Water/Septic engineering report.")
+            }
+        }
+        "plan_proposal_terms" => {
+            try {
+                let a = std.json.decode<ProposalArgs>(args_json)?
+                let doc = load_plan(a.path)?
+                if !a.zone.is_empty() { doc.zone = a.zone }
+                let rooms = ortho_geom.detect_rooms(doc)
+                let rab = ortho_rab.estimate(doc, rooms.view_of())
+                let fee_pct = std.num.clamp<i64>(a.fee_pct, 0, 30)
+                let cont_pct = std.num.clamp<i64>(a.contingency_pct, 0, 20)
+                let ppn_pct = std.num.clamp<i64>(a.ppn_pct, 0, 15)
+                let sub = rab.total_idr
+                let fee_idr = (sub * fee_pct) / 100
+                let cont_idr = (sub * cont_pct) / 100
+                let taxable = sub + fee_idr + cont_idr
+                let ppn_idr = (taxable * ppn_pct) / 100
+                let grand = taxable + ppn_idr
+                let t1 = (grand * 30) / 100
+                let t2 = (grand * 30) / 100
+                let t3 = (grand * 25) / 100
+                let t4 = (grand * 10) / 100
+                let t5 = grand - t1 - t2 - t3 - t4
+                let termins: Vec<TerminStage> = [
+                    TerminStage { stage_no: 1, label: "Termin 1 (DP / Mobilisasi)", milestone: "Penandatanganan SPK & persiapan lahan", pct: 30, amount_idr: t1, amount_formatted: ortho_rab.format_idr(t1) },
+                    TerminStage { stage_no: 2, label: "Termin 2 (Pondasi & Struktur)", milestone: "Selesai sloof, kolom, ring balok & dak lantai", pct: 30, amount_idr: t2, amount_formatted: ortho_rab.format_idr(t2) },
+                    TerminStage { stage_no: 3, label: "Termin 3 (Atap, Dinding & MEP)", milestone: "Selesai pasangan dinding, rangka atap & instalasi MEP", pct: 25, amount_idr: t3, amount_formatted: ortho_rab.format_idr(t3) },
+                    TerminStage { stage_no: 4, label: "Termin 4 (Finishing & BAST 1)", milestone: "Serah terima kunci & pengecekan checklist akhir", pct: 10, amount_idr: t4, amount_formatted: ortho_rab.format_idr(t4) },
+                    TerminStage { stage_no: 5, label: "Termin 5 (Retensi Pemeliharaan)", milestone: "Masa retensi 90 hari kalender bebas cacat", pct: 5, amount_idr: t5, amount_formatted: ortho_rab.format_idr(t5) },
+                ]
+                let out = ProposalTermsOut {
+                    title: doc.title
+                    zone_label: rab.zone_label
+                    floor_count: rab.floor_count
+                    rab_subtotal_idr: sub
+                    rab_subtotal_formatted: ortho_rab.format_idr(sub)
+                    fee_pct
+                    fee_idr
+                    fee_formatted: ortho_rab.format_idr(fee_idr)
+                    contingency_pct: cont_pct
+                    contingency_idr: cont_idr
+                    contingency_formatted: ortho_rab.format_idr(cont_idr)
+                    ppn_pct
+                    ppn_idr
+                    ppn_formatted: ortho_rab.format_idr(ppn_idr)
+                    grand_total_idr: grand
+                    grand_total_formatted: ortho_rab.format_idr(grand)
+                    termins: move termins
+                }
+                mcp.Tool.Result.text(std.json.encode<ProposalTermsOut>(out))
+            } catch {
+                _ => mcp.Tool.Result.error("Failed to calculate commercial proposal quotation and termin schedule.")
             }
         }
         "plan_rab" => {
@@ -562,7 +669,7 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
 pub fn run_stdio() -> u8 needs { std.sys.Stdio, std.sys.Fs } {
     try {
         let catalog = build_catalog()?
-        let session = mcp.Session.new(mcp.Session.Config.new("ortho", "5.0.0"), move catalog)?
+        let session = mcp.Session.new(mcp.Session.Config.new("ortho", "5.2.0"), move catalog)?
         let runner = mcp.stdio.Runner.new()
         while runner.next(mut session)? is .Some(event) {
             match move event {

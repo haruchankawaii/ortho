@@ -78,6 +78,17 @@ export interface InteractiveDoor3D {
   manualLock?: boolean
 }
 
+export interface StairRamp3D {
+  x0_m: number
+  x1_m: number
+  z0_m: number
+  z1_m: number
+  yLow_m: number
+  yHigh_m: number
+  axis: "x" | "z"
+  dir: 1 | -1
+}
+
 export interface PointLight3D {
   x: number
   y: number
@@ -363,6 +374,11 @@ const PBR_FS = `
   uniform float uLightBoost;
   uniform vec3 uLampTint;
   uniform float uFastMotion;
+  uniform sampler2D uCustomWallTex;
+  uniform float uCustomWallTexOn;
+  uniform sampler2D uCustomFloorTex;
+  uniform float uCustomFloorTexOn;
+  uniform float uCustomTexScale;
 
   varying vec3 vWorldPos;
   varying vec3 vNorm;
@@ -469,7 +485,13 @@ const PBR_FS = `
         float storyY = fract(max(wp.y, 0.0) / 3.2);
         float floorAo = mix(0.82, 1.0, smoothstep(0.0, 0.12, storyY));
         float ceilAo = mix(0.88, 1.0, smoothstep(1.0, 0.90, storyY));
-        albedo *= floorAo * ceilAo;
+        if (uCustomWallTexOn > 0.5 && N.y > -0.65) {
+          vec3 wtex = texture2D(uCustomWallTex, triUv * uCustomTexScale).rgb;
+          albedo = pow(wtex, vec3(2.2)) * floorAo * ceilAo;
+          rough = 0.46;
+        } else {
+          albedo *= floorAo * ceilAo;
+        }
       }
     } else if (mid == 1 || mid == 18) {
       // Architectural Exposed Concrete Piers & Walls: board-formed concrete micro-grain + subtle panel joints
@@ -478,14 +500,20 @@ const PBR_FS = `
       albedo *= (0.92 + c) * mix(0.84, 1.0, seamY);
       rough = 0.84;
     } else if (mid == 2) {
-      // Slabs: 60x60cm polished Granit Tile grid with tactile grout recess & glossy mirror-sheen
-      vec2 tileUv = fract(wp.xz / 0.60);
-      float groutX = smoothstep(0.0, 0.018, tileUv.x) * smoothstep(0.0, 0.018, 1.0 - tileUv.x);
-      float groutZ = smoothstep(0.0, 0.018, tileUv.y) * smoothstep(0.0, 0.018, 1.0 - tileUv.y);
-      float grout = groutX * groutZ;
-      float vein = vnoise(wp.xz * 4.5 + vnoise(wp.xz * 2.2) * 1.4);
-      albedo *= mix(0.70, 0.94 + vein * 0.10, grout);
-      rough = mix(0.76, 0.16, grout);
+      // Slabs: 60x60cm polished Granit Tile grid OR custom uploaded PBR floor texture (#111)
+      if (uCustomFloorTexOn > 0.5 && N.y > 0.55) {
+        vec3 ftex = texture2D(uCustomFloorTex, wp.xz * uCustomTexScale).rgb;
+        albedo = pow(ftex, vec3(2.2));
+        rough = 0.24;
+      } else {
+        vec2 tileUv = fract(wp.xz / 0.60);
+        float groutX = smoothstep(0.0, 0.018, tileUv.x) * smoothstep(0.0, 0.018, 1.0 - tileUv.x);
+        float groutZ = smoothstep(0.0, 0.018, tileUv.y) * smoothstep(0.0, 0.018, 1.0 - tileUv.y);
+        float grout = groutX * groutZ;
+        float vein = vnoise(wp.xz * 4.5 + vnoise(wp.xz * 2.2) * 1.4);
+        albedo *= mix(0.70, 0.94 + vein * 0.10, grout);
+        rough = mix(0.76, 0.16, grout);
+      }
     } else if (mid == 4) {
       // Roof: sculpted ceramic/metal genteng tile courses with realistic 3D normal bump!
       float rib = sin(wp.x * 28.0);
@@ -962,7 +990,15 @@ export class OrthoViewer3D {
   private boxNormBuf: WebGLBuffer | null = null
   private boxIdxBuf: WebGLBuffer | null = null
   private interactiveDoors: InteractiveDoor3D[] = []
+  private stairRamps: StairRamp3D[] = []
   public autoOpenDoorsInWalk = true
+  public showSunPath = false
+  private dummyWhiteTex: WebGLTexture | null = null
+  private customWallTex: WebGLTexture | null = null
+  private customFloorTex: WebGLTexture | null = null
+  private customWallTexOn = false
+  private customFloorTexOn = false
+  public customTexTileM = 0.80
   private doorAnimRaf: number | null = null
   private lastDoorTick = 0
   private shadowFbo: WebGLFramebuffer | null = null
@@ -1127,7 +1163,15 @@ export class OrthoViewer3D {
         "uCamPos", "uSunDir", "uNightMix", "uClipBox", "uClipMin", "uDarkMode", "uStudioMode", "uClayMode",
         "uCeilingMode", "uGableStyle", "uTime", "uShadowMap", "uShadowEnabled",
         "uPointLights", "uPointLightCount", "uLightBoost", "uLampTint", "uFastMotion",
+        "uCustomWallTex", "uCustomWallTexOn", "uCustomFloorTex", "uCustomFloorTexOn", "uCustomTexScale",
       ]) this.pbrLocs[n] = gl.getUniformLocation(this.pbrProg, n)
+      // 1x1 white fallback texture so custom texture sampler units are always renderable
+      const dtex = gl.createTexture()
+      gl.bindTexture(gl.TEXTURE_2D, dtex)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]))
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+      this.dummyWhiteTex = dtex
       this.pbrAttribs.aPos = gl.getAttribLocation(this.pbrProg, "aPos")
       this.pbrAttribs.aNorm = gl.getAttribLocation(this.pbrProg, "aNorm")
     }
@@ -1706,6 +1750,67 @@ export class OrthoViewer3D {
       this.dragOverrides.set(fixtureId, pos)
     }
     this.render()
+  }
+
+  /** Set multi-story staircase ramps so Walk View climbs smoothly between floors (#110). */
+  public setStairRamps(ramps: StairRamp3D[]) {
+    this.stairRamps = ramps
+  }
+
+  /** Teleport Walk View camera cleanly to a given floor elevation in meters (#110). */
+  public setWalkFloorElevation(floorElevationM: number) {
+    this.walkPos[1] = Math.max(0.6, Math.min(12.0, floorElevationM + 1.65))
+    this.updateWalkDoorProximity()
+    this.render()
+  }
+
+  public getWalkFloorIndex(): number {
+    return Math.max(0, Math.round((this.walkPos[1] - 1.65) / 3.2))
+  }
+
+  /** Upload or clear a tiled real-photo PBR texture (wall or floor) with power-of-two mipmaps (#111). */
+  public setCustomTexture(slot: "wall" | "floor", img: HTMLImageElement | null, tileSizeM?: number) {
+    const gl = this.gl
+    if (!gl) return
+    if (tileSizeM !== undefined && tileSizeM >= 0.15 && tileSizeM <= 6.0) {
+      this.customTexTileM = tileSizeM
+    }
+    const prev = slot === "wall" ? this.customWallTex : this.customFloorTex
+    if (prev) gl.deleteTexture(prev)
+    if (!img) {
+      if (slot === "wall") { this.customWallTex = null; this.customWallTexOn = false }
+      else { this.customFloorTex = null; this.customFloorTexOn = false }
+      this.render()
+      return
+    }
+    const pot = document.createElement("canvas")
+    pot.width = 512
+    pot.height = 512
+    const pctx = pot.getContext("2d")
+    if (!pctx) return
+    pctx.drawImage(img, 0, 0, 512, 512)
+    const tex = gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D, tex)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pot)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+    gl.generateMipmap(gl.TEXTURE_2D)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 0)
+    if (slot === "wall") { this.customWallTex = tex; this.customWallTexOn = true }
+    else { this.customFloorTex = tex; this.customFloorTexOn = true }
+    this.render()
+  }
+
+  public setCustomTexTileSize(tileSizeM: number) {
+    this.customTexTileM = Math.max(0.15, Math.min(6.0, tileSizeM))
+    this.render()
+  }
+
+  public hasCustomTexture(slot: "wall" | "floor"): boolean {
+    return slot === "wall" ? this.customWallTexOn : this.customFloorTexOn
   }
 
   /** Set or clear the 3D Laser Measure beam & endpoint crosshairs (#081). */
@@ -2353,8 +2458,22 @@ export class OrthoViewer3D {
         if (this.keysHeld.has("a") || this.keysHeld.has("arrowleft")) {
           this.walkPos[0] -= rx * speed; this.walkPos[2] -= rz * speed
         }
-        if (this.keysHeld.has("e")) this.walkPos[1] = Math.min(8.5, this.walkPos[1] + speed * 0.8)
+        if (this.keysHeld.has("e")) this.walkPos[1] = Math.min(11.5, this.walkPos[1] + speed * 0.8)
         if (this.keysHeld.has("q")) this.walkPos[1] = Math.max(0.6, this.walkPos[1] - speed * 0.8)
+        // Smooth automatic staircase climbing between multi-story levels (#110)
+        if (!this.keysHeld.has("e") && !this.keysHeld.has("q") && this.stairRamps.length > 0) {
+          const wx = this.walkPos[0], wz = this.walkPos[2]
+          for (const sr of this.stairRamps) {
+            if (wx >= sr.x0_m - 0.15 && wx <= sr.x1_m + 0.15 && wz >= sr.z0_m - 0.15 && wz <= sr.z1_m + 0.15) {
+              const span = sr.axis === "x" ? Math.max(0.4, sr.x1_m - sr.x0_m) : Math.max(0.4, sr.z1_m - sr.z0_m)
+              const rawT = sr.axis === "x" ? (wx - sr.x0_m) / span : (wz - sr.z0_m) / span
+              const t = Math.max(0, Math.min(1, sr.dir > 0 ? rawT : 1 - rawT))
+              const targetY = sr.yLow_m + t * (sr.yHigh_m - sr.yLow_m) + 1.65
+              this.walkPos[1] += (targetY - this.walkPos[1]) * Math.min(1, dt * 11)
+              break
+            }
+          }
+        }
         this.updateWalkDoorProximity()
         this.render()
       }
@@ -2441,6 +2560,19 @@ export class OrthoViewer3D {
     }, { passive: false })
   }
 
+  private computeSunDirAt(h: number): [number, number, number] {
+    const clampedH = Math.max(6.2, Math.min(17.8, h))
+    const sunT = ((clampedH - 6.0) / 12.0) * Math.PI
+    const elev = Math.max(0.14, Math.sin(sunT) * 1.15)
+    const declShift = this.sunSeason === "dec" ? -0.34 : 0.34
+    const azim = Math.cos(sunT) * 1.45 + (this.northDeg * Math.PI) / 180 + declShift
+    return [
+      Math.cos(elev) * Math.sin(azim),
+      Math.sin(elev),
+      Math.cos(elev) * Math.cos(azim),
+    ]
+  }
+
   private getSunParams(): { sunDir: [number, number, number]; nightMix: number } {
     const h = this.sunHour
     const nightMix = h >= 18.0
@@ -2448,15 +2580,7 @@ export class OrthoViewer3D {
       : h <= 6.2
       ? Math.min(1.0, (6.5 - h) / 0.8)
       : 0.0
-    const clampedH = Math.max(6.2, Math.min(17.8, h))
-    const sunT = ((clampedH - 6.0) / 12.0) * Math.PI
-    const elev = Math.max(0.14, Math.sin(sunT) * 1.15)
-    const declShift = this.sunSeason === "dec" ? -0.34 : 0.34
-    const azim = Math.cos(sunT) * 1.45 + (this.northDeg * Math.PI) / 180 + declShift
-    const sx = Math.cos(elev) * Math.sin(azim)
-    const sy = Math.sin(elev)
-    const sz = Math.cos(elev) * Math.cos(azim)
-    return { sunDir: [sx, sy, sz], nightMix }
+    return { sunDir: this.computeSunDirAt(h), nightMix }
   }
 
   private renderShadowPass(sunDir: [number, number, number], clipBox: [number, number, number]) {
@@ -3074,6 +3198,19 @@ export class OrthoViewer3D {
       gl.uniform1f(this.pbrLocs.uShadowEnabled, 0.0)
     }
 
+    // Bind Custom PBR Wall/Floor Photo Textures on units 1 & 2 (#111)
+    gl.activeTexture(gl.TEXTURE1)
+    gl.bindTexture(gl.TEXTURE_2D, (this.customWallTexOn && this.customWallTex) ? this.customWallTex : this.dummyWhiteTex)
+    gl.uniform1i(this.pbrLocs.uCustomWallTex, 1)
+    gl.uniform1f(this.pbrLocs.uCustomWallTexOn, this.customWallTexOn ? 1.0 : 0.0)
+
+    gl.activeTexture(gl.TEXTURE2)
+    gl.bindTexture(gl.TEXTURE_2D, (this.customFloorTexOn && this.customFloorTex) ? this.customFloorTex : this.dummyWhiteTex)
+    gl.uniform1i(this.pbrLocs.uCustomFloorTex, 2)
+    gl.uniform1f(this.pbrLocs.uCustomFloorTexOn, this.customFloorTexOn ? 1.0 : 0.0)
+    gl.uniform1f(this.pbrLocs.uCustomTexScale, 1.0 / Math.max(0.15, this.customTexTileM))
+    gl.activeTexture(gl.TEXTURE0)
+
     // Upload MEP interior point lights (supports Auto / ON / OFF toggle #106, zero white blowout!)
     const autoBoost = this.sunHour >= 16.5 ? Math.min(0.88, (this.sunHour - 16.0) / 2.6) : 0.06
     const lightBoost = this.interiorLightsOn === true ? 0.85 : this.interiorLightsOn === false ? 0.0 : autoBoost
@@ -3461,6 +3598,90 @@ export class OrthoViewer3D {
         gl.drawArrays(gl.LINES, 0, guideSegs.length / 3)
       }
       gl.enable(gl.DEPTH_TEST)
+    }
+
+    // Pass C3: Interactive 3D Solar Sun Path Arc & Horizon Compass Ring (#111)
+    if (this.showSunPath && !this.blueprintMode && !this.xrayMode && this.overlayProg && this.overlayBuf) {
+      gl.useProgram(this.overlayProg)
+      gl.uniformMatrix4fv(this.ovLocs.uModel, false, idMat4)
+      gl.uniformMatrix4fv(this.ovLocs.uMvp, false, mvp)
+      gl.uniform3f(this.ovLocs.uClipBox, 999.0, 999.0, 999.0)
+      gl.uniform3f(this.ovLocs.uClipMin, -999.0, -999.0, -999.0)
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.overlayBuf)
+      gl.enableVertexAttribArray(this.ovAttrPos)
+      gl.vertexAttribPointer(this.ovAttrPos, 3, gl.FLOAT, false, 0, 0)
+      gl.enable(gl.BLEND)
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+
+      const cx = this.center[0], cz = this.center[2]
+      const arcR = Math.max(7.2, this.radius * 1.42)
+      const baseY = 0.08
+
+      // Horizon compass ring + North arrow indicator
+      const ringSegs: number[] = []
+      const ringN = 48
+      for (let i = 0; i < ringN; i++) {
+        const a0 = (i / ringN) * Math.PI * 2
+        const a1 = ((i + 1) / ringN) * Math.PI * 2
+        ringSegs.push(
+          cx + Math.sin(a0) * arcR, baseY, cz + Math.cos(a0) * arcR,
+          cx + Math.sin(a1) * arcR, baseY, cz + Math.cos(a1) * arcR,
+        )
+      }
+      const nRad = (this.northDeg * Math.PI) / 180
+      const nx = Math.sin(nRad), nz = -Math.cos(nRad)
+      const px = -nz, pz = nx
+      ringSegs.push(
+        cx + nx * (arcR * 0.88), baseY + 0.02, cz + nz * (arcR * 0.88),
+        cx + nx * (arcR * 1.12), baseY + 0.02, cz + nz * (arcR * 1.12),
+        cx + nx * (arcR * 1.12), baseY + 0.02, cz + nz * (arcR * 1.12),
+        cx + nx * (arcR * 1.03) + px * 0.45, baseY + 0.02, cz + nz * (arcR * 1.03) + pz * 0.45,
+        cx + nx * (arcR * 1.12), baseY + 0.02, cz + nz * (arcR * 1.12),
+        cx + nx * (arcR * 1.03) - px * 0.45, baseY + 0.02, cz + nz * (arcR * 1.03) - pz * 0.45,
+      )
+      gl.uniform4f(this.ovLocs.uColor, 0.25, 0.30, 0.38, 0.52)
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(ringSegs), gl.DYNAMIC_DRAW)
+      gl.drawArrays(gl.LINES, 0, ringSegs.length / 3)
+
+      // Solar arc 06:00 -> 18:00 + hourly tick notches
+      const arcSegs: number[] = []
+      const steps = 36
+      for (let i = 0; i < steps; i++) {
+        const h0 = 6.2 + (i / steps) * 11.6
+        const h1 = 6.2 + ((i + 1) / steps) * 11.6
+        const d0 = this.computeSunDirAt(h0)
+        const d1 = this.computeSunDirAt(h1)
+        arcSegs.push(
+          cx + d0[0] * arcR, baseY + d0[1] * arcR, cz + d0[2] * arcR,
+          cx + d1[0] * arcR, baseY + d1[1] * arcR, cz + d1[2] * arcR,
+        )
+      }
+      for (let hr = 7; hr <= 17; hr += 2) {
+        const dh = this.computeSunDirAt(hr)
+        const sx = cx + dh[0] * arcR, sy = baseY + dh[1] * arcR, sz = cz + dh[2] * arcR
+        arcSegs.push(sx, sy - 0.32, sz, sx, sy + 0.32, sz)
+      }
+      gl.uniform4f(this.ovLocs.uColor, 0.94, 0.48, 0.08, 0.92)
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arcSegs), gl.DYNAMIC_DRAW)
+      gl.drawArrays(gl.LINES, 0, arcSegs.length / 3)
+
+      // Current Sun marker + directional sun ray to house center
+      const curD = this.computeSunDirAt(this.sunHour)
+      const msx = cx + curD[0] * arcR
+      const msy = baseY + curD[1] * arcR
+      const msz = cz + curD[2] * arcR
+      const mr = 0.52
+      const sunMarker = new Float32Array([
+        cx, 0.25, cz, msx, msy, msz,
+        msx - mr, msy, msz, msx + mr, msy, msz,
+        msx, msy - mr, msz, msx, msy + mr, msz,
+        msx, msy, msz - mr, msx, msy, msz + mr,
+        msx - mr * 0.65, msy - mr * 0.65, msz, msx + mr * 0.65, msy + mr * 0.65, msz,
+        msx + mr * 0.65, msy - mr * 0.65, msz, msx - mr * 0.65, msy + mr * 0.65, msz,
+      ])
+      gl.uniform4f(this.ovLocs.uColor, 0.98, 0.24, 0.06, 1.0)
+      gl.bufferData(gl.ARRAY_BUFFER, sunMarker, gl.DYNAMIC_DRAW)
+      gl.drawArrays(gl.LINES, 0, sunMarker.length / 3)
     }
 
     gl.depthMask(true)
