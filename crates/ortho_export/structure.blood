@@ -11,7 +11,7 @@ pub struct GridAxis {
 }
 
 /// Continuous Batu Kali strip footing + Sloof 15x20 beam beneath a ground-floor structural wall.
-@derive(Eq, Show, std.Json)
+@derive(Copy, Eq, Show, std.Json)
 pub struct StripFooting {
     pub a: ortho_core.PtMm
     pub b: ortho_core.PtMm

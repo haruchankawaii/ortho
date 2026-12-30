@@ -980,27 +980,73 @@ function computeWindowZones(doc: PlanDoc): { code: string; sillMm: number; corne
   return out
 }
 
-/** Magnetic alignment with neighboring furniture axes within 140mm (#063). */
+/** Smart 2D Magnetic Alignment with neighboring furniture, room centers, wall midpoints & opposite openings (#063, #124). */
 export function snapAlignWithFurniture(
   doc: PlanDoc,
   pos: PtMm,
   ignoreFixtureId?: number,
-): { pos: PtMm; guideX: number | null; guideY: number | null } {
-  let bestDx = 140
-  let bestDy = 140
+  rooms?: { centroid: PtMm; is_exterior?: boolean }[],
+): { pos: PtMm; guideX: number | null; guideY: number | null; guideLabelX?: string; guideLabelY?: string } {
+  let bestDx = 125
+  let bestDy = 125
   let outX = pos.x
   let outY = pos.y
   let guideX: number | null = null
   let guideY: number | null = null
+  let guideLabelX: string | undefined
+  let guideLabelY: string | undefined
+
+  const tryAxis = (x: number | null, y: number | null, lbl: string, tolBoost = 0) => {
+    if (x !== null) {
+      const dx = Math.abs(x - pos.x)
+      if (dx < bestDx + tolBoost) { bestDx = dx; outX = Math.round(x); guideX = Math.round(x); guideLabelX = lbl }
+    }
+    if (y !== null) {
+      const dy = Math.abs(y - pos.y)
+      if (dy < bestDy + tolBoost) { bestDy = dy; outY = Math.round(y); guideY = Math.round(y); guideLabelY = lbl }
+    }
+  }
+
   for (const f of doc.fixtures) {
     if (ignoreFixtureId !== undefined && f.id === ignoreFixtureId) continue
     if (NON_BLOCKING_FIXTURE_KINDS.has(f.kind)) continue
-    const dx = Math.abs(f.pos.x - pos.x)
-    const dy = Math.abs(f.pos.y - pos.y)
-    if (dx < bestDx) { bestDx = dx; outX = f.pos.x; guideX = f.pos.x }
-    if (dy < bestDy) { bestDy = dy; outY = f.pos.y; guideY = f.pos.y }
+    tryAxis(f.pos.x, f.pos.y, f.label || f.kind)
   }
-  return { pos: { x: outX, y: outY }, guideX, guideY }
+
+  // Room geometric center axes (makes centering sofas, dining tables, beds & pendant lamps effortless!)
+  if (rooms && rooms.length > 0) {
+    for (const rm of rooms) {
+      if (rm.is_exterior) continue
+      tryAxis(rm.centroid.x, rm.centroid.y, "AS RUANG", -10)
+    }
+  }
+
+  // Wall midpoints & opening centers (helps center TV units, beds, or doors against walls/openings)
+  const vMap = new Map(doc.vertices.map(v => [v.id, v.pos]))
+  for (const w of doc.walls) {
+    const a = vMap.get(w.a), b = vMap.get(w.b)
+    if (!a || !b) continue
+    const len = Math.hypot(b.x - a.x, b.y - a.y)
+    if (len < 600) continue
+    const mx = (a.x + b.x) * 0.5
+    const my = (a.y + b.y) * 0.5
+    if (Math.abs(b.y - a.y) < 50) tryAxis(mx, null, "TENGAH DINDING", -25)
+    else if (Math.abs(b.x - a.x) < 50) tryAxis(null, my, "TENGAH DINDING", -25)
+  }
+  for (const op of doc.openings) {
+    const w = doc.walls.find(x => x.id === op.wall_id)
+    if (!w) continue
+    const a = vMap.get(w.a), b = vMap.get(w.b)
+    if (!a || !b) continue
+    const len = Math.hypot(b.x - a.x, b.y - a.y)
+    if (len < 1) continue
+    const frac = (op.offset_mm + op.width_mm * 0.5) / len
+    const ox = a.x + (b.x - a.x) * frac
+    const oy = a.y + (b.y - a.y) * frac
+    tryAxis(ox, oy, op.code || "BUKAAN", -20)
+  }
+
+  return { pos: { x: outX, y: outY }, guideX, guideY, guideLabelX, guideLabelY }
 }
 
 /**

@@ -217,7 +217,7 @@ pub fn build_shopping_list(rab: RabReport) -> ShoppingListReport {
             "roof_reng" => { reng_bars += q100 / 100 }
             "roof_bajaringan" => { roof_sheet_m2_x100 += q100 }
             "roof_listplank" => { listplank_m_x100 += q100 }
-            "paint_interior" => { paint_liters += q100 / 100 }
+            "paint_interior" | "paint_exterior" => { paint_liters += q100 / 100 }
             "mep_light_pt" | "mep_outlet_pt" | "mep_switch_pt" => { elec_pts += q100 / 100 }
             "mep_pipe_run" => { pipe_m_x100 += q100 }
             "door_single" | "door_double" | "door_sliding" | "window_std" | "vent_boven" => {

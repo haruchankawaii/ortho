@@ -225,9 +225,9 @@ pub fn wasm_evaluate(mut out: [u8], doc_bytes: [u8]) -> u32 {
     }
 
     let rab = ortho_rab.estimate(doc, rooms.view_of())
-    let shopping = ortho_rab.build_shopping_list(rab.clone())
-    let bbs = ortho_rab.build_bbs(doc.clone(), rab.clone())
-    let schedule = ortho_rab.build_schedule(rab.clone())
+    let shopping = ortho_rab.build_shopping_list(rab)
+    let bbs = ortho_rab.build_bbs(doc, rab)
+    let schedule = ortho_rab.build_schedule(rab)
     let snap = EvalSnapshot {
         rev: doc.rev
         bounds: ortho_geom.doc_bounds(doc)

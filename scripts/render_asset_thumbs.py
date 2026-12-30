@@ -128,7 +128,14 @@ def get_mesh_bounds(objs):
 
 
 def main():
-    glb_files = sorted(f for f in os.listdir(MODELS_DIR) if f.lower().endswith(".glb"))
+    only = set()
+    if "--" in sys.argv:
+        args = sys.argv[sys.argv.index("--") + 1:]
+        only = {a.replace(".glb", "").strip() for a in args if a.strip()}
+    glb_files = sorted(
+        f for f in os.listdir(MODELS_DIR)
+        if f.lower().endswith(".glb") and (not only or os.path.splitext(f)[0] in only)
+    )
     print(f"Rendering {len(glb_files)} 3D asset thumbnails...")
 
     clear_scene()

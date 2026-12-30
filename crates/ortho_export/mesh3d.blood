@@ -2759,31 +2759,31 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
         for cs in d.custom_solids {
             if !phase_visible_in_reno_view(cs.phase, rview) { continue }
             if cs.phase is .Demolish {
-                push_custom_solid_painted_rgb(mut m_painted, cs.clone(), z0, demo_rgb)
+                push_custom_solid_painted_rgb(mut m_painted, cs, z0, demo_rgb)
                 continue
             }
             if cs.color_rgb > 0u32 && !(cs.kind is .Skylight) {
-                push_custom_solid_painted(mut m_painted, cs.clone(), z0)
+                push_custom_solid_painted(mut m_painted, cs, z0)
             } else if cs.material == "wood" {
-                push_custom_solid_primary(mut m_wood, cs.clone(), z0)
+                push_custom_solid_primary(mut m_wood, cs, z0)
             } else if cs.material == "stone" {
-                push_custom_solid_primary(mut m_stone, cs.clone(), z0)
+                push_custom_solid_primary(mut m_stone, cs, z0)
             } else if cs.material == "brick" {
-                push_custom_solid_primary(mut m_brick, cs.clone(), z0)
+                push_custom_solid_primary(mut m_brick, cs, z0)
             } else if cs.material == "frame" {
-                push_custom_solid_primary(mut m_frames, cs.clone(), z0)
+                push_custom_solid_primary(mut m_frames, cs, z0)
             } else if cs.material == "glass" {
-                push_custom_solid_primary(mut m_glass, cs.clone(), z0)
+                push_custom_solid_primary(mut m_glass, cs, z0)
             } else if cs.material == "lamp" {
-                push_custom_solid_primary(mut m_lamp, cs.clone(), z0)
+                push_custom_solid_primary(mut m_lamp, cs, z0)
             } else if cs.material == "plaster" {
-                push_custom_solid_primary(mut m_walls, cs.clone(), z0)
+                push_custom_solid_primary(mut m_walls, cs, z0)
             } else if cs.material == "cream" {
-                push_custom_solid_primary(mut m_cream, cs.clone(), z0)
+                push_custom_solid_primary(mut m_cream, cs, z0)
             } else {
-                push_custom_solid_primary(mut m_concrete, cs.clone(), z0)
+                push_custom_solid_primary(mut m_concrete, cs, z0)
             }
-            push_custom_solid_accents(mut m_frames, mut m_glass, mut m_lamp, cs.clone(), z0)
+            push_custom_solid_accents(mut m_frames, mut m_glass, mut m_lamp, cs, z0)
         }
 
         // True Split-Level Floor Plinths, Per-Room 3D Floor Finishes & Recessed Drop Ceiling + 3000K LED Cove (#061)!
@@ -3346,7 +3346,7 @@ priv fn mat_index_for_name(name: str) -> u64 {
 /// 16 photorealistic PBR materials, watertight corners, full slabs, setback balconies,
 /// wooden eave soffits, recessed openings, and smooth organic tropical landscaping.
 pub fn export_glb(doc: ortho_core.PlanDoc) -> Vec<u8> {
-    let parts = build_scene_meshes_opt(doc.clone(), false)
+    let parts = build_scene_meshes_opt(doc, false)
     encode_glb_parts(doc, parts)
 }
 
@@ -3354,7 +3354,7 @@ pub fn export_glb(doc: ortho_core.PlanDoc) -> Vec<u8> {
 /// canopy, railing, openings & site) without proxy furniture boxes, designed to pair 1:1
 /// with Ortho's curated Blender `.GLB` Multi-GLB Instancing asset library in Web Studio.
 pub fn export_glb_shell(doc: ortho_core.PlanDoc) -> Vec<u8> {
-    let parts = build_scene_meshes_opt(doc.clone(), true)
+    let parts = build_scene_meshes_opt(doc, true)
     encode_glb_parts(doc, parts)
 }
 

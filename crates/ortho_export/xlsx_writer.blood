@@ -742,10 +742,10 @@ pub fn export_xlsx(
     rooms: [ortho_core.RoomFace],
     rab: ortho_rab.RabReport,
 ) -> Vec<u8> {
-    let shop = ortho_rab.build_shopping_list(rab.clone())
-    let sched = ortho_rab.build_schedule(rab.clone())
-    let bbs = ortho_rab.build_bbs(doc.clone(), rab.clone())
-    let int_boq = compute_interior_boq(doc.clone())
+    let shop = ortho_rab.build_shopping_list(rab)
+    let sched = ortho_rab.build_schedule(rab)
+    let bbs = ortho_rab.build_bbs(doc, rab)
+    let int_boq = compute_interior_boq(doc)
 
     let ct = std.bytes.Bytes.with_capacity(1400)
     ct.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
@@ -828,11 +828,11 @@ pub fn export_xlsx(
     st.push_str("</cellXfs></styleSheet>")
     let styles = st.to_str() ?? ""
 
-    let s1 = build_sheet1_rab(doc.clone(), rab.clone())
-    let s2 = build_sheet2_shopping(doc.clone(), shop)
-    let s3 = build_sheet3_schedule(doc.clone(), sched)
-    let s4 = build_sheet4_openings(doc.clone(), rooms, rab.clone())
-    let s5 = build_sheet5_bbs(doc.clone(), bbs)
+    let s1 = build_sheet1_rab(doc, rab)
+    let s2 = build_sheet2_shopping(doc, shop)
+    let s3 = build_sheet3_schedule(doc, sched)
+    let s4 = build_sheet4_openings(doc, rooms, rab)
+    let s5 = build_sheet5_bbs(doc, bbs)
     let s6 = build_sheet6_interior(doc, rab, int_boq)
 
     let files: Vec<(str, str)> = [

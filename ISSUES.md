@@ -787,6 +787,33 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 
 ---
 
+## Roadmap Fase 33 (Walk Physics, Interior Finishing, 3D MEP Toren/AC, Skylight Cutouts, 3D Hotspots & Bilingual Export)
+
+### #117 - #121 - Milestone 33.1 sampai 33.5: Walk View Physics, Finishing Interior, 3D MEP, Skylight/Void Wizard & MCP v5.3
+- **Status:** Done
+- **Target:**
+  - [x] **Walk View Physics & Zona Clearance 2D (`#117`):** Tabrakan dinding/pintu tertutup dengan wall-sliding (`Fisika`/`Tembus`), pendakian tangga `StairsStraight`/`StairsL`/`StairsU`, dan arsiran biru kobalt zona tangga/void di 2D.
+  - [x] **Finishing Interior & Dekorasi Dinding (`#118`):** Plint kayu 85 mm otomatis, tirai linen penuh + rel jendela, cermin LED wastafel, dan lukisan bingkai ganda.
+  - [x] **3D MEP & Toren Air Atap (`#119`):** Toren Air SNI 8153 di dak beton servis belakang, kondensor AC outdoor + konduit, pipa riser vertikal X-Ray, dan simbol `TRN`/`AC-OD` pada `BP-05`.
+  - [x] **Potongan Skylight Nyata & Wizard Void 1-Klik (`#120`):** Pemotongan atap (`datar`/`miring`/`pelana`/`limasan`) & plafon lintas lantai + tombol `Jadikan Void` dan `+ Skylight Atap`.
+  - [x] **Pin Hotspot 3D, Ekspor Bilingual `ID`/`EN` Penuh & MCP v5.3 (`#121`):** Kartu spesifikasi ruang 3D bebas tumpuk, Blueprint/PDF/Client Showcase berbahasa Inggris, dan 20 tool MCP (`76/76 blood test` PASS).
+
+---
+
+## Roadmap Fase 34 (High-Detail 3D Real-Time, Blender Hero Remaster, UI Responsif, Smart Guides, Presisi RAB/Blueprint & Blood 0.0.27)
+
+### #122 - #126 - Milestone 34.1 sampai 34.5: Upgrade Kualitas Visual 3D, Aset Blender, Ergonomi UI & Pembersihan Kernel
+- **Status:** Done
+- **Target:**
+  - [x] **Upgrade Engine 3D (`#122`):** FXAA 3.11 + sharpening ringan pada `POST_FS`, `DEPTH_COMPONENT24` WebGL2 + 12-tap Interleaved-Gradient-Noise Rotated Poisson Disk PCF + normal-offset shadow bias, Dual-Hemisphere IBL + Warm Sun-Bounce GI, **WebGL2 Hardware-Instanced 3D Curved Genteng Roof Tiles** (1 draw call), serta **Konteks Lingkungan Tetangga & Lampu Jalan** toggleable di `Studio 3D`.
+  - [x] **Remaster High-Detail 8 Hero Aset 1:1 di Blender 4.5 (`#122b`):** Remaster `carport_car`, `car_suv_modern`, `indoor_plant`, `sofa_3seat`, `bed_king`, `bed_queen`, `toilet_seated`, dan `dining_table_4` beserta thumbnail Cycles `.webp` (3x sampai 5x detail geometri, total 50 GLB hanya `2,62 MB`).
+  - [x] **UI Swiss Responsif `1280px`-`1440px`, Riwayat Undo Visual & IndexedDB Auto-Recovery (`#123`):** Perbaikan nol klipping pada topbar `Export PDF`, toolbar 3D satu baris, dan sub-toggle sidebar RAB (`Rincian RAB / Belanja / KPR`), plus modul `web/history_recovery.ts` (popover riwayat aksi klik-lompat & auto-save IndexedDB).
+  - [x] **Smart Alignment Guides 2D Lanjutan (`#124`):** Penyelarasan magnetis ke as tengah ruangan (`AS RUANG`), titik tengah dinding (`TENGAH DINDING`), bukaan seberang, serta panduan tracking saat menggambar dinding/persegi.
+  - [x] **Presisi RAB Eksterior/Interior, Potongan Skylight & Tag Blueprint (`#125`):** Pemisahan otomatis `paint_interior` (Matte) vs `paint_exterior` (Weatherproof), pengurangan luas `Skylight` dari volume plafon & atap, kode finishing `[FL-xx / CL-xx]` + legenda di `BP-01`, serta panah arah air hujan & `TALANG AIR` di `BP-04` (bilingual `ID`/`EN`).
+  - [x] **Optimasi Blood `0.0.27`, Modularisasi Frontend & Audit 8 Preset (`#126`):** Pembersihan 39+ hot-path `needless_clone` & `unmarked_copy`, ekstraksi `web/history_recovery.ts` + `web/showcase_export.ts`, dan uji regresi 8 preset penuh (`77/77 blood test` PASS, live E2E `1280x800` & `1440x900` `0` error).
+
+---
+
 ## Backlog Polish & Penyempurnaan Masa Depan
 
 ### #091 - Backlog Masa Depan: Penyempurnaan Lanjutan Blueprint 2D & 3D (ISO 128 / 5456 / DED)

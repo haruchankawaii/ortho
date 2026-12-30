@@ -154,7 +154,9 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
     let wall_mm2: [i64; 4] = [0, 0, 0, 0]
     let clad_skus: [str; 4] = ["finish_brick_exposed", "finish_wood_slats", "finish_andesite", "finish_fluted_panel"]
     let clad_mm2: [i64; 4] = [0, 0, 0, 0]
-    let paintable_mm2: i64 = 0
+    let paint_int_face_mm2: i64 = 0
+    let paint_ext_face_mm2: i64 = 0
+    let skylight_cut_mm2: i64 = 0
     let sloof_len_mm: i64 = 0
     let ring_balok_len_mm: i64 = 0
     let demo_wall_mm2: i64 = 0
@@ -163,6 +165,25 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
 
     for fi in 0..floor_count {
         let fd = floor_docs[fi].clone()
+        // Perimeter bounds of structural envelope on this floor (separates exterior weatherproof paint vs interior matte paint #125)
+        let fmin_x: i64 = 1_000_000_000
+        let fmax_x: i64 = -1_000_000_000
+        let fmin_y: i64 = 1_000_000_000
+        let fmax_y: i64 = -1_000_000_000
+        for w0 in fd.walls {
+            if !w0.kind.is_structural() || (w0.phase is .Demolish) { continue }
+            if ortho_geom.wall_endpoints(fd, w0) is .Some((pa, pb)) {
+                fmin_x = std.num.min<i64>(fmin_x, std.num.min<i64>(pa.x, pb.x))
+                fmax_x = std.num.max<i64>(fmax_x, std.num.max<i64>(pa.x, pb.x))
+                fmin_y = std.num.min<i64>(fmin_y, std.num.min<i64>(pa.y, pb.y))
+                fmax_y = std.num.max<i64>(fmax_y, std.num.max<i64>(pa.y, pb.y))
+            }
+        }
+        for cs0 in fd.custom_solids {
+            if (cs0.kind is .Skylight) && !(cs0.phase is .Demolish) {
+                skylight_cut_mm2 += cs0.width_mm * cs0.depth_mm
+            }
+        }
         for w in fd.walls {
             if !w.kind.is_structural() { continue }
             let wlen = ortho_geom.wall_length_mm(fd, w)
@@ -191,13 +212,25 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
                 .SiteBoundary => 0
             }
             wall_mm2[idx] += net
-            paintable_mm2 += net
-            match w.finish {
-                .TerracottaBrick => { clad_mm2[0] += net }
-                .WoodSlats => { clad_mm2[1] += net }
-                .AndesiteStone => { clad_mm2[2] += net }
-                .FlutedPanel => { clad_mm2[3] += net }
-                _ => {}
+            let has_cladding = match w.finish {
+                .TerracottaBrick => { clad_mm2[0] += net; true }
+                .WoodSlats => { clad_mm2[1] += net; true }
+                .AndesiteStone => { clad_mm2[2] += net; true }
+                .FlutedPanel => { clad_mm2[3] += net; true }
+                _ => false
+            }
+            let is_outer_wall = if !(w.kind is .Partition90) && fmin_x < fmax_x {
+                if ortho_geom.wall_endpoints(fd, w) is .Some((pa, pb)) {
+                    let on_x = (pa.x - pb.x).abs() <= 120 && ((pa.x - fmin_x).abs() <= 260 || (pa.x - fmax_x).abs() <= 260)
+                    let on_y = (pa.y - pb.y).abs() <= 120 && ((pa.y - fmin_y).abs() <= 260 || (pa.y - fmax_y).abs() <= 260)
+                    on_x || on_y
+                } else { false }
+            } else { false }
+            if is_outer_wall {
+                paint_int_face_mm2 += net
+                if !has_cladding { paint_ext_face_mm2 += net }
+            } else {
+                paint_int_face_mm2 += net * 2
             }
         }
     }
@@ -318,13 +351,13 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         }
     }
 
-    // 3. Wall paint (2 sides x 2 coats, spread 10 m2/liter)
-    if paintable_mm2 > 0 {
+    // 3. Wall paint split: Interior Matte (2 coats / 10 m2/L) vs Exterior Weatherproof (2 coats / 9 m2/L) (#125)
+    if paint_int_face_mm2 > 0 {
         let (item, def_p, is_ov) = resolve_item(doc, "paint_interior", zone)
-        let wall_m2 = decimal.Decimal.from_i64(paintable_mm2).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
-        // 2 sides * 2 coats / 10 m2 per liter = wall_m2 * 0.4
-        let coeff = decimal.Decimal.from_i64_scale(4, 1u8) catch { _ => decimal.Decimal.ONE }
-        let raw_liters = wall_m2.mul_rounded(coeff, 2u8, .HalfEven) catch { _ => decimal.Decimal.ONE }
+        let face_m2 = decimal.Decimal.from_i64(paint_int_face_mm2).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
+        // 2 coats / 10 m2 per liter = face_m2 * 0.2
+        let coeff = decimal.Decimal.from_i64_scale(2, 1u8) catch { _ => decimal.Decimal.ONE }
+        let raw_liters = face_m2.mul_rounded(coeff, 2u8, .HalfEven) catch { _ => decimal.Decimal.ONE }
         let liters_dec = raw_liters.ceil() catch { _ => raw_liters }
         let liters_i = liters_dec.to_i64_trunc() catch { _ => 1 }
         let sub = calc_idr(liters_dec, item.unit_price_idr)
@@ -340,6 +373,29 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
             is_overridden: is_ov
             subtotal_idr: sub
             subtotal_formatted: format_idr(sub)
+        })
+    }
+    if paint_ext_face_mm2 > 0 {
+        let (eitem, edef, eov) = resolve_item(doc, "paint_exterior", zone)
+        let eface_m2 = decimal.Decimal.from_i64(paint_ext_face_mm2).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
+        // 2 coats / 9 m2 per liter ~= eface_m2 * 0.222
+        let ecoeff = decimal.Decimal.from_i64_scale(222, 3u8) catch { _ => decimal.Decimal.ONE }
+        let eraw_l = eface_m2.mul_rounded(ecoeff, 2u8, .HalfEven) catch { _ => decimal.Decimal.ONE }
+        let el_dec = eraw_l.ceil() catch { _ => eraw_l }
+        let el_i = el_dec.to_i64_trunc() catch { _ => 1 }
+        let esub = calc_idr(el_dec, eitem.unit_price_idr)
+        line_totals.push(decimal.Decimal.from_i64(esub))
+        lines.push(RabLine {
+            category: eitem.category
+            sku: eitem.sku
+            label: eitem.label
+            qty_display: "${el_i}"
+            unit: eitem.unit
+            unit_price_idr: eitem.unit_price_idr
+            default_unit_price_idr: edef
+            is_overridden: eov
+            subtotal_idr: esub
+            subtotal_formatted: format_idr(esub)
         })
     }
 
@@ -585,9 +641,10 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         })
     }
 
-    // 7. Ceiling (Gypsum + Hollow across all floors) & Roof (footprint x 1.25 slope/overhang)
+    // 7. Ceiling (Gypsum + Hollow across all floors, deducting skylight lightwell openings #125) & Roof
     if total_floor_mm2 > 0 {
-        let floor_m2 = decimal.Decimal.from_i64(total_floor_mm2).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
+        let net_ceil_mm2 = std.num.max<i64>(0, total_floor_mm2 - skylight_cut_mm2)
+        let floor_m2 = decimal.Decimal.from_i64(net_ceil_mm2).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
         let (c_item, c_def, c_ov) = resolve_item(doc, "ceiling_gypsum", zone)
         let c_waste = decimal.Decimal.from_i64(100 + c_item.waste_pct).div_rounded(hundred, 2u8, .HalfEven) catch { _ => decimal.Decimal.ONE }
         let c_qty = floor_m2.mul_rounded(c_waste, 2u8, .HalfEven) catch { _ => floor_m2 }
@@ -689,7 +746,7 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         } else {
             116
         }
-        let net_roof_flat_mm2 = std.num.max<i64>(1_000_000, r_span_x * r_span_y - cy_cut_mm2)
+        let net_roof_flat_mm2 = std.num.max<i64>(1_000_000, r_span_x * r_span_y - cy_cut_mm2 - skylight_cut_mm2)
         let sloped_roof_mm2 = (net_roof_flat_mm2 * slope_pct) / 100
         let roof_area_dec = decimal.Decimal.from_i64(sloped_roof_mm2).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
         let listplank_m_dec = decimal.Decimal.from_i64(2 * (r_span_x + r_span_y)).div_rounded(thousand, 2u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }

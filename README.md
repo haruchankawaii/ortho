@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Kernel-Blood_0.0.27-111111?style=flat-square" alt="Blood 0.0.27" />
-  <img src="https://img.shields.io/badge/Tests-76%2F76_Passing-1B6B44?style=flat-square" alt="76/76 Blood Tests Passing" />
+  <img src="https://img.shields.io/badge/Tests-77%2F77_Passing-1B6B44?style=flat-square" alt="77/77 Blood Tests Passing" />
   <img src="https://img.shields.io/badge/Runtime-WebAssembly_%2B_WebGL2-0A3678?style=flat-square" alt="WebAssembly + WebGL2" />
   <img src="https://img.shields.io/badge/Assets-50_GLB_1%3A1-111111?style=flat-square" alt="50 1:1 GLB Assets" />
   <img src="https://img.shields.io/badge/UI-Bilingual_ID_%2F_EN-111111?style=flat-square" alt="Bilingual Indonesian and English" />

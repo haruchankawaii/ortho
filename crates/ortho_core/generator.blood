@@ -340,7 +340,7 @@ pub fn generate_layout_variants(spec: LayoutSpec) -> Vec<PlanDoc> {
     let fl_s = if spec.floors >= 2 { "2 Lantai" } else { "1 Lantai" }
 
     let opt_a = build_parametric_house(
-        spec.clone(),
+        spec,
         "Opsi A: Efisien Tropis (${w_m}x${d_m}m, ${fl_s})",
         50,
         .Hebel100,
@@ -350,7 +350,7 @@ pub fn generate_layout_variants(spec: LayoutSpec) -> Vec<PlanDoc> {
         false,
     )
     let opt_b = build_parametric_house(
-        spec.clone(),
+        spec,
         "Opsi B: Ruang Keluarga Luas (${w_m}x${d_m}m, ${fl_s})",
         44,
         .Brick150,
@@ -360,7 +360,7 @@ pub fn generate_layout_variants(spec: LayoutSpec) -> Vec<PlanDoc> {
         false,
     )
     let opt_c = build_parametric_house(
-        spec.clone(),
+        spec,
         "Opsi C: Zonal Hemat Biaya (${w_m}x${d_m}m, ${fl_s})",
         48,
         .Hebel100,

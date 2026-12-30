@@ -95,8 +95,12 @@ pub fn lookup_item(sku: str, zone: str) -> PriceItem {
             unit: "m2", unit_price_idr: 680_000, waste_pct: 10, pack_cov_cm2: 10_000,
         }
         "paint_interior" => PriceItem {
-            sku: "paint_interior", category: "Finishing", label: "Cat Tembok Interior 2 Lapis + Sealer (10 m2/L)",
+            sku: "paint_interior", category: "Finishing", label: "Cat Tembok Interior Matte 2 Lapis + Sealer (10 m2/L)",
             unit: "liter", unit_price_idr: 65_000, waste_pct: 5, pack_cov_cm2: 100_000,
+        }
+        "paint_exterior" => PriceItem {
+            sku: "paint_exterior", category: "Finishing", label: "Cat Tembok Eksterior Weatherproof 2 Lapis + Alkali (9 m2/L)",
+            unit: "liter", unit_price_idr: 92_000, waste_pct: 5, pack_cov_cm2: 90_000,
         }
         "finish_brick_exposed" => PriceItem {
             sku: "finish_brick_exposed", category: "Finishing", label: "Finishing Dinding Bata Ekspos Terracotta + Coating",

@@ -155,18 +155,63 @@ const POST_FS = `
 
   float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 
+  // Fast Architectural FXAA 3.11 edge smoothing (eliminates jagged mullions, railings & eaves on FBO pass #122)
+  vec3 sampleFxaa(vec2 uv) {
+    vec3 rgbM = texture2D(uSceneTex, uv).rgb;
+    vec3 rgbN = texture2D(uSceneTex, uv + vec2(0.0, -uTexel.y)).rgb;
+    vec3 rgbS = texture2D(uSceneTex, uv + vec2(0.0, uTexel.y)).rgb;
+    vec3 rgbW = texture2D(uSceneTex, uv + vec2(-uTexel.x, 0.0)).rgb;
+    vec3 rgbE = texture2D(uSceneTex, uv + vec2(uTexel.x, 0.0)).rgb;
+
+    float lM = luma(rgbM);
+    float lN = luma(rgbN);
+    float lS = luma(rgbS);
+    float lW = luma(rgbW);
+    float lE = luma(rgbE);
+    float lMin = min(lM, min(min(lN, lS), min(lW, lE)));
+    float lMax = max(lM, max(max(lN, lS), max(lW, lE)));
+    float lRange = lMax - lMin;
+    if (lRange < max(0.0312, lMax * 0.125)) return rgbM;
+
+    float lNW = luma(texture2D(uSceneTex, uv + vec2(-uTexel.x, -uTexel.y)).rgb);
+    float lNE = luma(texture2D(uSceneTex, uv + vec2(uTexel.x, -uTexel.y)).rgb);
+    float lSW = luma(texture2D(uSceneTex, uv + vec2(-uTexel.x, uTexel.y)).rgb);
+    float lSE = luma(texture2D(uSceneTex, uv + vec2(uTexel.x, uTexel.y)).rgb);
+
+    vec2 dir;
+    dir.x = -((lNW + lNE) - (lSW + lSE));
+    dir.y =  ((lNW + lSW) - (lNE + lSE));
+    float dirReduce = max((lNW + lNE + lSW + lSE) * 0.03125, 1.0 / 128.0);
+    float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
+    dir = clamp(dir * rcpDirMin, vec2(-6.0), vec2(6.0)) * uTexel;
+
+    vec3 rgbA = 0.5 * (
+      texture2D(uSceneTex, uv + dir * (1.0 / 3.0 - 0.5)).rgb +
+      texture2D(uSceneTex, uv + dir * (2.0 / 3.0 - 0.5)).rgb
+    );
+    vec3 rgbB = rgbA * 0.5 + 0.25 * (
+      texture2D(uSceneTex, uv + dir * -0.5).rgb +
+      texture2D(uSceneTex, uv + dir * 0.5).rgb
+    );
+    float lB = luma(rgbB);
+    return (lB < lMin || lB > lMax) ? rgbA : rgbB;
+  }
+
   void main() {
-    vec3 center = texture2D(uSceneTex, vUv).rgb;
+    vec3 rawCenter = texture2D(uSceneTex, vUv).rgb;
     if (uFxEnabled < 0.5) {
-      gl_FragColor = vec4(center, 1.0);
+      gl_FragColor = vec4(rawCenter, 1.0);
       return;
     }
+
+    vec3 center = sampleFxaa(vUv);
 
     // 1. Screen-Space Architectural Cavity & Micro-Contact AO (8-tap bilateral)
     float cL = luma(center);
     float occ = 0.0;
     vec3 bloom = vec3(0.0);
     float bloomW = 0.0;
+    vec3 blur4 = vec3(0.0);
 
     // 8 golden-angle directions for smooth isotropic contact AO & physically restrained Bloom
     for (int i = 0; i < 8; i++) {
@@ -175,13 +220,14 @@ const POST_FS = `
 
       // Tight crevice AO tap (1.8 px) for crisp furniture-floor & wall-corner grounding (#081)
       vec3 s1 = texture2D(uSceneTex, vUv + dir * uTexel * 1.8).rgb;
+      if (i == 0 || i == 2 || i == 4 || i == 6) blur4 += s1;
       float d1 = luma(s1) - cL;
-      occ += clamp(d1 * 1.55, 0.0, 0.36);
+      occ += clamp(d1 * 1.60, 0.0, 0.38);
 
       // Medium architectural corner AO tap (4.5 px)
       vec3 s2 = texture2D(uSceneTex, vUv + dir * uTexel * 4.5).rgb;
       float d2 = luma(s2) - cL;
-      occ += clamp(d2 * 0.90, 0.0, 0.24);
+      occ += clamp(d2 * 0.92, 0.0, 0.25);
 
       // Restrained highlight-only Bloom taps (strictly targeting emissive lamps/LEDs > 0.87..0.95, never blowing out white walls!)
       vec3 b1 = texture2D(uSceneTex, vUv + dir * uTexel * 5.0).rgb;
@@ -197,11 +243,14 @@ const POST_FS = `
       bloomW += 1.55;
     }
 
-    // Protect bright sky gradient from AO darkening
+    // Protect bright sky gradient from AO darkening & sharpening
     float skyMask = smoothstep(0.94, 0.66, vUv.y);
-    float ao = 1.0 - clamp(occ * 0.24 * skyMask, 0.0, 0.32);
+    float ao = 1.0 - clamp(occ * 0.24 * skyMask, 0.0, 0.34);
 
-    vec3 outCol = center * ao;
+    // Subtle non-ringing architectural clarity micro-sharpening after FXAA (#122)
+    vec3 detail = clamp(center - blur4 * 0.25, vec3(-0.08), vec3(0.08));
+    vec3 outCol = (center + detail * (0.14 * skyMask)) * ao;
+
     float bloomGain = mix(0.08, 0.24, uNightMix);
     outCol += (bloom / max(bloomW, 1.0)) * bloomGain;
     // Soft highlight shoulder prevents white blowout on sunlit walls & white sofas when idle vs moving
@@ -209,7 +258,7 @@ const POST_FS = `
 
     // Subtle editorial lens vignette (keeps architectural center crisp & focused)
     vec2 dv = vUv - vec2(0.5);
-    float vig = 1.0 - dot(dv, dv) * 0.10;
+    float vig = 1.0 - dot(dv, dv) * 0.09;
     outCol *= vig;
 
     gl_FragColor = vec4(clamp(outCol, 0.0, 1.0), 1.0);
@@ -357,10 +406,36 @@ const PBR_VS = `
   varying vec4 vLightPos;
   void main() {
     vec4 wp = uModel * vec4(aPos, 1.0);
+    vec3 wn = normalize(uNormalMat * aNorm);
     vWorldPos = wp.xyz;
-    vNorm = normalize(uNormalMat * aNorm);
-    vLightPos = uLightMvp * wp;
+    vNorm = wn;
+    // Normal-offset shadow bias prevents interior shadow acne without peter-panning (#122)
+    vLightPos = uLightMvp * vec4(wp.xyz + wn * 0.022, 1.0);
     gl_Position = uMvp * wp;
+  }
+`
+
+// WebGL2 Hardware-Instanced Vertex Shader for sculpted 3D barrel genteng roof tiles (1 draw call! #122)
+const TILE_INST_VS = `
+  attribute vec3 aPos;
+  attribute vec3 aNorm;
+  attribute vec4 aInstR;
+  attribute vec4 aInstN;
+  attribute vec4 aInstS;
+  attribute vec4 aInstP;
+  uniform mat4 uMvp;
+  uniform mat4 uLightMvp;
+  varying vec3 vWorldPos;
+  varying vec3 vNorm;
+  varying vec4 vLightPos;
+  void main() {
+    vec3 lp = aPos * vec3(aInstR.w, aInstN.w, aInstS.w);
+    vec3 worldP = aInstP.xyz + aInstR.xyz * lp.x + aInstN.xyz * lp.y + aInstS.xyz * lp.z;
+    vec3 worldN = normalize(aInstR.xyz * aNorm.x + aInstN.xyz * aNorm.y + aInstS.xyz * aNorm.z);
+    vWorldPos = worldP;
+    vNorm = worldN;
+    vLightPos = uLightMvp * vec4(worldP + worldN * 0.018, 1.0);
+    gl_Position = uMvp * vec4(worldP, 1.0);
   }
 `
 
@@ -424,21 +499,25 @@ const PBR_FS = `
     if (uShadowEnabled < 0.5 || uNightMix > 0.92) return 1.0;
     vec3 proj = lp.xyz / lp.w * 0.5 + 0.5;
     if (proj.x < 0.01 || proj.x > 0.99 || proj.y < 0.01 || proj.y > 0.99 || proj.z > 0.999) return 1.0;
-    float bias = max(0.0024 * (1.0 - ndl), 0.0008);
+    float bias = max(0.0014 * (1.0 - ndl), 0.00045);
     if (uFastMotion > 0.5) {
       float closest = unpackDepth(texture2D(uShadowMap, proj.xy));
       return (proj.z - bias <= closest) ? 1.0 : 0.0;
     }
-    float texel = 1.0 / 2048.0;
+    // Interleaved-Gradient-Noise Rotated 12-Tap Golden-Angle Poisson Disk PCF (smooth natural penumbra, zero grid banding #122)
+    float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    float baseAng = ign * 6.2831853;
+    float radius = 1.95 / 2048.0;
     float lit = 0.0;
-    for (int ix = -1; ix <= 1; ix++) {
-      for (int iy = -1; iy <= 1; iy++) {
-        vec2 off = vec2(float(ix), float(iy)) * texel * 1.35;
-        float closest = unpackDepth(texture2D(uShadowMap, proj.xy + off));
-        lit += (proj.z - bias <= closest) ? 1.0 : 0.0;
-      }
+    for (int i = 0; i < 12; i++) {
+      float fi = float(i);
+      float r = sqrt((fi + 0.5) / 12.0) * radius;
+      float th = baseAng + fi * 2.3999632;
+      vec2 off = vec2(cos(th), sin(th)) * r;
+      float closest = unpackDepth(texture2D(uShadowMap, proj.xy + off));
+      lit += (proj.z - bias <= closest) ? 1.0 : 0.0;
     }
-    return lit / 9.0;
+    return lit / 12.0;
   }
 
   vec3 aces(vec3 x) {
@@ -700,6 +779,12 @@ const PBR_FS = `
       float ndlS = 0.56 + 0.44 * max(dot(N, normalize(vec3(0.5, 0.82, 0.4))), 0.0);
       gl_FragColor = vec4(uColor.rgb * ndlS, uColor.a);
       return;
+    } else if (mid == 97) {
+      // Architectural Neighborhood Context Massing (muted warm-ivory matte foamboard + subtle story bands #122)
+      float storyBand = smoothstep(0.0, 0.06, fract(max(wp.y, 0.0) / 3.1));
+      float subtleGrain = vnoise(triUv * 8.0) * 0.03;
+      albedo = pow(uColor.rgb, vec3(2.2)) * (0.94 + subtleGrain) * mix(0.88, 1.0, storyBand);
+      rough = 0.90;
     } else if (mid == 99) {
       // Distant ground surround (lush parkland OR clean Studio White gallery sweep!)
       if (uStudioMode > 0.5 || uClayMode > 0.5) {
@@ -771,21 +856,28 @@ const PBR_FS = `
     float shadow = calcShadow(vLightPos, ndl);
     vec3 direct = (kD * albedo / 3.14159 + specSun) * sunColor * ndl * shadow;
 
-    // Hemisphere Sky/Ground Ambient IBL + Crisp Blue-Sky Shadow Fill (eliminates muddy gray shadows!)
+    // Dual-Hemisphere Sky/Ground Ambient IBL + Warm Interior/Sun-Bounce GI Fill (eliminates flat shaded interiors #122!)
     float hemi = 0.5 + 0.5 * N.y;
-    vec3 skyAmb = mix(vec3(0.38, 0.54, 0.84), vec3(0.055, 0.085, 0.16), uNightMix);
-    vec3 gndAmb = mix(vec3(0.28, 0.26, 0.22), vec3(0.025, 0.03, 0.04), uNightMix);
+    vec3 skyAmb = mix(vec3(0.40, 0.56, 0.86), vec3(0.055, 0.085, 0.16), uNightMix);
+    vec3 gndAmb = mix(vec3(0.32, 0.29, 0.24), vec3(0.025, 0.03, 0.04), uNightMix);
     if (uDarkMode > 0.5 && uNightMix < 0.5) {
       skyAmb *= 0.72;
       gndAmb *= 0.68;
     }
-    vec3 amb = albedo * mix(gndAmb, skyAmb, hemi) * 0.68 * (1.0 - metal * 0.55);
+    vec3 amb = albedo * mix(gndAmb, skyAmb, hemi) * 0.66 * (1.0 - metal * 0.55);
 
-    // Glossy Fresnel sky/room reflection on polished granite, satin wood & metal frames (#061)
+    // Warm Architectural Sun-Bounce GI (bounced sunlight off floors/terraces into shaded walls & ceilings)
+    float bounceDir = max(dot(N, normalize(vec3(-L.x, -0.35, -L.z))), 0.0);
+    float ceilBounce = max(-N.y, 0.0) * 0.42 + (1.0 - abs(N.y)) * 0.20;
+    vec3 bounceCol = mix(vec3(0.96, 0.86, 0.74), vec3(0.98, 0.72, 0.48), golden * 0.65);
+    amb += albedo * bounceCol * (bounceDir * 0.16 + ceilBounce * 0.18) * (1.0 - uNightMix * 0.90) * (1.0 - metal * 0.5);
+
+    // Glossy Fresnel sky/room reflection + clearcoat sheen on polished granite, satin wood, ceramic tiles & Blender assets (#061, #122)
     vec3 R = reflect(-V, N);
     vec3 envRefl = mix(gndAmb, skyAmb, clamp(0.5 + 0.5 * R.y, 0.0, 1.0));
+    float envSunSpec = pow(max(dot(R, L), 0.0), mix(6.0, 48.0, 1.0 - rough)) * (1.0 - uNightMix) * (1.0 - rough) * 0.26 * shadow;
     vec3 Fenv = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - ndv, 4.0);
-    amb += envRefl * Fenv * (1.0 - rough) * 0.72;
+    amb += (envRefl + sunColor * envSunSpec * 0.25) * Fenv * (1.0 - rough) * 0.76;
 
     // Real-time Interior MEP Point Lights (2700K / 4000K / 6000K, physically calibrated with soft knee to prevent white blowout #106)
     vec3 interiorLit = vec3(0.0);
@@ -1001,12 +1093,26 @@ function extractSharpEdges(posBytes: Uint8Array, indices: Uint16Array | Uint32Ar
 export class OrthoViewer3D {
   private canvas: HTMLCanvasElement
   private gl: WebGLRenderingContext | null = null
+  private gl2: WebGL2RenderingContext | null = null
   private skyProg: WebGLProgram | null = null
   private shadowProg: WebGLProgram | null = null
   private pbrProg: WebGLProgram | null = null
+  private tileInstProg: WebGLProgram | null = null
   private postProg: WebGLProgram | null = null
   private overlayProg: WebGLProgram | null = null
   private overlayBuf: WebGLBuffer | null = null
+  private tilePosBuf: WebGLBuffer | null = null
+  private tileNormBuf: WebGLBuffer | null = null
+  private tileIdxBuf: WebGLBuffer | null = null
+  private tileIdxCount = 0
+  private roofTileInstBuf: WebGLBuffer | null = null
+  private roofTileInstCount = 0
+  private roofTileColor: [number, number, number, number] = [0.68, 0.29, 0.16, 1.0]
+  private contextPrims: GlbPrim[] = []
+  private tileInstLocs: Record<string, WebGLUniformLocation | null> = {}
+  private tileInstAttribs = { aPos: -1, aNorm: -1, aInstR: -1, aInstN: -1, aInstS: -1, aInstP: -1 }
+  public showNeighborhood = true
+  public showRoofTiles3D = true
   private skyQuadBuf: WebGLBuffer | null = null
   private groundPosBuf: WebGLBuffer | null = null
   private groundNormBuf: WebGLBuffer | null = null
@@ -1166,18 +1272,25 @@ export class OrthoViewer3D {
       (canvas.getContext("webgl", { antialias: true, preserveDrawingBuffer: true }) as WebGLRenderingContext | null)
     if (!gl) return
     this.gl = gl
-    this.supportsUint32 =
+    this.gl2 =
       typeof WebGL2RenderingContext !== "undefined" && gl instanceof WebGL2RenderingContext
-        ? true
-        : Boolean(gl.getExtension("OES_element_index_uint"))
+        ? gl
+        : null
+    this.supportsUint32 = this.gl2
+      ? true
+      : Boolean(gl.getExtension("OES_element_index_uint"))
     this.skyProg = linkProgram(gl, SKY_VS, SKY_FS)
     this.shadowProg = linkProgram(gl, SHADOW_VS, SHADOW_FS)
     this.pbrProg = linkProgram(gl, PBR_VS, PBR_FS)
+    if (this.gl2) {
+      this.tileInstProg = linkProgram(gl, TILE_INST_VS, PBR_FS)
+    }
     this.postProg = linkProgram(gl, POST_VS, POST_FS)
     this.overlayProg = linkProgram(gl, OVERLAY_VS, OVERLAY_FS)
     this.overlayBuf = gl.createBuffer()
     this.initUniformCache()
     this.initStaticBuffers()
+    this.initRoofTileMesh()
     this.initShadowFbo()
     this.bindInput()
   }
@@ -1202,6 +1315,21 @@ export class OrthoViewer3D {
       this.dummyWhiteTex = dtex
       this.pbrAttribs.aPos = gl.getAttribLocation(this.pbrProg, "aPos")
       this.pbrAttribs.aNorm = gl.getAttribLocation(this.pbrProg, "aNorm")
+    }
+    if (this.tileInstProg) {
+      for (const n of [
+        "uMvp", "uLightMvp", "uColor", "uMetallic", "uRoughness", "uMatId",
+        "uCamPos", "uSunDir", "uNightMix", "uClipBox", "uClipMin", "uDarkMode", "uStudioMode", "uClayMode",
+        "uCeilingMode", "uGableStyle", "uTime", "uShadowMap", "uShadowEnabled",
+        "uPointLights", "uPointLightCount", "uLightBoost", "uLampTint", "uFastMotion",
+        "uCustomWallTex", "uCustomWallTexOn", "uCustomFloorTex", "uCustomFloorTexOn", "uCustomTexScale",
+      ]) this.tileInstLocs[n] = gl.getUniformLocation(this.tileInstProg, n)
+      this.tileInstAttribs.aPos = gl.getAttribLocation(this.tileInstProg, "aPos")
+      this.tileInstAttribs.aNorm = gl.getAttribLocation(this.tileInstProg, "aNorm")
+      this.tileInstAttribs.aInstR = gl.getAttribLocation(this.tileInstProg, "aInstR")
+      this.tileInstAttribs.aInstN = gl.getAttribLocation(this.tileInstProg, "aInstN")
+      this.tileInstAttribs.aInstS = gl.getAttribLocation(this.tileInstProg, "aInstS")
+      this.tileInstAttribs.aInstP = gl.getAttribLocation(this.tileInstProg, "aInstP")
     }
     if (this.skyProg) {
       for (const n of [
@@ -1312,7 +1440,7 @@ export class OrthoViewer3D {
 
     const depthRb = gl.createRenderbuffer()
     gl.bindRenderbuffer(gl.RENDERBUFFER, depthRb)
-    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h)
+    gl.renderbufferStorage(gl.RENDERBUFFER, this.gl2 ? this.gl2.DEPTH_COMPONENT24 : gl.DEPTH_COMPONENT16, w, h)
 
     const fbo = gl.createFramebuffer()
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
@@ -1392,6 +1520,296 @@ export class OrthoViewer3D {
     this.boxIdxBuf = gl.createBuffer()
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.boxIdxBuf)
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, bIdx, gl.STATIC_DRAW)
+  }
+
+  /** Build 1 sculpted 3D curved barrel genteng roof tile mesh (smooth normals, 36 tris) for WebGL2 GPU instancing (#122). */
+  private initRoofTileMesh() {
+    const gl = this.gl
+    if (!gl || !this.gl2) return
+    const pos: number[] = []
+    const norm: number[] = []
+    const idx: number[] = []
+    const segs = 4
+    const hw = 0.5
+    const hRidge = 1.0
+    const len = 1.0
+    // Cross-section along curved barrel arch at top edge (z = -0.5, y0 = 0.0) and stepped lower lip (z = +0.5, y1 = +0.42)
+    for (let ring = 0; ring < 2; ring++) {
+      const z = ring === 0 ? -len * 0.5 : len * 0.5
+      const yLift = ring === 0 ? 0.0 : 0.42
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs
+        const ang = t * Math.PI
+        const x = -Math.cos(ang) * hw
+        const y = Math.sin(ang) * hRidge + yLift
+        const nx = -Math.cos(ang) * 0.78
+        const ny = Math.max(0.28, Math.sin(ang))
+        const nl = Math.hypot(nx, ny, 0.12) || 1
+        pos.push(x, y, z)
+        norm.push(nx / nl, ny / nl, 0.12 / nl)
+      }
+    }
+    const stride = segs + 1
+    for (let i = 0; i < segs; i++) {
+      const a = i
+      const b = i + 1
+      const c = stride + i
+      const d = stride + i + 1
+      idx.push(a, c, b, b, c, d)
+    }
+    // Front curved eave cap face (visible thickness on roof eaves!)
+    const capBase = pos.length / 3
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs
+      const ang = t * Math.PI
+      const x = -Math.cos(ang) * hw
+      const yTop = Math.sin(ang) * hRidge + 0.42
+      pos.push(x, yTop, len * 0.5, x, 0.0, len * 0.5)
+      norm.push(0, 0.08, 0.996, 0, 0.08, 0.996)
+    }
+    for (let i = 0; i < segs; i++) {
+      const t0 = capBase + i * 2
+      const b0 = t0 + 1
+      const t1 = capBase + (i + 1) * 2
+      const b1 = t1 + 1
+      idx.push(t0, b0, t1, t1, b0, b1)
+    }
+
+    this.tilePosBuf = gl.createBuffer()
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.tilePosBuf)
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(pos), gl.STATIC_DRAW)
+    this.tileNormBuf = gl.createBuffer()
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.tileNormBuf)
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(norm), gl.STATIC_DRAW)
+    this.tileIdxBuf = gl.createBuffer()
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.tileIdxBuf)
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW)
+    this.tileIdxCount = idx.length
+    this.roofTileInstBuf = gl.createBuffer()
+  }
+
+  /** Extract pitched roof triangles from parsed shell GLB and populate WebGL2 instanced 3D Genteng tiles (#122). */
+  private buildInstancedRoofTiles(roofTris: { ax: number; ay: number; az: number; bx: number; by: number; bz: number; cx: number; cy: number; cz: number }[], roofColor: [number, number, number, number]) {
+    this.roofTileInstCount = 0
+    this.roofTileColor = [...roofColor]
+    if (!this.gl2 || !this.roofTileInstBuf || roofTris.length === 0) return
+
+    type PlaneGroup = {
+      rx: number; ry: number; rz: number
+      nx: number; ny: number; nz: number
+      sx: number; sy: number; sz: number
+      ox: number; oy: number; oz: number
+      tris2d: [number, number, number, number, number, number][]
+      uMin: number; uMax: number; vMin: number; vMax: number
+    }
+    const groups = new Map<string, PlaneGroup>()
+
+    for (const t of roofTris) {
+      const ux = t.bx - t.ax, uy = t.by - t.ay, uz = t.bz - t.az
+      const vx = t.cx - t.ax, vy = t.cy - t.ay, vz = t.cz - t.az
+      let nx = uy * vz - uz * vy
+      let ny = uz * vx - ux * vz
+      let nz = ux * vy - uy * vx
+      const nl = Math.hypot(nx, ny, nz)
+      if (nl < 1e-4) continue
+      nx /= nl; ny /= nl; nz /= nl
+      // Strictly upward-facing pitched roof slopes only (skips flat concrete dak & underside soffit!)
+      if (ny < 0.34 || ny > 0.985) continue
+
+      const dPlane = nx * t.ax + ny * t.ay + nz * t.az
+      const key = `${Math.round(nx * 16)},${Math.round(ny * 16)},${Math.round(nz * 16)},${Math.round(dPlane * 6)}`
+      let g = groups.get(key)
+      if (!g) {
+        // Horizontal eave right axis R = normalize(cross(N, [0,1,0])) = (-nz, 0, nx)
+        const rLen = Math.hypot(nz, nx) || 1
+        const rx = -nz / rLen, ry = 0, rz = nx / rLen
+        // Down-slope tangent S = normalize(cross(N, R))
+        let sx = ny * rz - nz * ry
+        let sy = nz * rx - nx * rz
+        let sz = nx * ry - ny * rx
+        const sLen = Math.hypot(sx, sy, sz) || 1
+        sx /= sLen; sy /= sLen; sz /= sLen
+        if (sy > 0) { sx = -sx; sy = -sy; sz = -sz }
+        g = {
+          rx, ry, rz, nx, ny, nz, sx, sy, sz,
+          ox: t.ax, oy: t.ay, oz: t.az,
+          tris2d: [],
+          uMin: Infinity, uMax: -Infinity, vMin: Infinity, vMax: -Infinity,
+        }
+        groups.set(key, g)
+      }
+      const proj = (px: number, py: number, pz: number): [number, number] => {
+        const dx = px - g!.ox, dy = py - g!.oy, dz = pz - g!.oz
+        return [dx * g!.rx + dy * g!.ry + dz * g!.rz, dx * g!.sx + dy * g!.sy + dz * g!.sz]
+      }
+      const [u0, v0] = proj(t.ax, t.ay, t.az)
+      const [u1, v1] = proj(t.bx, t.by, t.bz)
+      const [u2, v2] = proj(t.cx, t.cy, t.cz)
+      g.tris2d.push([u0, v0, u1, v1, u2, v2])
+      g.uMin = Math.min(g.uMin, u0, u1, u2); g.uMax = Math.max(g.uMax, u0, u1, u2)
+      g.vMin = Math.min(g.vMin, v0, v1, v2); g.vMax = Math.max(g.vMax, v0, v1, v2)
+    }
+
+    const ptInAnyTri = (tris: [number, number, number, number, number, number][], pu: number, pv: number): boolean => {
+      for (let i = 0; i < tris.length; i++) {
+        const [ax, ay, bx, by, cx, cy] = tris[i]
+        const d1 = (pu - bx) * (ay - by) - (ax - bx) * (pv - by)
+        const d2 = (pu - cx) * (by - cy) - (bx - cx) * (pv - cy)
+        const d3 = (pu - ax) * (cy - ay) - (cx - ax) * (pv - ay)
+        const hasNeg = (d1 < -1e-4) || (d2 < -1e-4) || (d3 < -1e-4)
+        const hasPos = (d1 > 1e-4) || (d2 > 1e-4) || (d3 > 1e-4)
+        if (!(hasNeg && hasPos)) return true
+      }
+      return false
+    }
+
+    // Estimate total roof area to pick clean Genteng pitch (0.28m x 0.36m, widening slightly on giant estates to stay <= 2200 tiles)
+    let estArea = 0
+    for (const g of groups.values()) {
+      estArea += Math.max(0, (g.uMax - g.uMin) * (g.vMax - g.vMin))
+    }
+    const scaleStep = estArea > 200 ? Math.min(1.5, Math.sqrt(estArea / 180)) : 1.0
+    const du = 0.28 * scaleStep
+    const dv = 0.36 * scaleStep
+    const tileW = du * 0.96
+    const tileH = 0.036
+    const tileL = dv * 1.06
+
+    const instData: number[] = []
+    const MAX_TILES = 2200
+
+    for (const g of groups.values()) {
+      if (instData.length / 16 >= MAX_TILES) break
+      const uStart = g.uMin + du * 0.5
+      const vStart = g.vMin + dv * 0.5
+      for (let v = vStart; v <= g.vMax - dv * 0.32; v += dv) {
+        for (let u = uStart; u <= g.uMax - du * 0.32; u += du) {
+          if (instData.length / 16 >= MAX_TILES) break
+          // Require center + inset corners inside roof mesh -> automatically respects skylights, valleys & gable edges!
+          if (!ptInAnyTri(g.tris2d, u, v)) continue
+          if (!ptInAnyTri(g.tris2d, u - du * 0.36, v - dv * 0.36)) continue
+          if (!ptInAnyTri(g.tris2d, u + du * 0.36, v + dv * 0.36)) continue
+          const px = g.ox + g.rx * u + g.sx * v + g.nx * 0.006
+          const py = g.oy + g.ry * u + g.sy * v + g.ny * 0.006
+          const pz = g.oz + g.rz * u + g.sz * v + g.nz * 0.006
+          instData.push(
+            g.rx, g.ry, g.rz, tileW,
+            g.nx, g.ny, g.nz, tileH,
+            g.sx, g.sy, g.sz, tileL,
+            px, py, pz, 0.0,
+          )
+        }
+      }
+    }
+
+    if (instData.length >= 16) {
+      this.gl2.bindBuffer(this.gl2.ARRAY_BUFFER, this.roofTileInstBuf)
+      this.gl2.bufferData(this.gl2.ARRAY_BUFFER, new Float32Array(instData), this.gl2.STATIC_DRAW)
+      this.roofTileInstCount = instData.length / 16
+    }
+  }
+
+  /** Build lightweight architectural neighborhood context (neighbor house silhouettes, street lamps & road curbs #122). */
+  private buildNeighborhoodContext(lotW: number, lotD: number) {
+    const gl = this.gl
+    if (!gl) return
+    for (const p of this.contextPrims) {
+      gl.deleteBuffer(p.posBuf)
+      gl.deleteBuffer(p.normBuf)
+      gl.deleteBuffer(p.idxBuf)
+    }
+    this.contextPrims = []
+
+    const [hMinX, hMaxX, _hMinY, hMaxY, hMinZ, hMaxZ] = this.houseBounds
+    const x0 = Math.min(0, hMinX)
+    const x1 = Math.max(lotW > 1 ? lotW : 6, hMaxX)
+    const zBack = Math.min(lotD > 1 ? -lotD : -12, hMinZ)
+    const zFront = Math.max(0, hMaxZ)
+    const storyH = Math.max(3.6, Math.min(6.4, hMaxY * 0.92))
+
+    type MeshAcc = { pos: number[]; norm: number[]; idx: number[] }
+    const makeAcc = (): MeshAcc => ({ pos: [], norm: [], idx: [] })
+    const pushBox = (acc: MeshAcc, cx: number, y0: number, cz: number, w: number, h: number, d: number) => {
+      const hx = w * 0.5, hz = d * 0.5, y1 = y0 + h
+      const faces: [number[], number[]][] = [
+        [[cx - hx, y0, cz + hz, cx + hx, y0, cz + hz, cx + hx, y1, cz + hz, cx - hx, y1, cz + hz], [0, 0, 1]],
+        [[cx + hx, y0, cz - hz, cx - hx, y0, cz - hz, cx - hx, y1, cz - hz, cx + hx, y1, cz - hz], [0, 0, -1]],
+        [[cx + hx, y0, cz + hz, cx + hx, y0, cz - hz, cx + hx, y1, cz - hz, cx + hx, y1, cz + hz], [1, 0, 0]],
+        [[cx - hx, y0, cz - hz, cx - hx, y0, cz + hz, cx - hx, y1, cz + hz, cx - hx, y1, cz - hz], [-1, 0, 0]],
+        [[cx - hx, y1, cz + hz, cx + hx, y1, cz + hz, cx + hx, y1, cz - hz, cx - hx, y1, cz - hz], [0, 1, 0]],
+        [[cx - hx, y0, cz - hz, cx + hx, y0, cz - hz, cx + hx, y0, cz + hz, cx - hx, y0, cz + hz], [0, -1, 0]],
+      ]
+      for (const [pts, n] of faces) {
+        const base = acc.pos.length / 3
+        acc.pos.push(...pts)
+        for (let k = 0; k < 4; k++) acc.norm.push(n[0], n[1], n[2])
+        acc.idx.push(base, base + 1, base + 2, base, base + 2, base + 3)
+      }
+    }
+
+    const massAcc = makeAcc()
+    const glassAcc = makeAcc()
+    const poleAcc = makeAcc()
+    const lampAcc = makeAcc()
+
+    const addNeighborHouse = (cx: number, cz: number, w: number, h: number, d: number, frontZSign: number) => {
+      // Subtle matte architectural context massing + minimalist canopy slab + perimeter fence
+      pushBox(massAcc, cx, -0.26, cz, w, h, d)
+      pushBox(massAcc, cx, h - 0.14, cz, w + 0.45, 0.20, d + 0.45)
+      pushBox(massAcc, cx, -0.26, cz + frontZSign * (d * 0.5 + 1.3), w + 0.3, 1.25, 0.14)
+      // Subtle understated architectural window ribbons (never competing with the main hero house!)
+      const fz = cz + frontZSign * (d * 0.5 + 0.015)
+      pushBox(glassAcc, cx - w * 0.20, 1.35, fz, w * 0.28, 1.05, 0.04)
+      pushBox(glassAcc, cx + w * 0.20, 1.35, fz, w * 0.24, 1.05, 0.04)
+      if (h > 4.6) {
+        pushBox(glassAcc, cx, 4.25, fz, w * 0.48, 0.95, 0.04)
+      }
+    }
+
+    const lotMidZ = (zBack + zFront) * 0.5 - 1.1
+    // Left & Right neighboring modern houses with generous 2.6m architectural setback outside the lot fence
+    addNeighborHouse(x0 - 5.4, lotMidZ, 5.6, Math.min(5.4, storyH * 0.88), Math.min(8.6, Math.max(6.2, (zFront - zBack) * 0.66)), 1)
+    addNeighborHouse(x1 + 5.4, lotMidZ - 0.4, 5.6, Math.max(3.4, storyH * 0.70), Math.min(8.4, Math.max(6.0, (zFront - zBack) * 0.62)), 1)
+    // Opposite-side street houses set well past default Fasad Hero camera eye (zFront + 22m) so exterior cameras stay 100% unobstructed!
+    addNeighborHouse((x0 + x1) * 0.5 - 5.2, zFront + 22.5, 6.2, 3.6, 6.5, -1)
+    addNeighborHouse((x0 + x1) * 0.5 + 5.2, zFront + 22.8, 6.0, 3.8, 6.5, -1)
+
+    // Opposite-side curb + sidewalk strip along the front road
+    pushBox(massAcc, (x0 + x1) * 0.5, -0.26, zFront + 7.45, (x1 - x0) + 32.0, 0.14, 1.25)
+
+    // 2 Minimalist architectural matte-black street lamp poles along the front sidewalk (auto-glow at night!)
+    for (const lx of [x0 - 1.8, x1 + 1.8]) {
+      const lz = zFront + 1.15
+      pushBox(poleAcc, lx, -0.26, lz, 0.10, 4.0, 0.10)
+      pushBox(poleAcc, lx, 3.70, lz + 0.34, 0.10, 0.08, 0.72)
+      pushBox(lampAcc, lx, 3.64, lz + 0.60, 0.16, 0.06, 0.26)
+    }
+
+    const pushPrim = (acc: MeshAcc, matIndex: number, color: [number, number, number, number], metallic: number, roughness: number) => {
+      if (acc.idx.length === 0) return
+      const posBuf = gl.createBuffer()!
+      gl.bindBuffer(gl.ARRAY_BUFFER, posBuf)
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(acc.pos), gl.STATIC_DRAW)
+      const normBuf = gl.createBuffer()!
+      gl.bindBuffer(gl.ARRAY_BUFFER, normBuf)
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(acc.norm), gl.STATIC_DRAW)
+      const idxBuf = gl.createBuffer()!
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf)
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(acc.idx), gl.STATIC_DRAW)
+      this.contextPrims.push({
+        posBuf, normBuf, idxBuf,
+        idxCount: acc.idx.length,
+        idxType: gl.UNSIGNED_SHORT,
+        matIndex, color, metallic, roughness,
+        isTransparent: false, isRoof: false, isLawn: false, isEnvContext: true,
+        edgeBuf: null, edgeVertCount: 0,
+      })
+    }
+
+    pushPrim(massAcc, 97, [0.90, 0.89, 0.86, 1.0], 0.0, 0.90)
+    pushPrim(glassAcc, 6, [0.22, 0.27, 0.32, 1.0], 0.25, 0.24)
+    pushPrim(poleAcc, 6, [0.14, 0.15, 0.17, 1.0], 0.55, 0.36)
+    pushPrim(lampAcc, 15, [1.0, 0.90, 0.72, 1.0], 0.0, 0.12)
   }
 
   public setInteractiveDoors(doors: InteractiveDoor3D[]) {
@@ -1536,7 +1954,7 @@ export class OrthoViewer3D {
 
     const depthRb = gl.createRenderbuffer()
     gl.bindRenderbuffer(gl.RENDERBUFFER, depthRb)
-    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, SHADOW_SIZE, SHADOW_SIZE)
+    gl.renderbufferStorage(gl.RENDERBUFFER, this.gl2 ? this.gl2.DEPTH_COMPONENT24 : gl.DEPTH_COMPONENT16, SHADOW_SIZE, SHADOW_SIZE)
 
     const fbo = gl.createFramebuffer()
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo)
@@ -1562,9 +1980,16 @@ export class OrthoViewer3D {
     this.pointLights = lights.slice(0, 12)
   }
 
-  private parseGlbToPrims(glb: Uint8Array, isAsset: boolean): { prims: GlbPrim[]; bounds: [number, number, number, number, number, number] | null } {
+  private parseGlbToPrims(glb: Uint8Array, isAsset: boolean): {
+    prims: GlbPrim[]
+    bounds: [number, number, number, number, number, number] | null
+    roofTris?: { ax: number; ay: number; az: number; bx: number; by: number; bz: number; cx: number; cy: number; cz: number }[]
+    roofColor?: [number, number, number, number]
+  } {
     const gl = this.gl!
     const out: GlbPrim[] = []
+    const roofTris: { ax: number; ay: number; az: number; bx: number; by: number; bz: number; cx: number; cy: number; cz: number }[] = []
+    let roofColor: [number, number, number, number] = [0.68, 0.29, 0.16, 1.0]
     if (glb.length < 28) return { prims: out, bounds: null }
 
     const dv = new DataView(glb.buffer, glb.byteOffset, glb.byteLength)
@@ -1681,6 +2106,22 @@ export class OrthoViewer3D {
           }
         }
 
+        if (!isAsset && (mat?.name === "Roof" || rawMatIdx === 4)) {
+          roofColor = [cf[0], cf[1], cf[2], cf[3]]
+          const pF32 = new Float32Array(posData.buffer, posData.byteOffset, posAcc.count * 3)
+          const tCnt = Math.floor(idxCpu.length / 3)
+          for (let ti = 0; ti < tCnt; ti++) {
+            const i0 = idxCpu[ti * 3] * 3
+            const i1 = idxCpu[ti * 3 + 1] * 3
+            const i2 = idxCpu[ti * 3 + 2] * 3
+            roofTris.push({
+              ax: pF32[i0], ay: pF32[i0 + 1], az: pF32[i0 + 2],
+              bx: pF32[i1], by: pF32[i1 + 1], bz: pF32[i1 + 2],
+              cx: pF32[i2], cy: pF32[i2 + 1], cz: pF32[i2 + 2],
+            })
+          }
+        }
+
         out.push({
           posBuf,
           normBuf,
@@ -1702,7 +2143,12 @@ export class OrthoViewer3D {
         })
       }
     }
-    return { prims: out, bounds: Number.isFinite(minX) ? [minX, maxX, minY, maxY, minZ, maxZ] : null }
+    return {
+      prims: out,
+      bounds: Number.isFinite(minX) ? [minX, maxX, minY, maxY, minZ, maxZ] : null,
+      roofTris,
+      roofColor,
+    }
   }
 
   public registerAssetGlb(assetId: string, glb: Uint8Array) {
@@ -2030,6 +2476,9 @@ export class OrthoViewer3D {
         this.hasCameraInitialized = true
       }
     }
+
+    this.buildInstancedRoofTiles(parsed.roofTris || [], parsed.roofColor || [0.68, 0.29, 0.16, 1.0])
+    this.buildNeighborhoodContext(_lotWidthM, _lotDepthM)
 
     this.shadowDirty = true
     this.render()
@@ -2696,7 +3145,7 @@ export class OrthoViewer3D {
     const gl = this.gl!
     if (!this.shadowFbo || !this.shadowProg) return
 
-    const r = Math.max(10.0, this.radius * 1.55)
+    const r = Math.max(8.5, this.radius * 1.38)
     const lightEye: [number, number, number] = [
       this.center[0] + sunDir[0] * (r * 2.2),
       this.center[1] + sunDir[1] * (r * 2.2),
@@ -3496,6 +3945,96 @@ export class OrthoViewer3D {
       gl.depthMask(true)
       for (const p of this.prims) {
         if (!p.isTransparent) drawPrim(p)
+      }
+      // Architectural Neighborhood Context Massing & Street Lamps (toggleable in Studio 3D #122)
+      if (this.showNeighborhood && this.envPreset !== "studio" && !this.clayMode && !walkStrictlyInside && this.contextPrims.length > 0) {
+        for (const p of this.contextPrims) drawPrim(p)
+      }
+      // WebGL2 Hardware-Instanced 3D Curved Genteng Roof Tiles (1 single draw call, zero extra WASM bytes! #122)
+      const roofVisible = this.showRoof && this.cutawayLevel === 0 && effClipY >= this.maxY - 0.1
+      if (
+        this.gl2 &&
+        this.tileInstProg &&
+        this.showRoofTiles3D &&
+        roofVisible &&
+        !fastMotion &&
+        this.qualityMode !== "fast" &&
+        this.roofTileInstCount > 0 &&
+        this.tilePosBuf &&
+        this.tileNormBuf &&
+        this.tileIdxBuf &&
+        this.roofTileInstBuf
+      ) {
+        const g2 = this.gl2
+        const tl = this.tileInstLocs
+        const ta = this.tileInstAttribs
+        g2.useProgram(this.tileInstProg)
+        g2.uniformMatrix4fv(tl.uMvp, false, mvp)
+        g2.uniformMatrix4fv(tl.uLightMvp, false, this.cachedLightMvp)
+        g2.uniform4f(tl.uColor, this.roofTileColor[0], this.roofTileColor[1], this.roofTileColor[2], 1.0)
+        g2.uniform1f(tl.uMetallic, 0.0)
+        g2.uniform1f(tl.uRoughness, 0.42)
+        g2.uniform1f(tl.uMatId, 4.0)
+        g2.uniform3f(tl.uCamPos, eye[0], eye[1], eye[2])
+        g2.uniform3f(tl.uSunDir, sunDir[0], sunDir[1], sunDir[2])
+        g2.uniform1f(tl.uNightMix, nightMix)
+        g2.uniform3f(tl.uClipBox, clipBox[0], clipBox[1], clipBox[2])
+        g2.uniform3f(tl.uClipMin, this.sectionClipMinX, this.sectionClipMinY, this.sectionClipMinZ)
+        g2.uniform1f(tl.uDarkMode, this.darkMode ? 1.0 : 0.0)
+        g2.uniform1f(tl.uStudioMode, studioF)
+        g2.uniform1f(tl.uClayMode, this.clayMode ? 1.0 : 0.0)
+        g2.uniform1f(tl.uCeilingMode, 0.0)
+        g2.uniform1f(tl.uGableStyle, 0.0)
+        g2.uniform1f(tl.uTime, (performance.now() * 0.001) % 628.0)
+        g2.uniform1f(tl.uFastMotion, 0.0)
+        g2.uniform1i(tl.uShadowMap, 0)
+        g2.uniform1f(tl.uShadowEnabled, this.shadowTex ? 1.0 : 0.0)
+        g2.uniform1i(tl.uCustomWallTex, 1)
+        g2.uniform1f(tl.uCustomWallTexOn, 0.0)
+        g2.uniform1i(tl.uCustomFloorTex, 2)
+        g2.uniform1f(tl.uCustomFloorTexOn, 0.0)
+        g2.uniform1f(tl.uCustomTexScale, 1.0)
+        g2.uniform3fv(tl.uPointLights, this.flatLights)
+        g2.uniform1i(tl.uPointLightCount, 0)
+        g2.uniform1f(tl.uLightBoost, 0.0)
+        g2.uniform3f(tl.uLampTint, lampTint[0], lampTint[1], lampTint[2])
+
+        g2.bindBuffer(g2.ARRAY_BUFFER, this.tilePosBuf)
+        g2.enableVertexAttribArray(ta.aPos)
+        g2.vertexAttribPointer(ta.aPos, 3, g2.FLOAT, false, 0, 0)
+        g2.vertexAttribDivisor(ta.aPos, 0)
+
+        g2.bindBuffer(g2.ARRAY_BUFFER, this.tileNormBuf)
+        g2.enableVertexAttribArray(ta.aNorm)
+        g2.vertexAttribPointer(ta.aNorm, 3, g2.FLOAT, false, 0, 0)
+        g2.vertexAttribDivisor(ta.aNorm, 0)
+
+        g2.bindBuffer(g2.ARRAY_BUFFER, this.roofTileInstBuf)
+        const stride = 64
+        const instAttrs: [number, number][] = [
+          [ta.aInstR, 0],
+          [ta.aInstN, 16],
+          [ta.aInstS, 32],
+          [ta.aInstP, 48],
+        ]
+        for (const [loc, off] of instAttrs) {
+          if (loc >= 0) {
+            g2.enableVertexAttribArray(loc)
+            g2.vertexAttribPointer(loc, 4, g2.FLOAT, false, stride, off)
+            g2.vertexAttribDivisor(loc, 1)
+          }
+        }
+        g2.bindBuffer(g2.ELEMENT_ARRAY_BUFFER, this.tileIdxBuf)
+        g2.drawElementsInstanced(g2.TRIANGLES, this.tileIdxCount, g2.UNSIGNED_SHORT, 0, this.roofTileInstCount)
+
+        // Restore attrib divisors & main PBR program cleanly so subsequent passes never leak instanced state!
+        for (const [loc] of instAttrs) {
+          if (loc >= 0) {
+            g2.vertexAttribDivisor(loc, 0)
+            g2.disableVertexAttribArray(loc)
+          }
+        }
+        gl.useProgram(this.pbrProg)
       }
       // Animated 60 FPS hinged teak doors + pull handles (#103)
       if (this.boxPosBuf && this.boxNormBuf && this.boxIdxBuf && this.interactiveDoors.length > 0) {

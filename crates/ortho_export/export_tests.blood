@@ -830,19 +830,19 @@ test "Fase 33: real roof skylight cutouts, MEP 3D Toren & AC Outdoor, interior f
         width_mm: 1400, depth_mm: 1200, height_mm: 180, z_mm: 3060, rot_deg: 0,
         kind: .Skylight, material: "glass", color_rgb: 0u32, label: "Skylight Tengah",
     })?
-    let glb_pelana = export_glb(doc.clone())
+    let glb_pelana = export_glb(doc)
     assert glb_pelana.len() > 20_000 && glb_pelana.len() < 600_000
 
     let _ = ortho_geom.apply_command(mut doc, .SetRoofStyle { style: "datar" })?
-    let glb_datar = export_glb(doc.clone())
+    let glb_datar = export_glb(doc)
     assert glb_datar.len() > 20_000 && glb_datar.len() < 600_000
 
     // 2. Verify BP-05 MEP Blueprint carries Toren Air & HVAC sizing and translates cleanly to English (`cyanotype_en`)
-    let bp_mep_id = export_blueprint_svg(doc.clone(), "mep", "cyanotype")
+    let bp_mep_id = export_blueprint_svg(doc, "mep", "cyanotype")
     assert bp_mep_id.contains("Toren Atap:")
     assert bp_mep_id.contains("TRN")
 
-    let bp_mep_en = export_blueprint_svg(doc.clone(), "mep", "cyanotype_en")
+    let bp_mep_en = export_blueprint_svg(doc, "mep", "cyanotype_en")
     assert bp_mep_en.contains("DRAWING SHEET TITLE")
     assert bp_mep_en.contains("MEP INSTALLATION")
     assert bp_mep_en.contains("Roof Tank:")
@@ -859,4 +859,67 @@ test "Fase 33: real roof skylight cutouts, MEP 3D Toren & AC Outdoor, interior f
     assert out_s.contains("ORTHO BLUEPRINT - SHEET 1/12")
     assert out_s.contains("FOUNDATION, TIE-BEAM & GRID PLAN")
     assert out_s.contains("REFLECTED CEILING PLAN (RCP)")
+}
+
+test "Fase 34: RAB exterior/interior paint split, skylight roof/ceiling deductions, BP finish/gutter tags & all 8 presets audit" {
+    // 1. Exterior weatherproof vs interior matte paint split + Skylight area deduction on ceiling & roof
+    let t70 = ortho_core.preset_by_name("tipe70")
+    let rooms0 = ortho_geom.detect_rooms(t70)
+    let rab0 = ortho_rab.estimate(t70, rooms0.view_of())
+    let has_int = false
+    let has_ext = false
+    let ceil0_sub: i64 = 0
+    let roof0_sub: i64 = 0
+    for ln in rab0.lines {
+        if ln.sku == "paint_interior" { has_int = true }
+        if ln.sku == "paint_exterior" { has_ext = true }
+        if ln.sku == "ceiling_gypsum" { ceil0_sub = ln.subtotal_idr }
+        if ln.sku == "roof_bajaringan" { roof0_sub = ln.subtotal_idr }
+    }
+    assert has_int && has_ext
+    assert ceil0_sub > 0 && roof0_sub > 0
+
+    let t70_sky = t70.clone()
+    let _ = ortho_geom.apply_command(mut t70_sky, .PlaceCustomSolid {
+        pos: ortho_core.PtMm.new(3000, 6200),
+        width_mm: 2000, depth_mm: 1800, height_mm: 180, z_mm: 3060, rot_deg: 0,
+        kind: .Skylight, material: "glass", color_rgb: 0u32, label: "Skylight Besar",
+    })?
+    let rooms1 = ortho_geom.detect_rooms(t70_sky)
+    let rab1 = ortho_rab.estimate(t70_sky, rooms1.view_of())
+    let ceil1_sub: i64 = 0
+    let roof1_sub: i64 = 0
+    for ln in rab1.lines {
+        if ln.sku == "ceiling_gypsum" { ceil1_sub = ln.subtotal_idr }
+        if ln.sku == "roof_bajaringan" { roof1_sub = ln.subtotal_idr }
+    }
+    assert ceil1_sub < ceil0_sub
+    assert roof1_sub < roof0_sub
+
+    // 2. Blueprint BP-01 finishing code tags & BP-04 rainwater gutter arrows (ID & EN)
+    let bp01_id = export_blueprint_svg(t70, "plan", "cyanotype")
+    assert bp01_id.contains("[FL-01 /")
+    assert bp01_id.contains("KODE FINISHING:")
+    let bp04_id = export_blueprint_svg(t70, "structure", "cyanotype")
+    assert bp04_id.contains("TALANG AIR")
+    let bp01_en = export_blueprint_svg(t70, "plan", "cyanotype_en")
+    assert bp01_en.contains("FINISH CODES:")
+    let bp04_en = export_blueprint_svg(t70, "structure", "cyanotype_en")
+    assert bp04_en.contains("ROOF GUTTER")
+
+    // 3. Full 8-preset regression audit: clean room detection, 0 lint errors, valid GLB shell within budget
+    let presets: [str; 8] = ["tipe45", "tipe70", "ruko2lt", "hook8x14", "villa", "tipe36", "studio", "empty"]
+    for pname in presets {
+        let pdoc = ortho_core.preset_by_name(pname)
+        let prooms = ortho_geom.detect_rooms(pdoc)
+        let plint = ortho_lint.check_plan(pdoc, prooms.view_of())
+        let prab = ortho_rab.estimate(pdoc, prooms.view_of())
+        let pglb = export_glb_shell(pdoc)
+        assert pglb.len() > 2_000 && pglb.len() < 600_000
+        if pname != "empty" {
+            assert !prooms.is_empty()
+            assert prab.total_idr > 0
+            assert plint.error_count == 0
+        }
+    }
 }

@@ -34,6 +34,7 @@ pub struct ClimateReport {
     pub airflows: Vec<AirflowVector>
 }
 
+@derive(Copy)
 priv struct OpVentPt {
     priv pos: ortho_core.PtMm
     priv nx: f64

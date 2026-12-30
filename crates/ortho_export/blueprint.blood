@@ -546,6 +546,27 @@ priv fn bp_draw_2d_architecture(
         sh.line(tx, ey - 4.0, tx, ey + 4.0, 0.7, 3u8, false)
         sh.rect(tx - 2.5, ey - 2.5, 5.0, 5.0, 0u8, 3u8, 0.7, false)
         sh.text(cx + 3.0, ey + 2.8, 7.2, 1u8, 2u8, true, "EL.${elev_s}")
+        // Architectural Finishing Code Tag (FL-xx / CL-xx) on furniture-free BP-01 (#125)
+        if !faint_walls && r.area_mm2 >= 2_500_000 {
+            let fl_code = match r.floor_sku {
+                "floor_void" => "VOID"
+                "floor_keramik_km_30" => "FL-02"
+                "floor_parket_oak" | "floor_vinyl_spc" => "FL-03"
+                "floor_teras_batu" | "floor_terrazzo" | "floor_travertine" => "FL-04"
+                "floor_keramik_40" => "FL-05"
+                _ => "FL-01"
+            }
+            let cl_code = if r.floor_sku == "floor_void" {
+                "OPEN"
+            } else if r.ceiling_style == "wood" {
+                "CL-02"
+            } else if r.ceiling_style == "flat" {
+                "CL-03"
+            } else {
+                "CL-01"
+            }
+            sh.text(cx, ey + 13.0, 6.6, 1u8, 3u8, false, "[${fl_code} / ${cl_code}]")
+        }
     }
 
     // 8. ISO 128 3-Tier Exterior Auto-Dimensions (Tier 1: Openings & Piers -> Tier 2: Wall Bays -> Tier 3: Overall Span) (#099)
@@ -1513,6 +1534,9 @@ priv fn build_blueprint_plan_sheet(
     sh.text(sx + 28.0, 587.0, 7.8, 0u8, 2u8, false, "Proyeksi Overstek Atap")
     sh.line(sx, 599.0, sx + 22.0, 599.0, 0.9, 7u8, true)
     sh.text(sx + 28.0, 602.0, 7.8, 0u8, 7u8, false, "Garis Potongan A-A / B-B")
+    sh.line(sx, 610.0, 1158.0, 610.0, 0.6, 2u8, false)
+    sh.text(sx, 622.0, 7.2, 0u8, 3u8, true, "KODE FINISHING: FL-01 Granit, FL-02 KM, FL-03 Parket")
+    sh.text(sx, 632.0, 7.0, 0u8, 2u8, false, "CL-01 Drop LED, CL-02 Kayu, CL-03 Gypsum Datar")
     sh
 }
 
@@ -1642,6 +1666,43 @@ priv fn build_blueprint_sheet(
                 _ => (3u8, 0.8, false)
             }
             sh.line(xf_r.x(rl.a.x.to_f64()), xf_r.y(rl.a.y.to_f64()), xf_r.x(rl.b.x.to_f64()), xf_r.y(rl.b.y.to_f64()), r_w, r_role, r_d)
+        }
+        // Rainwater Slope Fall Arrows & Gutter (Talang Air) Indicators on BP-04 Roof Plan (#125)
+        let rcx = (rp.eave_min_x.to_f64() + rp.eave_max_x.to_f64()) * 0.5
+        let rcy = (rp.eave_min_y.to_f64() + rp.eave_max_y.to_f64()) * 0.5
+        let rlx = xf_r.x(rp.eave_min_x.to_f64())
+        let rrx = xf_r.x(rp.eave_max_x.to_f64())
+        let rty = xf_r.y(rp.eave_max_y.to_f64())
+        let rby = xf_r.y(rp.eave_min_y.to_f64())
+        let mcx = xf_r.x(rcx)
+        let mcy = xf_r.y(rcy)
+        if doc.roof_style == "datar" {
+            let rdx = rrx - 14.0
+            let rdy = rty + 14.0
+            sh.line(rlx + 24.0, rby - 24.0, rdx - 6.0, rdy + 6.0, 1.0, 10u8, true)
+            sh.rect(rdx - 5.0, rdy - 5.0, 10.0, 10.0, 9u8, 10u8, 1.1, false)
+            sh.text(rdx - 14.0, rdy + 14.0, 7.2, 2u8, 10u8, true, "RD (1%)")
+        } else if doc.roof_style == "miring" {
+            for af in [-0.28f64, 0.28f64] {
+                let ax = mcx + (rrx - rlx) * af
+                sh.line(ax, rby - 26.0, ax, rty + 18.0, 1.1, 10u8, false)
+                sh.line(ax, rty + 18.0, ax - 4.0, rty + 25.0, 1.1, 10u8, false)
+                sh.line(ax, rty + 18.0, ax + 4.0, rty + 25.0, 1.1, 10u8, false)
+            }
+            sh.line(rlx, rty - 4.0, rrx, rty - 4.0, 1.4, 10u8, false)
+            sh.text(mcx, rty - 9.0, 7.0, 1u8, 10u8, true, "TALANG AIR / GUTTER")
+        } else {
+            let y_up = rty + 16.0
+            let y_dn = rby - 16.0
+            sh.line(mcx, mcy - 12.0, mcx, y_up, 1.1, 10u8, false)
+            sh.line(mcx, y_up, mcx - 4.0, y_up + 6.5, 1.1, 10u8, false)
+            sh.line(mcx, y_up, mcx + 4.0, y_up + 6.5, 1.1, 10u8, false)
+            sh.line(mcx, mcy + 12.0, mcx, y_dn, 1.1, 10u8, false)
+            sh.line(mcx, y_dn, mcx - 4.0, y_dn - 6.5, 1.1, 10u8, false)
+            sh.line(mcx, y_dn, mcx + 4.0, y_dn - 6.5, 1.1, 10u8, false)
+            sh.line(rlx, rty - 4.0, rrx, rty - 4.0, 1.3, 10u8, false)
+            sh.line(rlx, rby + 4.0, rrx, rby + 4.0, 1.3, 10u8, false)
+            sh.text(mcx, rty - 9.0, 6.8, 1u8, 10u8, true, "TALANG AIR (ARAH AIR HUJAN)")
         }
 
         let sx = 930.0
@@ -1920,7 +1981,7 @@ priv fn bp_replace_str(src: str, pat: str, rep: str) -> str {
 
 /// Translate Blueprint DED title block, sheet titles, legends & MEP/Structural summaries to English (#121).
 priv fn bp_translate_sheet_en(mut sh: BpSheet) {
-    let pairs: [(str, str); 42] = [
+    let pairs: [(str, str); 46] = [
         ("JUDUL LEMBAR GAMBAR", "DRAWING SHEET TITLE"),
         ("PROYEK / PEKERJAAN", "PROJECT / SCOPE"),
         ("PEMBERI TUGAS", "CLIENT / OWNER"),
@@ -1963,6 +2024,10 @@ priv fn bp_translate_sheet_en(mut sh: BpSheet) {
         ("Denah struktural bebas furnitur", "Furniture-free structural plan"),
         ("4 Tampak Eksterior & Potongan A-A / B-B", "4 Exterior Elevations & Sections A-A / B-B"),
         ("Legenda Eksisting, Bongkar & Baru", "Existing, Demolition & New Scope Legend"),
+        ("KODE FINISHING: FL-01 Granit, FL-02 KM, FL-03 Parket", "FINISH CODES: FL-01 Granite, FL-02 Bath, FL-03 Parquet"),
+        ("CL-01 Drop LED, CL-02 Kayu, CL-03 Gypsum Datar", "CL-01 Drop LED, CL-02 Wood, CL-03 Flat Gypsum"),
+        ("TALANG AIR (ARAH AIR HUJAN)", "ROOF GUTTER (RAINWATER FALL)"),
+        ("TALANG AIR / GUTTER", "ROOF GUTTER / RAINWATER FALL"),
     ]
     for ti in 0..sh.texts.len() {
         let cur = sh.texts[ti].text.clone()
