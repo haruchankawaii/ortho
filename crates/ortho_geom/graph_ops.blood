@@ -284,7 +284,7 @@ pub fn apply_command(
                 } else {
                     ortho_core.PtMm.new(f.pos.x, axis_y - f.pos.y)
                 }
-                let nrot = if horizontal { (180 - f.rot_deg + 360) % 360 } else { (360 - f.rot_deg) % 360 }
+                let nrot = if horizontal { (360 - (f.rot_deg % 360)) % 360 } else { (180 - (f.rot_deg % 360) + 360) % 360 }
                 doc.fixtures[i].pos = npos
                 doc.fixtures[i].rot_deg = nrot
             }

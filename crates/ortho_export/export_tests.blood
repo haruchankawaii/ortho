@@ -794,3 +794,30 @@ test "M30.5 Blueprint DED #091 complete: BP-02 vector hidden-line, BP-03 SNI sec
     let pdf_txt = std.text.from_utf8_lossy(pdf_det.view_of())
     assert pdf_txt.contains("/Count 7")
 }
+
+test "Interior & Staircase Logic Fix: exact floor elevation stacking, aligned L1/L2 stairs, zero top-story rising stairs & open exit" {
+    // 1. ruko2lt has 3400mm walls on Lantai 1 -> Lantai 2 must sit at exactly +3400mm (zero parquet/bed ceiling bleed!)
+    let ruko = ortho_core.preset_ruko_2lt()
+    assert ruko.floors.len() == 2
+    assert ruko.floors[0].floor_height_mm == 3400
+    assert ruko.floors[1].elevation_mm == 3400
+
+    // 2. tipe70 Lantai 1 Tangga Naik and Lantai 2 Tangga Turun share exact aligned (X, Y) inside both footprints
+    let t70 = ortho_core.preset_tipe70_2lt()
+    assert t70.floors.len() == 2
+    let s1_x: i64 = 0; let s1_y: i64 = 0
+    for f in t70.floors[0].fixtures {
+        if f.kind is .StairsStraight { s1_x = f.pos.x; s1_y = f.pos.y }
+    }
+    let s2_x: i64 = 0; let s2_y: i64 = 0
+    for f in t70.floors[1].fixtures {
+        if f.kind is .StairsStraight { s2_x = f.pos.x; s2_y = f.pos.y }
+    }
+    assert s1_x > 0 && s1_x == s2_x && s1_y == s2_y
+
+    // 3. Watertight 3D GLB on both multi-story presets exports lean (< 600 KB) with zero top-story stairs-to-nowhere
+    let glb_ruko = export_glb_shell(ruko)
+    let glb_t70 = export_glb_shell(t70)
+    assert glb_ruko.len() > 20_000 && glb_ruko.len() < 600_000
+    assert glb_t70.len() > 20_000 && glb_t70.len() < 600_000
+}

@@ -777,6 +777,14 @@ Setiap milestone yang sudah lulus `blood check`, `blood test`, verifikasi browse
 - **Target:**
   - [x] Modul **`web/i18n.ts`** (`applyLanguageToDom` + `bi(id, en)`) dan tombol switch ringkas **`ID` / `EN`** (`#btn-lang`, tersimpan di `localStorage` `ortho_lang_v1`) yang menerjemahkan topbar, menu File/Ekspor, bar tampilan, layer, tab inspektor, sub-tab Audit/RAB/Jadwal/Aset, modal, Studio 3D, Command Palette, dan ekspor Proposal secara instan tanpa muat ulang halaman.
 
+### #116 - Perbaikan Menyeluruh Logika Tangga, Elevasi Plafon & Penempatan Dekorasi Interior
+- **Status:** Done
+- **Area:** `crates/ortho_core/model.blood`, `crates/ortho_core/presets.blood`, `crates/ortho_core/generator.blood`, `crates/ortho_geom/graph_ops.blood`, `crates/ortho_export/elevation.blood`, `crates/ortho_export/mesh3d.blood`, `web/viewer3d.ts`, `web/assets_catalog.ts`, `web/app.ts`
+- **Target:**
+  - [x] **Eliminasi Tangga Naik ke Plafon Lantai Atas & Railing Penutup Mulut Tangga:** Lantai paling atas (`is_top_story`) dan simbol `"Tangga Turun"` tidak lagi mengekstrusi tangga naik menembus plafon; pagar kaca void (`VoidRailRect.open_side`) otomatis terbuka bebas di ujung keluar atas tangga; railing sisi tangga hanya terpasang pada sisi terbuka yang menghadap ruangan; jumlah anak tangga dinamis proporsional SNI (`15..19` anak tangga).
+  - [x] **Perbaikan Elevasi Lantai Kumulatif & Plafon Anti-Tembus:** `snapshot_active_layer` dan `collect_stories` kini membaca tinggi dinding aktual lantai (`3400mm` pada `ruko2lt`, `3200mm` pada `tipe70`) sehingga lantai parket & furnitur Lantai 2 tidak lagi menembus plafon Lantai 1; sisi bawah dak beton (`N.y < -0.55`) dirender sebagai plafon gypsum matte bersih (bukan keramik lantai 60x60); drop ceiling/LED cove/downlight otomatis menghindari bukaan lubang tangga.
+  - [x] **Penyelarasan Tangga, Orientasi Furnitur & Logika Auto-Furnish Pintar:** Menyelaraskan koordinat tangga Lantai 1 & Lantai 2 pada `tipe70`, `ruko2lt`, dan `generator.blood`; memperbaiki orientasi punggung (`+Y`) semua furnitur preset & `MirrorPlan`; melengkapi `checkInteriorPlacement` + `autoFurnishRoom` dengan zona larangan tangga/void, koridor pintu & archway dua sisi, proteksi jendela untuk furnitur tinggi, serta penyelarasan semantik Sofa -> Meja Kopi -> TV berhadapan & Lampu Gantung di titik fokus ruang (`74/74 blood test` PASS).
+
 ---
 
 ## Backlog Polish & Penyempurnaan Masa Depan

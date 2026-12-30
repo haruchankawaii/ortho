@@ -533,7 +533,8 @@ export function assetSvgPreview(item: AssetCatalogItem): string {
 /**
  * Smart 1:1 Architectural Wall-Alignment & Floor Snapping:
  * When dropping a wall-snapped asset near a structural wall (<= 850mm), automatically
- * rotates its back (+Y local) flush against the wall and offsets cleanly inside the room.
+ * rotates its back (+Y local) flush against the wall, clamps cleanly inside wall corners,
+ * and offsets flush inside the room without protruding through wall corners or doors.
  */
 export function snapAssetToArchitecture(
   doc: PlanDoc,
@@ -559,7 +560,9 @@ export function snapAssetToArchitecture(
     const len = Math.hypot(dx, dy)
     if (len < 300) continue
     const ux = dx / len, uy = dy / len
-    const t = Math.max(0.08, Math.min(0.92, ((rawPt.x - a.x) * dx + (rawPt.y - a.y) * dy) / (len * len)))
+    const rawT = ((rawPt.x - a.x) * dx + (rawPt.y - a.y) * dy) / (len * len)
+    const minMargin = Math.min(0.45, (item.width_mm * 0.5 + 95) / len)
+    const t = Math.max(minMargin, Math.min(1 - minMargin, rawT))
     const px = a.x + dx * t
     const py = a.y + dy * t
     const dist = Math.hypot(rawPt.x - px, rawPt.y - py)
@@ -570,9 +573,9 @@ export function snapAssetToArchitecture(
       const side = (rawPt.x - px) * nx + (rawPt.y - py) * ny
       if (side < 0) { nx = -nx; ny = -ny }
       // Place center cleanly away from wall face so asset back (+Y local) sits flush against wall!
-      const clearance = w.thickness_mm * 0.5 + item.depth_mm * 0.5 + (item.mount === "wall" ? 8 : 25)
+      const clearance = w.thickness_mm * 0.5 + item.depth_mm * 0.5 + (item.mount === "wall" ? 10 : 28)
       bestPos = { x: q(px + nx * clearance), y: q(py + ny * clearance) }
-      // Local +Y (back) should point into the wall (-nx, -ny), so local -Y (front) points into room (+nx, +ny):
+      // Local +Y (back) points into the wall (-nx, -ny), local -Y (front) points into room (+nx, +ny):
       // Under CCW rotation by rot: local (0, 1) -> (-sin, cos) == (-nx, -ny) => sin = nx, cos = -ny
       const rad = Math.atan2(nx, -ny)
       const deg = Math.round(((rad * 180) / Math.PI) / 15) * 15
@@ -699,13 +702,26 @@ export function buildAssetInstances3D(
   }
 
   if (doc.floors && doc.floors.length > 1) {
+    let cumMm = 0
     doc.floors.forEach((fl, idx) => {
       const fList = idx === doc.active_floor ? doc.fixtures : fl.fixtures
+      const wList = idx === doc.active_floor ? doc.walls : fl.walls
+      let storyH = fl.floor_height_mm || 3200
+      for (const w of wList || []) {
+        if (w.kind !== "SiteBoundary" && (w.height_mm || 0) > storyH) storyH = w.height_mm
+      }
+      const rawElev = idx === doc.active_floor ? (doc.floor_elevation_mm || fl.elevation_mm || 0) : (fl.elevation_mm || 0)
+      const effElev = idx === 0 ? rawElev : Math.max(rawElev, cumMm)
       const rms = idx === doc.active_floor ? activeRooms : []
-      processFloor(fList, fl.elevation_mm, fl.floor_height_mm || 3200, rms)
+      processFloor(fList, effElev, Math.max(2400, storyH), rms)
+      cumMm = effElev + Math.max(2400, storyH)
     })
   } else {
-    processFloor(doc.fixtures, doc.floor_elevation_mm || 0, 3200, activeRooms)
+    let storyH = 3200
+    for (const w of doc.walls || []) {
+      if (w.kind !== "SiteBoundary" && (w.height_mm || 0) > storyH) storyH = w.height_mm
+    }
+    processFloor(doc.fixtures, doc.floor_elevation_mm || 0, Math.max(2400, storyH), activeRooms)
   }
 
   return out
@@ -842,14 +858,17 @@ function polysOverlapSAT(a: [number, number][], b: [number, number][]): boolean 
   return true
 }
 
-/** Compute 2D sweep clearance zones of every hinged door (DoorSingle/DoorDouble) on the active floor (#063). */
+/** Compute 2D passage & sweep clearance zones of EVERY door & archway on the active floor (#063). */
 export function computeDoorSwingZones(doc: PlanDoc): DoorSwingZone[] {
   const vMap = new Map(doc.vertices.map(v => [v.id, v.pos]))
   const wMap = new Map(doc.walls.map(w => [w.id, w]))
   const zones: DoorSwingZone[] = []
   for (const o of doc.openings) {
     const k = o.kind as any
-    if (!k || (!k.DoorSingle && !k.DoorDouble)) continue
+    if (!k) continue
+    const isHinged = Boolean(k.DoorSingle || k.DoorDouble || k.DoorPivot)
+    const isPassable = isHinged || k === "DoorSliding" || k === "DoorBifold" || k === "Archway" || Boolean(k.DoorSliding || k.DoorBifold || k.Archway)
+    if (!isPassable) continue
     const w = wMap.get(o.wall_id)
     if (!w) continue
     const pa = vMap.get(w.a), pb = vMap.get(w.b)
@@ -859,22 +878,105 @@ export function computeDoorSwingZones(doc: PlanDoc): DoorSwingZone[] {
     if (len < 100) continue
     const ux = dx / len, uy = dy / len
     const nx = -uy, ny = ux
-    const swingOut = Boolean(k.DoorSingle?.swing_out ?? k.DoorDouble?.swing_out)
-    const signN = swingOut ? -1 : 1
-    const depth = k.DoorDouble ? Math.round(o.width_mm * 0.52) : Math.round(o.width_mm * 0.92)
-    const s0 = o.offset_mm
-    const s1 = o.offset_mm + o.width_mm
-    const baseOff = w.thickness_mm * 0.5
-    const cx = pa.x + ux * ((s0 + s1) * 0.5) + nx * signN * (baseOff + depth * 0.5)
-    const cy = pa.y + uy * ((s0 + s1) * 0.5) + ny * signN * (baseOff + depth * 0.5)
     const rotDeg = (Math.atan2(uy, ux) * 180) / Math.PI
-    zones.push({
-      code: o.code || "P",
-      corners: obbCornersMm(cx, cy, o.width_mm, depth, rotDeg, 20),
-      center: { x: Math.round(cx), y: Math.round(cy) },
-    })
+    const sMid = o.offset_mm + o.width_mm * 0.5
+    const baseOff = w.thickness_mm * 0.5
+
+    if (isHinged) {
+      const swingOut = Boolean(k.DoorSingle?.swing_out ?? k.DoorDouble?.swing_out ?? k.DoorPivot?.swing_out)
+      const signN = swingOut ? -1 : 1
+      const depth = k.DoorDouble ? Math.round(o.width_mm * 0.56) : Math.round(o.width_mm * 0.94)
+      const cx = pa.x + ux * sMid + nx * signN * (baseOff + depth * 0.5)
+      const cy = pa.y + uy * sMid + ny * signN * (baseOff + depth * 0.5)
+      zones.push({
+        code: o.code || "P",
+        corners: obbCornersMm(cx, cy, o.width_mm, depth, rotDeg, 16),
+        center: { x: Math.round(cx), y: Math.round(cy) },
+      })
+      // Also guard the opposite threshold approach side (550mm clearance so furniture never seals a doorway shut!)
+      const oppDepth = 550
+      const ox = pa.x + ux * sMid - nx * signN * (baseOff + oppDepth * 0.5)
+      const oy = pa.y + uy * sMid - ny * signN * (baseOff + oppDepth * 0.5)
+      zones.push({
+        code: o.code || "P",
+        corners: obbCornersMm(ox, oy, o.width_mm, oppDepth, rotDeg, 20),
+        center: { x: Math.round(ox), y: Math.round(oy) },
+      })
+    } else {
+      // Sliding door, Bi-Fold, or Archway: clear 600mm passage corridor on BOTH sides
+      const passDepth = 600
+      for (const signN of [1, -1]) {
+        const cx = pa.x + ux * sMid + nx * signN * (baseOff + passDepth * 0.5)
+        const cy = pa.y + uy * sMid + ny * signN * (baseOff + passDepth * 0.5)
+        zones.push({
+          code: o.code || "A",
+          corners: obbCornersMm(cx, cy, o.width_mm, passDepth, rotDeg, 20),
+          center: { x: Math.round(cx), y: Math.round(cy) },
+        })
+      }
+    }
   }
   return zones
+}
+
+/** Compute stairwell footprint + entry/exit landing clearance zones across current floor and floor below! */
+export function computeStairExclusionZones(doc: PlanDoc): { label: string; corners: [number, number][] }[] {
+  const zones: { label: string; corners: [number, number][] }[] = []
+  const addStair = (fx: Fixture, extraRunMm: number, label: string) => {
+    const w = Math.max(850, fx.width_mm)
+    const d = Math.max(1600, fx.depth_mm) + extraRunMm
+    zones.push({
+      label,
+      corners: obbCornersMm(fx.pos.x, fx.pos.y, w + 80, d, fx.rot_deg || 0, 0),
+    })
+  }
+  // 1. Active floor staircases (+ 700mm entry/exit landing clearance on both ends!)
+  for (const f of doc.fixtures) {
+    if (f.kind === "StairsStraight" || f.kind === "StairsL" || f.kind === "StairsU") {
+      addStair(f, 1300, f.label || "Area Tangga")
+    }
+  }
+  // 2. On upper floors, project lower floor rising staircase stairwell voids + landing clearance!
+  if (doc.active_floor > 0 && doc.floors && doc.floors[doc.active_floor - 1]) {
+    const below = doc.floors[doc.active_floor - 1]
+    for (const f of below.fixtures || []) {
+      if (f.kind === "StairsStraight" || f.kind === "StairsL" || f.kind === "StairsU") {
+        addStair(f, 1200, "Void & Akses Tangga")
+      }
+    }
+  }
+  return zones
+}
+
+/** Compute window/vent wall clearance boxes so tall furniture (wardrobes, TV walls, AC) never block windows! */
+function computeWindowZones(doc: PlanDoc): { code: string; sillMm: number; corners: [number, number][] }[] {
+  const vMap = new Map(doc.vertices.map(v => [v.id, v.pos]))
+  const wMap = new Map(doc.walls.map(w => [w.id, w]))
+  const out: { code: string; sillMm: number; corners: [number, number][] }[] = []
+  for (const o of doc.openings) {
+    const k = o.kind as any
+    if (!k) continue
+    const sill = k.Window?.sill_mm ?? k.WindowCorner?.sill_mm ?? k.Vent?.sill_mm ?? k.LouverVent?.sill_mm
+    if (sill === undefined) continue
+    const w = wMap.get(o.wall_id)
+    if (!w) continue
+    const pa = vMap.get(w.a), pb = vMap.get(w.b)
+    if (!pa || !pb) continue
+    const dx = pb.x - pa.x, dy = pb.y - pa.y
+    const len = Math.hypot(dx, dy)
+    if (len < 100) continue
+    const ux = dx / len, uy = dy / len
+    const rotDeg = (Math.atan2(uy, ux) * 180) / Math.PI
+    const sMid = o.offset_mm + o.width_mm * 0.5
+    const cx = pa.x + ux * sMid
+    const cy = pa.y + uy * sMid
+    out.push({
+      code: o.code || "J",
+      sillMm: Number(sill) || 800,
+      corners: obbCornersMm(cx, cy, o.width_mm, w.thickness_mm + 520, rotDeg, 10),
+    })
+  }
+  return out
 }
 
 /** Magnetic alignment with neighboring furniture axes within 140mm (#063). */
@@ -957,7 +1059,22 @@ export function checkInteriorPlacement(
     }
   }
 
-  // 2. For floor-mounted interior furniture, also guard against overlapping structural columns & cutting through walls
+  // 2. Guard against overlapping stairwell/void zones (applies to floor AND ceiling items like PendantLamps!)
+  const stairZones = computeStairExclusionZones(doc)
+  if (!collidedLabel && (candidate.mount === "floor" || candidate.mount === "ceiling")) {
+    const isStairSelf = candidate.label.toLowerCase().includes("tangga")
+    if (!isStairSelf) {
+      const stairCheckVerts = obbCornersMm(candidate.x_mm, candidate.y_mm, candidate.width_mm, candidate.depth_mm, candidate.rot_deg, 15)
+      for (const sz of stairZones) {
+        if (polysOverlapSAT(stairCheckVerts, sz.corners)) {
+          collidedLabel = sz.label
+          break
+        }
+      }
+    }
+  }
+
+  // 2b. For floor-mounted interior furniture, also guard against overlapping structural columns & cutting through walls
   if (candidate.mount === "floor") {
     for (const col of doc.columns) {
       const cBox: FootprintBox = {
@@ -1002,12 +1119,22 @@ export function checkInteriorPlacement(
     }
   }
 
-  // 3. Check door swing clearance warning (helps prevent ARCH001 before dropping!)
+  // 3. Check door/archway passage clearance & tall-item window overlap warning
   if (!collidedLabel && candidate.mount === "floor" && doorZones.length > 0) {
     const doorCheckVerts = obbCornersMm(candidate.x_mm, candidate.y_mm, candidate.width_mm, candidate.depth_mm, candidate.rot_deg, 25)
     for (const dz of doorZones) {
       if (polysOverlapSAT(doorCheckVerts, dz.corners)) {
-        doorWarning = `Dekat ayunan pintu ${dz.code}`
+        doorWarning = `Menghalangi akses pintu ${dz.code}`
+        break
+      }
+    }
+  }
+  if (!collidedLabel && !doorWarning && (candidate.mount === "wall" || candidate.height_mm > 1050)) {
+    const winZones = computeWindowZones(doc)
+    const winCheckVerts = obbCornersMm(candidate.x_mm, candidate.y_mm, candidate.width_mm, candidate.depth_mm, candidate.rot_deg, 15)
+    for (const wz of winZones) {
+      if (candidate.mount_z_mm + candidate.height_mm > wz.sillMm + 120 && polysOverlapSAT(winCheckVerts, wz.corners)) {
+        doorWarning = `Menutup jendela ${wz.code}`
         break
       }
     }
@@ -1278,6 +1405,28 @@ export function autoFurnishRoom(
   edges.sort((e1, e2) => e2.len - e1.len)
 
   const q50 = (v: number) => Math.round(v / 50) * 50
+  const winZones = computeWindowZones(curDoc)
+  const stairZones = computeStairExclusionZones(curDoc)
+  const frontVec = (rotDeg: number): [number, number] => {
+    const rad = (rotDeg * Math.PI) / 180
+    return [Math.sin(rad), -Math.cos(rad)]
+  }
+
+  // Track placed interior anchor pieces so coffee tables face sofas, TVs oppose sofas, and lamps center over focal anchors!
+  let sofaAnchor: { pos: PtMm; rot_deg: number; depth_mm: number } | null = null
+  let coffeeAnchor: { pos: PtMm } | null = null
+  let diningAnchor: { pos: PtMm } | null = null
+  let bedAnchor: { pos: PtMm } | null = null
+  for (const f of curDoc.fixtures) {
+    if (!pointInPoly(f.pos, room.polygon)) continue
+    if (f.kind === "Sofa3Seat" || f.asset_id === "sofa_l_shape") {
+      sofaAnchor = { pos: f.pos, rot_deg: f.rot_deg, depth_mm: f.depth_mm || 850 }
+    } else if (f.kind === "DiningTable4" || f.asset_id === "dining_table_6") {
+      diningAnchor = { pos: f.pos }
+    } else if (f.kind === "BedKing" || f.kind === "BedQueen" || f.kind === "BedSingle") {
+      bedAnchor = { pos: f.pos }
+    }
+  }
 
   for (const aid of kit.assetIds) {
     const item = catalog.find(c => c.id === aid)
@@ -1291,16 +1440,32 @@ export function autoFurnishRoom(
       continue
     }
 
-    const candidates: { pos: PtMm; rot_deg: number }[] = []
+    const candidates: { pos: PtMm; rot_deg: number; score: number }[] = []
 
     if (item.mount === "ceiling") {
+      const focal = diningAnchor?.pos || coffeeAnchor?.pos || bedAnchor?.pos || room.centroid
       candidates.push(
-        { pos: { x: q50(room.centroid.x), y: q50(room.centroid.y) }, rot_deg: 0 },
-        { pos: { x: q50(room.centroid.x + 300), y: q50(room.centroid.y) }, rot_deg: 0 },
-        { pos: { x: q50(room.centroid.x - 300), y: q50(room.centroid.y) }, rot_deg: 0 },
+        { pos: { x: q50(focal.x), y: q50(focal.y) }, rot_deg: 0, score: 120 },
+        { pos: { x: q50(room.centroid.x), y: q50(room.centroid.y) }, rot_deg: 0, score: 100 },
+        { pos: { x: q50(room.centroid.x + 350), y: q50(room.centroid.y) }, rot_deg: 0, score: 80 },
+        { pos: { x: q50(room.centroid.x - 350), y: q50(room.centroid.y) }, rot_deg: 0, score: 80 },
+        { pos: { x: q50(room.centroid.x), y: q50(room.centroid.y + 350) }, rot_deg: 0, score: 80 },
+        { pos: { x: q50(room.centroid.x), y: q50(room.centroid.y - 350) }, rot_deg: 0, score: 80 },
       )
+    } else if (aid === "coffee_table_rug" && sofaAnchor) {
+      // Semantically center coffee table & rug directly in front of the placed sofa!
+      const [fx, fy] = frontVec(sofaAnchor.rot_deg)
+      const dist = sofaAnchor.depth_mm * 0.5 + item.depth_mm * 0.5 + 380
+      for (const extraD of [0, -100, 140, -180]) {
+        const px = q50(sofaAnchor.pos.x + fx * (dist + extraD))
+        const py = q50(sofaAnchor.pos.y + fy * (dist + extraD))
+        candidates.push({ pos: { x: px, y: py }, rot_deg: sofaAnchor.rot_deg, score: 250 - Math.abs(extraD) * 0.2 })
+      }
+      candidates.push({ pos: { x: q50(room.centroid.x), y: q50(room.centroid.y) }, rot_deg: sofaAnchor.rot_deg, score: 80 })
     } else if (item.wall_snap) {
       const fracs = [0.5, 0.34, 0.66, 0.22, 0.78, 0.16, 0.84]
+      const isDesk = role === "desk"
+      const isTv = role === "tv"
       for (const ed of edges) {
         const pushIn = item.depth_mm * 0.5 + (item.mount === "wall" ? 110 : 140)
         for (const t of fracs) {
@@ -1309,12 +1474,51 @@ export function autoFurnishRoom(
             y: ed.a.y + ed.uy * (ed.len * t) + ed.inY * Math.min(260, pushIn),
           }
           const snapped = snapAssetToArchitecture(curDoc, probe, item, 0)
-          candidates.push({ pos: snapped.pos, rot_deg: snapped.rot_deg })
+          let score = 100 - Math.abs(t - 0.5) * 30 + Math.min(40, ed.len * 0.006)
+          // Check if candidate sits in front of a window
+          const candVerts = obbCornersMm(snapped.pos.x, snapped.pos.y, item.width_mm, item.depth_mm, snapped.rot_deg, 15)
+          let hitsWin = false
+          for (const wz of winZones) {
+            if (polysOverlapSAT(candVerts, wz.corners)) { hitsWin = true; break }
+          }
+          if (hitsWin) {
+            // Desks enjoy natural window light; tall furniture & beds strongly avoid blocking windows
+            score += isDesk ? 40 : (item.height_mm > 1050 || item.mount === "wall" ? -400 : -90)
+          } else if (!isDesk) {
+            score += 45
+          }
+          // TV Console / Backdrop strongly prefers the wall OPPOSITE and facing the Sofa!
+          if (isTv && sofaAnchor) {
+            const [sfX, sfY] = frontVec(sofaAnchor.rot_deg)
+            const [tfX, tfY] = frontVec(snapped.rot_deg)
+            const opposeDot = sfX * tfX + sfY * tfY
+            const toTvX = snapped.pos.x - sofaAnchor.pos.x
+            const toTvY = snapped.pos.y - sofaAnchor.pos.y
+            const inFrontDist = toTvX * sfX + toTvY * sfY
+            if (opposeDot < -0.7 && inFrontDist > 1200) {
+              const lateralOff = Math.abs(toTvX * -sfY + toTvY * sfX)
+              score += 240 - Math.min(120, lateralOff * 0.08)
+            } else if (opposeDot > 0.7) {
+              score -= 140
+            }
+          }
+          candidates.push({ pos: snapped.pos, rot_deg: snapped.rot_deg, score })
         }
       }
+      candidates.sort((a, b) => b.score - a.score)
     } else {
       const isCornerDecor = aid === "floor_lamp" || aid === "indoor_plant" || aid === "palm_pot" || aid === "indoor_dry_garden" || aid === "garden_lamp_bollard"
       const rots = item.width_mm === item.depth_mm ? [0] : [0, 90, 180, 270]
+      // Floor lamp & indoor plant look best flanking beside the sofa if present
+      if (isCornerDecor && sofaAnchor) {
+        const [fx, fy] = frontVec(sofaAnchor.rot_deg)
+        const rx = -fy, ry = fx
+        for (const side of [-1, 1]) {
+          const px = q50(sofaAnchor.pos.x + rx * side * 1320 + fx * 60)
+          const py = q50(sofaAnchor.pos.y + ry * side * 1320 + fy * 60)
+          candidates.push({ pos: { x: px, y: py }, rot_deg: 0, score: 190 })
+        }
+      }
       const gridFracs = isCornerDecor
         ? [
             [0.16, 0.16], [0.84, 0.16], [0.16, 0.84], [0.84, 0.84],
@@ -1330,16 +1534,22 @@ export function autoFurnishRoom(
         const px = q50(minX + (maxX - minX) * fx)
         const py = q50(minY + (maxY - minY) * fy)
         for (const rot_deg of rots) {
-          candidates.push({ pos: { x: px, y: py }, rot_deg })
+          candidates.push({ pos: { x: px, y: py }, rot_deg, score: 80 })
         }
       }
     }
 
     let placedThis = false
     for (const cand of candidates) {
+      if (cand.score < -150) continue
       const inset = item.mount === "wall" ? 80 : 75
       if (!boxInsideRoomPoly(cand.pos.x, cand.pos.y, item.width_mm, item.depth_mm, cand.rot_deg, room.polygon, inset)) {
         continue
+      }
+      // Strictly reject ceiling lamps or decor inside stairwell void polygons
+      if (stairZones.length > 0) {
+        const cVerts = obbCornersMm(cand.pos.x, cand.pos.y, item.width_mm, item.depth_mm, cand.rot_deg, 10)
+        if (stairZones.some(sz => polysOverlapSAT(cVerts, sz.corners))) continue
       }
       const chk = checkInteriorPlacement(curDoc, catalog, {
         x_mm: cand.pos.x,
@@ -1353,7 +1563,7 @@ export function autoFurnishRoom(
         label: item.name,
       })
       if (!chk.ok) continue
-      if (item.mount === "floor" && chk.doorWarning) continue
+      if (chk.doorWarning) continue
 
       const r1 = applyCmd(curDoc, {
         PlaceFixture: {
@@ -1375,6 +1585,10 @@ export function autoFurnishRoom(
       curDoc = nextDoc
       existingAssetIds.add(item.id)
       if (role) existingRoles.add(role)
+      if (role === "sofa") sofaAnchor = { pos: cand.pos, rot_deg: cand.rot_deg, depth_mm: item.depth_mm }
+      else if (aid === "coffee_table_rug") coffeeAnchor = { pos: cand.pos }
+      else if (role === "dining") diningAnchor = { pos: cand.pos }
+      else if (role === "bed") bedAnchor = { pos: cand.pos }
       placed.push(item.name)
       placedThis = true
       break

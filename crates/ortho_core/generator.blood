@@ -189,17 +189,21 @@ priv fn build_parametric_house(
         let _ = doc.add_opening_raw(w_br, rw_len - 1150, 900, 1000, "J3", .Window { sill_mm: 1100 })
     }
 
-    // Standard furniture positioned safely away from door swings (guaranteed 0 ARCH001 collisions)
-    let _ = doc.add_fixture_raw(PtMm.new(850, y_front + 1200), 1400, 1900, 0, "Kasur Utama", .BedQueen)
-    let _ = doc.add_fixture_raw(PtMm.new(450, y_kt1_top + 500), 450, 700, 0, "Kloset", .ToiletSeated)
+    // Standard furniture positioned with backs flush on solid walls & safely away from door swings (0 ARCH001 collisions)
+    let _ = doc.add_fixture_raw(PtMm.new(1120, y_front + 1200), 1400, 1900, 90, "Kasur Utama", .BedQueen)
+    let _ = doc.add_fixture_raw(PtMm.new(460, y_kt1_top + 500), 450, 700, 90, "Kloset", .ToiletSeated)
     let _ = doc.add_fixture_raw(PtMm.new(500, y_km_top - 480), 800, 800, 0, "Shower", .ShowerTray)
     if kt2_d > 0 {
-        let _ = doc.add_fixture_raw(PtMm.new(650, y_km_top + kt2_d / 2), 1000, 1900, 0, "Kasur 2", .BedSingle)
+        let _ = doc.add_fixture_raw(PtMm.new(1100, y_km_top + kt2_d / 2), 1000, 1900, 90, "Kasur 2", .BedSingle)
     }
-    let sofa_y = if spec.floors >= 2 { y_dapur - 1100 } else { y_front + (y_dapur - y_front) / 2 }
-    let _ = doc.add_fixture_raw(PtMm.new(lw - 700, sofa_y), 1900, 800, 90, "Sofa 3-Seat", .Sofa3Seat)
-    let _ = doc.add_fixture_raw(PtMm.new(lw - 550, y_dapur + 800), 750, 550, 90, "Kompor", .KitchenStove)
-    let _ = doc.add_fixture_raw(PtMm.new(lw - 550, y_back - 600), 800, 550, 90, "Sink", .KitchenSink)
+    let sofa_y = y_front + (y_dapur - y_front) / 2
+    if spec.floors >= 2 {
+        let _ = doc.add_fixture_raw(PtMm.new(mid_x + 560, y_front + 1550), 1850, 800, 90, "Sofa 3-Seat", .Sofa3Seat)
+    } else {
+        let _ = doc.add_fixture_raw(PtMm.new(lw - 550, sofa_y), 1900, 800, 270, "Sofa 3-Seat", .Sofa3Seat)
+    }
+    let _ = doc.add_fixture_raw(PtMm.new(lw - 420, y_dapur + 800), 750, 550, 270, "Kompor", .KitchenStove)
+    let _ = doc.add_fixture_raw(PtMm.new(lw - 420, y_back - 600), 800, 550, 270, "Sink", .KitchenSink)
     if spec.has_carport && y_front >= 2500 {
         let _ = doc.add_fixture_raw(PtMm.new(mid_x + rw_len / 2, y_front / 2), 1800, std.num.min<i64>(3200, y_front - 300), 0, "Carport", .CarportCar)
     }
@@ -243,12 +247,15 @@ priv fn build_parametric_house(
 
     // Optional Lantai 2 when 2 floors requested
     if spec.floors >= 2 {
-        let _ = doc.add_fixture_raw(PtMm.new(lw - 600, y_front + 1500), 950, 2400, 0, "Tangga Naik", .StairsStraight)
-        doc.sync_active_floor()
-        let _ = doc.add_floor("Lantai 2", false)
-
         let y2_front = round100_mm(y_front + 1000)
         let y2_mid = round100_mm((y2_front + y_back) / 2)
+        // Place Lantai 1 & Lantai 2 stairs at IDENTICAL (X, Y) strictly inside BOTH floor footprints!
+        let stair_d = std.num.min<i64>(2400, std.num.max<i64>(1800, y2_mid - y2_front - 600))
+        let stair_y = round100_mm((y2_front + y2_mid) / 2)
+        let stair_x = lw - 600
+        let _ = doc.add_fixture_raw(PtMm.new(stair_x, stair_y), 950, stair_d, 0, "Tangga Naik", .StairsStraight)
+        doc.sync_active_floor()
+        let _ = doc.add_floor("Lantai 2", false)
         let w2_fl = doc.add_wall_raw(PtMm.new(0, y2_front), PtMm.new(mid_x, y2_front), wt, 3200, wall_kind)
         let w2_fr = doc.add_wall_raw(PtMm.new(mid_x, y2_front), PtMm.new(lw, y2_front), wt, 3200, wall_kind)
         let _ = doc.add_wall_raw(PtMm.new(0, y2_front), PtMm.new(0, y2_mid), wt, 3200, wall_kind)
@@ -270,9 +277,9 @@ priv fn build_parametric_house(
         let _ = doc.add_opening_raw(w2_m2, 300, 800, 2100, "P2", .DoorSingle { swing_left: false, swing_out: false })
         let _ = doc.add_opening_raw(w2_km, 300, 700, 2000, "P3", .DoorSingle { swing_left: false, swing_out: false })
 
-        let _ = doc.add_fixture_raw(PtMm.new(lw - 600, y2_front + 1300), 950, 2200, 0, "Tangga Turun", .StairsStraight)
-        let _ = doc.add_fixture_raw(PtMm.new(850, y2_front + 1200), 1400, 1900, 0, "Kasur Lt.2A", .BedQueen)
-        let _ = doc.add_fixture_raw(PtMm.new(650, y2_mid + 1200), 1000, 1900, 0, "Kasur Lt.2B", .BedSingle)
+        let _ = doc.add_fixture_raw(PtMm.new(stair_x, stair_y), 950, stair_d, 0, "Tangga Turun", .StairsStraight)
+        let _ = doc.add_fixture_raw(PtMm.new(1120, y2_front + 1200), 1400, 1900, 90, "Kasur Lt.2A", .BedQueen)
+        let _ = doc.add_fixture_raw(PtMm.new(1100, y2_mid + 1200), 1000, 1900, 90, "Kasur Lt.2B", .BedSingle)
 
         for cy in [y2_front, y2_mid, y_back] {
             let _ = doc.add_column_raw(PtMm.new(0, cy), 200, 200, 3200, .Struktur200)
@@ -303,7 +310,12 @@ priv fn build_parametric_house(
         for fi in 0..fc {
             let _ = doc.switch_floor(fi)
             for i in 0..doc.vertices.len() { doc.vertices[i].pos.x = lw - doc.vertices[i].pos.x }
-            for i in 0..doc.fixtures.len() { doc.fixtures[i].pos.x = lw - doc.fixtures[i].pos.x }
+            for i in 0..doc.fixtures.len() {
+                doc.fixtures[i].pos.x = lw - doc.fixtures[i].pos.x
+                let r_norm = ((doc.fixtures[i].rot_deg % 360) + 360) % 360
+                if r_norm == 90 { doc.fixtures[i].rot_deg = 270 }
+                else if r_norm == 270 { doc.fixtures[i].rot_deg = 90 }
+            }
             for i in 0..doc.room_metas.len() { doc.room_metas[i].anchor.x = lw - doc.room_metas[i].anchor.x }
             for i in 0..doc.columns.len() { doc.columns[i].pos.x = lw - doc.columns[i].pos.x }
             for i in 0..doc.notes.len() { doc.notes[i].pos.x = lw - doc.notes[i].pos.x }

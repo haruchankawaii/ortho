@@ -500,8 +500,19 @@ const PBR_FS = `
       albedo *= (0.92 + c) * mix(0.84, 1.0, seamY);
       rough = 0.84;
     } else if (mid == 2) {
-      // Slabs: 60x60cm polished Granit Tile grid OR custom uploaded PBR floor texture (#111)
-      if (uCustomFloorTexOn > 0.5 && N.y > 0.55) {
+      // Slabs: underside (N.y < -0.55) is ALWAYS a clean architectural interior CEILING, NEVER bathroom floor tiles!
+      if (N.y < -0.55) {
+        if (uCeilingMode > 0.5 && uCeilingMode < 1.5) {
+          float cg = sin(wp.x * 34.0 + vnoise(wp.xz * 7.5) * 3.6) * 0.5 + 0.5;
+          float cp = fract(wp.x * 8.0);
+          float cplank = smoothstep(0.0, 0.08, cp) * smoothstep(0.0, 0.08, 1.0 - cp);
+          albedo = vec3(0.32, 0.175, 0.088) * mix(0.76, 1.08, cg * 0.55 + 0.45) * mix(0.64, 1.0, cplank);
+          rough = mix(0.56, 0.34, cg);
+        } else {
+          albedo = vec3(0.86, 0.85, 0.82);
+          rough = 0.90;
+        }
+      } else if (uCustomFloorTexOn > 0.5 && N.y > 0.55) {
         vec3 ftex = texture2D(uCustomFloorTex, wp.xz * uCustomTexScale).rgb;
         albedo = pow(ftex, vec3(2.2));
         rough = 0.24;
@@ -991,6 +1002,7 @@ export class OrthoViewer3D {
   private boxIdxBuf: WebGLBuffer | null = null
   private interactiveDoors: InteractiveDoor3D[] = []
   private stairRamps: StairRamp3D[] = []
+  private floorElevsM: number[] = [0]
   public autoOpenDoorsInWalk = true
   public showSunPath = false
   private dummyWhiteTex: WebGLTexture | null = null
@@ -1752,9 +1764,10 @@ export class OrthoViewer3D {
     this.render()
   }
 
-  /** Set multi-story staircase ramps so Walk View climbs smoothly between floors (#110). */
-  public setStairRamps(ramps: StairRamp3D[]) {
+  /** Set multi-story staircase ramps & exact story floor elevations (m) so Walk View climbs smoothly between floors (#110). */
+  public setStairRamps(ramps: StairRamp3D[], floorElevsM: number[] = [0]) {
     this.stairRamps = ramps
+    this.floorElevsM = floorElevsM.length > 0 ? floorElevsM : [0]
   }
 
   /** Teleport Walk View camera cleanly to a given floor elevation in meters (#110). */
@@ -1765,7 +1778,14 @@ export class OrthoViewer3D {
   }
 
   public getWalkFloorIndex(): number {
-    return Math.max(0, Math.round((this.walkPos[1] - 1.65) / 3.2))
+    const eyeFloor = this.walkPos[1] - 1.65
+    let bestIdx = 0
+    let bestDiff = Infinity
+    for (let i = 0; i < this.floorElevsM.length; i++) {
+      const d = Math.abs(eyeFloor - this.floorElevsM[i])
+      if (d < bestDiff) { bestDiff = d; bestIdx = i }
+    }
+    return bestIdx
   }
 
   /** Upload or clear a tiled real-photo PBR texture (wall or floor) with power-of-two mipmaps (#111). */
@@ -2460,17 +2480,26 @@ export class OrthoViewer3D {
         }
         if (this.keysHeld.has("e")) this.walkPos[1] = Math.min(11.5, this.walkPos[1] + speed * 0.8)
         if (this.keysHeld.has("q")) this.walkPos[1] = Math.max(0.6, this.walkPos[1] - speed * 0.8)
-        // Smooth automatic staircase climbing between multi-story levels (#110)
+        // Smooth automatic staircase climbing between multi-story levels + clean landing arrival snap (#110)
         if (!this.keysHeld.has("e") && !this.keysHeld.has("q") && this.stairRamps.length > 0) {
           const wx = this.walkPos[0], wz = this.walkPos[2]
+          let onStair = false
           for (const sr of this.stairRamps) {
-            if (wx >= sr.x0_m - 0.15 && wx <= sr.x1_m + 0.15 && wz >= sr.z0_m - 0.15 && wz <= sr.z1_m + 0.15) {
+            if (wx >= sr.x0_m - 0.25 && wx <= sr.x1_m + 0.25 && wz >= sr.z0_m - 0.25 && wz <= sr.z1_m + 0.25) {
               const span = sr.axis === "x" ? Math.max(0.4, sr.x1_m - sr.x0_m) : Math.max(0.4, sr.z1_m - sr.z0_m)
               const rawT = sr.axis === "x" ? (wx - sr.x0_m) / span : (wz - sr.z0_m) / span
               const t = Math.max(0, Math.min(1, sr.dir > 0 ? rawT : 1 - rawT))
               const targetY = sr.yLow_m + t * (sr.yHigh_m - sr.yLow_m) + 1.65
-              this.walkPos[1] += (targetY - this.walkPos[1]) * Math.min(1, dt * 11)
+              this.walkPos[1] += (targetY - this.walkPos[1]) * Math.min(1, dt * 12)
+              onStair = true
               break
+            }
+          }
+          // When stepping off a staircase landing onto a floor slab, settle cleanly to exact eye height (+1.65m)
+          if (!onStair && this.floorElevsM.length > 0) {
+            const targetEye = this.floorElevsM[this.getWalkFloorIndex()] + 1.65
+            if (Math.abs(this.walkPos[1] - targetEye) > 0.02 && Math.abs(this.walkPos[1] - targetEye) < 0.75) {
+              this.walkPos[1] += (targetEye - this.walkPos[1]) * Math.min(1, dt * 10)
             }
           }
         }

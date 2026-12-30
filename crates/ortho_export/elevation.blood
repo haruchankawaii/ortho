@@ -69,33 +69,49 @@ priv struct StorySpec {
     priv height_mm: i64
 }
 
+priv fn active_story_height_mm(d: ortho_core.PlanDoc, fallback: i64) -> i64 {
+    let h: i64 = 0
+    for w in d.walls {
+        if w.kind.is_structural() && w.height_mm > h { h = w.height_mm }
+    }
+    if h >= 2400 { h } else if fallback >= 2400 { fallback } else { 3200 }
+}
+
 priv fn collect_stories(doc: ortho_core.PlanDoc) -> Vec<StorySpec> {
     let out: Vec<StorySpec> = []
     if doc.floors.len() <= 1 {
+        let h0 = active_story_height_mm(doc, 3200)
         out.push(StorySpec {
             doc: doc.clone()
             name: doc.floor_name.clone()
             z0: doc.floor_elevation_mm
-            height_mm: 3200
+            height_mm: h0
         })
     } else {
+        let cum_z: i64 = 0
         for fi in 0..doc.floors.len() {
             if fi == doc.active_floor {
+                let h = active_story_height_mm(doc, doc.floors[fi].floor_height_mm)
+                let z = if fi == 0 { doc.floor_elevation_mm } else { std.num.max<i64>(doc.floor_elevation_mm, cum_z) }
                 out.push(StorySpec {
                     doc: doc.clone()
                     name: doc.floor_name.clone()
-                    z0: doc.floor_elevation_mm
-                    height_mm: 3200
+                    z0: z
+                    height_mm: h
                 })
+                cum_z = z + h
             } else {
                 let lay = doc.floors[fi].clone()
                 let sub = doc.doc_for_layer(lay)
+                let h = active_story_height_mm(sub, lay.floor_height_mm)
+                let z = if fi == 0 { lay.elevation_mm } else { std.num.max<i64>(lay.elevation_mm, cum_z) }
                 out.push(StorySpec {
                     doc: move sub
                     name: lay.name.clone()
-                    z0: lay.elevation_mm
-                    height_mm: lay.floor_height_mm
+                    z0: z
+                    height_mm: h
                 })
+                cum_z = z + h
             }
         }
     }

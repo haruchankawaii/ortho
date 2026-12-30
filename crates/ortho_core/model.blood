@@ -934,12 +934,19 @@ pub fn PlanDoc.prune_orphan_vertices(mut doc: PlanDoc) {
     doc.vertices = move kept
 }
 
-/// Snapshot active top-level geometry into a `FloorLayer`.
+/// Snapshot active top-level geometry into a `FloorLayer`, deriving exact story height from structural walls.
 pub fn PlanDoc.snapshot_active_layer(doc: PlanDoc) -> FloorLayer {
+    let story_h: i64 = 0
+    for w in doc.walls {
+        if w.kind.is_structural() && w.height_mm > story_h {
+            story_h = w.height_mm
+        }
+    }
+    let eff_h = if story_h >= 2400 { story_h } else { 3200 }
     FloorLayer {
         name: doc.floor_name.clone()
         elevation_mm: doc.floor_elevation_mm
-        floor_height_mm: 3200
+        floor_height_mm: eff_h
         vertices: doc.vertices.clone()
         walls: doc.walls.clone()
         openings: doc.openings.clone()

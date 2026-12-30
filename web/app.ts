@@ -3908,10 +3908,11 @@ let walkMinimapBounds = { minX: 0, maxX: 6000, minY: 0, maxY: 12000, ox: 10, oy:
 
 function buildInteractiveDoors3D(d: PlanDoc): InteractiveDoor3D[] {
   const out: InteractiveDoor3D[] = []
+  const elevsM = getFloorElevationsM(d)
   const floors = d.floors && d.floors.length > 1
     ? d.floors.map((fl, idx) => idx === d.active_floor
-      ? { elev: d.floor_elevation_mm, walls: d.walls, vertices: d.vertices, openings: d.openings, idx }
-      : { elev: fl.elevation_mm, walls: fl.walls, vertices: fl.vertices, openings: fl.openings, idx })
+      ? { elev: Math.round((elevsM[idx] ?? 0) * 1000), walls: d.walls, vertices: d.vertices, openings: d.openings, idx }
+      : { elev: Math.round((elevsM[idx] ?? 0) * 1000), walls: fl.walls, vertices: fl.vertices, openings: fl.openings, idx })
     : [{ elev: d.floor_elevation_mm || 0, walls: d.walls, vertices: d.vertices, openings: d.openings, idx: 0 }]
 
   for (const fl of floors) {
@@ -3975,36 +3976,51 @@ function buildInteractiveDoors3D(d: PlanDoc): InteractiveDoor3D[] {
   return out
 }
 
+function getFloorElevationsM(d: PlanDoc): number[] {
+  if (!d.floors || d.floors.length <= 1) return [(d.floor_elevation_mm || 0) * 0.001]
+  const out: number[] = []
+  let cumMm = 0
+  d.floors.forEach((fl, i) => {
+    const walls = i === d.active_floor ? d.walls : (fl.walls || [])
+    let maxH = fl.floor_height_mm || 3200
+    for (const w of walls) {
+      if (w.kind !== "SiteBoundary" && (w.height_mm || 0) > maxH) maxH = w.height_mm
+    }
+    const rawElev = i === d.active_floor ? (d.floor_elevation_mm || fl.elevation_mm || 0) : (fl.elevation_mm || 0)
+    const elevMm = i === 0 ? rawElev : Math.max(rawElev, cumMm)
+    out.push(elevMm * 0.001)
+    cumMm = elevMm + Math.max(2400, maxH)
+  })
+  return out
+}
+
 function buildStairRamps3D(d: PlanDoc): StairRamp3D[] {
   const ramps: StairRamp3D[] = []
-  const floors = d.floors && d.floors.length > 1
-    ? d.floors.map((fl, i) => ({
-        idx: i,
-        elev: i === d.active_floor ? (d.floor_elevation_mm || fl.elevation_mm || i * 3200) : (fl.elevation_mm || i * 3200),
-        h: fl.floor_height_mm || 3200,
-        fixtures: i === d.active_floor ? d.fixtures : (fl.fixtures || []),
-      }))
-    : []
-  for (let fi = 0; fi < floors.length - 1; fi++) {
-    const fl = floors[fi]
-    const nextFl = floors[fi + 1]
-    for (const fx of fl.fixtures) {
+  const elevsM = getFloorElevationsM(d)
+  if (!d.floors || d.floors.length <= 1) return ramps
+  for (let fi = 0; fi < d.floors.length - 1; fi++) {
+    const fl = d.floors[fi]
+    const fixtures = fi === d.active_floor ? d.fixtures : (fl.fixtures || [])
+    for (const fx of fixtures) {
       if (fx.kind !== "StairsStraight" && fx.kind !== "StairsL" && fx.kind !== "StairsU") continue
+      if ((fx.label || "").toLowerCase().includes("turun") || (fx.label || "").toLowerCase().includes("down")) continue
       const rot = ((fx.rot_deg || 0) % 360 + 360) % 360
-      const swapped = (rot % 180) !== 0
+      const swapped = (rot >= 45 && rot < 135) || (rot >= 225 && rot < 315)
       const hw = ((swapped ? fx.depth_mm : fx.width_mm) * 0.5) * 0.001
       const hd = ((swapped ? fx.width_mm : fx.depth_mm) * 0.5) * 0.001
       const cx = fx.pos.x * 0.001
       const cz = -fx.pos.y * 0.001
       const axis: "x" | "z" = swapped ? "x" : "z"
-      const dir: 1 | -1 = (rot === 90 || rot === 180) ? 1 : -1
+      // Exact match to mesh3d.blood local -hd (bottom) -> +hd (top) with mm_to_gltf(x, y) = (x, -y):
+      // rot=0: rises -z (dir=-1); rot=90: rises -x (dir=-1); rot=180: rises +z (dir=+1); rot=270: rises +x (dir=+1)
+      const dir: 1 | -1 = (rot >= 135 && rot < 315) ? 1 : -1
       ramps.push({
         x0_m: cx - hw,
         x1_m: cx + hw,
         z0_m: cz - hd,
         z1_m: cz + hd,
-        yLow_m: fl.elev * 0.001,
-        yHigh_m: nextFl.elev * 0.001,
+        yLow_m: elevsM[fi],
+        yHigh_m: elevsM[fi + 1],
         axis,
         dir,
       })
@@ -4078,7 +4094,7 @@ function renderWalkMinimap(info: { mode: "orbit" | "walk"; walkPos: [number, num
   if (!show) return
 
   const floorCount = Math.max(1, doc.floors?.length || 1)
-  const walkFlIdx = Math.min(floorCount - 1, Math.max(0, Math.round((info.walkPos[1] - 1.65) / 3.2)))
+  const walkFlIdx = viewer3d ? viewer3d.getWalkFloorIndex() : Math.min(floorCount - 1, Math.max(0, Math.round((info.walkPos[1] - 1.65) / 3.2)))
   const flEl = document.getElementById("walk-mm-floor")
   if (flEl) flEl.textContent = `RADAR LT.${walkFlIdx + 1}`
   const flBtn = document.getElementById("btn-walk-floor")
@@ -4510,7 +4526,7 @@ function ensureViewer3dSynced(force = false) {
   }
   // Sync curated 1:1 Blender Multi-GLB asset instances, 60 FPS interactive 3D doors & multi-story stair ramps (#103, #110)!
   viewer3d.setInteractiveDoors(buildInteractiveDoors3D(doc))
-  viewer3d.setStairRamps(buildStairRamps3D(doc))
+  viewer3d.setStairRamps(buildStairRamps3D(doc), getFloorElevationsM(doc))
   viewer3d.setAssetInstances(buildAssetInstances3D(doc, snap.rooms, assetCatalog))
   if (customTexWallDataUrl && !viewer3d.hasCustomTexture("wall")) applyCustomTextureDataUrl("wall", customTexWallDataUrl)
   if (customTexFloorDataUrl && !viewer3d.hasCustomTexture("floor")) applyCustomTextureDataUrl("floor", customTexFloorDataUrl)
@@ -11907,11 +11923,12 @@ function bindEvents() {
   if (btnWalkFloor) {
     btnWalkFloor.onclick = () => {
       if (!viewer3d || !doc.floors || doc.floors.length <= 1) return
+      const elevsM = getFloorElevationsM(doc)
       const curFl = viewer3d.getWalkFloorIndex()
       const nextFl = (curFl + 1) % doc.floors.length
-      const nextElevM = (doc.floors[nextFl]?.elevation_mm ?? nextFl * 3200) * 0.001
+      const nextElevM = elevsM[nextFl] ?? (nextFl * 3.2)
       viewer3d.setWalkFloorElevation(nextElevM)
-      setFeedback(bi(`Kamera Walk berpindah ke Lantai ${nextFl + 1} (+${nextElevM.toFixed(1)}m).`, `Walk camera moved to Floor ${nextFl + 1} (+${nextElevM.toFixed(1)}m).`))
+      setFeedback(bi(`Kamera Walk berpindah ke Lantai ${nextFl + 1} (+${nextElevM.toFixed(2)}m).`, `Walk camera moved to Floor ${nextFl + 1} (+${nextElevM.toFixed(2)}m).`))
     }
   }
   const btnWalkLights = document.getElementById("btn-walk-lights")

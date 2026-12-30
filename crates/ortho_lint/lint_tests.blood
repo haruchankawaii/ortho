@@ -152,7 +152,7 @@ test "tropical climate analyzer evaluates WFR daylighting, cross-ventilation air
 }
 
 test "Indonesian presets ruko2lt, hook8x14, and villa pass architectural lint with 0 errors" {
-    for name in ["ruko2lt", "hook8x14", "villa"] {
+    for name in ["tipe45", "tipe70", "ruko2lt", "hook8x14", "villa"] {
         let doc = ortho_core.preset_by_name(name)
         let rooms = ortho_geom.detect_rooms(doc)
         assert rooms.len() >= 3

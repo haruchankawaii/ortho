@@ -78,14 +78,14 @@ pub fn preset_tipe45() -> PlanDoc {
     let _ = doc.add_opening_raw(w_back_r, 400, 800, 2100, "P2", .DoorSingle { swing_left: true, swing_out: false })
     let _ = doc.add_opening_raw(w_back_r, 1500, 1000, 1000, "J3", .Window { sill_mm: 1100 })
 
-    // Furnitur & Sanitair Standar
-    let _ = doc.add_fixture_raw(PtMm.new(1100, 4900), 1600, 2000, 0, "Kasur Queen", .BedQueen)
-    let _ = doc.add_fixture_raw(PtMm.new(1300, 10000), 1000, 2000, 90, "Kasur Single", .BedSingle)
-    let _ = doc.add_fixture_raw(PtMm.new(600, 7600), 450, 700, 0, "Kloset", .ToiletSeated)
-    let _ = doc.add_fixture_raw(PtMm.new(700, 8450), 900, 900, 0, "Shower", .ShowerTray)
-    let _ = doc.add_fixture_raw(PtMm.new(4750, 6200), 2100, 850, 90, "Sofa 3-Seat", .Sofa3Seat)
-    let _ = doc.add_fixture_raw(PtMm.new(5400, 9500), 750, 550, 90, "Kompor", .KitchenStove)
-    let _ = doc.add_fixture_raw(PtMm.new(5400, 10350), 800, 550, 90, "Sink", .KitchenSink)
+    // Furnitur & Sanitair Standar (semua orientasi +Y punggung menempel rata ke dinding solid, menghadap ke tengah ruang!)
+    let _ = doc.add_fixture_raw(PtMm.new(1120, 5200), 1600, 2000, 90, "Kasur Queen", .BedQueen)
+    let _ = doc.add_fixture_raw(PtMm.new(1120, 10000), 1000, 2000, 90, "Kasur Single", .BedSingle)
+    let _ = doc.add_fixture_raw(PtMm.new(460, 7500), 450, 700, 90, "Kloset", .ToiletSeated)
+    let _ = doc.add_fixture_raw(PtMm.new(600, 8450), 900, 900, 0, "Shower", .ShowerTray)
+    let _ = doc.add_fixture_raw(PtMm.new(5450, 6200), 2100, 850, 270, "Sofa 3-Seat", .Sofa3Seat)
+    let _ = doc.add_fixture_raw(PtMm.new(5600, 9500), 750, 550, 270, "Kompor", .KitchenStove)
+    let _ = doc.add_fixture_raw(PtMm.new(5600, 10350), 800, 550, 270, "Sink", .KitchenSink)
     let _ = doc.add_fixture_raw(PtMm.new(4500, 1750), 1800, 3200, 0, "Carport", .CarportCar)
 
     // Metadata Ruang (nama + jenis lantai untuk RAB)
@@ -184,9 +184,9 @@ pub fn preset_tipe36() -> PlanDoc {
     let _ = doc.add_opening_raw(w_b2, 350, 800, 2100, "P2", .DoorSingle { swing_left: false, swing_out: false })
     let _ = doc.add_opening_raw(w_b3, 450, 600, 400, "BV1", .Vent { sill_mm: 2100 })
 
-    let _ = doc.add_fixture_raw(PtMm.new(1100, 4400), 1600, 2000, 0, "Kasur Queen", .BedQueen)
-    let _ = doc.add_fixture_raw(PtMm.new(1100, 7500), 1000, 2000, 0, "Kasur Single", .BedSingle)
-    let _ = doc.add_fixture_raw(PtMm.new(5400, 8100), 450, 700, 0, "Kloset", .ToiletSeated)
+    let _ = doc.add_fixture_raw(PtMm.new(1120, 4500), 1600, 2000, 90, "Kasur Queen", .BedQueen)
+    let _ = doc.add_fixture_raw(PtMm.new(1120, 7500), 1000, 2000, 90, "Kasur Single", .BedSingle)
+    let _ = doc.add_fixture_raw(PtMm.new(5520, 8100), 450, 700, 270, "Kloset", .ToiletSeated)
 
     doc.set_room_meta(PtMm.new(1500, 4500), "Kamar Tidur 1", "floor_keramik_40")
     doc.set_room_meta(PtMm.new(1500, 7500), "Kamar Tidur 2", "floor_keramik_40")
@@ -224,9 +224,9 @@ pub fn preset_studio() -> PlanDoc {
     let _ = doc.add_opening_raw(w_b1, 500, 600, 400, "BV1", .Vent { sill_mm: 2100 })
     let _ = doc.add_opening_raw(w_b2, 500, 1200, 1200, "J2", .Window { sill_mm: 900 })
 
-    let _ = doc.add_fixture_raw(PtMm.new(2800, 2800), 1600, 2000, 0, "Kasur Queen", .BedQueen)
-    let _ = doc.add_fixture_raw(PtMm.new(550, 5200), 450, 700, 0, "Kloset", .ToiletSeated)
-    let _ = doc.add_fixture_raw(PtMm.new(1300, 5400), 900, 900, 0, "Shower", .ShowerTray)
+    let _ = doc.add_fixture_raw(PtMm.new(2880, 2800), 1600, 2000, 270, "Kasur Queen", .BedQueen)
+    let _ = doc.add_fixture_raw(PtMm.new(460, 5150), 450, 700, 90, "Kloset", .ToiletSeated)
+    let _ = doc.add_fixture_raw(PtMm.new(1300, 5450), 900, 900, 0, "Shower", .ShowerTray)
 
     doc.set_room_meta(PtMm.new(2500, 2200), "Area Tidur & Kerja", "floor_granit_60")
     doc.set_room_meta(PtMm.new(900, 5100), "Kamar Mandi", "floor_keramik_km_30")
@@ -239,15 +239,16 @@ pub fn preset_tipe70_2lt() -> PlanDoc {
     let doc = preset_tipe45()
     doc.title = "Rumah 2 Lantai Tipe 70 (6x12m)"
     doc.client_name = "Keluarga Pratama"
-    // Geser Sofa 3-Seat ke sisi kiri Ruang Keluarga agar berjarak lega (+87 cm) dari tangga naik
+    // Geser Sofa 3-Seat menempel rapi di sisi dinding tengah menghadap timur (bebas ayunan P1 & tangga!)
     for i in 0..doc.fixtures.len() {
         if doc.fixtures[i].kind is .Sofa3Seat {
-            doc.fixtures[i].pos = PtMm.new(3600, 6400)
-            doc.fixtures[i].rot_deg = 270
+            doc.fixtures[i].pos = PtMm.new(3550, 5500)
+            doc.fixtures[i].width_mm = 1850
+            doc.fixtures[i].rot_deg = 90
         }
     }
-    // Tambahkan tangga di Ruang Keluarga Lantai 1
-    let _ = doc.add_fixture_raw(PtMm.new(5400, 5000), 1000, 2800, 0, "Tangga Naik", .StairsStraight)
+    // Tangga naik Lantai 1 (sejajar 100% dengan lubang tangga Lantai 2 di dalam tapak Y=[5000..8500]!)
+    let _ = doc.add_fixture_raw(PtMm.new(5380, 6750), 1000, 2500, 0, "Tangga Naik", .StairsStraight)
     doc.sync_active_floor()
 
     // Buat Lantai 2 (+3.20 m) dengan 2 Kamar Tidur Atas, Kamar Mandi Atas, dan Ruang Santai
@@ -289,11 +290,11 @@ pub fn preset_tipe70_2lt() -> PlanDoc {
         let _ = doc.add_column_raw(cp, 200, 200, 3200, .Struktur200)
     }
 
-    // Furnitur & Tangga Lantai 2
-    let _ = doc.add_fixture_raw(PtMm.new(1100, 6400), 1600, 2000, 0, "Kasur Utama", .BedQueen)
-    let _ = doc.add_fixture_raw(PtMm.new(1100, 9600), 1000, 2000, 0, "Kasur Anak", .BedSingle)
-    let _ = doc.add_fixture_raw(PtMm.new(5400, 6600), 1000, 2600, 0, "Tangga Turun", .StairsStraight)
-    let _ = doc.add_fixture_raw(PtMm.new(4900, 10200), 450, 700, 0, "Kloset Atas", .ToiletSeated)
+    // Furnitur & Tangga Lantai 2 (sejajar persis dengan Tangga Naik Lantai 1, tanpa bentrok pintu/jendela!)
+    let _ = doc.add_fixture_raw(PtMm.new(1120, 6500), 1600, 2000, 90, "Kasur Utama", .BedQueen)
+    let _ = doc.add_fixture_raw(PtMm.new(1120, 9600), 1000, 2000, 90, "Kasur Anak", .BedSingle)
+    let _ = doc.add_fixture_raw(PtMm.new(5380, 6750), 1000, 2500, 0, "Tangga Turun", .StairsStraight)
+    let _ = doc.add_fixture_raw(PtMm.new(5520, 10200), 450, 700, 270, "Kloset Atas", .ToiletSeated)
 
     doc.set_room_meta(PtMm.new(1500, 6500), "Kamar Utama Lt.2", "floor_granit_60")
     doc.set_room_meta(PtMm.new(1500, 9500), "Kamar Anak Lt.2", "floor_granit_60")
@@ -381,9 +382,9 @@ pub fn preset_ruko_2lt() -> PlanDoc {
     // Furnitur, Tangga & Parkir Lantai 1
     let _ = doc.add_fixture_raw(PtMm.new(2250, 1900), 1800, 3200, 0, "Parkir", .CarportCar)
     let _ = doc.add_fixture_raw(PtMm.new(2250, 2100), 4200, 2800, 0, "Kanopi Toko", .CanopyCarport)
-    let _ = doc.add_fixture_raw(PtMm.new(3950, 9200), 950, 2800, 0, "Tangga Naik", .StairsStraight)
-    let _ = doc.add_fixture_raw(PtMm.new(600, 12800), 450, 700, 0, "Kloset", .ToiletSeated)
-    let _ = doc.add_fixture_raw(PtMm.new(3800, 12500), 800, 550, 90, "Sink", .KitchenSink)
+    let _ = doc.add_fixture_raw(PtMm.new(3920, 9100), 950, 2600, 0, "Tangga Naik", .StairsStraight)
+    let _ = doc.add_fixture_raw(PtMm.new(460, 12600), 450, 700, 90, "Kloset", .ToiletSeated)
+    let _ = doc.add_fixture_raw(PtMm.new(4100, 12500), 800, 550, 270, "Sink", .KitchenSink)
 
     doc.set_room_meta(PtMm.new(2200, 7500), "Area Usaha / Toko", "floor_granit_60")
     doc.set_room_meta(PtMm.new(1000, 12500), "Kamar Mandi", "floor_keramik_km_30")
@@ -426,10 +427,10 @@ pub fn preset_ruko_2lt() -> PlanDoc {
     let _ = doc.add_opening_raw(w2_b1, 800, 600, 400, "BV1", .Vent { sill_mm: 2100 })
     let _ = doc.add_opening_raw(w2_b2, 550, 1100, 1100, "J2", .Window { sill_mm: 1000 })
 
-    let _ = doc.add_fixture_raw(PtMm.new(950, 6250), 1600, 2000, 0, "Kasur Utama", .BedQueen)
-    let _ = doc.add_fixture_raw(PtMm.new(650, 10200), 1000, 2000, 0, "Kasur Anak", .BedSingle)
-    let _ = doc.add_fixture_raw(PtMm.new(3950, 9200), 950, 2600, 0, "Tangga Turun", .StairsStraight)
-    let _ = doc.add_fixture_raw(PtMm.new(550, 12900), 450, 700, 0, "Kloset Lt.2", .ToiletSeated)
+    let _ = doc.add_fixture_raw(PtMm.new(1080, 6450), 1600, 1900, 90, "Kasur Utama", .BedQueen)
+    let _ = doc.add_fixture_raw(PtMm.new(1100, 10500), 1000, 1950, 90, "Kasur Anak", .BedSingle)
+    let _ = doc.add_fixture_raw(PtMm.new(3920, 9100), 950, 2600, 0, "Tangga Turun", .StairsStraight)
+    let _ = doc.add_fixture_raw(PtMm.new(460, 12650), 450, 700, 90, "Kloset Lt.2", .ToiletSeated)
 
     doc.set_room_meta(PtMm.new(1150, 6800), "Kamar Tidur Utama", "floor_parket_oak")
     doc.set_room_meta(PtMm.new(1150, 10000), "Kamar Tidur 2", "floor_parket_oak")
@@ -531,11 +532,11 @@ pub fn preset_hook_8x14() -> PlanDoc {
         let _ = doc.add_column_raw(cp, 150, 150, 3400, .Praktis150)
     }
 
-    let _ = doc.add_fixture_raw(PtMm.new(1150, 4900), 1600, 2000, 0, "Kasur Utama", .BedQueen)
+    let _ = doc.add_fixture_raw(PtMm.new(1150, 5150), 1600, 2000, 90, "Kasur Utama", .BedQueen)
     let _ = doc.add_fixture_raw(PtMm.new(1150, 8200), 1000, 2000, 90, "Kasur 2", .BedSingle)
     let _ = doc.add_fixture_raw(PtMm.new(1150, 10800), 1000, 2000, 90, "Kasur 3", .BedSingle)
-    let _ = doc.add_fixture_raw(PtMm.new(5600, 6400), 2100, 850, 90, "Sofa 3-Seat", .Sofa3Seat)
-    let _ = doc.add_fixture_raw(PtMm.new(6350, 10300), 450, 700, 0, "Kloset", .ToiletSeated)
+    let _ = doc.add_fixture_raw(PtMm.new(6420, 6400), 2100, 850, 270, "Sofa 3-Seat", .Sofa3Seat)
+    let _ = doc.add_fixture_raw(PtMm.new(6520, 10250), 450, 700, 270, "Kloset", .ToiletSeated)
     let _ = doc.add_fixture_raw(PtMm.new(6350, 11350), 900, 900, 0, "Shower", .ShowerTray)
     let _ = doc.add_fixture_raw(PtMm.new(5300, 1750), 1800, 3200, 0, "Carport", .CarportCar)
     let _ = doc.add_fixture_raw(PtMm.new(5300, 1950), 3200, 3100, 0, "Kanopi Carport", .CanopyCarport)
@@ -637,21 +638,21 @@ pub fn preset_villa_tropis() -> PlanDoc {
         let _ = doc.add_column_raw(cp, 200, 200, 3500, .Struktur200)
     }
 
-    let _ = doc.add_fixture_raw(PtMm.new(2800, 5650), 1800, 2000, 0, "King Bed", .BedKing)
-    let _ = doc.add_fixture_raw(PtMm.new(8000, 6000), 1600, 2000, 0, "Queen Bed", .BedQueen)
-    let _ = doc.add_fixture_raw(PtMm.new(5500, 6350), 1900, 850, 0, "Sofa Lounge", .Sofa3Seat)
+    let _ = doc.add_fixture_raw(PtMm.new(2880, 5850), 1800, 2000, 270, "King Bed", .BedKing)
+    let _ = doc.add_fixture_raw(PtMm.new(8000, 5600), 1600, 2000, 180, "Queen Bed", .BedQueen)
+    let _ = doc.add_fixture_raw(PtMm.new(6420, 6000), 1900, 850, 270, "Sofa Lounge", .Sofa3Seat)
     let _ = doc.add_fixture_raw(PtMm.new(5500, 9600), 1200, 1440, 0, "Meja Makan", .DiningTable4)
-    let _ = doc.add_fixture_raw(PtMm.new(1800, 10600), 450, 700, 0, "Kloset", .ToiletSeated)
+    let _ = doc.add_fixture_raw(PtMm.new(1460, 10600), 450, 700, 90, "Kloset", .ToiletSeated)
     let _ = doc.add_fixture_raw(PtMm.new(3200, 10600), 900, 900, 0, "Rain Shower", .ShowerTray)
-    let _ = doc.add_fixture_raw(PtMm.new(8400, 9600), 750, 550, 90, "Kompor", .KitchenStove)
-    let _ = doc.add_fixture_raw(PtMm.new(8400, 10500), 800, 550, 90, "Sink", .KitchenSink)
+    let _ = doc.add_fixture_raw(PtMm.new(8600, 9600), 750, 550, 270, "Kompor", .KitchenStove)
+    let _ = doc.add_fixture_raw(PtMm.new(8600, 10500), 800, 550, 270, "Sink", .KitchenSink)
     let _ = doc.add_fixture_raw(PtMm.new(7600, 2100), 1800, 3200, 0, "Carport", .CarportCar)
     let _ = doc.add_fixture_raw(PtMm.new(7600, 2200), 3400, 3400, 0, "Kanopi Kayu", .CanopyCarport)
     let _ = doc.add_fixture_raw(PtMm.new(2500, 3600), 2200, 180, 0, "Roster Tropis", .RosterWall)
     let _ = doc.add_fixture_raw(PtMm.new(5000, 12800), 5400, 2000, 0, "Kolam Renang", .SwimmingPool)
     let _ = doc.add_fixture_raw(PtMm.new(1380, 7500), 1600, 550, 90, "Lemari Suite", .Wardrobe)
-    let _ = doc.add_fixture_raw(PtMm.new(4300, 6400), 1700, 420, 90, "TV Backdrop", .TvConsole)
-    let _ = doc.add_fixture_raw(PtMm.new(8000, 7750), 1300, 1050, 0, "Meja Kerja", .WorkDesk)
+    let _ = doc.add_fixture_raw(PtMm.new(4320, 6000), 1700, 420, 90, "TV Backdrop", .TvConsole)
+    let _ = doc.add_fixture_raw(PtMm.new(8400, 8080), 1000, 650, 0, "Meja Kerja", .WorkDesk)
 
     doc.set_room_meta(PtMm.new(2500, 6500), "Master Suite", "floor_parket_oak")
     doc.set_room_meta(PtMm.new(2500, 10000), "Kamar Mandi Suite", "floor_keramik_km_30")

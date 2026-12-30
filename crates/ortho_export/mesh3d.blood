@@ -900,6 +900,7 @@ priv fn push_fixture_3d(
     mut m_stone: MeshPart,
     mut m_water: MeshPart,
     mut m_concrete: MeshPart,
+    story_doc: ortho_core.PlanDoc,
     f: ortho_core.Fixture,
     z0: f64,
     story_h: f64,
@@ -976,31 +977,45 @@ priv fn push_fixture_3d(
             push_local_box(mut m_ceramic, fx, fy, c, s, z0, -hw, -hd, hw, hd, 740.0, 840.0)
         }
         .StairsStraight => {
-            let total_h = if story_h >= 2400.0 { story_h } else { 3200.0 }
-            let steps: i64 = 14
+            let total_h = if story_h >= 2400.0 { story_h - 4.0 } else { 3196.0 }
+            let steps: i64 = std.num.clamp<i64>((total_h / 185.0).to_i64(), 15, 19)
             let step_d = (hd * 2.0) / steps.to_f64()
             let step_h = total_h / steps.to_f64()
             for si in 0..steps {
                 let sy0 = -hd + si.to_f64() * step_d
-                let sy1 = sy0 + step_d + 18.0
+                let sy1 = std.num.min<f64>(hd, sy0 + step_d + 16.0)
                 let sz_top = (si + 1).to_f64() * step_h
                 if stair_style == "concrete" {
-                    push_local_box(mut m_wood, fx, fy, c, s, z0, -hw, sy0, hw, sy1, sz_top - step_h, sz_top)
+                    // Clean solid wood treads atop flush risers integrated smoothly into the monolithic concrete waist slab
+                    push_local_box(mut m_wood, fx, fy, c, s, z0, -hw + 14.0, sy0, hw - 14.0, sy1, sz_top - 48.0, sz_top)
+                    push_local_box(mut m_concrete, fx, fy, c, s, z0, -hw + 16.0, sy0 + 20.0, hw - 16.0, sy1, std.num.max<f64>(0.0, sz_top - step_h + 10.0), sz_top - 48.0)
                 } else if stair_style == "floating" {
-                    push_local_box(mut m_wood, fx, fy, c, s, z0, -hw + 20.0, sy0, hw, sy1, sz_top - 66.0, sz_top)
+                    push_local_box(mut m_wood, fx, fy, c, s, z0, -hw + 20.0, sy0, hw - 12.0, sy1, sz_top - 64.0, sz_top)
                 } else {
                     push_local_box(mut m_wood, fx, fy, c, s, z0, -hw + 52.0, sy0, hw - 52.0, sy1, sz_top - 52.0, sz_top)
                 }
             }
             if stair_style == "concrete" {
-                push_local_sloped_beam(mut m_concrete, fx, fy, c, s, z0, 0.0, -hd, 0.0, 0.0, hd, total_h - 160.0, hw, 155.0)
+                push_local_sloped_beam(mut m_concrete, fx, fy, c, s, z0, 0.0, -hd, 0.0, 0.0, hd, total_h - 165.0, hw - 14.0, 165.0)
             } else if stair_style == "floating" {
                 push_local_sloped_beam(mut m_frames, fx, fy, c, s, z0, -hw + 32.0, -hd, 0.0, -hw + 32.0, hd, total_h - 210.0, 28.0, 210.0)
             } else {
                 push_local_sloped_beam(mut m_frames, fx, fy, c, s, z0, -hw + 30.0, -hd, 0.0, -hw + 30.0, hd, total_h - 220.0, 30.0, 230.0)
                 push_local_sloped_beam(mut m_frames, fx, fy, c, s, z0, hw - 30.0, -hd, 0.0, hw - 30.0, hd, total_h - 220.0, 30.0, 230.0)
             }
-            push_stair_railing_flight(mut m_wood, mut m_frames, mut m_glass, fx, fy, c, s, z0, -hw + 32.0, -hd + 35.0, step_h, -hw + 32.0, hd - 35.0, total_h, stair_style)
+            // Only emit sleek railings on open room-facing side(s); skip side buried flush against a wall!
+            let lx_l0 = fx + (-hw) * c - (-hd) * s; let ly_l0 = fy + (-hw) * s + (-hd) * c
+            let lx_l1 = fx + (-hw) * c - (hd) * s;  let ly_l1 = fy + (-hw) * s + (hd) * c
+            let lx_r0 = fx + (hw) * c - (-hd) * s;  let ly_r0 = fy + (hw) * s + (-hd) * c
+            let lx_r1 = fx + (hw) * c - (hd) * s;   let ly_r1 = fy + (hw) * s + (hd) * c
+            let left_wall = edge_has_wall_nearby(story_doc, lx_l0, ly_l0, lx_l1, ly_l1)
+            let right_wall = edge_has_wall_nearby(story_doc, lx_r0, ly_r0, lx_r1, ly_r1)
+            if !left_wall {
+                push_stair_railing_flight(mut m_wood, mut m_frames, mut m_glass, fx, fy, c, s, z0, -hw + 32.0, -hd + 35.0, step_h, -hw + 32.0, hd - 35.0, total_h, stair_style)
+            }
+            if !right_wall {
+                push_stair_railing_flight(mut m_wood, mut m_frames, mut m_glass, fx, fy, c, s, z0, hw - 32.0, -hd + 35.0, step_h, hw - 32.0, hd - 35.0, total_h, stair_style)
+            }
         }
         .StairsL => {
             let total_h = if story_h >= 2400.0 { story_h } else { 3200.0 }
@@ -1496,6 +1511,82 @@ priv struct SlabRect {
     pub y1: f64
 }
 
+/// Void cutout with optional open stair-exit side (`0=none`, `1=x0`, `2=x1`, `3=y0`, `4=y1`) so
+/// guardrails NEVER block the top landing exit of a staircase!
+@derive(Copy)
+priv struct VoidRailRect {
+    pub x0: f64
+    pub y0: f64
+    pub x1: f64
+    pub y1: f64
+    pub open_side: i64
+}
+
+priv fn stair_exit_side(kind: ortho_core.FixtureKind, rot_deg: i32) -> i64 {
+    let r = ((rot_deg % 360) + 360) % 360
+    match kind {
+        .StairsStraight => {
+            // Local +Y is top landing: rot=0 -> y1(4), rot=90 -> x0(1), rot=180 -> y0(3), rot=270 -> x1(2)
+            if r >= 45 && r < 135 { 1 }
+            else if r >= 135 && r < 225 { 3 }
+            else if r >= 225 && r < 315 { 2 }
+            else { 4 }
+        }
+        .StairsL => {
+            // Top flight exits at local +X: rot=0 -> x1(2), rot=90 -> y1(4), rot=180 -> x0(1), rot=270 -> y0(3)
+            if r >= 45 && r < 135 { 4 }
+            else if r >= 135 && r < 225 { 1 }
+            else if r >= 225 && r < 315 { 3 }
+            else { 2 }
+        }
+        .StairsU => {
+            // Return flight exits at local -Y: rot=0 -> y0(3), rot=90 -> x1(2), rot=180 -> y1(4), rot=270 -> x0(1)
+            if r >= 45 && r < 135 { 2 }
+            else if r >= 135 && r < 225 { 4 }
+            else if r >= 225 && r < 315 { 1 }
+            else { 3 }
+        }
+        _ => 0
+    }
+}
+
+priv fn is_downward_stair_label(lbl: str) -> bool {
+    lbl.contains("Turun") || lbl.contains("turun") || lbl.contains("Down") || lbl.contains("down")
+}
+
+priv fn pt_in_any_rect(px: f64, py: f64, rects: Vec<SlabRect>, pad: f64) -> bool {
+    for r in rects {
+        if px >= r.x0 - pad && px <= r.x1 + pad && py >= r.y0 - pad && py <= r.y1 + pad {
+            return true
+        }
+    }
+    false
+}
+
+priv fn largest_clear_ceiling_rect(ix0: f64, iy0: f64, ix1: f64, iy1: f64, cuts: Vec<SlabRect>) -> Option<SlabRect> {
+    if cuts.is_empty() {
+        return .Some(SlabRect { x0: ix0, y0: iy0, x1: ix1, y1: iy1 })
+    }
+    let rem: Vec<SlabRect> = [SlabRect { x0: ix0, y0: iy0, x1: ix1, y1: iy1 }]
+    for cut in cuts {
+        rem = subtract_slab_rect(rem, cut.x0 - 80.0, cut.y0 - 80.0, cut.x1 + 80.0, cut.y1 + 80.0)
+    }
+    let best_area: f64 = 0.0
+    let best = SlabRect { x0: 0.0, y0: 0.0, x1: 0.0, y1: 0.0 }
+    for r in rem {
+        let rw = r.x1 - r.x0
+        let rd = r.y1 - r.y0
+        if rw >= 1900.0 && rd >= 1900.0 {
+            let a = rw * rd
+            if a > best_area {
+                best_area = a
+                best = r
+            }
+        }
+    }
+    if best_area > 0.0 { .Some(best) } else { .None }
+}
+
 priv fn subtract_slab_rect(rects: Vec<SlabRect>, vx0: f64, vy0: f64, vx1: f64, vy1: f64) -> Vec<SlabRect> {
     let out: Vec<SlabRect> = []
     for r in rects {
@@ -1694,6 +1785,8 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
         let cx_b = (b_x0[fi] + b_x1[fi]) * 0.5
         let cy_b = (b_y0[fi] + b_y1[fi]) * 0.5
 
+        let story_cutouts: Vec<SlabRect> = []
+        let is_top_story = (fi + 1 >= stories.len())
         if b_has[fi] {
             let sx0 = b_x0[fi]; let sx1 = b_x1[fi]
             let sy0 = b_y0[fi]; let sy1 = b_y1[fi]
@@ -1762,39 +1855,33 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
             }
 
             // CRITICAL ANTI-HOLE FIX: EVERY story gets a FULL-FOOTPRINT watertight ceiling/deck slab,
-            // WITH A TRUE STAIRCASE VOID CUTOUT on intermediate stories so stairs genuinely connect Lantai 1 -> Lantai 2 in 3D Walk!
+            // WITH TRUE STAIRCASE & MEZZANINE VOID CUTOUTS on intermediate stories so stairs genuinely connect Lantai 1 -> Lantai 2!
             let deck_z0 = z0 + story_h - 150.0
             let deck_z1 = z0 + story_h
-            let is_top_story = (fi + 1 >= stories.len())
             let deck_pad: f64 = if is_top_story { 42.0 } else { 48.0 }
             let dx0 = sx0 - deck_pad; let dx1 = sx1 + deck_pad
             let dy0 = sy0 - deck_pad; let dy1 = sy1 + deck_pad
 
-            // Collect ALL true 3D slab cutouts on this deck:
-            // (a) Stairwell openings on intermediate stories
-            // (b) Explicit mezzanine/double-height `floor_void` rooms on the floor directly above (#110)
-            // (c) Open courtyard cutout on the top story when `roof_courtyard_cut` is enabled
-            let cutouts: Vec<SlabRect> = []
-            let rail_voids: Vec<SlabRect> = []
+            let rail_voids: Vec<VoidRailRect> = []
             if !is_top_story {
                 for sf in d.fixtures {
-                    if sf.kind is .StairsStraight | .StairsL | .StairsU {
+                    if (sf.kind is .StairsStraight | .StairsL | .StairsU) && !is_downward_stair_label(sf.label) {
                         let hw_s = (if (sf.rot_deg % 180) != 0 { sf.depth_mm } else { sf.width_mm }).to_f64() * 0.5
                         let hd_s = (if (sf.rot_deg % 180) != 0 { sf.width_mm } else { sf.depth_mm }).to_f64() * 0.5
-                        let cx0 = std.num.max<f64>(sx0 + 180.0, sf.pos.x.to_f64() - hw_s)
-                        let cx1 = std.num.min<f64>(sx1 - 180.0, sf.pos.x.to_f64() + hw_s)
-                        let cy0 = std.num.max<f64>(sy0 + 180.0, sf.pos.y.to_f64() - hd_s)
-                        let cy1 = std.num.min<f64>(sy1 - 180.0, sf.pos.y.to_f64() + hd_s)
+                        let cx0 = std.num.max<f64>(sx0 + 78.0, sf.pos.x.to_f64() - hw_s - 15.0)
+                        let cx1 = std.num.min<f64>(sx1 - 78.0, sf.pos.x.to_f64() + hw_s + 15.0)
+                        let cy0 = std.num.max<f64>(sy0 + 78.0, sf.pos.y.to_f64() - hd_s - 15.0)
+                        let cy1 = std.num.min<f64>(sy1 - 78.0, sf.pos.y.to_f64() + hd_s + 15.0)
                         if fi + 1 < stories.len() && b_has[fi + 1] {
-                            cx0 = std.num.max<f64>(cx0, b_x0[fi + 1] + 180.0)
-                            cx1 = std.num.min<f64>(cx1, b_x1[fi + 1] - 180.0)
-                            cy0 = std.num.max<f64>(cy0, b_y0[fi + 1] + 180.0)
-                            cy1 = std.num.min<f64>(cy1, b_y1[fi + 1] - 180.0)
+                            cx0 = std.num.max<f64>(cx0, b_x0[fi + 1] + 78.0)
+                            cx1 = std.num.min<f64>(cx1, b_x1[fi + 1] - 78.0)
+                            cy0 = std.num.max<f64>(cy0, b_y0[fi + 1] + 78.0)
+                            cy1 = std.num.min<f64>(cy1, b_y1[fi + 1] - 78.0)
                         }
                         if cx1 > cx0 + 450.0 && cy1 > cy0 + 450.0 {
-                            let rc = SlabRect { x0: cx0, y0: cy0, x1: cx1, y1: cy1 }
-                            cutouts.push(SlabRect { x0: cx0, y0: cy0, x1: cx1, y1: cy1 })
-                            rail_voids.push(rc)
+                            let open_s = stair_exit_side(sf.kind, sf.rot_deg)
+                            story_cutouts.push(SlabRect { x0: cx0, y0: cy0, x1: cx1, y1: cy1 })
+                            rail_voids.push(VoidRailRect { x0: cx0, y0: cy0, x1: cx1, y1: cy1, open_side: open_s })
                             break
                         }
                     }
@@ -1814,13 +1901,13 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                             if py < ry0 { ry0 = py }
                             if py > ry1 { ry1 = py }
                         }
-                        let vx0 = std.num.max<f64>(sx0 + 180.0, rx0 + 60.0)
-                        let vx1 = std.num.min<f64>(sx1 - 180.0, rx1 - 60.0)
-                        let vy0 = std.num.max<f64>(sy0 + 180.0, ry0 + 60.0)
-                        let vy1 = std.num.min<f64>(sy1 - 180.0, ry1 - 60.0)
+                        let vx0 = std.num.max<f64>(sx0 + 80.0, rx0 + 60.0)
+                        let vx1 = std.num.min<f64>(sx1 - 80.0, rx1 - 60.0)
+                        let vy0 = std.num.max<f64>(sy0 + 80.0, ry0 + 60.0)
+                        let vy1 = std.num.min<f64>(sy1 - 80.0, ry1 - 60.0)
                         if vx1 > vx0 + 500.0 && vy1 > vy0 + 500.0 {
-                            cutouts.push(SlabRect { x0: vx0, y0: vy0, x1: vx1, y1: vy1 })
-                            rail_voids.push(SlabRect { x0: vx0, y0: vy0, x1: vx1, y1: vy1 })
+                            story_cutouts.push(SlabRect { x0: vx0, y0: vy0, x1: vx1, y1: vy1 })
+                            rail_voids.push(VoidRailRect { x0: vx0, y0: vy0, x1: vx1, y1: vy1, open_side: 0 })
                         }
                     }
                 }
@@ -1830,12 +1917,12 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                 if detect_courtyard_cutout(d.clone(), sx0, sy0, sx1, sy1) is .Some((ux0, uy0, ux1, uy1)) {
                     has_cy_cut = true
                     cy_x0 = ux0; cy_y0 = uy0; cy_x1 = ux1; cy_y1 = uy1
-                    cutouts.push(SlabRect { x0: ux0, y0: uy0, x1: ux1, y1: uy1 })
+                    story_cutouts.push(SlabRect { x0: ux0, y0: uy0, x1: ux1, y1: uy1 })
                 }
             }
 
             let slab_rects: Vec<SlabRect> = [SlabRect { x0: dx0, y0: dy0, x1: dx1, y1: dy1 }]
-            for cut in cutouts {
+            for cut in story_cutouts {
                 slab_rects = subtract_slab_rect(slab_rects, cut.x0, cut.y0, cut.x1, cut.y1)
             }
             for sr in slab_rects {
@@ -1844,17 +1931,18 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
             if !is_top_story && !rail_voids.is_empty() {
                 let up_doc_r = stories[fi + 1].doc.clone()
                 for rv in rail_voids {
-                    // Place sleek frameless glass/wood safety guardrails along open interior void edges (never inside walls!)
-                    if !edge_has_wall_nearby(up_doc_r, rv.x0, rv.y0, rv.x0, rv.y1) {
+                    // Place sleek frameless glass/wood safety guardrails along open drop-off edges ONLY
+                    // (skip edges with walls AND strictly skip the stair top-landing exit edge `open_side`!)
+                    if rv.open_side != 1 && !edge_has_wall_nearby(up_doc_r, rv.x0, rv.y0, rv.x0, rv.y1) {
                         push_void_rail_segment(mut m_frames, mut m_wood, mut m_glass, rv.x0, rv.y0, rv.x0, rv.y1, deck_z1)
                     }
-                    if !edge_has_wall_nearby(up_doc_r, rv.x1, rv.y0, rv.x1, rv.y1) {
+                    if rv.open_side != 2 && !edge_has_wall_nearby(up_doc_r, rv.x1, rv.y0, rv.x1, rv.y1) {
                         push_void_rail_segment(mut m_frames, mut m_wood, mut m_glass, rv.x1, rv.y0, rv.x1, rv.y1, deck_z1)
                     }
-                    if !edge_has_wall_nearby(up_doc_r, rv.x0, rv.y0, rv.x1, rv.y0) {
+                    if rv.open_side != 3 && !edge_has_wall_nearby(up_doc_r, rv.x0, rv.y0, rv.x1, rv.y0) {
                         push_void_rail_segment(mut m_frames, mut m_wood, mut m_glass, rv.x0, rv.y0, rv.x1, rv.y0, deck_z1)
                     }
-                    if !edge_has_wall_nearby(up_doc_r, rv.x0, rv.y1, rv.x1, rv.y1) {
+                    if rv.open_side != 4 && !edge_has_wall_nearby(up_doc_r, rv.x0, rv.y1, rv.x1, rv.y1) {
                         push_void_rail_segment(mut m_frames, mut m_wood, mut m_glass, rv.x0, rv.y1, rv.x1, rv.y1, deck_z1)
                     }
                 }
@@ -2311,7 +2399,9 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
         let c_style = if doc.canopy_style.is_empty() { "hollow_glass" } else { doc.canopy_style }
         for f in d.fixtures {
             if skip_catalog_fixtures && (f.kind.has_curated_glb() || !f.asset_id.is_empty()) { continue }
-            push_fixture_3d(mut m_wood, mut m_frames, mut m_fabric, mut m_ceramic, mut m_glass, mut m_stone, mut m_water, mut m_concrete, f, z0, story_h, s_style, c_style)
+            // Never extrude rising stairs into a closed top-story ceiling/roof, and never extrude downward landing markers ("Tangga Turun")!
+            if (f.kind is .StairsStraight | .StairsL | .StairsU) && (is_top_story || is_downward_stair_label(f.label)) { continue }
+            push_fixture_3d(mut m_wood, mut m_frames, mut m_fabric, mut m_ceramic, mut m_glass, mut m_stone, mut m_water, mut m_concrete, d, f, z0, story_h, s_style, c_style)
         }
 
         // Parametric Built-In Millwork (Kitchen Set, Floor-to-Ceiling Wardrobe, TV Backdrop) (#107)
@@ -2425,8 +2515,12 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                 && rd >= 2200.0
                 && sr.area_mm2.to_f64() >= rw * rd * 0.78
             if is_habitable {
-                let ix0 = rx0 + 85.0; let ix1 = rx1 - 85.0
-                let iy0 = ry0 + 85.0; let iy1 = ry1 - 85.0
+                let raw_ix0 = rx0 + 85.0; let raw_ix1 = rx1 - 85.0
+                let raw_iy0 = ry0 + 85.0; let raw_iy1 = ry1 - 85.0
+                // Strictly keep drop-ceilings, LED coves & ceiling wood slats OUT of stairwell/mezzanine void cutouts!
+                if largest_clear_ceiling_rect(raw_ix0, raw_iy0, raw_ix1, raw_iy1, story_cutouts) is .Some(cbox) {
+                let ix0 = cbox.x0; let ix1 = cbox.x1
+                let iy0 = cbox.y0; let iy1 = cbox.y1
                 if eff_ceil == "wood" {
                     // Warm Teak/WPC architectural wood slat ceiling battens (open bottom+side quads for ultra-lean GLB!) (#106)
                     let slats: i64 = std.num.max<i64>(4, std.num.min<i64>(8, ((ix1 - ix0) / 420.0).to_i64()))
@@ -2474,14 +2568,16 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                     push_quad(mut m_lamp, mm_to_gltf(lx0, ly0, lz0), mm_to_gltf(lx0, ly1, lz0), mm_to_gltf(lx0, ly1, lz1), mm_to_gltf(lx0, ly0, lz1))
                     push_quad(mut m_lamp, mm_to_gltf(lx1, ly1, lz0), mm_to_gltf(lx1, ly0, lz0), mm_to_gltf(lx1, ly0, lz1), mm_to_gltf(lx1, ly1, lz1))
                 }
+                }
             }
         }
 
-        // Recessed Warm LED Ceiling Downlights directly from MEP LightPoints!
+        // Recessed Warm LED Ceiling Downlights directly from MEP LightPoints (skip lamps inside stairwell voids!)
         for mn in d.mep_nodes {
             if mn.kind is .LightPoint {
                 let lx = mn.pos.x.to_f64()
                 let ly = mn.pos.y.to_f64()
+                if pt_in_any_rect(lx, ly, story_cutouts, 120.0) { continue }
                 push_aabb_mm(mut m_frames, lx - 95.0, ly - 95.0, lx + 95.0, ly + 95.0, ceil_z - 14.0, ceil_z + 4.0)
                 push_aabb_mm(mut m_lamp, lx - 72.0, ly - 72.0, lx + 72.0, ly + 72.0, ceil_z - 22.0, ceil_z - 8.0)
             }
