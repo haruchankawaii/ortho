@@ -226,3 +226,85 @@ export function applyLanguageToDom(lang: Lang = currentLang) {
     el.textContent = en ? (el.dataset.i18nEn || "") : (el.dataset.i18nId || "")
   })
 }
+
+const RAB_CAT_EN: Record<string, string> = {
+  "Fondasi": "Foundation",
+  "Struktur": "Structure",
+  "Dinding": "Walls",
+  "Lantai": "Flooring",
+  "Plafon": "Ceiling",
+  "Atap": "Roofing",
+  "Pintu & Jendela": "Doors & Windows",
+  "Finishing": "Finishing",
+  "Fasad": "Facade",
+  "MEP": "MEP",
+  "Bongkaran": "Demolition",
+  "Custom 3D": "Custom 3D",
+  "Built-in": "Built-In Millwork",
+  "Interior": "Interior",
+}
+
+export function translateRabCategory(cat: string): string {
+  if (currentLang !== "en") return cat
+  return RAB_CAT_EN[cat] || cat
+}
+
+const FLOOR_SKU_LABELS: Record<string, [string, string]> = {
+  floor_granit_60: ["Granit Tile 60x60", "60x60 Granite Tile"],
+  floor_parket_oak: ["Parket Kayu Oak", "Oak Hardwood Parquet"],
+  floor_vinyl_spc: ["Vinyl SPC Herringbone", "SPC Herringbone Vinyl"],
+  floor_terrazzo: ["Terrazzo Poles", "Polished Terrazzo"],
+  floor_travertine: ["Marmer Travertine", "Travertine Marble"],
+  floor_keramik_40: ["Keramik 40x40", "40x40 Ceramic Tile"],
+  floor_keramik_km_30: ["Keramik Anti-Slip KM", "Anti-Slip Bath Ceramic"],
+  floor_teras_batu: ["Batu Alam Teras", "Natural Terrace Stone"],
+  floor_paving: ["Paving Block", "Driveway Pavers"],
+  floor_rumput: ["Taman Rumput", "Garden Lawn"],
+  floor_void: ["Void / Mezzanine", "Void / Mezzanine Opening"],
+}
+
+export function translateFloorSku(sku: string): string {
+  const pair = FLOOR_SKU_LABELS[sku]
+  if (!pair) return sku
+  return currentLang === "en" ? pair[1] : pair[0]
+}
+
+export function translateCeilingStyle(style: string): string {
+  const s = style || "drop_cove"
+  if (currentLang === "en") {
+    if (s === "flat") return "Flat Gypsum"
+    if (s === "wood") return "Teak Wood Slats"
+    if (s === "coffered") return "Coffered + LED"
+    return "Drop Ceiling + LED"
+  }
+  if (s === "flat") return "Gypsum Rata"
+  if (s === "wood") return "Kisi Kayu Jati"
+  if (s === "coffered") return "Coffered + LED"
+  return "Drop Ceiling + LED"
+}
+
+/** Translate standard Indonesian Blood diagnostic messages into English when active language is EN (#121). */
+export function translateDiagMsg(code: string, msg: string): string {
+  if (currentLang !== "en") return msg
+  const reps: [string, string][] = [
+    ["Pintu ", "Door "],
+    ["Jendela ", "Window "],
+    ["Ruang ", "Room "],
+    ["Kamar ", "Bedroom "],
+    ["Tangga ", "Staircase "],
+    [" bertabrakan dengan ", " collides with "],
+    [" menghalangi bukaan pintu ", " blocks door swing "],
+    [" tidak memiliki akses pintu atau bukaan ke ruang lain.", " has no door or opening access to other rooms."],
+    [" tidak memiliki jendela atau ventilasi luar (minimal 1 bukaan alami).", " has no exterior window or vent (at least 1 natural opening required)."],
+    [" belum memiliki titik lampu atau stop kontak MEP.", " has no MEP light point or electrical outlet yet."],
+    [" belum memiliki Floor Drain (FD) air kotor.", " is missing a wastewater Floor Drain (FD)."],
+    [" terlalu sempit (< 2.5 m2).", " is too narrow (< 2.5 m2)."],
+    [" terlalu curam", " is too steep"],
+    [" tidak terhubung langsung ke lantai atas", " is not aligned with upper floor opening"],
+  ]
+  let out = msg
+  for (const [idS, enS] of reps) {
+    if (out.includes(idS)) out = out.split(idS).join(enS)
+  }
+  return out
+}

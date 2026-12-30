@@ -211,3 +211,29 @@ test "MCP v5.2 Fase 32: Multi-Story Void cutout, SNI 2847 sizing, plan_hvac_wate
         assert glb_bytes.len() > 500
     }
 }
+
+test "MCP v5.3 Fase 33: plan_room_void_skylight, plan_mep_3d_summary & English PDF/Blueprint exports" {
+    provide { std.sys.MemFs } {
+        let p = handle_tool("plan_preset", r#"{"preset":"tipe70","out_path":"f33.ortho.json"}"#)
+        assert !p.is_error()
+
+        // 1. Add real roof skylight cutout via tool #19
+        let sk = handle_tool("plan_room_void_skylight", r#"{"path":"f33.ortho.json","room_name":"Ruang","action":"add_skylight"}"#)
+        assert !sk.is_error()
+
+        // 2. Inspect 3D MEP utility summary via tool #20 (Toren Air, AC Outdoor, plumbing risers, skylights)
+        let m3d = handle_tool("plan_mep_3d_summary", r#"{"path":"f33.ortho.json"}"#)
+        assert !m3d.is_error()
+
+        // 3. Export English Blueprint SVG & 12-sheet English PDF via plan_export lang="en"
+        let bp_en = handle_tool("plan_export", r#"{"path":"f33.ortho.json","format":"blueprint_svg","out_path":"f33-en.svg","style":"cyanotype","sheets":"mep","lang":"en"}"#)
+        assert !bp_en.is_error()
+        let svg_en = std.sys.Fs.read_text("f33-en.svg")?
+        assert svg_en.contains("DRAWING SHEET TITLE")
+        assert svg_en.contains("Roof Tank:")
+
+        let pdf_en = handle_tool("plan_export", r#"{"path":"f33.ortho.json","format":"pdf","out_path":"f33-en.pdf","paper":"A4","lang":"en"}"#)
+        assert !pdf_en.is_error()
+        assert std.sys.Fs.exists("f33-en.pdf")?
+    }
+}

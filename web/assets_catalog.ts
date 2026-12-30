@@ -180,6 +180,7 @@ export interface CollisionCheckResult {
   doorWarning: string | null
   occupied: FootprintBox[]
   doorZones: DoorSwingZone[]
+  stairZones: { label: string; corners: [number, number][] }[]
 }
 
 export const DEFAULT_ASSET_CATALOG: AssetCatalogItem[] = [
@@ -1148,6 +1149,7 @@ export function checkInteriorPlacement(
       doorWarning,
       occupied,
       doorZones,
+      stairZones,
     }
   }
   return {
@@ -1157,6 +1159,7 @@ export function checkInteriorPlacement(
     doorWarning,
     occupied,
     doorZones,
+    stairZones,
   }
 }
 

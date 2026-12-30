@@ -1682,17 +1682,50 @@ priv fn build_blueprint_sheet(
         }
 
         let mp = ortho_lint.analyze_mep_power(doc)
+        let hv = ortho_lint.analyze_hvac_water(doc, rooms)
+
+        // Draw Toren Air roof symbol & AC Outdoor condenser symbols directly on BP-05 plan (#119)
+        if story_wall_bounds(doc) is .Some((bx0, bx1, by0, by1, _sh)) {
+            let tx = xf_main.x((bx1 - 650).to_f64())
+            let ty = xf_main.y((by1 - 650).to_f64())
+            sh.rect(tx - 13.0, ty - 13.0, 26.0, 26.0, 9u8, 10u8, 1.6, false)
+            sh.rect(tx - 9.0, ty - 9.0, 18.0, 18.0, 0u8, 10u8, 0.9, false)
+            sh.text(tx, ty + 3.0, 6.8, 1u8, 10u8, true, "TRN")
+            sh.text(tx, ty - 17.0, 7.0, 1u8, 10u8, true, "${hv.water_tank_liters}L")
+            for f in doc.fixtures {
+                if !(f.kind is .AcSplit) { continue }
+                let fx = f.pos.x.to_f64(); let fy = f.pos.y.to_f64()
+                let dl = (fx - bx0.to_f64()).abs()
+                let dr = (bx1.to_f64() - fx).abs()
+                let db = (by1.to_f64() - fy).abs()
+                let (ox, oy) = if db <= dl && db <= dr {
+                    (fx, by1.to_f64() + 260.0)
+                } else if dl <= dr {
+                    (bx0.to_f64() - 260.0, fy)
+                } else {
+                    (bx1.to_f64() + 260.0, fy)
+                }
+                let ax = xf_main.x(ox); let ay = xf_main.y(oy)
+                sh.rect(ax - 9.0, ay - 6.0, 18.0, 12.0, 9u8, 12u8, 1.3, false)
+                sh.text(ax, ay - 9.0, 6.8, 1u8, 12u8, true, "AC-OD")
+            }
+        }
+
         let sx = 930.0
         sh.text(sx, 374.0, 9.0, 0u8, 3u8, true, "LEGENDA & DAYA PLN")
         sh.line(sx, 392.0, sx + 26.0, 392.0, 1.5, 12u8, true)
-        sh.text(sx + 34.0, 395.0, 9.0, 0u8, 1u8, false, "Jalur Kabel Listrik")
+        sh.text(sx + 34.0, 395.0, 9.0, 0u8, 1u8, false, "Jalur Kabel Listrik / AC-OD")
         sh.line(sx, 412.0, sx + 26.0, 412.0, 1.8, 10u8, false)
-        sh.text(sx + 34.0, 415.0, 9.0, 0u8, 1u8, false, "Pipa Air Bersih")
+        sh.text(sx + 34.0, 415.0, 9.0, 0u8, 1u8, false, "Pipa Air Bersih & Toren")
         sh.line(sx, 432.0, sx + 26.0, 432.0, 2.2, 11u8, false)
         sh.text(sx + 34.0, 435.0, 9.0, 0u8, 1u8, false, "Pipa Air Kotor / Septic")
-        sh.text(sx, 464.0, 10.0, 0u8, 1u8, true, "PLN: ${mp.pln_va} VA (MCB ${mp.main_mcb_amp}A)")
-        sh.text(sx, 482.0, 9.0, 0u8, 2u8, false, "Lampu: ${mp.light_count} | Stop Kontak: ${mp.outlet_count}")
-        sh.text(sx, 498.0, 9.0, 0u8, 2u8, false, "Kran: ${mp.water_taps} | Floor Drain: ${mp.floor_drains}")
+        sh.text(sx, 462.0, 9.5, 0u8, 1u8, true, "PLN: ${mp.pln_va} VA (MCB ${mp.main_mcb_amp}A)")
+        sh.text(sx, 478.0, 8.8, 0u8, 2u8, false, "Lampu: ${mp.light_count} | Stop Kontak: ${mp.outlet_count}")
+        sh.text(sx, 494.0, 8.8, 0u8, 2u8, false, "Kran: ${mp.water_taps} | Floor Drain: ${mp.floor_drains}")
+        sh.text(sx, 514.0, 8.8, 0u8, 3u8, true, "HVAC & AIR (SNI 6390/8153)")
+        let pk_str = ortho_rab.format_x100(hv.total_ac_pk_x10 * 10)
+        sh.text(sx, 530.0, 8.8, 0u8, 1u8, false, "AC Total: ${pk_str} PK (${hv.total_btu} BTU/h)")
+        sh.text(sx, 546.0, 8.8, 0u8, 1u8, false, "Toren Atap: ${hv.water_tank_liters} L | WH: ${hv.water_heater_liters} L")
         return sh
     }
 
@@ -1856,12 +1889,99 @@ priv fn render_bp_sheet_pdf_stream(sh: BpSheet, is_cyan: bool, pw: f64, ph: f64,
     std.bytes.Bytes.into_vec(move s)
 }
 
-/// Export a single furniture-free Blueprint SVG sheet (`sheet`: `"plan"` | `"iso3d"` | `"elevations"` | `"structure"` | `"mep"` | `"renovation"` | `"details"`, `style`: `"cyanotype"` | `"mono"`) (#087, #104).
+priv fn bp_replace_str(src: str, pat: str, rep: str) -> str {
+    let sb: [u8] = src
+    let pb: [u8] = pat
+    let rb: [u8] = rep
+    let plen = pb.len()
+    if plen == 0 || sb.len() < plen { return src.clone() }
+    let out = std.bytes.Bytes.with_capacity(sb.len() + 24)
+    let i: u64 = 0
+    while i < sb.len() {
+        let hit = if i + plen <= sb.len() {
+            let ok = true
+            for k in 0..plen {
+                if sb[i + k] != pb[k] { ok = false; break }
+            }
+            ok
+        } else {
+            false
+        }
+        if hit {
+            out.push_bytes(rb)
+            i += plen
+        } else {
+            out.push_byte(sb[i])
+            i += 1
+        }
+    }
+    out.to_str() ?? src.clone()
+}
+
+/// Translate Blueprint DED title block, sheet titles, legends & MEP/Structural summaries to English (#121).
+priv fn bp_translate_sheet_en(mut sh: BpSheet) {
+    let pairs: [(str, str); 42] = [
+        ("JUDUL LEMBAR GAMBAR", "DRAWING SHEET TITLE"),
+        ("PROYEK / PEKERJAAN", "PROJECT / SCOPE"),
+        ("PEMBERI TUGAS", "CLIENT / OWNER"),
+        ("PERENCANA / ARSITEK", "ARCHITECT / PLANNER"),
+        ("Pemilik Proyek", "Project Owner"),
+        ("Ortho Studio Arsitek", "Ortho Architectural Studio"),
+        ("JUMLAH LANTAI", "STORIES"),
+        (" Lantai", " Stories"),
+        ("KAVLING LAHAN", "LOT DIMENSIONS"),
+        ("LUAS BANGUNAN", "FLOOR AREA"),
+        ("SKALA", "SCALE"),
+        ("CATATAN TEKNIS", "TECHNICAL NOTES"),
+        ("TABEL REVISI & PERSETUJUAN", "REVISION & APPROVAL LOG"),
+        ("REV", "REV"),
+        ("TANGGAL", "DATE"),
+        ("KETERANGAN", "DESCRIPTION"),
+        ("DENAH ARSITEKTUR", "ARCHITECTURAL PLAN"),
+        ("AKSONOMETRI 3D & STRUKTUR", "3D AXONOMETRIC & STRUCTURE"),
+        ("TAMPAK & POTONGAN", "ELEVATIONS & SECTIONS"),
+        ("FONDASI & RENCANA ATAP", "FOUNDATION & ROOF PLAN"),
+        ("INSTALASI MEP (LISTRIK & AIR)", "MEP INSTALLATION (POWER & WATER)"),
+        ("INSTALASI MEP", "MEP INSTALLATION"),
+        ("RENOVASI BONGKAR-PASANG", "RENOVATION & DEMOLITION"),
+        ("DETAIL PENULANGAN 1:20", "REBAR DETAILS 1:20"),
+        ("RINGKASAN STRUKTUR", "STRUCTURAL SUMMARY"),
+        ("RINGKASAN ATAP", "ROOF SUMMARY"),
+        ("LEGENDA & DAYA PLN", "LEGEND & POWER LOAD"),
+        ("LEGENDA FASE RENOVASI", "RENOVATION PHASE LEGEND"),
+        ("Jalur Kabel Listrik / AC-OD", "Electrical Conduits / AC-OD"),
+        ("Pipa Air Bersih & Toren", "Clean Water Pipe & Roof Tank"),
+        ("Pipa Air Kotor / Septic", "Waste Pipe / Septic Tank"),
+        ("Lampu:", "Lights:"),
+        ("Stop Kontak:", "Outlets:"),
+        ("Kran:", "Taps:"),
+        ("Toren Atap:", "Roof Tank:"),
+        ("Luas Atap:", "Roof Area:"),
+        ("Kolom Lantai Aktif:", "Active Story Columns:"),
+        ("Footplat Cakar Ayam:", "Pad Footings:"),
+        ("Kelistrikan, MCB & Plumbing tanpa furnitur", "Electrical, MCB & Plumbing (furniture-free)"),
+        ("Denah struktural bebas furnitur", "Furniture-free structural plan"),
+        ("4 Tampak Eksterior & Potongan A-A / B-B", "4 Exterior Elevations & Sections A-A / B-B"),
+        ("Legenda Eksisting, Bongkar & Baru", "Existing, Demolition & New Scope Legend"),
+    ]
+    for ti in 0..sh.texts.len() {
+        let cur = sh.texts[ti].text.clone()
+        for pr in pairs {
+            if cur.contains(pr.0) {
+                cur = bp_replace_str(cur, pr.0, pr.1)
+            }
+        }
+        sh.texts[ti].text = cur
+    }
+}
+
+/// Export a single furniture-free Blueprint SVG sheet (`sheet`: `"plan"` | `"iso3d"` | `"elevations"` | `"structure"` | `"mep"` | `"renovation"` | `"details"`, `style`: `"cyanotype"` | `"mono"` | `"cyanotype_en"` | `"mono_en"`) (#087, #104, #121).
 pub fn export_blueprint_svg(doc: ortho_core.PlanDoc, sheet_kind: str, style: str) -> str {
     let rooms = ortho_geom.detect_rooms(doc)
     let rab = ortho_rab.estimate(doc, rooms.view_of())
     let sh = build_blueprint_sheet(doc, rooms.view_of(), rab, sheet_kind)
-    let is_cyan = style != "mono"
+    if style.contains("_en") { bp_translate_sheet_en(mut sh) }
+    let is_cyan = !style.starts_with("mono")
     render_bp_sheet_svg(sh, is_cyan)
 }
 
@@ -1891,7 +2011,8 @@ pub fn export_blueprint_pdf(
     let margin_pt: f64 = if sheets_csv.contains("margin_wide") { 28.0 }
         else if sheets_csv.contains("margin_tight") { 6.0 }
         else { 14.0 }
-    let is_cyan = style != "mono"
+    let is_cyan = !style.starts_with("mono")
+    let is_en = style.contains("_en") || sheets_csv.contains("lang_en")
     let rooms = ortho_geom.detect_rooms(doc)
     let rab = ortho_rab.estimate(doc, rooms.view_of())
     let chosen = parse_blueprint_sheets(sheets_csv)
@@ -1904,20 +2025,23 @@ pub fn export_blueprint_pdf(
             for fi in 0..doc.floors.len() {
                 let code = if fi < 8 { "BP-01${suffixes[fi]}" } else { "BP-01-${fi + 1}" }
                 if fi == doc.active_floor {
-                    let sh = build_blueprint_plan_sheet(doc, doc, rooms.view_of(), rab, rab, code, "DENAH (${doc.floor_name})")
+                    let sh = build_blueprint_plan_sheet(doc, doc, rooms.view_of(), rab, rab, code, if is_en { "FLOOR PLAN (${doc.floor_name})" } else { "DENAH (${doc.floor_name})" })
+                    if is_en { bp_translate_sheet_en(mut sh) }
                     let raw = render_bp_sheet_pdf_stream(sh, is_cyan, pw, ph, margin_pt)
                     streams.push(std.compress.deflate.deflate_zlib_level(raw.view_of(), 6u8))
                 } else {
                     let f_doc = doc.doc_for_layer(doc.floors[fi])
                     let f_rooms = ortho_geom.detect_rooms(f_doc)
                     let f_rab = ortho_rab.estimate(f_doc, f_rooms.view_of())
-                    let sh = build_blueprint_plan_sheet(doc, f_doc, f_rooms.view_of(), rab, f_rab, code, "DENAH (${f_doc.floor_name})")
+                    let sh = build_blueprint_plan_sheet(doc, f_doc, f_rooms.view_of(), rab, f_rab, code, if is_en { "FLOOR PLAN (${f_doc.floor_name})" } else { "DENAH (${f_doc.floor_name})" })
+                    if is_en { bp_translate_sheet_en(mut sh) }
                     let raw = render_bp_sheet_pdf_stream(sh, is_cyan, pw, ph, margin_pt)
                     streams.push(std.compress.deflate.deflate_zlib_level(raw.view_of(), 6u8))
                 }
             }
         } else {
             let sh = build_blueprint_sheet(doc, rooms.view_of(), rab, sk)
+            if is_en { bp_translate_sheet_en(mut sh) }
             let raw = render_bp_sheet_pdf_stream(sh, is_cyan, pw, ph, margin_pt)
             let z = std.compress.deflate.deflate_zlib_level(raw.view_of(), 6u8)
             streams.push(move z)

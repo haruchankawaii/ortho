@@ -79,14 +79,28 @@ export interface InteractiveDoor3D {
 }
 
 export interface StairRamp3D {
-  x0_m: number
-  x1_m: number
-  z0_m: number
-  z1_m: number
+  cx_m: number
+  cz_m: number
+  ux: number
+  uz: number
+  vx: number
+  vz: number
+  halfW_m: number
+  halfD_m: number
   yLow_m: number
   yHigh_m: number
-  axis: "x" | "z"
-  dir: 1 | -1
+}
+
+export interface WalkWallCollider3D {
+  floorIdx: number
+  yMin_m: number
+  yMax_m: number
+  ax_m: number
+  az_m: number
+  bx_m: number
+  bz_m: number
+  halfT_m: number
+  openings: { s0_m: number; s1_m: number; passable: boolean; openingId: number }[]
 }
 
 export interface PointLight3D {
@@ -1109,6 +1123,8 @@ export class OrthoViewer3D {
   private target: [number, number, number] = [3, 2.2, -6]
 
   // First-person walkthrough state
+  public walkCollision = true
+  private walkWalls: WalkWallCollider3D[] = []
   private walkPos: [number, number, number] = [3.5, 1.65, -2.5]
   private walkYaw = 0.0
   private walkPitch = -0.04
@@ -1764,10 +1780,64 @@ export class OrthoViewer3D {
     this.render()
   }
 
-  /** Set multi-story staircase ramps & exact story floor elevations (m) so Walk View climbs smoothly between floors (#110). */
+  /** Set multi-story staircase ramps & exact story floor elevations (m) so Walk View climbs smoothly between floors (#110, #117). */
   public setStairRamps(ramps: StairRamp3D[], floorElevsM: number[] = [0]) {
     this.stairRamps = ramps
     this.floorElevsM = floorElevsM.length > 0 ? floorElevsM : [0]
+  }
+
+  /** Set structural wall & closed-door colliders across all stories for Walk View physics (#117). */
+  public setWalkColliders(walls: WalkWallCollider3D[]) {
+    this.walkWalls = walls
+  }
+
+  private resolveWalkCollision(x: number, y: number, z: number): [number, number] {
+    if (!this.walkCollision || this.walkWalls.length === 0) return [x, z]
+    let px = x, pz = z
+    const radius = 0.24
+    for (let iter = 0; iter < 2; iter++) {
+      for (const w of this.walkWalls) {
+        if (y < w.yMin_m - 0.15 || y > w.yMax_m + 0.15) continue
+        const dx = w.bx_m - w.ax_m
+        const dz = w.bz_m - w.az_m
+        const len = Math.hypot(dx, dz)
+        if (len < 0.08) continue
+        const tx = dx / len
+        const tz = dz / len
+        const s = (px - w.ax_m) * tx + (pz - w.az_m) * tz
+        const sc = Math.max(0, Math.min(len, s))
+        const qx = w.ax_m + tx * sc
+        const qz = w.az_m + tz * sc
+        const vx = px - qx
+        const vz = pz - qz
+        const dist = Math.hypot(vx, vz)
+        const minD = w.halfT_m + radius
+        if (dist >= minD) continue
+
+        // Allow passing smoothly through Archways and currently open doors; closed locked doors block!
+        let canPass = false
+        for (const op of w.openings) {
+          if (s >= op.s0_m + 0.12 && s <= op.s1_m - 0.12) {
+            if (op.passable) { canPass = true; break }
+            const door = this.interactiveDoors.find(d => d.openingId === op.openingId)
+            if (!door || door.openFrac >= 0.40 || (this.autoOpenDoorsInWalk && !door.manualLock && door.targetOpen >= 0.5)) {
+              canPass = true
+              break
+            }
+          }
+        }
+        if (canPass) continue
+
+        let nx = -tz, nz = tx
+        if (dist > 1e-4) {
+          nx = vx / dist
+          nz = vz / dist
+        }
+        px = qx + nx * minD
+        pz = qz + nz * minD
+      }
+    }
+    return [px, pz]
   }
 
   /** Teleport Walk View camera cleanly to a given floor elevation in meters (#110). */
@@ -2466,31 +2536,41 @@ export class OrthoViewer3D {
         const speed = 3.6 * dt
         const fx = Math.sin(this.walkYaw), fz = -Math.cos(this.walkYaw)
         const rx = Math.cos(this.walkYaw), rz = Math.sin(this.walkYaw)
+        let nextX = this.walkPos[0]
+        let nextZ = this.walkPos[2]
         if (this.keysHeld.has("w") || this.keysHeld.has("arrowup")) {
-          this.walkPos[0] += fx * speed; this.walkPos[2] += fz * speed
+          nextX += fx * speed; nextZ += fz * speed
         }
         if (this.keysHeld.has("s") || this.keysHeld.has("arrowdown")) {
-          this.walkPos[0] -= fx * speed; this.walkPos[2] -= fz * speed
+          nextX -= fx * speed; nextZ -= fz * speed
         }
         if (this.keysHeld.has("d") || this.keysHeld.has("arrowright")) {
-          this.walkPos[0] += rx * speed; this.walkPos[2] += rz * speed
+          nextX += rx * speed; nextZ += rz * speed
         }
         if (this.keysHeld.has("a") || this.keysHeld.has("arrowleft")) {
-          this.walkPos[0] -= rx * speed; this.walkPos[2] -= rz * speed
+          nextX -= rx * speed; nextZ -= rz * speed
         }
         if (this.keysHeld.has("e")) this.walkPos[1] = Math.min(11.5, this.walkPos[1] + speed * 0.8)
         if (this.keysHeld.has("q")) this.walkPos[1] = Math.max(0.6, this.walkPos[1] - speed * 0.8)
-        // Smooth automatic staircase climbing between multi-story levels + clean landing arrival snap (#110)
+        // Resolve wall & closed-door collision physics with smooth wall sliding (#117)
+        const [colX, colZ] = this.resolveWalkCollision(nextX, this.walkPos[1], nextZ)
+        this.walkPos[0] = colX
+        this.walkPos[2] = colZ
+        // Smooth automatic multi-leg staircase climbing (Straight, L-Shape, U-Shape) + landing arrival snap (#110, #117)
         if (!this.keysHeld.has("e") && !this.keysHeld.has("q") && this.stairRamps.length > 0) {
           const wx = this.walkPos[0], wz = this.walkPos[2]
+          const feetY = this.walkPos[1] - 1.65
           let onStair = false
           for (const sr of this.stairRamps) {
-            if (wx >= sr.x0_m - 0.25 && wx <= sr.x1_m + 0.25 && wz >= sr.z0_m - 0.25 && wz <= sr.z1_m + 0.25) {
-              const span = sr.axis === "x" ? Math.max(0.4, sr.x1_m - sr.x0_m) : Math.max(0.4, sr.z1_m - sr.z0_m)
-              const rawT = sr.axis === "x" ? (wx - sr.x0_m) / span : (wz - sr.z0_m) / span
-              const t = Math.max(0, Math.min(1, sr.dir > 0 ? rawT : 1 - rawT))
+            if (feetY < sr.yLow_m - 0.85 || feetY > sr.yHigh_m + 0.85) continue
+            const dxS = wx - sr.cx_m
+            const dzS = wz - sr.cz_m
+            const lx = dxS * sr.ux + dzS * sr.uz
+            const ly = dxS * sr.vx + dzS * sr.vz
+            if (Math.abs(lx) <= sr.halfW_m + 0.16 && Math.abs(ly) <= sr.halfD_m + 0.16) {
+              const t = sr.halfD_m > 0.05 ? Math.max(0, Math.min(1, (ly + sr.halfD_m) / (2 * sr.halfD_m))) : 0.5
               const targetY = sr.yLow_m + t * (sr.yHigh_m - sr.yLow_m) + 1.65
-              this.walkPos[1] += (targetY - this.walkPos[1]) * Math.min(1, dt * 12)
+              this.walkPos[1] += (targetY - this.walkPos[1]) * Math.min(1, dt * 14)
               onStair = true
               break
             }

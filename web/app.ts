@@ -1,9 +1,9 @@
 import { OrthoEngine, PlanDoc, EvalSnapshot, PtMm, SnapResult, GeneratedVariantOut, CustomSolid, CustomSolidKind, Millwork, MillworkKind, MillworkFinish } from "./wasm_bridge"
-import { OrthoViewer3D, FootprintOverlay3D, FlyTourWaypoint, InteractiveDoor3D, StairRamp3D } from "./viewer3d"
+import { OrthoViewer3D, FootprintOverlay3D, FlyTourWaypoint, InteractiveDoor3D, StairRamp3D, WalkWallCollider3D } from "./viewer3d"
 import { CopilotPlanResult, formatCopilotDelta, simulateCopilotAutoFix, simulateCopilotPrompt } from "./copilot"
 import { ico, hydrateIcons, categoryIcon } from "./icons"
 import { packOrthoZip, unpackOrthoZip } from "./zip_bundle"
-import { Lang, getLang, bi, applyLanguageToDom } from "./i18n"
+import { Lang, getLang, bi, applyLanguageToDom, translateRabCategory, translateFloorSku, translateCeilingStyle, translateDiagMsg } from "./i18n"
 import {
   AssetCatalogItem,
   AutoFurnishStyle,
@@ -247,11 +247,15 @@ function syncBpFloorsSelect() {
   }
 }
 
+function effectiveBpStyle(): "cyanotype" | "mono" | "cyanotype_en" | "mono_en" {
+  return getLang() === "en" ? `${bpModalStyle}_en` : bpModalStyle
+}
+
 function renderBlueprintModalPreview() {
   const frame = document.getElementById("bp-preview-frame")
   if (!frame) return
   const previewDoc = getBpPreviewDoc()
-  const svgStr = engine.exportBlueprintSvg(previewDoc, bpModalSheet, bpModalStyle)
+  const svgStr = engine.exportBlueprintSvg(previewDoc, bpModalSheet, effectiveBpStyle())
   frame.style.background = bpModalStyle === "cyanotype" ? "#0A3678" : "#FFFFFF"
   frame.innerHTML = svgStr
 
@@ -294,7 +298,7 @@ function closeBlueprintModal() {
 
 async function exportBlueprintCurrentPng() {
   const previewDoc = getBpPreviewDoc()
-  const svgStr = engine.exportBlueprintSvg(previewDoc, bpModalSheet, bpModalStyle)
+  const svgStr = engine.exportBlueprintSvg(previewDoc, bpModalSheet, effectiveBpStyle())
   const svgBlob = new Blob([svgStr], { type: "image/svg+xml;charset=utf-8" })
   const url = URL.createObjectURL(svgBlob)
   try {
@@ -1168,6 +1172,8 @@ async function decodeShareHash(hash: string): Promise<{ doc: PlanDoc; pins: Revi
 }
 
 function buildClientShowcaseHtml(): string {
+  const en = getLang() === "en"
+  const tx = (idS: string, enS: string) => (en ? enS : idS)
   const esc = (s: string) => s
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
@@ -1181,6 +1187,8 @@ function buildClientShowcaseHtml(): string {
   const stories = snap.rab.floor_count || 1
   const pbg = snap.pbg
   const sched = snap.schedule
+  const hv = snap.hvac_water
+  const lt = snap.lighting
   let hero3dDataUrl = ""
   let pano360DataUrl = ""
   let galleryShots: { title: string; slug: string; dataUrl: string }[] = []
@@ -1193,22 +1201,45 @@ function buildClientShowcaseHtml(): string {
     }
   } catch {}
   const galleryHtml = galleryShots.length >= 2
-    ? `<section class="grid-2"><div class="card"><h2 class="mono">Galeri Render 4 Sudut Arsitektur</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px">${galleryShots.map(g =>
+    ? `<section class="grid-2"><div class="card"><h2 class="mono">${tx("Galeri Render 4 Sudut Arsitektur", "4-Angle Architectural Render Gallery")}</h2><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px">${galleryShots.map(g =>
         `<figure style="margin:0;border:1px solid var(--rule);background:var(--paper)"><img src="${g.dataUrl}" alt="${esc(g.title)}" style="width:100%;display:block;aspect-ratio:16/9;object-fit:cover" /><figcaption class="mono" style="padding:6px 8px;font-size:11px;font-weight:700">${esc(g.title)}</figcaption></figure>`
       ).join("")}</div></div></section>`
     : ""
   const bmkList = (doc.camera_bookmarks || []).map(b => esc(b.name)).join(" · ")
+  const roomSpecs = snap.rooms.filter(r => !r.is_exterior).map(rm => {
+    const hInfo = hv?.rooms?.find(h => h.room_id === rm.id || h.room_name === rm.name)
+    const lInfo = lt?.rooms?.find(l => l.room_id === rm.id || l.room_name === rm.name)
+    return {
+      name: rm.name,
+      area: `${((rm.area_mm2 || 0) / 1e6).toFixed(2)} m2`,
+      floor: translateFloorSku(rm.floor_sku),
+      ceil: translateCeilingStyle(rm.ceiling_style || doc.ceiling_style || "drop_cove"),
+      elev: rm.elevation_mm ? `${(rm.elevation_mm / 10).toFixed(0)} cm` : "0 cm",
+      ac: hInfo ? `${hInfo.recommended_pk} (${hInfo.btu_needed.toLocaleString("id-ID")} BTU/h)` : tx("Non-AC / Alami", "Natural Vent"),
+      lux: lInfo ? `${lInfo.estimated_lux} Lux (${lInfo.lamp_count} ${tx("lampu", "lights")})` : "-",
+    }
+  })
+  const roomHotspotsHtml = roomSpecs.length > 0
+    ? `<section class="grid-2"><div class="card">
+        <h2 class="mono">${tx("Hotspot Spesifikasi Ruangan Interaktif (Klik Ruang)", "Interactive Room Specification Hotspots (Click Room)")}</h2>
+        <div id="hs-pills" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">${roomSpecs.map((rs, idx) =>
+          `<button type="button" class="hs-pill ${idx === 0 ? "active" : ""}" onclick="selectRoomHotspot(${idx})">${esc(rs.name)} · ${esc(rs.area)}</button>`
+        ).join("")}</div>
+        <div id="hs-detail" class="hs-detail mono"></div>
+        ${hv ? `<div class="meta mono" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--rule)">${tx("Utilitas Atap & MEP", "Roof Utilities & MEP")}: ${tx("Toren Air", "Roof Tank")} ${hv.water_tank_liters} L | Water Heater ${hv.water_heater_liters} L | AC Total ${(hv.total_ac_pk_x10 / 10).toFixed(1)} PK (${hv.total_btu.toLocaleString("id-ID")} BTU/h)</div>` : ""}
+      </div></section>`
+    : ""
   const roomRows = snap.rooms.map(rm => `
     <tr>
       <td><strong>${esc(rm.name)}</strong></td>
-      <td class="mono">${(rm.area_m2_x100 / 100).toFixed(2)} m2</td>
-      <td class="mono">${esc(rm.floor_sku)}</td>
+      <td class="mono">${((rm.area_mm2 || 0) / 1e6).toFixed(2)} m2</td>
+      <td class="mono">${esc(translateFloorSku(rm.floor_sku))}</td>
       <td class="mono">${rm.elevation_mm ? `${(rm.elevation_mm / 10).toFixed(0)} cm` : "0 cm"}</td>
     </tr>
   `).join("")
   const rabRows = snap.rab.lines.map(l => `
     <tr>
-      <td class="mono">${esc(l.category)}</td>
+      <td class="mono">${esc(translateRabCategory(l.category))}</td>
       <td>${esc(l.label)}</td>
       <td class="mono r">${esc(l.qty_display)} ${esc(l.unit)}</td>
       <td class="mono r">Rp ${l.subtotal_idr.toLocaleString("id-ID")}</td>
@@ -1219,15 +1250,15 @@ function buildClientShowcaseHtml(): string {
       <tr>
         <td>${esc(it.name)}</td>
         <td class="mono">${esc(it.category)}</td>
-        <td class="mono r">${it.count} unit</td>
+        <td class="mono r">${it.count} ${tx("unit", "pcs")}</td>
         <td class="mono r">Rp ${it.subtotalIdr.toLocaleString("id-ID")}</td>
       </tr>
     `).join("")
-    : `<tr><td colspan="4">Belum ada aset interior 1:1 terpasang pada proyek ini.</td></tr>`
+    : `<tr><td colspan="4">${tx("Belum ada aset interior 1:1 terpasang pada proyek ini.", "No 1:1 interior furniture assets placed yet.")}</td></tr>`
   const studioBadge = doc.studio_badge || doc.architect_name || "Ortho Architectural Studio"
   const clientName = doc.client_name || "-"
   return `<!DOCTYPE html>
-<html lang="id">
+<html lang="${en ? "en" : "id"}">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
@@ -1249,6 +1280,9 @@ function buildClientShowcaseHtml(): string {
   button.primary{background:var(--accent);border-color:var(--accent);color:#FFFFFF}
   button.primary:hover{background:#A92109}
   button.active{background:var(--ink);color:var(--surface)}
+  .hs-detail{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;background:var(--paper);border:1px solid var(--rule);padding:12px 14px;font-size:12px}
+  .hs-detail .k{font-size:10px;color:var(--muted);letter-spacing:.05em}
+  .hs-detail .v{font-weight:700;margin-top:2px}
   .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-top:16px}
   .kpi{background:var(--surface);border:1px solid var(--strong);padding:14px 16px}
   .kpi .k{font-size:10.5px;letter-spacing:.06em;color:var(--muted)}
@@ -1277,36 +1311,36 @@ function buildClientShowcaseHtml(): string {
 <div class="wrap">
   <header>
     <div>
-      <div class="eyebrow mono">${esc(studioBadge)} | PROPOSAL KLIEN MANDIRI</div>
+      <div class="eyebrow mono">${esc(studioBadge)} | ${tx("PROPOSAL KLIEN MANDIRI", "STANDALONE CLIENT SHOWCASE")}</div>
       <h1>${esc(doc.title)}</h1>
-      <div class="meta mono">Klien: ${esc(clientName)} | Lahan: ${(doc.lot_width_mm / 1000).toFixed(1)} x ${(doc.lot_depth_mm / 1000).toFixed(1)} m | Zona Harga: ${esc(snap.rab.zone_label)}</div>
+      <div class="meta mono">${tx("Klien", "Client")}: ${esc(clientName)} | ${tx("Lahan", "Lot")}: ${(doc.lot_width_mm / 1000).toFixed(1)} x ${(doc.lot_depth_mm / 1000).toFixed(1)} m | ${tx("Zona Harga", "Pricing Zone")}: ${esc(snap.rab.zone_label)}</div>
     </div>
     <div class="hdr-actions">
-      <button type="button" id="btn-bldg" class="active" onclick="setMode(false)">Bangunan Saja</button>
-      <button type="button" id="btn-full" onclick="setMode(true)">+ Paket Interior 1:1</button>
-      <button type="button" class="primary" onclick="window.print()">Cetak / Simpan PDF</button>
+      <button type="button" id="btn-bldg" class="active" onclick="setMode(false)">${tx("Bangunan Saja", "Building Only")}</button>
+      <button type="button" id="btn-full" onclick="setMode(true)">${tx("+ Paket Interior 1:1", "+ 1:1 Interior Package")}</button>
+      <button type="button" class="primary" onclick="window.print()">${tx("Cetak / Simpan PDF", "Print / Save PDF")}</button>
     </div>
   </header>
 
   <section class="kpis">
     <div class="kpi">
-      <div class="k mono">ESTIMASI TOTAL RAB</div>
+      <div class="k mono">${tx("ESTIMASI TOTAL RAB", "ESTIMATED TOTAL COST")}</div>
       <div id="kpi-rab" class="v mono">Rp ${bldgIdr.toLocaleString("id-ID")}</div>
-      <div id="kpi-rab-sub" class="sub mono">Bangunan Saja (${esc(snap.rab.cost_per_m2_formatted)}/m2)</div>
+      <div id="kpi-rab-sub" class="sub mono">${tx("Bangunan Saja", "Building Only")} (${esc(snap.rab.cost_per_m2_formatted)}/m2)</div>
     </div>
     <div class="kpi">
-      <div class="k mono">LUAS BANGUNAN</div>
+      <div class="k mono">${tx("LUAS BANGUNAN", "FLOOR AREA")}</div>
       <div class="v mono">${areaM2} m2</div>
-      <div class="sub mono">${stories} Lantai | ${snap.rooms.length} Ruang Terdeteksi</div>
+      <div class="sub mono">${stories} ${tx("Lantai", "Stories")} | ${snap.rooms.length} ${tx("Ruang Terdeteksi", "Detected Rooms")}</div>
     </div>
     <div class="kpi">
-      <div class="k mono">ESTIMASI DURASI</div>
-      <div class="v mono">${sched ? `${sched.total_weeks} Minggu` : "-"}</div>
-      <div class="sub mono">${sched ? esc(sched.recommended_crew) : "Standar Residensial"}</div>
+      <div class="k mono">${tx("ESTIMASI DURASI", "EST. DURATION")}</div>
+      <div class="v mono">${sched ? `${sched.total_weeks} ${tx("Minggu", "Weeks")}` : "-"}</div>
+      <div class="sub mono">${sched ? esc(sched.recommended_crew) : tx("Standar Residensial", "Standard Residential")}</div>
     </div>
     <div class="kpi ${pbg?.passed ? "ok" : ""}">
-      <div class="k mono">AUDIT TATA RUANG PBG</div>
-      <div class="v mono">${pbg?.passed ? "LULUS PBG" : `PERLU CEK (${pbg?.issues?.length ?? 0})`}</div>
+      <div class="k mono">${tx("AUDIT TATA RUANG PBG", "ZONING COMPLIANCE")}</div>
+      <div class="v mono">${pbg?.passed ? tx("LULUS PBG", "PASS") : `${tx("PERLU CEK", "REVIEW")} (${pbg?.issues?.length ?? 0})`}</div>
       <div class="sub mono">${pbg ? `KDB ${(pbg.kdb_pct_x10 / 10).toFixed(1)}% | KLB ${(pbg.klb_x100 / 100).toFixed(2)} | KDH ${(pbg.kdh_pct_x10 / 10).toFixed(1)}%` : "-"}</div>
     </div>
   </section>
@@ -1314,35 +1348,36 @@ function buildClientShowcaseHtml(): string {
   ${hero3dDataUrl ? `
   <section class="grid-2">
     <div class="card">
-      <h2 class="mono">Pratinjau 3D Arsitektur${bmkList ? ` (${bmkList})` : ""}</h2>
+      <h2 class="mono">${tx("Pratinjau 3D Arsitektur", "3D Architectural Preview")}${bmkList ? ` (${bmkList})` : ""}</h2>
       <img class="hero-img" src="${hero3dDataUrl}" alt="Render 3D ${esc(doc.title)}" />
     </div>
   </section>` : ""}
 
+  ${roomHotspotsHtml}
   ${galleryHtml}
   ${pano360DataUrl ? `
   <section class="grid-2">
     <div class="card">
-      <h2 class="mono">Tur Panorama 360° Interaktif</h2>
+      <h2 class="mono">${tx("Tur Panorama 360° Interaktif", "Interactive 360° Panorama Tour")}</h2>
       <div id="pano-stage" class="pano-stage" aria-label="Viewer Panorama 360 derajat interaktif">
         <canvas id="pano-canvas"></canvas>
       </div>
       <div class="pano-bar mono">
-        <span>Geser kursor / jari untuk menengok 360° (offline penuh)</span>
-        <button type="button" id="btn-pano-spin" onclick="togglePanoSpin()">Putar Otomatis</button>
+        <span>${tx("Geser kursor / jari untuk menengok 360° (offline penuh)", "Drag pointer or finger to look around 360° (100% offline)")}</span>
+        <button type="button" id="btn-pano-spin" onclick="togglePanoSpin()">${tx("Putar Otomatis", "Auto Rotate")}</button>
       </div>
     </div>
   </section>` : ""}
 
   <section class="grid-2 split">
     <div class="card">
-      <h2 class="mono">Denah Vektor Presisi</h2>
+      <h2 class="mono">${tx("Denah Vektor Presisi", "Precision Vector Floor Plan")}</h2>
       <div class="svg-frame">${svgFloor}</div>
     </div>
     <div class="card">
-      <h2 class="mono">Daftar Ruangan &amp; Material Lantai</h2>
+      <h2 class="mono">${tx("Daftar Ruangan & Material Lantai", "Room Schedule & Floor Finishes")}</h2>
       <table>
-        <thead><tr><th>Ruang</th><th>Luas</th><th>Lantai</th><th>Elevasi</th></tr></thead>
+        <thead><tr><th>${tx("Ruang", "Room")}</th><th>${tx("Luas", "Area")}</th><th>${tx("Lantai", "Floor Finish")}</th><th>${tx("Elevasi", "Elevation")}</th></tr></thead>
         <tbody>${roomRows}</tbody>
       </table>
     </div>
@@ -1350,27 +1385,43 @@ function buildClientShowcaseHtml(): string {
 
   <section class="grid-2 split">
     <div class="card">
-      <h2 class="mono">Rincian RAB Bangunan (SNI)</h2>
+      <h2 class="mono">${tx("Rincian RAB Bangunan (SNI)", "Building BOQ Cost Breakdown")}</h2>
       <table>
-        <thead><tr><th>Kategori</th><th>Uraian</th><th class="r">Volume</th><th class="r">Subtotal</th></tr></thead>
+        <thead><tr><th>${tx("Kategori", "Category")}</th><th>${tx("Uraian", "Item")}</th><th class="r">${tx("Volume", "Qty")}</th><th class="r">Subtotal</th></tr></thead>
         <tbody>${rabRows}</tbody>
       </table>
     </div>
     <div class="card">
-      <h2 class="mono">BOQ Paket Interior 1:1 (${intBoq.totalUnits} Unit)</h2>
+      <h2 class="mono">${tx("BOQ Paket Interior 1:1", "1:1 Interior Furniture BOQ")} (${intBoq.totalUnits} ${tx("Unit", "Pcs")})</h2>
       <table>
-        <thead><tr><th>Aset 1:1</th><th>Kategori</th><th class="r">Qty</th><th class="r">Subtotal</th></tr></thead>
+        <thead><tr><th>${tx("Aset 1:1", "1:1 Asset")}</th><th>${tx("Kategori", "Category")}</th><th class="r">Qty</th><th class="r">Subtotal</th></tr></thead>
         <tbody>${intRows}</tbody>
       </table>
     </div>
   </section>
 
   <footer class="mono">
-    <span>Dihasilkan offline oleh Ortho v4.6.0 (Blood 0.0.26 Architectural Kernel)</span>
-    <span>Dokumen presentasi klien mandiri (tanpa koneksi internet)</span>
+    <span>${tx("Dihasilkan offline oleh Ortho v4.6.0 (Blood 0.0.26 Architectural Kernel)", "Generated offline by Ortho v4.6.0 (Blood 0.0.26 Architectural Kernel)")}</span>
+    <span>${tx("Dokumen presentasi klien mandiri (tanpa koneksi internet)", "Standalone offline client presentation")}</span>
   </footer>
 </div>
 <script>
+  var ROOMS_HS = ${JSON.stringify(roomSpecs)};
+  function selectRoomHotspot(idx){
+    var r = ROOMS_HS[idx];
+    if(!r) return;
+    document.querySelectorAll("#hs-pills .hs-pill").forEach(function(b, i){ b.classList.toggle("active", i === idx); });
+    var el = document.getElementById("hs-detail");
+    if(!el) return;
+    el.innerHTML =
+      '<div><div class="k">${tx("RUANG", "ROOM")}</div><div class="v">' + r.name + '</div></div>' +
+      '<div><div class="k">${tx("LUAS & ELEVASI", "AREA & ELEV")}</div><div class="v">' + r.area + ' / ' + r.elev + '</div></div>' +
+      '<div><div class="k">${tx("LANTAI", "FLOOR FINISH")}</div><div class="v">' + r.floor + '</div></div>' +
+      '<div><div class="k">${tx("PLAFON", "CEILING")}</div><div class="v">' + r.ceil + '</div></div>' +
+      '<div><div class="k">${tx("KAPASITAS AC", "AC COOLING")}</div><div class="v">' + r.ac + '</div></div>' +
+      '<div><div class="k">${tx("PENCAHAYAAN", "LIGHTING")}</div><div class="v">' + r.lux + '</div></div>';
+  }
+  if(ROOMS_HS.length > 0) selectRoomHotspot(0);
   var BLDG = ${bldgIdr};
   var COMBO = ${comboIdr};
   var INT_UNITS = ${intBoq.totalUnits};
@@ -1382,8 +1433,8 @@ function buildClientShowcaseHtml(): string {
     var v = withInt ? COMBO : BLDG;
     document.getElementById("kpi-rab").textContent = fmt(v);
     document.getElementById("kpi-rab-sub").textContent = withInt
-      ? "Bangunan + " + INT_UNITS + " Aset Interior 1:1 (" + fmt(v / AREA) + "/m2)"
-      : "Bangunan Saja (" + fmt(v / AREA) + "/m2)";
+      ? "${tx("Bangunan", "Building")} + " + INT_UNITS + " ${tx("Aset Interior 1:1", "1:1 Interior Assets")} (" + fmt(v / AREA) + "/m2)"
+      : "${tx("Bangunan Saja", "Building Only")} (" + fmt(v / AREA) + "/m2)";
   }
   var panoYaw = 0, panoPitch = 0, panoSpin = false, panoImg = null;
   function drawPano(){
@@ -3994,6 +4045,65 @@ function getFloorElevationsM(d: PlanDoc): number[] {
   return out
 }
 
+function buildWalkColliders3D(d: PlanDoc): WalkWallCollider3D[] {
+  const out: WalkWallCollider3D[] = []
+  const elevsM = getFloorElevationsM(d)
+  const layers = d.floors && d.floors.length > 1
+    ? d.floors.map((fl, i) => ({
+        idx: i,
+        vertices: i === d.active_floor ? d.vertices : (fl.vertices || []),
+        walls: i === d.active_floor ? d.walls : (fl.walls || []),
+        openings: i === d.active_floor ? d.openings : (fl.openings || []),
+        yMin: elevsM[i] ?? 0,
+        yMax: (elevsM[i] ?? 0) + Math.max(2.4, (fl.floor_height_mm || 3200) * 0.001),
+      }))
+    : [{
+        idx: 0,
+        vertices: d.vertices,
+        walls: d.walls,
+        openings: d.openings,
+        yMin: elevsM[0] ?? 0,
+        yMax: (elevsM[0] ?? 0) + 3.6,
+      }]
+
+  for (const lyr of layers) {
+    const vMap = new Map(lyr.vertices.map(v => [v.id, v.pos]))
+    for (const w of lyr.walls) {
+      if (w.kind === "SiteBoundary") continue
+      if (w.phase === "Demolish" && (d.reno_view || "after") === "after") continue
+      if (w.phase === "New" && d.reno_view === "before") continue
+      const pa = vMap.get(w.a), pb = vMap.get(w.b)
+      if (!pa || !pb) continue
+      const ops: WalkWallCollider3D["openings"] = []
+      for (const o of lyr.openings) {
+        if (o.wall_id !== w.id) continue
+        const k = o.kind as any
+        const isArch = k === "Archway" || Boolean(k?.Archway)
+        const isDoor = Boolean(k && (k.DoorSingle || k.DoorDouble || k.DoorPivot || k === "DoorSliding" || k === "DoorBifold" || k.DoorSliding || k.DoorBifold))
+        if (!isArch && !isDoor) continue
+        ops.push({
+          s0_m: o.offset_mm * 0.001,
+          s1_m: (o.offset_mm + o.width_mm) * 0.001,
+          passable: isArch,
+          openingId: o.id,
+        })
+      }
+      out.push({
+        floorIdx: lyr.idx,
+        yMin_m: lyr.yMin,
+        yMax_m: lyr.yMax,
+        ax_m: pa.x * 0.001,
+        az_m: -pa.y * 0.001,
+        bx_m: pb.x * 0.001,
+        bz_m: -pb.y * 0.001,
+        halfT_m: Math.max(0.05, (w.thickness_mm || 120) * 0.0005),
+        openings: ops,
+      })
+    }
+  }
+  return out
+}
+
 function buildStairRamps3D(d: PlanDoc): StairRamp3D[] {
   const ramps: StairRamp3D[] = []
   const elevsM = getFloorElevationsM(d)
@@ -4004,26 +4114,56 @@ function buildStairRamps3D(d: PlanDoc): StairRamp3D[] {
     for (const fx of fixtures) {
       if (fx.kind !== "StairsStraight" && fx.kind !== "StairsL" && fx.kind !== "StairsU") continue
       if ((fx.label || "").toLowerCase().includes("turun") || (fx.label || "").toLowerCase().includes("down")) continue
-      const rot = ((fx.rot_deg || 0) % 360 + 360) % 360
-      const swapped = (rot >= 45 && rot < 135) || (rot >= 225 && rot < 315)
-      const hw = ((swapped ? fx.depth_mm : fx.width_mm) * 0.5) * 0.001
-      const hd = ((swapped ? fx.width_mm : fx.depth_mm) * 0.5) * 0.001
-      const cx = fx.pos.x * 0.001
-      const cz = -fx.pos.y * 0.001
-      const axis: "x" | "z" = swapped ? "x" : "z"
-      // Exact match to mesh3d.blood local -hd (bottom) -> +hd (top) with mm_to_gltf(x, y) = (x, -y):
-      // rot=0: rises -z (dir=-1); rot=90: rises -x (dir=-1); rot=180: rises +z (dir=+1); rot=270: rises +x (dir=+1)
-      const dir: 1 | -1 = (rot >= 135 && rot < 315) ? 1 : -1
-      ramps.push({
-        x0_m: cx - hw,
-        x1_m: cx + hw,
-        z0_m: cz - hd,
-        z1_m: cz + hd,
-        yLow_m: elevsM[fi],
-        yHigh_m: elevsM[fi + 1],
-        axis,
-        dir,
-      })
+      const rad = ((fx.rot_deg || 0) * Math.PI) / 180
+      const c = Math.cos(rad), s = Math.sin(rad)
+      // Transform plan local (lx, ly) in mm -> glTF world (X, Z) in meters (X = wx/1000, Z = -wy/1000)
+      const toWorldXZ = (lxMm: number, lyMm: number): [number, number] => [
+        (fx.pos.x + lxMm * c - lyMm * s) * 0.001,
+        -(fx.pos.y + lxMm * s + lyMm * c) * 0.001,
+      ]
+      // Local +X unit vector & Local +Y unit vector in glTF XZ plane
+      const lxUx = c, lxUz = -s
+      const lyVx = -s, lyVz = -c
+      const hw = fx.width_mm * 0.5
+      const hd = fx.depth_mm * 0.5
+      const yLow = elevsM[fi]
+      const yHigh = elevsM[fi + 1]
+      const pushLocalSubRamp = (
+        lx0: number, lx1: number, ly0: number, ly1: number,
+        climbAxis: "+y" | "-y" | "+x",
+        zStart: number, zEnd: number,
+      ) => {
+        const [cx, cz] = toWorldXZ((lx0 + lx1) * 0.5, (ly0 + ly1) * 0.5)
+        const subHW = Math.abs(lx1 - lx0) * 0.0005
+        const subHD = Math.abs(ly1 - ly0) * 0.0005
+        if (climbAxis === "+y") {
+          ramps.push({ cx_m: cx, cz_m: cz, ux: lxUx, uz: lxUz, vx: lyVx, vz: lyVz, halfW_m: subHW, halfD_m: subHD, yLow_m: zStart, yHigh_m: zEnd })
+        } else if (climbAxis === "-y") {
+          ramps.push({ cx_m: cx, cz_m: cz, ux: lxUx, uz: lxUz, vx: -lyVx, vz: -lyVz, halfW_m: subHW, halfD_m: subHD, yLow_m: zStart, yHigh_m: zEnd })
+        } else {
+          // Climb along local +X (StairsL upper leg!)
+          ramps.push({ cx_m: cx, cz_m: cz, ux: lyVx, uz: lyVz, vx: lxUx, vz: lxUz, halfW_m: subHD, halfD_m: subHW, yLow_m: zStart, yHigh_m: zEnd })
+        }
+      }
+
+      if (fx.kind === "StairsL") {
+        // Exact match to mesh3d.blood StairsL geometry (8 lower steps + landing + 7 upper steps)
+        const legW = hw * 0.95
+        const landY = hd - legW
+        const yLand = yLow + (yHigh - yLow) * (9 / 16)
+        pushLocalSubRamp(-hw, -hw + legW, -hd, landY, "+y", yLow, yLand)
+        pushLocalSubRamp(-hw, -hw + legW, landY, hd, "+y", yLand, yLand)
+        pushLocalSubRamp(-hw + legW, hw, landY, hd, "+x", yLand, yHigh)
+      } else if (fx.kind === "StairsU") {
+        // Exact match to mesh3d.blood StairsU geometry (7 up + landing + 7 return)
+        const landY = hd - hw * 0.90
+        const yLand = yLow + (yHigh - yLow) * (8 / 15)
+        pushLocalSubRamp(-hw, 0, -hd, landY, "+y", yLow, yLand)
+        pushLocalSubRamp(-hw, hw, landY, hd, "+y", yLand, yLand)
+        pushLocalSubRamp(0, hw, -hd, landY, "-y", yLand, yHigh)
+      } else {
+        pushLocalSubRamp(-hw, hw, -hd, hd, "+y", yLow, yHigh)
+      }
     }
   }
   return ramps
@@ -4097,6 +4237,11 @@ function renderWalkMinimap(info: { mode: "orbit" | "walk"; walkPos: [number, num
   const walkFlIdx = viewer3d ? viewer3d.getWalkFloorIndex() : Math.min(floorCount - 1, Math.max(0, Math.round((info.walkPos[1] - 1.65) / 3.2)))
   const flEl = document.getElementById("walk-mm-floor")
   if (flEl) flEl.textContent = `RADAR LT.${walkFlIdx + 1}`
+  const physBtn = document.getElementById("btn-walk-physics")
+  if (physBtn && viewer3d) {
+    physBtn.textContent = viewer3d.walkCollision ? bi("Fisika", "Solid") : bi("Tembus", "Ghost")
+    physBtn.classList.toggle("active", viewer3d.walkCollision)
+  }
   const flBtn = document.getElementById("btn-walk-floor")
   if (flBtn) {
     flBtn.classList.toggle("hidden", floorCount <= 1)
@@ -4206,6 +4351,168 @@ function renderWalkMinimap(info: { mode: "orbit" | "walk"; walkPos: [number, num
   g.restore()
 }
 
+let show3DHotspots = false
+let active3DHotspotKey: string | null = null
+let last3DHotspotSig = ""
+
+function render3DHotspots(info: {
+  mode: "orbit" | "walk"
+  blueprintMode: boolean
+  cssW: number
+  cssH: number
+  project: (wx: number, wy: number, wz: number) => { x: number; y: number; visible: boolean }
+}) {
+  const layer = document.getElementById("v3d-hotspots-layer")
+  const c3d = document.getElementById("cad-canvas-3d") as HTMLCanvasElement | null
+  if (!layer || !c3d) return
+  const visible = show3DHotspots && is3DVisible() && !info.blueprintMode && !presentMode3D && !viewer3d?.xrayMode && Boolean(snap)
+  layer.classList.toggle("hidden", !visible)
+  if (!visible || !snap) return
+
+  const cssW = Math.max(1, c3d.clientWidth)
+  const cssH = Math.max(1, c3d.clientHeight)
+  layer.style.left = `${c3d.offsetLeft}px`
+  layer.style.top = `${c3d.offsetTop}px`
+  layer.style.width = `${cssW}px`
+  layer.style.height = `${cssH}px`
+
+  const elevsM = getFloorElevationsM(doc)
+  const items: {
+    key: string
+    floorIdx: number
+    rm: EvalSnapshot["rooms"][number]
+    wx: number
+    wy: number
+    wz: number
+  }[] = []
+  const floorsList = snap.floors_iso && snap.floors_iso.length > 0
+    ? snap.floors_iso.map((f, idx) => ({ idx, rooms: f.rooms || [] }))
+    : [{ idx: doc.active_floor || 0, rooms: snap.rooms || [] }]
+
+  for (const fl of floorsList) {
+    const baseY = elevsM[fl.idx] ?? (fl.idx * 3.2)
+    for (const rm of fl.rooms) {
+      if (rm.is_exterior || rm.area_mm2 < 1_500_000) continue
+      items.push({
+        key: `${fl.idx}:${rm.id}`,
+        floorIdx: fl.idx,
+        rm,
+        wx: rm.centroid.x * 0.001,
+        wy: baseY + ((rm.elevation_mm || 0) * 0.001) + 1.35,
+        wz: -rm.centroid.y * 0.001,
+      })
+    }
+  }
+
+  const sig = `${doc.rev}|${getLang()}|${active3DHotspotKey || ""}|${items.map(i => `${i.key}:${i.rm.name}:${i.rm.floor_sku}`).join(",")}`
+  if (sig !== last3DHotspotSig) {
+    last3DHotspotSig = sig
+    layer.innerHTML = ""
+    for (const it of items) {
+      const btn = document.createElement("button")
+      btn.type = "button"
+      btn.className = `v3d-hotspot-pin${active3DHotspotKey === it.key ? " active" : ""}`
+      btn.dataset.hsKey = it.key
+      const flPrefix = floorsList.length > 1 ? `L${it.floorIdx + 1} ` : ""
+      const areaM2 = ((it.rm.area_mm2 || 0) / 1e6).toFixed(1)
+      btn.textContent = `${flPrefix}${it.rm.name} (${areaM2} m2)`
+      btn.onclick = ev => {
+        ev.stopPropagation()
+        active3DHotspotKey = active3DHotspotKey === it.key ? null : it.key
+        last3DHotspotSig = ""
+        viewer3d?.render()
+      }
+      layer.appendChild(btn)
+    }
+
+    const activeItem = items.find(i => i.key === active3DHotspotKey)
+    if (activeItem) {
+      const rm = activeItem.rm
+      const hInfo = snap.hvac_water?.rooms?.find(h => h.room_id === rm.id || h.room_name === rm.name)
+      const lInfo = snap.lighting?.rooms?.find(l => l.room_id === rm.id || l.room_name === rm.name)
+      const card = document.createElement("div")
+      card.className = "v3d-hotspot-card mono"
+      card.dataset.hsCard = activeItem.key
+      card.innerHTML = `
+        <div class="v3d-hotspot-card-head">
+          <span>${rm.name} (${bi(`Lt.${activeItem.floorIdx + 1}`, `Fl.${activeItem.floorIdx + 1}`)})</span>
+          <button type="button" class="btn-close-x compact" data-hs-close="1" aria-label="${bi("Tutup", "Close")}">×</button>
+        </div>
+        <div class="v3d-hotspot-grid">
+          <div><span>${bi("LUAS", "AREA")}</span><strong>${((rm.area_mm2 || 0) / 1e6).toFixed(2)} m2</strong></div>
+          <div><span>${bi("LANTAI", "FLOOR")}</span><strong>${translateFloorSku(rm.floor_sku)}</strong></div>
+          <div><span>${bi("PLAFON", "CEILING")}</span><strong>${translateCeilingStyle(rm.ceiling_style || doc.ceiling_style || "drop_cove")}</strong></div>
+          <div><span>AC (SNI)</span><strong>${hInfo ? `${hInfo.recommended_pk}` : bi("Alami", "Natural")}</strong></div>
+          <div><span>${bi("CAHAYA", "LIGHTING")}</span><strong>${lInfo ? `${lInfo.estimated_lux} Lux` : "-"}</strong></div>
+          <div><span>${bi("ELEVASI", "ELEVATION")}</span><strong>${rm.elevation_mm ? `${(rm.elevation_mm / 10).toFixed(0)} cm` : "0 cm"}</strong></div>
+        </div>
+        <div class="v3d-hotspot-actions">
+          <button type="button" class="btn-vermilion mono" data-hs-walk="1">${bi("Masuk (Walk)", "Walk Inside")}</button>
+          <button type="button" class="btn-outline mono" data-hs-edit="1">${bi("Edit Ruang", "Edit Room")}</button>
+        </div>
+      `
+      card.querySelector<HTMLButtonElement>("[data-hs-close]")!.onclick = ev => {
+        ev.stopPropagation()
+        active3DHotspotKey = null
+        last3DHotspotSig = ""
+        viewer3d?.render()
+      }
+      card.querySelector<HTMLButtonElement>("[data-hs-walk]")!.onclick = ev => {
+        ev.stopPropagation()
+        if (activeItem.floorIdx !== doc.active_floor && doc.floors.length > 1) {
+          runCmd({ SwitchFloor: { index: activeItem.floorIdx } })
+        }
+        focus3DCameraOnRoom(rm)
+      }
+      card.querySelector<HTMLButtonElement>("[data-hs-edit]")!.onclick = ev => {
+        ev.stopPropagation()
+        if (activeItem.floorIdx !== doc.active_floor && doc.floors.length > 1) {
+          runCmd({ SwitchFloor: { index: activeItem.floorIdx } })
+        }
+        selectEntity("room", rm.id, true)
+      }
+      layer.appendChild(card)
+    }
+  }
+
+  // Update projected 2D screen coordinates cleanly with exact-width de-overlap so pins never pile up (60 FPS!)
+  const placedPins: { x: number; y: number; hw: number }[] = []
+  for (const it of items) {
+    const pt = info.project(it.wx, it.wy, it.wz)
+    const pin = layer.querySelector<HTMLButtonElement>(`[data-hs-key="${it.key}"]`)
+    const inBounds = pt.visible && pt.x >= 28 && pt.x <= cssW - 28 && pt.y >= 24 && pt.y <= cssH - 24
+    const hw = Math.max(76, ((pin?.offsetWidth || 180) * 0.5) + 4)
+    let py = pt.y
+    if (inBounds) {
+      for (let tries = 0; tries < 8; tries++) {
+        const hit = placedPins.some(p => Math.abs(p.x - pt.x) < (p.hw + hw) && Math.abs(p.y - py) < 25)
+        if (!hit) break
+        py = Math.max(24, py - 26)
+      }
+      placedPins.push({ x: pt.x, y: py, hw })
+    }
+    if (pin) {
+      pin.style.display = inBounds ? "inline-flex" : "none"
+      if (inBounds) {
+        pin.style.left = `${pt.x.toFixed(1)}px`
+        pin.style.top = `${py.toFixed(1)}px`
+      }
+    }
+    if (active3DHotspotKey === it.key) {
+      const card = layer.querySelector<HTMLElement>(`[data-hs-card="${it.key}"]`)
+      if (card) {
+        card.style.display = inBounds ? "block" : "none"
+        if (inBounds) {
+          const cx = Math.max(126, Math.min(cssW - 126, pt.x))
+          const cy = Math.max(185, Math.min(cssH - 28, py))
+          card.style.left = `${cx.toFixed(1)}px`
+          card.style.top = `${cy.toFixed(1)}px`
+        }
+      }
+    }
+  }
+}
+
 function renderBlueprint3DHud(info: {
   mode: "orbit" | "walk"
   walkPos: [number, number, number]
@@ -4219,6 +4526,7 @@ function renderBlueprint3DHud(info: {
   project: (wx: number, wy: number, wz: number) => { x: number; y: number; visible: boolean }
 }) {
   renderWalkMinimap(info)
+  render3DHotspots(info)
   const hud = document.getElementById("cad-canvas-3d-hud") as HTMLCanvasElement | null
   const c3d = document.getElementById("cad-canvas-3d") as HTMLCanvasElement | null
   if (!hud || !c3d) return
@@ -4524,8 +4832,9 @@ function ensureViewer3dSynced(force = false) {
       glbXrayFingerprint = nextXrayFp
     }
   }
-  // Sync curated 1:1 Blender Multi-GLB asset instances, 60 FPS interactive 3D doors & multi-story stair ramps (#103, #110)!
+  // Sync curated 1:1 Blender Multi-GLB asset instances, 60 FPS interactive 3D doors, Walk colliders & multi-story stair ramps (#103, #110, #117)!
   viewer3d.setInteractiveDoors(buildInteractiveDoors3D(doc))
+  viewer3d.setWalkColliders(buildWalkColliders3D(doc))
   viewer3d.setStairRamps(buildStairRamps3D(doc), getFloorElevationsM(doc))
   viewer3d.setAssetInstances(buildAssetInstances3D(doc, snap.rooms, assetCatalog))
   if (customTexWallDataUrl && !viewer3d.hasCustomTexture("wall")) applyCustomTextureDataUrl("wall", customTexWallDataUrl)
@@ -4836,6 +5145,7 @@ function renderToolOptions() {
           <div class="pop-btn-row" style="margin-top:4px">
             <button id="btn-3d-sunpath" type="button" class="pop-opt btn-with-ico ${v3?.showSunPath ? "active" : ""}">${ico("sunPath", 11)}<span>${bi("Busur Matahari", "Sun Path Arc")}</span></button>
             <button id="btn-3d-timelapse" type="button" class="pop-opt btn-with-ico ${sunTimelapseRaf !== null ? "active" : ""}">${ico("sun", 11)}<span>${sunTimelapseRaf !== null ? bi("Stop Bayangan", "Pause Shadow") : bi("Putar Bayangan", "Shadow Timelapse")}</span></button>
+            <button id="btn-3d-hotspots" type="button" class="pop-opt btn-with-ico ${show3DHotspots ? "active" : ""}">${ico("pin", 11)}<span>${bi("Pin Ruang 3D", "3D Room Pins")}</span></button>
           </div>
           <div class="pop-section-lbl mono" style="margin-top:10px">${ico("texture", 12)}<span>${bi("TEKSTUR PBR KUSTOM (FOTO KERAMIK / HPL)", "CUSTOM PBR TEXTURES (PHOTO TILE / HPL)")}</span></div>
           <div class="pop-btn-row">
@@ -5210,6 +5520,19 @@ function renderToolOptions() {
     }
     const btnTimelapse = document.getElementById("btn-3d-timelapse")
     if (btnTimelapse) btnTimelapse.onclick = () => toggleSunTimelapse()
+    const btnHotspots = document.getElementById("btn-3d-hotspots")
+    if (btnHotspots) {
+      btnHotspots.onclick = () => {
+        show3DHotspots = !show3DHotspots
+        if (!show3DHotspots) active3DHotspotKey = null
+        last3DHotspotSig = ""
+        viewer3d?.render()
+        renderToolOptions()
+        setFeedback(show3DHotspots
+          ? bi("Pin Info Ruang 3D aktif: klik label ruang untuk melihat luas, material, AC & Lux.", "3D Room Info Pins enabled: click any room pin for area, finish, AC & Lux specs.")
+          : bi("Pin Info Ruang 3D disembunyikan.", "3D Room Info Pins hidden."))
+      }
+    }
     const btnTexWall = document.getElementById("btn-3d-tex-wall")
     if (btnTexWall) btnTexWall.onclick = () => $<HTMLInputElement>("custom-tex-wall-input").click()
     const btnTexFloor = document.getElementById("btn-3d-tex-floor")
@@ -6037,6 +6360,14 @@ function syncEntityEditors() {
       $<HTMLInputElement>("room-edit-elev").value = String(Math.round((r.elevation_mm || 0) / 10))
       const ceilSel = document.getElementById("room-edit-ceiling") as HTMLSelectElement | null
       if (ceilSel) ceilSel.value = r.ceiling_style || ""
+      const voidBtn = document.getElementById("btn-room-toggle-void")
+      if (voidBtn) {
+        const isV = r.floor_sku === "floor_void"
+        voidBtn.textContent = isV ? bi("Kembalikan Lantai", "Restore Slab") : bi("Jadikan Void", "Make Void")
+        voidBtn.classList.toggle("active", isV)
+      }
+      const skyBtn = document.getElementById("btn-room-add-skylight")
+      if (skyBtn) skyBtn.textContent = bi("+ Skylight Atap", "+ Roof Skylight")
     }
   }
 }
@@ -6171,7 +6502,7 @@ function updatePanels() {
     return `
     <div class="rab-row">
       <div class="rab-row-top">
-        <span class="rab-cat">${l.category}${l.is_overridden ? ' <span class="rab-tag-custom mono">KUSTOM</span>' : ""}</span>
+        <span class="rab-cat">${translateRabCategory(l.category)}${l.is_overridden ? ` <span class="rab-tag-custom mono">${bi("KUSTOM", "CUSTOM")}</span>` : ""}</span>
         <span class="rab-sub-amt mono">${l.subtotal_formatted}${deltaHtml}</span>
       </div>
       <div class="rab-lbl">${l.label}</div>
@@ -6632,12 +6963,12 @@ function updatePanels() {
 
   const lintEl = $("lint-list")
   if (snap.lint.diagnostics.length === 0) {
-    lintEl.innerHTML = `<div class="lint-ok">PASS: Semua aturan arsitektur dan aksesibilitas terpenuhi (0 error, 0 warning).</div>`
+    lintEl.innerHTML = `<div class="lint-ok">${bi("PASS: Semua aturan arsitektur dan aksesibilitas terpenuhi (0 error, 0 warning).", "PASS: All architecture and accessibility rules satisfied (0 errors, 0 warnings).")}</div>`
   } else {
     lintEl.innerHTML = snap.lint.diagnostics.map((d, idx) => `
       <button type="button" class="lint-card ${d.severity}" data-lint-idx="${idx}">
         <div class="lint-card-head"><span>${d.code}</span><span>${d.severity.toUpperCase()}</span></div>
-        <div>${d.message}</div>
+        <div>${translateDiagMsg(d.code, d.message)}</div>
       </button>
     `).join("")
     lintEl.querySelectorAll<HTMLElement>(".lint-card").forEach(el => {
@@ -9522,6 +9853,36 @@ function renderGhostPreviews() {
       ctx.stroke()
       ctx.restore()
     }
+    // 0b. Staircase & stairwell void clearance zones (cobalt hatched overlay #117)
+    for (const sz of check.stairZones || []) {
+      const pts = sz.corners.map(([x, y]) => worldToScreen({ x, y }))
+      if (pts.length < 4) continue
+      ctx.save()
+      ctx.fillStyle = "rgba(37, 99, 235, 0.13)"
+      ctx.strokeStyle = "#1D4ED8"
+      ctx.lineWidth = 1.2
+      ctx.setLineDash([5, 3])
+      ctx.beginPath()
+      ctx.moveTo(pts[0].x, pts[0].y)
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y)
+      ctx.closePath()
+      ctx.fill()
+      ctx.stroke()
+      ctx.setLineDash([])
+      ctx.strokeStyle = "rgba(29, 78, 216, 0.34)"
+      ctx.lineWidth = 0.9
+      ctx.beginPath()
+      ctx.moveTo(pts[0].x, pts[0].y); ctx.lineTo(pts[2].x, pts[2].y)
+      ctx.moveTo(pts[1].x, pts[1].y); ctx.lineTo(pts[3].x, pts[3].y)
+      ctx.stroke()
+      const cx = (pts[0].x + pts[2].x) * 0.5
+      const cy = (pts[0].y + pts[2].y) * 0.5
+      ctx.font = '700 8.5px "IBM Plex Mono", Consolas, monospace'
+      ctx.textAlign = "center"
+      ctx.fillStyle = "#1E40AF"
+      ctx.fillText(bi("ZONA TANGGA / VOID", "STAIR / VOID ZONE"), cx, cy + 3)
+      ctx.restore()
+    }
     // 1. All existing occupied objects -> RED Area Merah
     for (const occ of check.occupied) {
       drawObb(occ, "rgba(220, 38, 38, 0.22)", "#DC2626", true, "TERISI")
@@ -9984,10 +10345,11 @@ function doRedo() {
 }
 
 function triggerExportPdf(paper: "A4" | "A3") {
-  setFeedback(`Membuat Paket Tukang PDF (${paper}) di Blood Wasm...`)
-  const bytes = engine.exportPdf(doc, paper)
-  downloadBlob(bytes, `ortho-denah-${paper.toLowerCase()}.pdf`, "application/pdf")
-  setFeedback(`PDF ${paper} selesai (${(bytes.length / 1024).toFixed(1)} KB).`)
+  const isEn = getLang() === "en"
+  setFeedback(bi(`Membuat Paket Tukang PDF (${paper}) di Blood Wasm...`, `Generating 12-Sheet Construction PDF (${paper}) in Blood Wasm...`))
+  const bytes = engine.exportPdf(doc, isEn ? (`${paper}_EN` as "A4_EN" | "A3_EN") : paper)
+  downloadBlob(bytes, `ortho-denah-${paper.toLowerCase()}${isEn ? "-en" : ""}.pdf`, "application/pdf")
+  setFeedback(bi(`PDF ${paper} selesai (${(bytes.length / 1024).toFixed(1)} KB).`, `PDF ${paper} ready (${(bytes.length / 1024).toFixed(1)} KB).`))
 }
 
 function triggerExportPng() {
@@ -10087,6 +10449,67 @@ function focus3DCameraOnRoom(rm: { id: number; name: string; polygon: PtMm[]; ce
   active3DCamPreset = `room:${rm.id}`
   viewer3d.focusRoomInterior(ex, baseZ + 1.55, ez, lx, baseZ + 1.25, lz)
   setFeedback(`Kamera 3D fokus ke '${rm.name}'.`)
+}
+
+function toggleRoomMezzanineVoid(rm: EvalSnapshot["rooms"][number]) {
+  const isVoid = rm.floor_sku === "floor_void"
+  const nextSku = isVoid ? "floor_granit_60" : "floor_void"
+  const cleanName = rm.name.replace(/^Void\s+/i, "").trim() || "Ruang"
+  const nextName = isVoid ? cleanName : (rm.name.toLowerCase().includes("void") ? rm.name : `Void ${cleanName}`)
+  runCmd({
+    SetRoomMeta: {
+      anchor: rm.centroid,
+      name: nextName,
+      floor_sku: nextSku,
+    },
+  })
+  if (!isVoid) {
+    runCmd({ SetRoomCeiling: { anchor: rm.centroid, ceiling_style: "flat" } })
+  }
+  if (is3DVisible()) ensureViewer3dSynced(true)
+  setFeedback(
+    isVoid
+      ? bi(`'${nextName}' dikembalikan menjadi plat lantai penuh.`, `'${nextName}' restored to full floor slab.`)
+      : doc.active_floor > 0
+      ? bi(`'${nextName}' dijadikan Void Mezzanine 3D dengan railing kaca otomatis.`, `'${nextName}' converted to 3D Mezzanine Void with automatic glass railing.`)
+      : bi(`'${nextName}' ditandai Void. Tambahkan Lantai 2 agar lubang void terlihat menembus antar lantai.`, `'${nextName}' marked as Void. Add Floor 2 so the mezzanine cutout opens between stories.`),
+  )
+}
+
+function addSkylightToRoom(rm: EvalSnapshot["rooms"][number]) {
+  if (!rm.polygon || rm.polygon.length < 3) return
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity
+  for (const p of rm.polygon) {
+    if (p.x < minX) minX = p.x; if (p.x > maxX) maxX = p.x
+    if (p.y < minY) minY = p.y; if (p.y > maxY) maxY = p.y
+  }
+  const rw = Math.max(800, maxX - minX)
+  const rd = Math.max(800, maxY - minY)
+  const skW = Math.max(700, Math.min(2000, Math.round((rw * 0.44) / 50) * 50))
+  const skD = Math.max(700, Math.min(1600, Math.round((rd * 0.44) / 50) * 50))
+  let storyH = 3200
+  for (const w of doc.walls) {
+    if (w.kind !== "SiteBoundary" && (w.height_mm || 0) > storyH) storyH = w.height_mm
+  }
+  runCmd({
+    PlaceCustomSolid: {
+      pos: { x: Math.round(rm.centroid.x / 50) * 50, y: Math.round(rm.centroid.y / 50) * 50 },
+      width_mm: skW,
+      depth_mm: skD,
+      height_mm: 180,
+      z_mm: storyH - 140,
+      rot_deg: 0,
+      kind: "Skylight",
+      material: "glass",
+      color_rgb: 0,
+      label: `Skylight ${rm.name}`,
+    },
+  })
+  if (is3DVisible()) ensureViewer3dSynced(true)
+  setFeedback(bi(
+    `Skylight atap (${(skW / 1000).toFixed(2)} x ${(skD / 1000).toFixed(2)} m) dipasang di '${rm.name}': atap dan plafon otomatis terpotong cahaya.`,
+    `Roof skylight (${(skW / 1000).toFixed(2)} x ${(skD / 1000).toFixed(2)} m) added above '${rm.name}' with real roof and ceiling cutout.`,
+  ))
 }
 
 function openContextMenu2D(clientX: number, clientY: number, wpt: PtMm) {
@@ -10310,9 +10733,12 @@ function openContextMenu2D(clientX: number, clientY: number, wpt: PtMm) {
     clearMultiSelection()
     selectEntity("room", hitRoom.id, false)
     html += `<div class="ctx-head mono">RUANG · ${hitRoom.name} (${(hitRoom.area_mm2 / 1e6).toFixed(2)} m2)</div>`
-    html += item("rm-edit", "info", "Edit Nama & Material Lantai", () => selectEntity("room", hitRoom.id, true))
-    html += item("rm-furn", "interior", "Isi Ruang Otomatis (Auto-Furnish 1:1)", () => runAutoFurnishForRoom(hitRoom))
-    html += item("rm-3d", "view3d", "Fokus Kamera 3D ke Ruang Ini", () => focus3DCameraOnRoom(hitRoom))
+    html += item("rm-edit", "info", bi("Edit Nama & Material Lantai", "Edit Name & Floor Finish"), () => selectEntity("room", hitRoom.id, true))
+    html += item("rm-furn", "interior", bi("Isi Ruang Otomatis (Auto-Furnish 1:1)", "Auto-Furnish Room (1:1 Assets)"), () => runAutoFurnishForRoom(hitRoom))
+    html += item("rm-3d", "view3d", bi("Fokus Kamera 3D ke Ruang Ini", "Focus 3D Camera Inside Room"), () => focus3DCameraOnRoom(hitRoom))
+    const isVoidRm = hitRoom.floor_sku === "floor_void"
+    html += item("rm-void", "floors", isVoidRm ? bi("Kembalikan ke Lantai Penuh", "Restore Full Floor Slab") : bi("Jadikan Void / Mezzanine (1-Klik)", "Convert to Void / Mezzanine (1-Click)"), () => toggleRoomMezzanineVoid(hitRoom))
+    html += item("rm-sky", "sun", bi("+ Pasang Skylight Atap Nyata", "+ Add Real Roof Skylight Cutout"), () => addSkylightToRoom(hitRoom))
     const curCeil = hitRoom.ceiling_style || doc.ceiling_style || "drop_cove"
     actions.set("rm-ceil-drop", () => { runCmd({ SetRoomCeiling: { anchor: hitRoom.centroid, ceiling_style: "drop_cove" } }); if (is3DVisible()) ensureViewer3dSynced(true) })
     actions.set("rm-ceil-cof", () => { runCmd({ SetRoomCeiling: { anchor: hitRoom.centroid, ceiling_style: "coffered" } }); if (is3DVisible()) ensureViewer3dSynced(true) })
@@ -11900,7 +12326,7 @@ function bindEvents() {
   })
   $("btn-bp-dl-svg").onclick = () => {
     const targetDoc = getBpPreviewDoc()
-    const svg = engine.exportBlueprintSvg(targetDoc, bpModalSheet, bpModalStyle)
+    const svg = engine.exportBlueprintSvg(targetDoc, bpModalSheet, effectiveBpStyle())
     downloadBlob(svg, `ortho-blueprint-${bpModalSheet}-${bpModalStyle}.svg`, "image/svg+xml;charset=utf-8")
     setFeedback(`Blueprint SVG (${BP_SHEET_LABELS[bpModalSheet] || bpModalSheet}) siap diunduh.`)
   }
@@ -11917,6 +12343,17 @@ function bindEvents() {
       const wyMm = b.maxY - (my - b.oy) / b.sc
       viewer3d.teleportWalk(wxMm * 0.001, -wyMm * 0.001)
       setFeedback(`Kamera Walk dipindahkan ke (${(wxMm / 1000).toFixed(2)}m, ${(wyMm / 1000).toFixed(2)}m).`)
+    }
+  }
+  const btnWalkPhys = document.getElementById("btn-walk-physics")
+  if (btnWalkPhys) {
+    btnWalkPhys.onclick = () => {
+      if (!viewer3d) return
+      viewer3d.walkCollision = !viewer3d.walkCollision
+      viewer3d.render()
+      setFeedback(viewer3d.walkCollision
+        ? bi("Fisika Walk View AKTIF: tidak menembus dinding dan pintu tertutup.", "Walk View Physics ON: walls and closed doors block camera.")
+        : bi("Mode Tembus (Ghost) aktif: kamera bebas melewati dinding.", "Ghost Mode ON: walk freely through walls."))
     }
   }
   const btnWalkFloor = document.getElementById("btn-walk-floor")
@@ -11965,7 +12402,7 @@ function bindEvents() {
     if (marginVal === "wide") flags.push("margin_wide")
     else if (marginVal === "tight") flags.push("margin_tight")
     const sheetsCsv = flags.join(",")
-    const pdfBytes = engine.exportBlueprintPdf(exportDoc, sheetsCsv, bpModalStyle, paper)
+    const pdfBytes = engine.exportBlueprintPdf(exportDoc, sheetsCsv, effectiveBpStyle(), paper)
     const totalPages = sheets.length + (includeAllFloors && sheets.includes("plan") ? doc.floors.length - 1 : 0)
     downloadBlob(pdfBytes, `ortho-blueprint-${bpModalStyle}-${paper.toLowerCase()}.pdf`, "application/pdf")
     setFeedback(`Paket Blueprint PDF ${totalPages} halaman (${paper} ${bpModalStyle === "cyanotype" ? "Cyanotype" : "Hitam-Putih"}) siap diunduh (${(pdfBytes.length / 1024).toFixed(1)} KB).`)
@@ -13278,6 +13715,20 @@ function bindEvents() {
     }
     runAutoFurnishForRoom(r)
   }
+  const btnRmVoid = document.getElementById("btn-room-toggle-void")
+  if (btnRmVoid) {
+    btnRmVoid.onclick = () => {
+      const r = snap.rooms.find(x => x.id === selectedRoomId)
+      if (r) toggleRoomMezzanineVoid(r)
+    }
+  }
+  const btnRmSky = document.getElementById("btn-room-add-skylight")
+  if (btnRmSky) {
+    btnRmSky.onclick = () => {
+      const r = snap.rooms.find(x => x.id === selectedRoomId)
+      if (r) addSkylightToRoom(r)
+    }
+  }
   const afHouseBtn = document.getElementById("btn-autofurnish-house")
   if (afHouseBtn) afHouseBtn.onclick = () => runAutoFurnishWholeHouse()
 
@@ -14002,6 +14453,7 @@ function getCommandPaletteActions(): CmdPaletteAction[] {
     { id: "v-split", cat: "VIEW", labelId: "Layar Belah Live 2D + 3D", labelEn: "Live Split-Screen 2D + 3D", kbd: "6", run: () => setViewMode("split") },
     { id: "v-bp", cat: "VIEW", labelId: "Toggle Mode Blueprint Cyanotype", labelEn: "Toggle Blueprint Cyanotype Mode", run: () => setBlueprintViewMode(!blueprintViewMode) },
     { id: "v-sunpath", cat: "3D", labelId: "Toggle Busur Matahari 3D & Kompas", labelEn: "Toggle 3D Sun Path Arc & Compass", run: () => { if (!is3DVisible()) setViewMode("3d"); if (viewer3d) { viewer3d.showSunPath = !viewer3d.showSunPath; viewer3d.render(); renderToolOptions() } } },
+    { id: "v-hotspots", cat: "3D", labelId: "Toggle Pin Info Ruang 3D (Luas, AC, Lux)", labelEn: "Toggle 3D Room Info Hotspots (Area, AC, Lux)", run: () => { if (!is3DVisible()) setViewMode("3d"); show3DHotspots = !show3DHotspots; last3DHotspotSig = ""; viewer3d?.render(); renderToolOptions() } },
     { id: "v-timelapse", cat: "3D", labelId: "Putar / Stop Timelapse Bayangan (06:00-18:00)", labelEn: "Play / Pause Shadow Study Timelapse", run: () => { if (!is3DVisible()) setViewMode("3d"); toggleSunTimelapse() } },
     { id: "t-autofurn", cat: "INTERIOR", labelId: "Auto-Furnish 1-Klik Seluruh Rumah", labelEn: "1-Click Auto-Furnish Whole Home", run: () => document.getElementById("btn-autofurnish-house")?.click() },
     { id: "t-autogen", cat: "DESIGN", labelId: "Buka Generator Auto Denah", labelEn: "Open Parametric Auto Plan Generator", run: () => document.getElementById("btn-generator")?.click() },
@@ -14075,10 +14527,13 @@ function closeCommandPalette() {
 function toggleAppLanguage(forceLang?: Lang) {
   const next: Lang = forceLang || (getLang() === "id" ? "en" : "id")
   applyLanguageToDom(next)
+  last3DHotspotSig = ""
   renderToolOptions()
   updatePanels()
   renderAssetCatalog()
   renderCanvas()
+  viewer3d?.render()
+  if (!$("blueprint-modal").classList.contains("hidden")) renderBlueprintModalPreview()
   setFeedback(next === "en" ? "Language switched to English (EN)." : "Bahasa diubah ke Bahasa Indonesia (ID).")
 }
 

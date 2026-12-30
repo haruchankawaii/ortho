@@ -821,3 +821,42 @@ test "Interior & Staircase Logic Fix: exact floor elevation stacking, aligned L1
     assert glb_ruko.len() > 20_000 && glb_ruko.len() < 600_000
     assert glb_t70.len() > 20_000 && glb_t70.len() < 600_000
 }
+
+test "Fase 33: real roof skylight cutouts, MEP 3D Toren & AC Outdoor, interior finishing & EN Blueprint/PDF" {
+    let doc = ortho_core.preset_tipe45()
+    // 1. Place a Skylight CustomSolid on roof and verify real cutout on Pelana & Datar roofs
+    let _ = ortho_geom.apply_command(mut doc, .PlaceCustomSolid {
+        pos: ortho_core.PtMm.new(3200, 6200),
+        width_mm: 1400, depth_mm: 1200, height_mm: 180, z_mm: 3060, rot_deg: 0,
+        kind: .Skylight, material: "glass", color_rgb: 0u32, label: "Skylight Tengah",
+    })?
+    let glb_pelana = export_glb(doc.clone())
+    assert glb_pelana.len() > 20_000 && glb_pelana.len() < 600_000
+
+    let _ = ortho_geom.apply_command(mut doc, .SetRoofStyle { style: "datar" })?
+    let glb_datar = export_glb(doc.clone())
+    assert glb_datar.len() > 20_000 && glb_datar.len() < 600_000
+
+    // 2. Verify BP-05 MEP Blueprint carries Toren Air & HVAC sizing and translates cleanly to English (`cyanotype_en`)
+    let bp_mep_id = export_blueprint_svg(doc.clone(), "mep", "cyanotype")
+    assert bp_mep_id.contains("Toren Atap:")
+    assert bp_mep_id.contains("TRN")
+
+    let bp_mep_en = export_blueprint_svg(doc.clone(), "mep", "cyanotype_en")
+    assert bp_mep_en.contains("DRAWING SHEET TITLE")
+    assert bp_mep_en.contains("MEP INSTALLATION")
+    assert bp_mep_en.contains("Roof Tank:")
+
+    // 3. Verify bilingual English 12-sheet PDF (`export_pdf_lang(..., "en")`)
+    let rooms = ortho_geom.detect_rooms(doc)
+    let rab = ortho_rab.estimate(doc, rooms.view_of())
+    let pdf_en = export_pdf_lang(doc, rooms.view_of(), rab, .A4Landscape, "en")
+    let parsed = pdf.parse_doc(pdf_en.view_of())?
+    let pages = pdf.collect_pages(pdf_en.view_of(), mut parsed)?
+    let txt = std.bytes.Bytes.new()
+    pdf.extract_all_text(pdf_en.view_of(), mut parsed, pages.view_of(), mut txt)?
+    let out_s = txt.to_str()?
+    assert out_s.contains("ORTHO BLUEPRINT - SHEET 1/12")
+    assert out_s.contains("FOUNDATION, TIE-BEAM & GRID PLAN")
+    assert out_s.contains("REFLECTED CEILING PLAN (RCP)")
+}

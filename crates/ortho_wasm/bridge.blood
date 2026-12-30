@@ -303,8 +303,9 @@ pub fn wasm_export_pdf(mut out: [u8], req_bytes: [u8]) -> u32 {
     let req = std.json.decode<ExportPdfReq>(src) catch { _ => return 0u32 }
     let rooms = ortho_geom.detect_rooms(req.doc)
     let rab = ortho_rab.estimate(req.doc, rooms.view_of())
-    let paper = if req.paper == "A3" { ortho_export.PaperSize.A3Landscape } else { ortho_export.PaperSize.A4Landscape }
-    let pdf_bytes = ortho_export.export_pdf(req.doc, rooms.view_of(), rab, paper)
+    let paper = if req.paper.starts_with("A3") { ortho_export.PaperSize.A3Landscape } else { ortho_export.PaperSize.A4Landscape }
+    let lang = if req.paper.contains("_EN") { "en" } else { "id" }
+    let pdf_bytes = ortho_export.export_pdf_lang(req.doc, rooms.view_of(), rab, paper, lang)
     write_bytes(mut out, pdf_bytes.view_of())
 }
 

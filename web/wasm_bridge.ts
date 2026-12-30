@@ -745,7 +745,7 @@ export class OrthoEngine {
     return this.callJson(this.api.ortho_wasm_parse_cmd, JSON.stringify({ line, anchor, cursor_deg: cursorDeg }))
   }
 
-  exportPdf(doc: PlanDoc, paper: "A4" | "A3" = "A4"): Uint8Array {
+  exportPdf(doc: PlanDoc, paper: "A4" | "A3" | "A4_EN" | "A3_EN" = "A4"): Uint8Array {
     return this.callRaw(this.api.ortho_wasm_export_pdf, JSON.stringify({ doc, paper }))
   }
 
@@ -793,11 +793,11 @@ export class OrthoEngine {
     return this.callRaw(this.api.ortho_wasm_export_glb_xray, JSON.stringify(doc))
   }
 
-  exportBlueprintSvg(doc: PlanDoc, sheet = "plan", style: "cyanotype" | "mono" = "cyanotype"): string {
+  exportBlueprintSvg(doc: PlanDoc, sheet = "plan", style: "cyanotype" | "mono" | "cyanotype_en" | "mono_en" = "cyanotype"): string {
     return this.dec.decode(this.callRaw(this.api.ortho_wasm_export_blueprint_svg, JSON.stringify({ doc, sheet, style })))
   }
 
-  exportBlueprintPdf(doc: PlanDoc, sheets = "plan,iso3d,elevations,structure,mep,renovation", style: "cyanotype" | "mono" = "cyanotype", paper: "A4" | "A3" = "A4"): Uint8Array {
+  exportBlueprintPdf(doc: PlanDoc, sheets = "plan,iso3d,elevations,structure,mep,renovation", style: "cyanotype" | "mono" | "cyanotype_en" | "mono_en" = "cyanotype", paper: "A4" | "A3" = "A4"): Uint8Array {
     return this.callRaw(this.api.ortho_wasm_export_blueprint_pdf, JSON.stringify({ doc, sheets, style, paper }))
   }
 

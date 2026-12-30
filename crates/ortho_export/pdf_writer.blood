@@ -2304,6 +2304,87 @@ priv fn build_sheet12_floor_interior_stream(
     std.bytes.Bytes.into_vec(move s)
 }
 
+priv fn pdf_replace_bytes(src: [u8], pat: str, rep: str) -> Vec<u8> {
+    let pb: [u8] = pat
+    let rb: [u8] = rep
+    let plen = pb.len()
+    if plen == 0 || src.len() < plen {
+        let copy: Vec<u8> = []
+        for b in src { copy.push(b) }
+        return copy
+    }
+    let out = std.bytes.Bytes.with_capacity(src.len() + 32)
+    let i: u64 = 0
+    while i < src.len() {
+        let hit = if i + plen <= src.len() {
+            let ok = true
+            for k in 0..plen {
+                if src[i + k] != pb[k] { ok = false; break }
+            }
+            ok
+        } else {
+            false
+        }
+        if hit {
+            out.push_bytes(rb)
+            i += plen
+        } else {
+            out.push_byte(src[i])
+            i += 1
+        }
+    }
+    std.bytes.Bytes.into_vec(move out)
+}
+
+/// Localize Indonesian construction-drawing PDF text streams into crisp English when `lang == "en"` (#121).
+priv fn pdf_localize_stream_en(raw: Vec<u8>) -> Vec<u8> {
+    let cur = raw.clone()
+    let pairs: [(str, str); 38] = [
+        ("ORTHO BLUEPRINT - LEMBAR 1/12", "ORTHO BLUEPRINT - SHEET 1/12"),
+        ("LEMBAR 3/12 - DENAH KELISTRIKAN & PLUMBING", "SHEET 3/12 - ELECTRICAL & PLUMBING MEP PLAN"),
+        ("LEMBAR 4/12 - TAMPAK DEPAN & POT. A-A", "SHEET 4/12 - FRONT ELEVATION & SECTION A-A"),
+        ("LEMBAR 5/12 - TAMPAK BELAKANG, SAMPING & B-B", "SHEET 5/12 - REAR, SIDE ELEVATIONS & SEC. B-B"),
+        ("LEMBAR 6/12 - DENAH FONDASI, SLOOF & GRID AS", "SHEET 6/12 - FOUNDATION, TIE-BEAM & GRID PLAN"),
+        ("LEMBAR 7/12 - RENCANA ATAP & PENULANGAN", "SHEET 7/12 - ROOF FRAMING & REBAR SCHEDULE"),
+        ("LEMBAR 9/12 - SITE PLAN, JALAN, GSB & DRAINASE", "SHEET 9/12 - SITE PLAN, ACCESS & DRAINAGE"),
+        ("LEMBAR 11/12 - DENAH PLAFON \\(RCP\\) & LED COVE", "SHEET 11/12 - REFLECTED CEILING PLAN \\(RCP\\)"),
+        ("DENAH ARSITEKTUR", "ARCHITECTURAL FLOOR PLAN"),
+        ("SPESIFIKASI FONDASI", "FOUNDATION SPECIFICATION"),
+        ("SPESIFIKASI PLAFON \\(RCP\\)", "CEILING SPECIFICATION \\(RCP\\)"),
+        ("PROYEK / JUDUL", "PROJECT TITLE"),
+        ("KLIEN / PEMILIK", "CLIENT / OWNER"),
+        ("PERANCANG / ARSITEK", "ARCHITECT"),
+        ("LUAS BANGUNAN", "FLOOR AREA"),
+        ("ESTIMASI RAB", "ESTIMATED BOQ"),
+        ("KAVLING LAHAN", "LOT SIZE"),
+        ("Wilayah Harga:", "Pricing Zone:"),
+        ("Proyek:", "Project:"),
+        ("Klien:", "Client:"),
+        ("Lantai Aktif:", "Active Floor:"),
+        ("SKALA", "SCALE"),
+        ("LEMBAR", "SHEET"),
+        ("TOTAL RUANG:", "TOTAL ROOMS:"),
+        ("TOTAL ASET 1:1 TERPASANG:", "TOTAL 1:1 ASSETS INSTALLED:"),
+        ("RUANG", "ROOM"),
+        ("LANTAI", "FLOOR"),
+        ("DINDING", "WALLS"),
+        ("STRUKTUR", "STRUCTURE"),
+        ("PLAFON", "CEILING"),
+        ("ATAP", "ROOF"),
+        ("PINTU & JENDELA", "DOORS & WINDOWS"),
+        ("KATEGORI", "CATEGORY"),
+        ("URAIAN PEKERJAAN", "WORK ITEM"),
+        ("VOLUME", "QTY"),
+        ("SATUAN", "UNIT"),
+        ("HARGA SATUAN", "UNIT PRICE"),
+        ("ESTIMASI DURASI", "EST. DURATION"),
+    ]
+    for pr in pairs {
+        cur = pdf_replace_bytes(cur.view_of(), pr.0, pr.1)
+    }
+    cur
+}
+
 /// Emit a complete 12-page PDF 1.7 PBG/IMB & Interior blueprint suite ("Paket Tukang")
 /// compressed with `FlateDecode` (`std.compress.deflate`).
 pub fn export_pdf(
@@ -2312,9 +2393,21 @@ pub fn export_pdf(
     rab: ortho_rab.RabReport,
     paper: PaperSize,
 ) -> Vec<u8> {
+    export_pdf_lang(doc, rooms, rab, paper, "id")
+}
+
+/// Bilingual 12-page PDF 1.7 export (`lang`: `"id"` | `"en"`) (#121).
+pub fn export_pdf_lang(
+    doc: ortho_core.PlanDoc,
+    rooms: [ortho_core.RoomFace],
+    rab: ortho_rab.RabReport,
+    paper: PaperSize,
+    lang: str,
+) -> Vec<u8> {
     let (w_mm, h_mm) = paper_mm(paper)
     let pw = w_mm * MM_TO_PT
     let ph = h_mm * MM_TO_PT
+    let is_en = lang == "en"
 
     let raw_s1 = build_sheet1_stream(doc, rooms, rab, pw, ph)
     let raw_s2 = build_sheet2_stream(doc, rab, pw, ph)
@@ -2328,6 +2421,20 @@ pub fn export_pdf(
     let raw_s10 = build_sheet10_details_bbs_stream(doc, rab, pw, ph)
     let raw_s11 = build_sheet11_rcp_stream(doc, rooms, pw, ph)
     let raw_s12 = build_sheet12_floor_interior_stream(doc, rooms, pw, ph)
+    if is_en {
+        raw_s1 = pdf_localize_stream_en(raw_s1)
+        raw_s2 = pdf_localize_stream_en(raw_s2)
+        raw_s3 = pdf_localize_stream_en(raw_s3)
+        raw_s4 = pdf_localize_stream_en(raw_s4)
+        raw_s5 = pdf_localize_stream_en(raw_s5)
+        raw_s6 = pdf_localize_stream_en(raw_s6)
+        raw_s7 = pdf_localize_stream_en(raw_s7)
+        raw_s8 = pdf_localize_stream_en(raw_s8)
+        raw_s9 = pdf_localize_stream_en(raw_s9)
+        raw_s10 = pdf_localize_stream_en(raw_s10)
+        raw_s11 = pdf_localize_stream_en(raw_s11)
+        raw_s12 = pdf_localize_stream_en(raw_s12)
+    }
     let z1 = std.compress.deflate.deflate_zlib_level(raw_s1.view_of(), 6u8)
     let z2 = std.compress.deflate.deflate_zlib_level(raw_s2.view_of(), 6u8)
     let z3 = std.compress.deflate.deflate_zlib_level(raw_s3.view_of(), 6u8)

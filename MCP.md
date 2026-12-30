@@ -1,6 +1,6 @@
-# Ortho AI Copilot - Panduan Integrasi MCP v5.2 (`ortho mcp`)
+# Ortho AI Copilot - Panduan Integrasi MCP v5.3 (`ortho mcp`)
 
-**Ortho v5.2** menyertakan server **Model Context Protocol (MCP)** bawaan berbasis stdio (`pkg/mcp` + `pkg/mcp/stdio` di Blood `0.0.26`).
+**Ortho v5.3** menyertakan server **Model Context Protocol (MCP)** bawaan berbasis stdio (`pkg/mcp` + `pkg/mcp/stdio` di Blood `0.0.26`).
 Dengan `ortho mcp`, agen AI (Claude Desktop, Cursor, Antigravity, dll.) dapat merancang denah (8 preset termasuk Ruko 2 Lt, Rumah Hook 3 KT & Villa Tropis Bali), memasang 10 jenis bukaan termasuk 4 bukaan modern pro (`DoorBifold`, `DoorPivot`, `WindowCorner`, `LouverVent`), membuat objek arsitektur 3D bebas (`CustomSolid`) & bukaan melengkung (`Arch Top`), mengatur fase renovasi (`New` / `Existing` / `Demolish`) dan merangkum biaya bongkaran lewat **`plan_renovation`**, menjalankan audit **PBG (`KDB`/`KLB`/`KDH`/`GSB`)**, **Iklim Tropis (`WFR` & Ventilasi Silang)**, **Struktur SNI (`STR001` sampai `STR004`)**, **Kolisi Interior (`INT001`)**, dan **Daya PLN / Grup MCB**, menghitung RAB, **Daftar Belanja Toko Bangunan AHSP SNI**, **Bar Bending Schedule (BBS 12m)**, & **Kurva-S**, serta mengekspor **Paket PBG/IMB 12 Lembar PDF**, **Blueprint DED 6 Lembar PDF/SVG (Cyanotype / Mono)**, **Excel `.XLSX` 6-Sheet Berumus Hidup (+ BOQ Interior 1:1)**, **Open-BIM `.IFC`**, **3D Studio Pro `.GLB`**, dan **3D X-Ray Struktur & MEP `.GLB` (`glb_xray`)** secara langsung.
 
 ---
@@ -20,7 +20,7 @@ Dengan `ortho mcp`, agen AI (Claude Desktop, Cursor, Antigravity, dll.) dapat me
 
 ---
 
-## 2. Daftar Tool MCP v5.2 Tersedia (18 Tools)
+## 2. Daftar Tool MCP v5.3 Tersedia (20 Tools)
 
 | Tool | Fungsi | Argumen Utama |
 |---|---|---|
@@ -41,4 +41,6 @@ Dengan `ortho mcp`, agen AI (Claude Desktop, Cursor, Antigravity, dll.) dapat me
 | `plan_shopping` | Konversi RAB ke **Daftar Belanja Toko Bangunan (AHSP SNI)** (sak semen, m3 pasir/split/hebel, batang besi & kg, pail cat, dll.) + pemisahan **Material vs Upah Tukang** | `path` |
 | `plan_schedule` | Jadwal pelaksanaan 7 tahap, durasi minggu, tim tukang & data kumulatif **Kurva-S** | `path` |
 | `plan_set_material` | Ubah finishing dinding (`PlasterWhite`, `WarmCream`, `ExposedConcrete`, `TerracottaBrick`, `WoodSlats`, `FlutedPanel`, `AndesiteStone`) dan/atau atap (`terracotta`, `charcoal`, `slate`) | `path`, `wall_id?`, `finish?`, `roof_finish?` |
-| `plan_export` | Ekspor multi-format: `pdf` (**12 lembar** A4/A3), `blueprint_pdf` (**6 lembar Blueprint DED** `cyanotype`/`mono`), `blueprint_svg` (lembar spesifik `plan`/`iso3d`/`elevations`/`structure`/`mep`/`renovation`), `xlsx` (**Excel 6-sheet berumus + BOQ Interior 1:1 + BBS**), `ifc` (**Open-BIM IFC4**), `png`, `svg`, `dxf`, `csv`, `shopping_csv`, `schedule_csv`, `obj`, `glb`, `glb_xray` (**3D X-Ray Struktur & MEP**) | `path`, `format`, `out_path`, `paper?`, `style?`, `sheets?` |
+| `plan_room_void_skylight` | Wizard 1-klik untuk mengubah ruangan menjadi **Void Mezzanine 3D** (`floor_void` dengan railing kaca otomatis) atau memasang **Lubang Skylight Atap Nyata** | `path`, `room_name`, `action?` (`toggle_void` / `add_skylight`) |
+| `plan_mep_3d_summary` | Ringkasan utilitas **MEP 3D lintas lantai**: kapasitas **Toren Air SNI 8153**, jumlah pasangan **Unit AC Outdoor**, total BTU/PK, jumlah **shaft pipa vertikal**, & skylight | `path` |
+| `plan_export` | Ekspor multi-format (`lang: "id"` atau `"en"`): `pdf` (**12 lembar** A4/A3), `blueprint_pdf` (**7 lembar Blueprint DED** `cyanotype`/`mono`), `blueprint_svg` (lembar spesifik `plan`/`iso3d`/`elevations`/`structure`/`mep`/`renovation`/`details`), `xlsx` (**Excel 6-sheet berumus + BOQ Interior 1:1 + BBS**), `ifc` (**Open-BIM IFC4**), `png`, `svg`, `dxf`, `csv`, `shopping_csv`, `schedule_csv`, `obj`, `glb`, `glb_xray` (**3D X-Ray Struktur & MEP**) | `path`, `format`, `out_path`, `paper?`, `style?`, `sheets?`, `lang?` |

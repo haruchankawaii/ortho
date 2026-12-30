@@ -410,11 +410,15 @@
         <!-- Floating 3D Click-to-Select Material Picker Bar -->
         <div id="v3d-mat-bar" class="v3d-mat-bar hidden" aria-label="Pemilih Material 3D Langsung"></div>
 
+        <!-- Floating 3D Room Info Hotspots Layer (#121) -->
+        <div id="v3d-hotspots-layer" class="v3d-hotspots-layer hidden" aria-label="Pin Informasi Ruang 3D"></div>
+
         <!-- 3D Walk View Interactive Mini-Map Radar (#103, #106) -->
         <div id="walk-minimap-wrap" class="walk-minimap-wrap hidden" aria-label="Mini-Map Radar Walk View">
           <div class="walk-mm-head mono">
             <span id="walk-mm-floor">RADAR LT.1</span>
             <div style="display:flex;gap:3px">
+              <button id="btn-walk-physics" type="button" class="walk-mm-btn mono active" title="Aktifkan/matikan tabrakan dinding dan pintu tertutup di mode Walk">Fisika</button>
               <button id="btn-walk-floor" type="button" class="walk-mm-btn mono hidden" title="Pindah cepat antara Lantai 1 dan Lantai 2 di Walk View">Lt.2</button>
               <button id="btn-walk-lights" type="button" class="walk-mm-btn mono" title="Nyalakan atau matikan lampu interior ruangan">Lampu</button>
               <button id="btn-walk-doors" type="button" class="walk-mm-btn mono" title="Buka atau tutup seluruh pintu 3D sekaligus">Buka Pintu</button>
@@ -1151,6 +1155,10 @@
             </label>
             <button id="btn-save-room" type="button" class="btn-vermilion full">Simpan Perubahan Ruang</button>
             <button id="btn-auto-furnish" type="button" class="btn-ink full mono" style="margin-top:4px">Isi Ruang Otomatis (Auto-Furnish 1:1)</button>
+            <div class="prop-row-2" style="margin-top:4px">
+              <button id="btn-room-toggle-void" type="button" class="btn-outline mono" title="Potong plat lantai menjadi Void / Mezzanine (otomatis dengan railing kaca di 3D)">Jadikan Void</button>
+              <button id="btn-room-add-skylight" type="button" class="btn-outline mono" title="Pasang lubang Skylight kaca nyata yang menembus atap dan plafon ruang ini">+ Skylight Atap</button>
+            </div>
             <div class="section-hdr mono" style="margin-top:8px">CAT &amp; ACCENT WALL RUANG (1-KLIK)</div>
             <div class="prop-row-2" style="align-items:center">
               <label style="display:flex;align-items:center;gap:6px">

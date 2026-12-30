@@ -3229,3 +3229,90 @@ body.present-mode #cad-canvas-3d {
   border: 1px solid currentColor;
   opacity: 0.8;
 }
+
+/* 3D Interactive Room Specification Hotspots (#121, Swiss typographic pin & spec card) */
+.v3d-hotspots-layer {
+  position: absolute;
+  z-index: 16;
+  pointer-events: none;
+  overflow: hidden;
+}
+.v3d-hotspots-layer.hidden { display: none; }
+.v3d-hotspot-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--rule-strong);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.v3d-hotspot-pin::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+  display: inline-block;
+  flex-shrink: 0;
+}
+.v3d-hotspot-pin:hover,
+.v3d-hotspot-pin.active {
+  background: var(--ink);
+  color: var(--surface);
+  border-color: var(--ink);
+  z-index: 3;
+}
+.v3d-hotspot-pin:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.v3d-hotspot-card {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 14px));
+  pointer-events: auto;
+  width: 232px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1.5px solid var(--rule-strong);
+  padding: 9px 10px;
+  z-index: 5;
+}
+.v3d-hotspot-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 11px;
+  font-weight: 700;
+}
+.v3d-hotspot-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 8px;
+  font-size: 10px;
+}
+.v3d-hotspot-grid span { color: var(--muted); display: block; font-size: 9px; }
+.v3d-hotspot-grid strong { color: var(--ink); font-weight: 600; }
+.v3d-hotspot-actions {
+  display: flex;
+  gap: 5px;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--rule);
+}
+.v3d-hotspot-actions button {
+  flex: 1;
+  padding: 4px 6px;
+  font-size: 10px;
+}

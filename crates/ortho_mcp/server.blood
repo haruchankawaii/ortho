@@ -31,6 +31,30 @@ priv struct ExportArgs {
     pub paper: str = "A4"
     pub style: str = "cyanotype"
     pub sheets: str = ""
+    pub lang: str = "id"
+}
+
+@derive(std.Json)
+priv struct RoomVoidSkylightArgs {
+    pub path: str
+    pub room_name: str
+    pub action: str = "toggle_void"
+}
+
+@derive(std.Json)
+priv struct Mep3dSummaryOut {
+    pub title: str
+    pub floor_count: u64
+    pub roof_style: str
+    pub water_tank_liters: u64
+    pub water_heater_liters: u64
+    pub ac_indoor_units: u64
+    pub ac_outdoor_units: u64
+    pub total_ac_btu: i64
+    pub total_ac_pk_x10: i64
+    pub vertical_plumbing_risers: u64
+    pub skylight_count: u64
+    pub septic_ok: bool
 }
 
 @derive(std.Json)
@@ -166,7 +190,9 @@ pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
     let s_rab = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"zone":{"type":"string"}},"required":["path"]}"#)?
     let s_prop = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"zone":{"type":"string"},"fee_pct":{"type":"integer"},"contingency_pct":{"type":"integer"},"ppn_pct":{"type":"integer"}},"required":["path"]}"#)?
     let s_mat = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"wall_id":{"type":"integer"},"finish":{"type":"string"},"roof_finish":{"type":"string"}},"required":["path"]}"#)?
-    let s_export = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"format":{"type":"string"},"out_path":{"type":"string"},"paper":{"type":"string"},"style":{"type":"string"},"sheets":{"type":"string"}},"required":["path","format","out_path"]}"#)?
+    let s_export = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"format":{"type":"string"},"out_path":{"type":"string"},"paper":{"type":"string"},"style":{"type":"string"},"sheets":{"type":"string"},"lang":{"type":"string"}},"required":["path","format","out_path"]}"#)?
+    let s_void_sky = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"room_name":{"type":"string"},"action":{"type":"string"}},"required":["path","room_name"]}"#)?
+    let s_path_mep3d = s_path.clone()
     let s_gen = mcp.Schema.parse(r#"{"type":"object","properties":{"lot_width_mm":{"type":"integer"},"lot_depth_mm":{"type":"integer"},"bedrooms":{"type":"integer"},"floors":{"type":"integer"},"has_carport":{"type":"boolean"},"zone":{"type":"string"},"out_path":{"type":"string"}},"required":["out_path"]}"#)?
 
     mcp.Catalog.new(tools: [
@@ -187,7 +213,9 @@ pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
         mcp.Tool.new("plan_shopping", "Convert RAB into an actionable SNI AHSP hardware-store shopping list (cement sacks, sand/split/hebel m3, rebar bars & kg, paint pails, tiles, gypsum, baja ringan) plus Material vs Labor split.", move s_path_shop),
         mcp.Tool.new("plan_schedule", "Generate deterministic construction timeline (7 phases, duration weeks, crew recommendation, and weekly cumulative S-Curve / Kurva-S) from the plan's RAB.", move s_path_sched),
         mcp.Tool.new("plan_set_material", "Set architectural wall finish (PlasterWhite, WarmCream, ExposedConcrete, TerracottaBrick, WoodSlats, AndesiteStone, FlutedPanel) and/or roof finish (terracotta, charcoal, slate) synced to 2D, 3D PBR & RAB.", move s_mat),
-        mcp.Tool.new("plan_export", "Export Paket Tukang, Blueprint DED & Proposal deliverables (pdf 12-sheet, blueprint_pdf 6-sheet cyanotype/mono, blueprint_svg single sheet, xlsx 6-sheet, ifc, svg, png, dxf, csv, shopping_csv, schedule_csv, obj, glb, glb_xray) from an Ortho plan file.", move s_export),
+        mcp.Tool.new("plan_room_void_skylight", "1-click convert a named room to/from a 3D Mezzanine Void (floor_void with glass railing) or place a real geometric Roof Skylight Cutout centered above the room.", move s_void_sky),
+        mcp.Tool.new("plan_mep_3d_summary", "Return 3D MEP utility summary across all stories: SNI 8153 roof water tank (Toren L), paired AC Outdoor condenser count, total AC BTU/PK, multi-story vertical plumbing riser shafts, and roof skylights.", move s_path_mep3d),
+        mcp.Tool.new("plan_export", "Export Paket Tukang, Blueprint DED & Proposal deliverables (pdf 12-sheet, blueprint_pdf 7-sheet cyanotype/mono, blueprint_svg single sheet, xlsx 6-sheet, ifc, svg, png, dxf, csv, shopping_csv, schedule_csv, obj, glb, glb_xray) with optional lang=id|en.", move s_export),
     ])?
 }
 
@@ -570,29 +598,136 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
                 _ => mcp.Tool.Result.error("Failed to update wall/roof material.")
             }
         }
+        "plan_room_void_skylight" => {
+            try {
+                let a = std.json.decode<RoomVoidSkylightArgs>(args_json)?
+                let doc = load_plan(a.path)?
+                let rooms = ortho_geom.detect_rooms(doc)
+                let found_idx: u64 = rooms.len()
+                for ri in 0..rooms.len() {
+                    if rooms[ri].name.contains(a.room_name) {
+                        found_idx = ri
+                        break
+                    }
+                }
+                if found_idx == rooms.len() {
+                    return mcp.Tool.Result.error("Room matching '${a.room_name}' not found on active floor.")
+                }
+                let rm = rooms[found_idx].clone()
+                if a.action == "add_skylight" {
+                    let rx0 = rm.polygon[0].x; let rx1 = rx0
+                    let ry0 = rm.polygon[0].y; let ry1 = ry0
+                    for pt in rm.polygon {
+                        if pt.x < rx0 { rx0 = pt.x }; if pt.x > rx1 { rx1 = pt.x }
+                        if pt.y < ry0 { ry0 = pt.y }; if pt.y > ry1 { ry1 = pt.y }
+                    }
+                    let sk_w = std.num.max<i64>(700, std.num.min<i64>(2000, ((rx1 - rx0) * 44) / 100))
+                    let sk_d = std.num.max<i64>(700, std.num.min<i64>(1600, ((ry1 - ry0) * 44) / 100))
+                    let msg = ortho_geom.apply_command(mut doc, .PlaceCustomSolid {
+                        pos: rm.centroid
+                        width_mm: sk_w
+                        depth_mm: sk_d
+                        height_mm: 180
+                        z_mm: 3060
+                        rot_deg: 0
+                        kind: .Skylight
+                        material: "glass"
+                        color_rgb: 0u32
+                        label: "Skylight ${rm.name}"
+                    })?
+                    save_plan(a.path, doc)?
+                    mcp.Tool.Result.text("${msg} (Real roof & ceiling skylight cutout enabled for '${rm.name}').")
+                } else {
+                    let is_void = rm.floor_sku == "floor_void"
+                    let next_sku = if is_void { "floor_granit_60" } else { "floor_void" }
+                    let msg = ortho_geom.apply_command(mut doc, .SetRoomMeta {
+                        anchor: rm.centroid
+                        name: rm.name.clone()
+                        floor_sku: next_sku.clone()
+                    })?
+                    save_plan(a.path, doc)?
+                    mcp.Tool.Result.text("${msg} ('${rm.name}' -> ${next_sku}).")
+                }
+            } catch {
+                _ => mcp.Tool.Result.error("Failed to modify room void/skylight.")
+            }
+        }
+        "plan_mep_3d_summary" => {
+            try {
+                let a = std.json.decode<PathArgs>(args_json)?
+                let doc = load_plan(a.path)?
+                let rooms = ortho_geom.detect_rooms(doc)
+                let hv = ortho_lint.analyze_hvac_water(doc, rooms.view_of())
+                let fdocs: Vec<ortho_core.PlanDoc> = []
+                if doc.floors.len() <= 1 {
+                    fdocs.push(doc.clone())
+                } else {
+                    for fi in 0..doc.floors.len() {
+                        if fi == doc.active_floor { fdocs.push(doc.clone()) }
+                        else { fdocs.push(doc.doc_for_layer(doc.floors[fi])) }
+                    }
+                }
+                let ac_cnt: u64 = 0
+                let riser_cnt: u64 = 1
+                let sk_cnt: u64 = 0
+                for fi in 0..fdocs.len() {
+                    for fx in fdocs[fi].fixtures {
+                        if fx.kind is .AcSplit { ac_cnt += 1 }
+                    }
+                    for cs in fdocs[fi].custom_solids {
+                        if cs.kind is .Skylight { sk_cnt += 1 }
+                    }
+                    if fi >= 1 {
+                        for mn in fdocs[fi].mep_nodes {
+                            if mn.kind is .WaterTap | .FloorDrain { riser_cnt += 1 }
+                        }
+                    }
+                }
+                let out = Mep3dSummaryOut {
+                    title: doc.title
+                    floor_count: std.num.max<u64>(1, doc.floors.len())
+                    roof_style: if doc.roof_style.is_empty() { "pelana" } else { doc.roof_style }
+                    water_tank_liters: hv.water_tank_liters
+                    water_heater_liters: hv.water_heater_liters
+                    ac_indoor_units: ac_cnt
+                    ac_outdoor_units: ac_cnt
+                    total_ac_btu: hv.total_btu
+                    total_ac_pk_x10: hv.total_ac_pk_x10
+                    vertical_plumbing_risers: riser_cnt
+                    skylight_count: sk_cnt
+                    septic_ok: hv.septic_ok
+                }
+                mcp.Tool.Result.text(std.json.encode<Mep3dSummaryOut>(out))
+            } catch {
+                _ => mcp.Tool.Result.error("Failed to compute 3D MEP utility summary.")
+            }
+        }
         "plan_export" => {
             try {
                 let a = std.json.decode<ExportArgs>(args_json)?
                 let doc = load_plan(a.path)?
                 let rooms = ortho_geom.detect_rooms(doc)
                 let rab = ortho_rab.estimate(doc, rooms.view_of())
+                let is_en = a.lang == "en"
                 match a.format {
                     "pdf" => {
                         let paper = if a.paper == "A3" { ortho_export.PaperSize.A3Landscape } else { ortho_export.PaperSize.A4Landscape }
-                        let bytes = ortho_export.export_pdf(doc, rooms.view_of(), rab, paper)
+                        let bytes = ortho_export.export_pdf_lang(doc, rooms.view_of(), rab, paper, if is_en { "en" } else { "id" })
                         std.sys.Fs.write(a.out_path, bytes)?
-                        mcp.Tool.Result.text("Exported vector PDF (${a.paper}) to ${a.out_path}.")
+                        mcp.Tool.Result.text("Exported vector PDF (${a.paper}, ${a.lang}) to ${a.out_path}.")
                     }
                     "blueprint_pdf" => {
                         let paper = if a.paper == "A3" { ortho_export.PaperSize.A3Landscape } else { ortho_export.PaperSize.A4Landscape }
-                        let style = if a.style == "mono" { "mono" } else { "cyanotype" }
-                        let sheets = if a.sheets.is_empty() { "plan,iso3d,elevations,structure,mep,renovation" } else { a.sheets }
+                        let base_style = if a.style == "mono" { "mono" } else { "cyanotype" }
+                        let style = if is_en { "${base_style}_en" } else { base_style }
+                        let sheets = if a.sheets.is_empty() { "plan,iso3d,elevations,structure,mep,renovation,details" } else { a.sheets }
                         let bytes = ortho_export.export_blueprint_pdf(doc, sheets, style, paper)
                         std.sys.Fs.write(a.out_path, bytes)?
                         mcp.Tool.Result.text("Exported Blueprint DED PDF (${style}, ${a.paper}) to ${a.out_path}.")
                     }
                     "blueprint_svg" => {
-                        let style = if a.style == "mono" { "mono" } else { "cyanotype" }
+                        let base_style = if a.style == "mono" { "mono" } else { "cyanotype" }
+                        let style = if is_en { "${base_style}_en" } else { base_style }
                         let sheet = if a.sheets.is_empty() { "plan" } else { a.sheets }
                         let text = ortho_export.export_blueprint_svg(doc, sheet, style)
                         std.sys.write_text(a.out_path, text)?
@@ -669,7 +804,7 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
 pub fn run_stdio() -> u8 needs { std.sys.Stdio, std.sys.Fs } {
     try {
         let catalog = build_catalog()?
-        let session = mcp.Session.new(mcp.Session.Config.new("ortho", "5.2.0"), move catalog)?
+        let session = mcp.Session.new(mcp.Session.Config.new("ortho", "5.3.0"), move catalog)?
         let runner = mcp.stdio.Runner.new()
         while runner.next(mut session)? is .Some(event) {
             match move event {
