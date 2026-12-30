@@ -4838,7 +4838,7 @@ function renderToolOptions() {
             <button type="button" class="pop-opt ${v3?.envPreset === "studio" ? "active" : ""}" data-3d-env="studio">${bi("Studio Putih", "White Studio")}</button>
           </div>
           <div class="pop-btn-row" style="margin-top:4px">
-            <button id="btn-3d-neighborhood" type="button" class="pop-opt ${(!v3 || v3.showNeighborhood) ? "active" : ""}">${bi("Tetangga & Jalan", "Context Street")}</button>
+            <button id="btn-3d-neighborhood" type="button" class="pop-opt ${(!v3 || v3.showNeighborhood) ? "active" : ""}">${bi("Lampu & Trotoar", "Street & Lamps")}</button>
             <button id="btn-3d-rooftiles" type="button" class="pop-opt ${(!v3 || v3.showRoofTiles3D) ? "active" : ""}">${bi("Genteng 3D", "3D Roof Tiles")}</button>
           </div>
           <div class="pop-btn-row" style="margin-top:4px">
@@ -5221,8 +5221,8 @@ function renderToolOptions() {
         viewer3d.render()
         renderToolOptions()
         setFeedback(viewer3d.showNeighborhood
-          ? bi("Konteks lingkungan sekitar (rumah tetangga & lampu jalan) diaktifkan.", "Neighborhood context (adjacent houses & street lamps) enabled.")
-          : bi("Konteks lingkungan sekitar disembunyikan.", "Neighborhood context hidden."))
+          ? bi("Lampu jalan & trotoar depan diaktifkan.", "Front street lamps & sidewalk enabled.")
+          : bi("Lampu jalan & trotoar disembunyikan.", "Street lamps & sidewalk hidden."))
       }
     }
     const btnRoofTiles = document.getElementById("btn-3d-rooftiles")

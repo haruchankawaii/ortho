@@ -1709,7 +1709,7 @@ export class OrthoViewer3D {
     }
   }
 
-  /** Build lightweight architectural neighborhood context (neighbor house silhouettes, street lamps & road curbs #122). */
+  /** Build lightweight front street framing (opposite curb sidewalk & minimalist night-glow street lamps). */
   private buildNeighborhoodContext(lotW: number, lotD: number) {
     const gl = this.gl
     if (!gl) return
@@ -1720,12 +1720,10 @@ export class OrthoViewer3D {
     }
     this.contextPrims = []
 
-    const [hMinX, hMaxX, _hMinY, hMaxY, hMinZ, hMaxZ] = this.houseBounds
+    const [hMinX, hMaxX, _hMinY, _hMaxY, _hMinZ, hMaxZ] = this.houseBounds
     const x0 = Math.min(0, hMinX)
     const x1 = Math.max(lotW > 1 ? lotW : 6, hMaxX)
-    const zBack = Math.min(lotD > 1 ? -lotD : -12, hMinZ)
     const zFront = Math.max(0, hMaxZ)
-    const storyH = Math.max(3.6, Math.min(6.4, hMaxY * 0.92))
 
     type MeshAcc = { pos: number[]; norm: number[]; idx: number[] }
     const makeAcc = (): MeshAcc => ({ pos: [], norm: [], idx: [] })
@@ -1747,35 +1745,12 @@ export class OrthoViewer3D {
       }
     }
 
-    const massAcc = makeAcc()
-    const glassAcc = makeAcc()
+    const curbAcc = makeAcc()
     const poleAcc = makeAcc()
     const lampAcc = makeAcc()
 
-    const addNeighborHouse = (cx: number, cz: number, w: number, h: number, d: number, frontZSign: number) => {
-      // Subtle matte architectural context massing + minimalist canopy slab + perimeter fence
-      pushBox(massAcc, cx, -0.26, cz, w, h, d)
-      pushBox(massAcc, cx, h - 0.14, cz, w + 0.45, 0.20, d + 0.45)
-      pushBox(massAcc, cx, -0.26, cz + frontZSign * (d * 0.5 + 1.3), w + 0.3, 1.25, 0.14)
-      // Subtle understated architectural window ribbons (never competing with the main hero house!)
-      const fz = cz + frontZSign * (d * 0.5 + 0.015)
-      pushBox(glassAcc, cx - w * 0.20, 1.35, fz, w * 0.28, 1.05, 0.04)
-      pushBox(glassAcc, cx + w * 0.20, 1.35, fz, w * 0.24, 1.05, 0.04)
-      if (h > 4.6) {
-        pushBox(glassAcc, cx, 4.25, fz, w * 0.48, 0.95, 0.04)
-      }
-    }
-
-    const lotMidZ = (zBack + zFront) * 0.5 - 1.1
-    // Left & Right neighboring modern houses with generous 2.6m architectural setback outside the lot fence
-    addNeighborHouse(x0 - 5.4, lotMidZ, 5.6, Math.min(5.4, storyH * 0.88), Math.min(8.6, Math.max(6.2, (zFront - zBack) * 0.66)), 1)
-    addNeighborHouse(x1 + 5.4, lotMidZ - 0.4, 5.6, Math.max(3.4, storyH * 0.70), Math.min(8.4, Math.max(6.0, (zFront - zBack) * 0.62)), 1)
-    // Opposite-side street houses set well past default Fasad Hero camera eye (zFront + 22m) so exterior cameras stay 100% unobstructed!
-    addNeighborHouse((x0 + x1) * 0.5 - 5.2, zFront + 22.5, 6.2, 3.6, 6.5, -1)
-    addNeighborHouse((x0 + x1) * 0.5 + 5.2, zFront + 22.8, 6.0, 3.8, 6.5, -1)
-
     // Opposite-side curb + sidewalk strip along the front road
-    pushBox(massAcc, (x0 + x1) * 0.5, -0.26, zFront + 7.45, (x1 - x0) + 32.0, 0.14, 1.25)
+    pushBox(curbAcc, (x0 + x1) * 0.5, -0.26, zFront + 7.45, (x1 - x0) + 32.0, 0.14, 1.25)
 
     // 2 Minimalist architectural matte-black street lamp poles along the front sidewalk (auto-glow at night!)
     for (const lx of [x0 - 1.8, x1 + 1.8]) {
@@ -1806,8 +1781,7 @@ export class OrthoViewer3D {
       })
     }
 
-    pushPrim(massAcc, 97, [0.90, 0.89, 0.86, 1.0], 0.0, 0.90)
-    pushPrim(glassAcc, 6, [0.22, 0.27, 0.32, 1.0], 0.25, 0.24)
+    pushPrim(curbAcc, 97, [0.88, 0.87, 0.84, 1.0], 0.0, 0.90)
     pushPrim(poleAcc, 6, [0.14, 0.15, 0.17, 1.0], 0.55, 0.36)
     pushPrim(lampAcc, 15, [1.0, 0.90, 0.72, 1.0], 0.0, 0.12)
   }
