@@ -1,6 +1,6 @@
 # Ortho AI Copilot - Panduan Integrasi MCP v5.3 (`ortho mcp`)
 
-**Ortho v5.3** menyertakan server **Model Context Protocol (MCP)** bawaan berbasis stdio (`pkg/mcp` + `pkg/mcp/stdio` di Blood `0.0.26`).
+**Ortho v5.3** menyertakan server **Model Context Protocol (MCP)** bawaan berbasis stdio (`pkg/mcp` + `pkg/mcp/stdio` di Blood `0.0.27`).
 Dengan `ortho mcp`, agen AI (Claude Desktop, Cursor, Antigravity, dll.) dapat merancang denah (8 preset termasuk Ruko 2 Lt, Rumah Hook 3 KT & Villa Tropis Bali), memasang 10 jenis bukaan termasuk 4 bukaan modern pro (`DoorBifold`, `DoorPivot`, `WindowCorner`, `LouverVent`), membuat objek arsitektur 3D bebas (`CustomSolid`) & bukaan melengkung (`Arch Top`), mengatur fase renovasi (`New` / `Existing` / `Demolish`) dan merangkum biaya bongkaran lewat **`plan_renovation`**, menjalankan audit **PBG (`KDB`/`KLB`/`KDH`/`GSB`)**, **Iklim Tropis (`WFR` & Ventilasi Silang)**, **Struktur SNI (`STR001` sampai `STR004`)**, **Kolisi Interior (`INT001`)**, dan **Daya PLN / Grup MCB**, menghitung RAB, **Daftar Belanja Toko Bangunan AHSP SNI**, **Bar Bending Schedule (BBS 12m)**, & **Kurva-S**, serta mengekspor **Paket PBG/IMB 12 Lembar PDF**, **Blueprint DED 6 Lembar PDF/SVG (Cyanotype / Mono)**, **Excel `.XLSX` 6-Sheet Berumus Hidup (+ BOQ Interior 1:1)**, **Open-BIM `.IFC`**, **3D Studio Pro `.GLB`**, dan **3D X-Ray Struktur & MEP `.GLB` (`glb_xray`)** secara langsung.
 
 ---

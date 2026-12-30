@@ -682,31 +682,55 @@ const OUT_CAP = 6 * 1024 * 1024  // 6 MiB output buffer (fits high-DPI PNG & mul
 const IN_CAP = 1 * 1024 * 1024   // 1 MiB input buffer
 
 export class OrthoEngine {
-  private api: OrthoExports
-  private outAddr: number
-  private inAddr: number
+  private mod: WebAssembly.Module
+  private api!: OrthoExports
+  private outAddr = 0
+  private inAddr = 0
   private enc = new TextEncoder()
   private dec = new TextDecoder()
 
-  private constructor(api: OrthoExports) {
-    this.api = api
-    this.outAddr = api.blood_alloc(OUT_CAP, 8)
-    this.inAddr = api.blood_alloc(IN_CAP, 8)
+  private constructor(mod: WebAssembly.Module, instance: WebAssembly.Instance) {
+    this.mod = mod
+    this.bindInstance(instance)
+  }
+
+  private bindInstance(instance: WebAssembly.Instance) {
+    this.api = instance.exports as unknown as OrthoExports
+    this.outAddr = this.api.blood_alloc(OUT_CAP, 8)
+    this.inAddr = this.api.blood_alloc(IN_CAP, 8)
+  }
+
+  /**
+   * Blood 0.0.27+ retires freestanding wasm32 instances after any escaping trap
+   * (rejecting subsequent re-entry including blood_alloc/blood_free). Recreating
+   * a fresh instance from the cached WebAssembly.Module recovers cleanly in < 1ms.
+   */
+  private recoverAfterTrap() {
+    const fresh = new WebAssembly.Instance(this.mod, {})
+    this.bindInstance(fresh)
   }
 
   static async load(url = "/ortho.wasm"): Promise<OrthoEngine> {
     const resp = await fetch(url)
     if (!resp.ok) throw new Error(`Gagal memuat ${url}: HTTP ${resp.status}`)
     const bytes = await resp.arrayBuffer()
-    const { instance } = await WebAssembly.instantiate(bytes, {})
-    return new OrthoEngine(instance.exports as unknown as OrthoExports)
+    const mod = await WebAssembly.compile(bytes)
+    const instance = await WebAssembly.instantiate(mod, {})
+    return new OrthoEngine(mod, instance)
   }
 
   private callRaw(fn: WasmFn, payload: string): Uint8Array {
     const input = this.enc.encode(payload)
     if (input.length > IN_CAP) throw new RangeError("Input terlalu besar untuk buffer Wasm")
     new Uint8Array(this.api.memory.buffer, this.inAddr, input.length).set(input)
-    const written = fn(this.outAddr, OUT_CAP, this.inAddr, input.length) >>> 0
+    let written = 0
+    try {
+      written = fn(this.outAddr, OUT_CAP, this.inAddr, input.length) >>> 0
+    } catch (err) {
+      // Discard retired wasm32 instance after a trap so the session remains usable
+      this.recoverAfterTrap()
+      throw err
+    }
     // Re-read memory.buffer after Wasm call in case memory grew
     return new Uint8Array(this.api.memory.buffer, this.outAddr, written).slice()
   }

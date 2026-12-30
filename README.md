@@ -3,12 +3,12 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Kernel-Blood_0.0.26-111111?style=flat-square" alt="Blood 0.0.26" />
-  <img src="https://img.shields.io/badge/Tests-74%2F74_Passing-1B6B44?style=flat-square" alt="74/74 Blood Tests Passing" />
+  <img src="https://img.shields.io/badge/Kernel-Blood_0.0.27-111111?style=flat-square" alt="Blood 0.0.27" />
+  <img src="https://img.shields.io/badge/Tests-76%2F76_Passing-1B6B44?style=flat-square" alt="76/76 Blood Tests Passing" />
   <img src="https://img.shields.io/badge/Runtime-WebAssembly_%2B_WebGL2-0A3678?style=flat-square" alt="WebAssembly + WebGL2" />
   <img src="https://img.shields.io/badge/Assets-50_GLB_1%3A1-111111?style=flat-square" alt="50 1:1 GLB Assets" />
   <img src="https://img.shields.io/badge/UI-Bilingual_ID_%2F_EN-111111?style=flat-square" alt="Bilingual Indonesian and English" />
-  <img src="https://img.shields.io/badge/AI_Copilot-MCP_v5.2_(18_Tools)-E63312?style=flat-square" alt="MCP v5.2 18 Tools" />
+  <img src="https://img.shields.io/badge/AI_Copilot-MCP_v5.3_(20_Tools)-E63312?style=flat-square" alt="MCP v5.3 20 Tools" />
 </p>
 
 <p align="center">
@@ -22,12 +22,12 @@
 
 ---
 
-**Ortho** adalah studio drafting arsitektur 2D, 2.5D, dan 3D PBR yang berjalan penuh di komputer lokal (*local-first*, tanpa server backend dan tanpa langganan). Seluruh kernel geometri, kalkulator RAB SNI, auditor bangunan, dan eksportir dokumen ditulis dalam bahasa pemrograman **Blood (`v0.0.26`)**, lalu dikompilasi menjadi WebAssembly (`ortho.wasm`) untuk aplikasi studio browser/desktop serta biner asli (`ortho.exe`) untuk CLI dan server AI MCP.
+**Ortho** adalah studio drafting arsitektur 2D, 2.5D, dan 3D PBR yang berjalan penuh di komputer lokal (*local-first*, tanpa server backend dan tanpa langganan). Seluruh kernel geometri, kalkulator RAB SNI, auditor bangunan, dan eksportir dokumen ditulis dalam bahasa pemrograman **Blood (`v0.0.27`)**, lalu dikompilasi menjadi WebAssembly (`ortho.wasm`) untuk aplikasi studio browser/desktop serta biner asli (`ortho.exe`) untuk CLI dan server AI MCP.
 
 Setiap perubahan pada denah langsung memperbarui model 3D WebGL2, estimasi biaya material dan upah tukang, hasil audit PBG/struktur/iklim, serta lembar gambar kerja DED secara bersamaan dari satu grafik dinding (*planar wall-graph*).
 
 > [!NOTE]
-> **Disclaimer Pengembangan Aktif:** Ortho akan terus menerima pembaruan secara sangat dinamis. Bahasa pemrograman **Blood** (`v0.0.26`) saat ini masih berstatus eksperimental dan belum mencapai rilis stabil sepenuhnya, sehingga struktur kernel, API internal, format berkas proyek, dan fungsionalitas Ortho dapat berubah cepat mengikuti perkembangan kompiler serta ekosistem Blood.
+> **Disclaimer Pengembangan Aktif:** Ortho akan terus menerima pembaruan secara sangat dinamis. Bahasa pemrograman **Blood** (`v0.0.27`) saat ini masih berstatus eksperimental dan belum mencapai rilis stabil sepenuhnya, sehingga struktur kernel, API internal, format berkas proyek, dan fungsionalitas Ortho dapat berubah cepat mengikuti perkembangan kompiler serta ekosistem Blood.
 
 ---
 
@@ -121,7 +121,7 @@ Seluruh inti komputasi Ortho terpisah secara ketat dari lapisan I/O dan antarmuk
 
 ```mermaid
 flowchart LR
-    subgraph Kernel["Pure Blood Kernel (caps: [], Blood 0.0.26)"]
+    subgraph Kernel["Pure Blood Kernel (caps: [], Blood 0.0.27)"]
         CORE["ortho_core\nPlanDoc, EditCmd, Undo/Redo, Presets, Generator"]
         GEOM["ortho_geom\nPtMm i64, Room Cycle, Grid As, Curved Walls, DXF/IFC Import"]
         RAB["ortho_rab\nDecimal SNI RAB, AHSP Shopping, BBS, S-Curve, Renovation"]
@@ -139,7 +139,7 @@ flowchart LR
         WASM["ortho_wasm\n(wasm32 cdylib -> web/public/ortho.wasm)"]
         WEB["web/ Studio\n(2D Canvas + WebGL2 PBR/Blueprint + 50 GLB)"]
         CLI["ortho_cli\n(dist/ortho.exe native CLI)"]
-        MCP["ortho_mcp\n(MCP v5.0 stdio server, 15 tools)"]
+        MCP["ortho_mcp\n(MCP v5.3 stdio server, 20 tools)"]
     end
 
     EXP --> WASM
@@ -164,7 +164,7 @@ flowchart LR
 
 ### Prasyarat
 
-- **Blood Toolchain `v0.0.26`** (untuk build kernel, CLI, dan menjalankan unit test)
+- **Blood Toolchain `v0.0.27`** (untuk build kernel, CLI, dan menjalankan unit test)
 - **Bun** (untuk bundling TypeScript sisi klien dan server lokal pengembangan)
 - Browser modern dengan dukungan **WebGL2** dan **WebAssembly** (Microsoft Edge / Chrome disarankan untuk mode aplikasi desktop `Ortho.bat`)
 

@@ -1401,7 +1401,7 @@ function buildClientShowcaseHtml(): string {
   </section>
 
   <footer class="mono">
-    <span>${tx("Dihasilkan offline oleh Ortho v4.6.0 (Blood 0.0.26 Architectural Kernel)", "Generated offline by Ortho v4.6.0 (Blood 0.0.26 Architectural Kernel)")}</span>
+    <span>${tx("Dihasilkan offline oleh Ortho v5.3 (Blood 0.0.27 Architectural Kernel)", "Generated offline by Ortho v5.3 (Blood 0.0.27 Architectural Kernel)")}</span>
     <span>${tx("Dokumen presentasi klien mandiri (tanpa koneksi internet)", "Standalone offline client presentation")}</span>
   </footer>
 </div>
@@ -14605,7 +14605,7 @@ async function boot() {
     }
     setFeedback(readOnlyShareMode
       ? "Mode Pratinjau Klien (Read-Only) dimuat dari link share."
-      : "Ortho v5.0 siap (Blood 0.0.26 Wasm, Dual 2D+3D, Blueprint Studio, Kuas 3D, Galeri 4 Sudut, & 50 Aset 1:1).")
+      : "Ortho v5.3 siap (Blood 0.0.27 Wasm, Walk Physics, Skylight/Void, 3D Hotspots, Bilingual ID/EN & 50 Aset 1:1).")
   } catch (err) {
     setFeedback(`Gagal memuat ortho.wasm: ${err}`, true)
     console.error(err)
