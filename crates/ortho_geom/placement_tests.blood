@@ -65,3 +65,31 @@ test "placement respects concave boundary and void over the stairs even without 
     let .Some(access) = placement_conflict(doc, b) else { assert false; return }
     assert access.kind == "clearance"
 }
+
+test "600 mm route through a bent room, narrow corridor and a chain of two cabinets" {
+    let doc = ortho_core.PlanDoc.empty("L", 6000, 6000)
+    let pts = [ortho_core.PtMm.new(0, 0), ortho_core.PtMm.new(6000, 0), ortho_core.PtMm.new(6000, 1600),
+        ortho_core.PtMm.new(1600, 1600), ortho_core.PtMm.new(1600, 6000), ortho_core.PtMm.new(0, 6000)]
+    for i in 0..pts.len() {
+        let w = doc.add_wall_raw(pts[i], pts[(i + 1) % pts.len()], 120, 3000, .Hebel100)
+        if i == 1 || i == 4 { let _ = doc.add_opening_raw(w, 350, 900, 2100, "P", .DoorSliding) }
+    }
+    let b = PlacementBox { pos: ortho_core.PtMm.new(500, 3500), width_mm: 880, depth_mm: 500, height_mm: 900 }
+    assert placement_conflict(doc, b) is .None
+    b.pos.x += 1
+    let .Some(hit) = placement_conflict(doc, b) else { assert false; return }
+    assert hit.kind == "passage" && hit.actual_mm == 599 && hit.required_mm == 600
+    b.z_mm = 2100
+    assert placement_conflict(doc, b) is .None
+    b.pos = ortho_core.PtMm.new(3500, 800)
+    b.width_mm = 500
+    b.depth_mm = 900
+    b.z_mm = 0
+    assert placement_conflict(doc, b) is .Some(_)
+    b.pos = ortho_core.PtMm.new(3500, 300)
+    b.depth_mm = 400
+    assert placement_conflict(doc, b) is .None
+    let _ = doc.add_fixture_raw(ortho_core.PtMm.new(3500, 1250), 500, 500, 0, "A", .TvConsole)
+    let .Some(chain) = placement_conflict(doc, b) else { assert false; return }
+    assert chain.kind == "passage" && chain.actual_mm == 500
+}

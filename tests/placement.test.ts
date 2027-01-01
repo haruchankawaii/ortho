@@ -122,3 +122,33 @@ test("placing a stair below an occupied landing fails before writing a void or a
   const up = apply(placed, { SwitchFloor: { floor_index: 1 } })
   reject(up, { PlaceFixture: cabinet(1500, 4000) })
 })
+
+test("a free threshold on each side does not permit a dead-end corridor", () => {
+  let doc = apply(blank(), { AddWallRect: { a: point(0, 0), b: point(1600, 6000), thickness_mm: 120, height_mm: 3000, kind: "Hebel100" } })
+  for (const i of [0, 2]) doc = apply(doc, openingCommand(doc.walls[i].id, 350, 900, 2100, "DoorSliding"))
+  const f = { ...cabinet(501, 3000), width_mm: 880 }
+  const conflict = preview(doc, f).conflict!
+  expect(conflict).toMatchObject({ kind: "passage", actual_mm: 599, required_mm: 600 })
+  expect(reject(doc, { PlaceFixture: f })).toContain(conflict.message)
+  const imported = { ...doc, fixtures: [{ ...f, id: doc.next_id }] }
+  expect(engine.evaluate(imported).lint.placement_conflicts[0]).toEqual({ ...conflict, object_id: doc.next_id })
+  const clear = { ...f, pos: point(500, 3000) }
+  expect(preview(doc, clear).ok).toBe(true)
+  apply(doc, { PlaceFixture: clear })
+})
+
+test("an explicit mezzanine void has no floor, a stair doesn't erase the whole upper room", () => {
+  const rect = { AddWallRect: { a: point(0, 0), b: point(6000, 6000), thickness_mm: 120, height_mm: 3000, kind: "Hebel100" } }
+  let doc = apply(blank(), rect)
+  doc = apply(doc, { AddFloor: { name: "Up", copy_structure: true } })
+  const voidDoc = apply(doc, { SetRoomMeta: { anchor: point(3000, 3000), name: "Mezzanine", floor_sku: "floor_void" } })
+  const tv = cabinet(4500, 2000)
+  expect(preview(voidDoc, tv).conflict?.kind).toBe("void")
+  reject(voidDoc, { PlaceFixture: tv })
+  doc = apply(doc, { SwitchFloor: { floor_index: 0 } })
+  doc = apply(doc, { PlaceFixture: { ...cabinet(1500, 3000), width_mm: 1000, depth_mm: 2800, kind: "StairsStraight", asset_id: "" } })
+  const up = apply(doc, { SwitchFloor: { floor_index: 1 } })
+  expect(engine.evaluate(up).rooms[0].floor_sku).not.toBe("floor_void")
+  apply(up, { PlaceFixture: tv })
+  reject(up, { PlaceFixture: cabinet(1500, 3000) })
+})

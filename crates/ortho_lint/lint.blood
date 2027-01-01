@@ -138,7 +138,10 @@ pub fn check_plan(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> Lint
         }
         if nodes.len() == n_nodes {
             for o in doc.openings {
-                if !o.kind.is_passable() { continue }
+                if o.phase is .Demolish || !o.kind.is_passable() { continue }
+                if doc.find_wall_idx(o.wall_id) is .Some(wi) {
+                    if doc.walls[wi].phase is .Demolish { continue }
+                }
                 let adj_rooms: Vec<u64> = []
                 for ri in 0..rooms.len() {
                     if room_has_wall(rooms[ri], o.wall_id) {

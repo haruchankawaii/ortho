@@ -1,0 +1,175 @@
+namespace ortho_geom
+
+// A continuous barrier that joins two different parts of a room boundary
+// separates the doorways between them. Follow the room's actual half-edge
+// cycle, including concave corners, instead of rasterizing its bounding box.
+@derive(Copy)
+priv struct BoundaryRun {
+    edge: Footprint
+    wall_id: u64
+    after_door: u64
+}
+
+priv fn boundary_runs(doc: ortho_core.PlanDoc, room: ortho_core.RoomFace) -> Vec<BoundaryRun> {
+    let runs: Vec<BoundaryRun> = []
+    let last: u64 = 0
+    let doors: u64 = 0
+    for i in 0..room.wall_ids.len() {
+        let .Some(wi) = doc.find_wall_idx(room.wall_ids[i]) else { continue }
+        let w = doc.walls[wi]
+        if w.phase is .Demolish || w.kind is .SiteBoundary { continue }
+        let p = room.polygon[i]
+        let q = room.polygon[(i + 1) % room.polygon.len()]
+        let wall = segment_box(p, q, w.thickness_mm)
+        let len = dist_mm(p, q)
+        let forward = doc.find_vertex_pos(w.a) == .Some(p)
+        let start: i64 = 0
+        // Openings are stored in edit order, including on reversed edges.
+        while start < len {
+            let end = len
+            let resume = len
+            let portal: u64 = 0
+            for o in doc.openings {
+                if o.wall_id != w.id || o.phase is .Demolish || !o.kind.is_passable() || o.width_mm <= 0 { continue }
+                let at = if forward { o.offset_mm } else { len - o.offset_mm - o.width_mm }
+                if at >= start && at < end {
+                    end = at
+                    resume = at + o.width_mm
+                    portal = o.id
+                }
+            }
+            if end > start {
+                let edge = wall
+                edge.hx = (end - start).to_f64() * 0.5
+                let mid = (start + end).to_f64() * 0.5
+                edge.x = p.x.to_f64() + wall.ux * mid
+                edge.y = p.y.to_f64() + wall.uy * mid
+                runs.push(BoundaryRun { edge, wall_id: w.id, after_door: last })
+            }
+            if portal != 0 { last = portal; doors += 1 }
+            start = resume
+        }
+    }
+    if doors < 2 { return [] }
+    // The segments before the first opening belong to the final run.
+    for i in 0..runs.len() {
+        if runs[i].after_door == 0 { runs[i].after_door = last }
+    }
+    runs
+}
+
+priv fn corner_gap(a: Footprint, b: Footprint) -> f64 {
+    let best: f64 = 1e15
+    for (x, y) in [(-a.hx, -a.hy), (a.hx, -a.hy), (a.hx, a.hy), (-a.hx, a.hy)] {
+        let dx = a.x - b.x + x * a.ux - y * a.uy
+        let dy = a.y - b.y + x * a.uy + y * a.ux
+        let ex = std.num.max<f64>(0.0, (dx * b.ux + dy * b.uy).abs() - b.hx)
+        let ey = std.num.max<f64>(0.0, (dy * b.ux - dx * b.uy).abs() - b.hy)
+        best = std.num.min<f64>(best, ex * ex + ey * ey)
+    }
+    best
+}
+
+priv fn passage_gap(a: Footprint, b: Footprint) -> f64 {
+    if overlap(a, b) is .Some(_) { return 0.0 }
+    std.f64.sqrt(std.num.min<f64>(corner_gap(a, b), corner_gap(b, a)))
+}
+
+priv fn room_obstacles(doc: ortho_core.PlanDoc, room: ortho_core.RoomFace, ignore: u64) -> Vec<Footprint> {
+    let boxes: Vec<PlacementBox> = []
+    for f in doc.fixtures { boxes.push(asset_bounds(f)) }
+    for m in doc.millworks { if !(m.phase is .Demolish) { boxes.push(millwork_bounds(m)) } }
+    for s in doc.custom_solids {
+        if !(s.phase is .Demolish) && !(s.kind is .Skylight) { boxes.push(solid_bounds(s)) }
+    }
+    for c in doc.columns {
+        boxes.push(PlacementBox { id: c.id, pos: c.pos, width_mm: c.width_mm, depth_mm: c.depth_mm, height_mm: c.height_mm })
+    }
+    let obstacles: Vec<Footprint> = []
+    for b in boxes {
+        if b.shell || b.id == ignore || b.z_mm >= 2000 { continue }
+        if point_in_polygon(b.pos, room.polygon.view_of()) { obstacles.push(footprint(b)) }
+    }
+    obstacles
+}
+
+// Traverse chains of objects whose free gaps are smaller than the profile.
+// Nothing is inferred from user-facing room names or fixture labels.
+priv fn passage_conflict(doc: ortho_core.PlanDoc, room: ortho_core.RoomFace, b: PlacementBox) -> Option<PlacementConflict> {
+    let runs = boundary_runs(doc, room)
+    if runs.is_empty() { return .None }
+    let obstacles = room_obstacles(doc, room, b.id)
+    let seen: Vec<bool> = []
+    for _ in obstacles { seen.push(false) }
+    let queue: Vec<(Footprint, f64)> = [(footprint(b), 0.0)]
+    let head: u64 = 0
+    let first: u64 = 0
+    let entry_gap: f64 = 0.0
+    let limit = ACCESS_MM.to_f64() - 1e-6
+    while head < queue.len() {
+        let (obj, bottleneck) = queue[head]
+        head += 1
+        for run in runs {
+            let gap = passage_gap(obj, run.edge)
+            if gap >= limit { continue }
+            let width = std.num.max<f64>(gap, bottleneck)
+            if first == 0 {
+                first = run.after_door
+                entry_gap = width
+            } else if first != run.after_door {
+                let actual = std.f64.floor(std.num.max<f64>(entry_gap, width) + 1e-6).to_i64()
+                let dx = b.pos.x.to_f64() - run.edge.x
+                let dy = b.pos.y.to_f64() - run.edge.y
+                let amount = (ACCESS_MM - actual + 1).to_f64()
+                let shift = if dx.abs() > dy.abs() { mm_point(if dx < 0.0 { -amount } else { amount }, 0.0) }
+                    else { mm_point(0.0, if dy < 0.0 { -amount } else { amount }) }
+                return .Some(PlacementConflict {
+                    floor_index: doc.active_floor, object_id: b.id, obstacle_id: run.wall_id, kind: "passage",
+                    message: "Jalur antarpintu di ${room.name} terputus. Celah tersisa ${actual} mm",
+                    area: outline(obj), actual_mm: actual, required_mm: ACCESS_MM, shift
+                })
+            } else { entry_gap = std.num.min<f64>(entry_gap, width) }
+        }
+        for i in 0..obstacles.len() {
+            if seen[i] { continue }
+            let gap = passage_gap(obj, obstacles[i])
+            if gap < limit {
+                queue.push((obstacles[i], std.num.max<f64>(bottleneck, gap)))
+                seen[i] = true
+            }
+        }
+    }
+    .None
+}
+
+priv fn circulation_conflict(doc: ortho_core.PlanDoc, b: PlacementBox) -> Option<PlacementConflict> {
+    if b.shell || b.z_mm >= 2000 { return .None }
+    let has_void = false
+    for meta in doc.room_metas { if meta.floor_sku == "floor_void" { has_void = true; break } }
+    if !has_void && doc.openings.len() < 2 { return .None }
+    for room in detect_rooms(doc) {
+        if !point_in_polygon(b.pos, room.polygon.view_of()) { continue }
+        if room.floor_sku == "floor_void" && !b.stair && b.z_mm == 0 {
+            // Auto-void hints mark only the lower stair footprint. Explicit
+            // mezzanine voids remove the slab throughout the marked room.
+            let stair_hint = false
+            if doc.active_floor > 0 && doc.active_floor <= doc.floors.len() {
+                for f in doc.floors[doc.active_floor - 1].fixtures {
+                    if !asset_bounds(f).stair { continue }
+                    for meta in doc.room_metas {
+                        if meta.floor_sku == "floor_void" && meta.anchor == f.pos && point_in_polygon(f.pos, room.polygon.view_of()) {
+                            stair_hint = true
+                        }
+                    }
+                }
+            }
+            if !stair_hint {
+                return .Some(PlacementConflict { floor_index: doc.active_floor, object_id: b.id, obstacle_id: room.id,
+                    kind: "void", message: "Tidak ada lantai pada area void", area: room.polygon.clone(),
+                    actual_mm: 0, required_mm: 0, shift: ortho_core.PtMm.new(0, 0) })
+            }
+        }
+        if passage_conflict(doc, room, b) is .Some(issue) { return .Some(issue) }
+    }
+    .None
+}

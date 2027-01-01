@@ -367,6 +367,7 @@ priv fn floor_conflict(doc: ortho_core.PlanDoc, b: PlacementBox, projected: bool
 
 priv fn first_conflict(doc: ortho_core.PlanDoc, b: PlacementBox) -> Option<PlacementConflict> {
     if floor_conflict(doc, b, false) is .Some(issue) { return .Some(issue) }
+    if circulation_conflict(doc, b) is .Some(issue) { return .Some(issue) }
     let up = doc.active_floor + 1
     if b.stair && up < doc.floors.len() {
         let upper = doc.doc_for_layer(doc.floors[up])

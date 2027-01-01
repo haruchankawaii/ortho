@@ -428,7 +428,7 @@ pub fn preset_ruko_2lt() -> PlanDoc {
     let _ = doc.add_opening_raw(w2_b2, 550, 1100, 1100, "J2", .Window { sill_mm: 1000 })
 
     let _ = doc.add_fixture_raw(PtMm.new(1080, 6450), 1600, 1900, 90, "Kasur Utama", .BedQueen)
-    let _ = doc.add_fixture_raw(PtMm.new(1100, 10300), 1000, 1950, 90, "Kasur Anak", .BedSingle)
+    let _ = doc.add_fixture_raw(PtMm.new(650, 9800), 1000, 1950, 0, "Kasur Anak", .BedSingle)
     let _ = doc.add_fixture_raw(PtMm.new(3920, 9100), 950, 2600, 0, "Tangga Turun", .StairsStraight)
     let _ = doc.add_fixture_raw(PtMm.new(460, 12650), 450, 700, 90, "Kloset Lt.2", .ToiletSeated)
 

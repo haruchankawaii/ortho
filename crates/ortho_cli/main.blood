@@ -7,7 +7,7 @@ priv fn print_usage() needs { std.sys.Stdio } {
     let _ = try std.sys.Stdio.write_out("Usage:\n")
     let _ = try std.sys.Stdio.write_out("  ortho preset <tipe45|tipe70|ruko2lt|hook8x14|villa|tipe36|studio|empty> <out.ortho.json>\n")
     let _ = try std.sys.Stdio.write_out("  ortho inspect <file.ortho.json>\n")
-    let _ = try std.sys.Stdio.write_out("  ortho lint <file.ortho.json>\n")
+    let _ = try std.sys.Stdio.write_out("  ortho lint <file.ortho.json> [--json]\n")
     let _ = try std.sys.Stdio.write_out("  ortho rab <file.ortho.json> [region]\n")
     let _ = try std.sys.Stdio.write_out("  ortho export <file.ortho.json> <pdf|blueprint_pdf|blueprint_svg|svg|png|dxf|csv|xlsx|obj|glb|glb_xray|ifc> <out_file> [A4|A3|sheet] [cyanotype|mono] [sheets]\n")
     let _ = try std.sys.Stdio.write_out("  ortho import-dxf <in.dxf> <out.ortho.json>\n")
@@ -134,13 +134,18 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
         }
         "lint" => {
             if args.len() < 2 {
-                std.sys.Stdio.eprintln("usage: ortho lint <file.ortho.json>")
+                std.sys.Stdio.eprintln("usage: ortho lint <file.ortho.json> [--json]")
                 return 2u8
             }
             try {
                 let doc = ortho_core.PlanDoc.from_json(std.sys.Fs.read_text(args[1])?)?
                 let rooms = ortho_geom.detect_rooms(doc)
                 let report = ortho_lint.check_plan(doc, rooms.view_of())
+                if args.len() >= 3 && args[2] == "--json" {
+                    let json = std.json.encode<ortho_lint.LintReport>(report)
+                    std.sys.Stdio.write_out("${json}\n")?
+                    return if report.error_count > 0 { 1u8 } else { 0u8 }
+                }
                 std.sys.Stdio.write_out("Ortho Linter: ${report.error_count} error(s), ${report.warning_count} warning(s)\n")?
                 for d in report.diagnostics {
                     let sev = match d.severity { .Error => "ERROR", .Warning => "WARN ", .Info => "INFO " }
