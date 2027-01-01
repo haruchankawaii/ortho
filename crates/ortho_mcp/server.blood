@@ -131,6 +131,7 @@ priv struct GenArgs {
     pub bedrooms: u64 = 2
     pub floors: u64 = 1
     pub has_carport: bool = true
+    pub roof_style: str = "pelana"
     pub zone: str = "jabodetabek"
 }
 
@@ -193,7 +194,7 @@ pub fn build_catalog() -> mcp.Catalog fails { mcp.Error } {
     let s_export = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"format":{"type":"string"},"out_path":{"type":"string"},"paper":{"type":"string"},"style":{"type":"string"},"sheets":{"type":"string"},"lang":{"type":"string"}},"required":["path","format","out_path"]}"#)?
     let s_void_sky = mcp.Schema.parse(r#"{"type":"object","properties":{"path":{"type":"string"},"room_name":{"type":"string"},"action":{"type":"string"}},"required":["path","room_name"]}"#)?
     let s_path_mep3d = s_path.clone()
-    let s_gen = mcp.Schema.parse(r#"{"type":"object","properties":{"lot_width_mm":{"type":"integer"},"lot_depth_mm":{"type":"integer"},"bedrooms":{"type":"integer"},"floors":{"type":"integer"},"has_carport":{"type":"boolean"},"zone":{"type":"string"},"out_path":{"type":"string"}},"required":["out_path"]}"#)?
+    let s_gen = mcp.Schema.parse(r#"{"type":"object","properties":{"lot_width_mm":{"type":"integer"},"lot_depth_mm":{"type":"integer"},"bedrooms":{"type":"integer"},"floors":{"type":"integer"},"has_carport":{"type":"boolean"},"roof_style":{"type":"string"},"zone":{"type":"string"},"out_path":{"type":"string"}},"required":["out_path"]}"#)?
 
     mcp.Catalog.new(tools: [
         mcp.Tool.new("plan_preset", "Create a new Ortho floor plan file from a residential preset (tipe45, tipe70, ruko2lt, hook8x14, villa, tipe36, studio, empty).", move s_preset),
@@ -243,14 +244,16 @@ pub fn handle_tool(name: str, args_json: str) -> mcp.Tool.Result needs { std.sys
                     bedrooms: a.bedrooms
                     floors: a.floors
                     has_carport: a.has_carport
+                    roof_style: a.roof_style
                     zone: a.zone
                 }
-                let vars = ortho_core.generate_layout_variants(spec)
-                let doc = vars[0].clone()
+                let vars = ortho_lint.search_layouts(spec)
+                if vars.is_empty() { return mcp.Tool.Result.error(ortho_lint.layout_failure(spec)) }
+                let doc = vars[0].doc.clone()
                 save_plan(a.out_path, doc.clone())?
                 let rooms = ortho_geom.detect_rooms(doc)
                 let rab = ortho_rab.estimate(doc, rooms.view_of())
-                mcp.Tool.Result.text("Generated '${doc.title}' at ${a.out_path} (${rooms.len()} rooms, RAB ${rab.total_formatted}).")
+                mcp.Tool.Result.text("Generated '${doc.title}' at ${a.out_path} (${vars[0].rooms} rooms, RAB ${rab.total_formatted}).")
             } catch {
                 _ => mcp.Tool.Result.error("Failed to generate parametric plan.")
             }

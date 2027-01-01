@@ -42,13 +42,17 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } {
                     bedrooms: beds
                     floors: fls
                 }
-                let vars = ortho_core.generate_layout_variants(spec)
-                let doc = vars[0].clone()
+                let vars = ortho_lint.search_layouts(spec)
+                if vars.is_empty() {
+                    std.sys.Stdio.eprintln(ortho_lint.layout_failure(spec))
+                    return 1u8
+                }
+                let doc = vars[0].doc.clone()
                 let pretty = std.json.format_pretty(doc.to_json()) ?? doc.to_json()
                 std.sys.write_text(args[5], pretty)?
                 let rooms = ortho_geom.detect_rooms(doc)
                 let rab = ortho_rab.estimate(doc, rooms.view_of())
-                std.sys.Stdio.write_out("Generated '${doc.title}' -> ${args[5]} (${rooms.len()} rooms, RAB ${rab.total_formatted})\n")?
+                std.sys.Stdio.write_out("Generated '${doc.title}' -> ${args[5]} (${vars[0].rooms} rooms, RAB ${rab.total_formatted})\n")?
                 0u8
             } catch {
                 _ => { std.sys.Stdio.eprintln("ortho: failed generating parametric layout"); 1u8 }

@@ -1373,7 +1373,7 @@
             <span class="modal-head-ico" data-ico="autoGrid" data-sz="18"></span>
             <div>
               <div class="micro-label mono">PARAMETRIC ARCHITECTURAL ENGINE</div>
-              <h2 id="gen-modal-title" class="modal-title">Auto-Layout Generator (3 Variasi Denah)</h2>
+              <h2 id="gen-modal-title" class="modal-title">Auto-Layout Generator (Hingga 3 Variasi)</h2>
             </div>
           </div>
           <button id="btn-gen-close" type="button" class="btn-close-x" aria-label="Tutup modal" title="Tutup (Esc)">×</button>
@@ -1382,11 +1382,11 @@
         <div class="gen-form">
           <label>
             <span class="mono">LEBAR LAHAN (M)</span>
-            <input id="gen-w" type="number" value="7" min="5" max="14" step="0.5" />
+            <input id="gen-w" type="number" value="7" min="5" max="100" step="0.001" />
           </label>
           <label>
             <span class="mono">PANJANG LAHAN (M)</span>
-            <input id="gen-d" type="number" value="13" min="8" max="22" step="0.5" />
+            <input id="gen-d" type="number" value="13" min="8" max="100" step="0.001" />
           </label>
           <label>
             <span class="mono">KAMAR TIDUR</span>
@@ -1408,7 +1408,7 @@
             <input id="gen-carport" type="checkbox" checked />
             <span class="mono">CARPORT</span>
           </label>
-          <button id="btn-gen-run" type="button" class="btn-vermilion mono">Buat 3 Variasi</button>
+          <button id="btn-gen-run" type="button" class="btn-vermilion mono">Cari Variasi</button>
         </div>
 
         <div id="gen-results" class="gen-grid"></div>

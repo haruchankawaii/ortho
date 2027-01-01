@@ -237,3 +237,17 @@ test "MCP v5.3 Fase 33: plan_room_void_skylight, plan_mep_3d_summary & English P
         assert std.sys.Fs.exists("f33-en.pdf")?
     }
 }
+
+test "unsatisfied generation must preserve the existing target" {
+    provide { std.sys.MemFs } {
+        let path = "original.ortho.json"
+        std.sys.write_text(path, "unchanged")?
+        let bad = handle_tool("plan_generate", r#"{"lot_width_mm":5000,"lot_depth_mm":8000,"bedrooms":4,"floors":1,"out_path":"original.ortho.json"}"#)
+        assert bad.is_error()
+        assert std.sys.Fs.read_text(path)? == "unchanged"
+        let good = handle_tool("plan_generate", r#"{"lot_width_mm":25000,"lot_depth_mm":25000,"bedrooms":4,"floors":2,"out_path":"result.json"}"#)
+        assert !good.is_error()
+        let generated = ortho_core.PlanDoc.from_json(std.sys.Fs.read_text("result.json")?)?
+        assert generated.lot_width_mm == 25000 && generated.lot_depth_mm == 25000
+    }
+}

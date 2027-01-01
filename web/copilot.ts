@@ -74,19 +74,19 @@ export function simulateCopilotPrompt(
   let replacesProject = false
   const genMatch = low.match(/(?:buat|desain|generate)\s+(?:rumah|denah)\s+(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)/)
   if (genMatch) {
-    const lwM = Math.max(5, Math.min(14, Number(genMatch[1].replace(",", ".")) || 7))
-    const ldM = Math.max(8, Math.min(22, Number(genMatch[2].replace(",", ".")) || 12))
-    const bedM = low.match(/(\d)\s*(?:kamar|kt\b)/)
-    const flM = low.match(/(\d)\s*(?:lantai|lt\b)/)
-    const beds = bedM ? Math.max(1, Math.min(4, Number(bedM[1]))) : 2
-    const floors = flM ? Math.max(1, Math.min(2, Number(flM[1]))) : 1
+    const lwM = Number(genMatch[1].replace(",", "."))
+    const ldM = Number(genMatch[2].replace(",", "."))
+    const bedM = low.match(/(\d+)\s*(?:kamar(?!\s+mandi)|kt\b)/)
+    const flM = low.match(/(\d+)\s*(?:lantai|lt\b)/)
+    const beds = bedM ? Number(bedM[1]) : 2
+    const floors = flM ? Number(flM[1]) : 1
     const hasCarport = !low.includes("tanpa carport")
     const zone = low.includes("bali") ? "bali"
       : low.includes("jateng") || low.includes("jogja") || low.includes("diy") ? "jateng"
       : low.includes("jatim") || low.includes("surabaya") ? "jatim"
       : low.includes("sumatera") || low.includes("medan") ? "sumatera"
       : cur.zone || "jabodetabek"
-    const vars = engine.generate({
+    const spec = {
       lot_width_mm: Math.round(lwM * 1000),
       lot_depth_mm: Math.round(ldM * 1000),
       bedrooms: beds,
@@ -94,12 +94,14 @@ export function simulateCopilotPrompt(
       has_carport: hasCarport,
       zone,
       roof_style: low.includes("miring") ? "miring" : low.includes("limasan") ? "limasan" : low.includes("datar") ? "datar" : "pelana",
-    })
-    if (vars.length > 0) {
-      replacesProject = true
-      cur = normalizeDoc(vars[0].doc)
-      steps.push(`Generate denah parametrik ${lwM}x${ldM}m, ${beds} kamar tidur, ${floors} lantai (${zone})`)
     }
+    const vars = engine.generate(spec)
+    if (!vars.length) {
+      return { ok: false, summary: engine.layoutFailure(spec), steps: [], previewDoc: null, beforeSnap, afterSnap: null, deltaRabIdr: 0 }
+    }
+    replacesProject = true
+    cur = normalizeDoc(vars[0].doc)
+    steps.push(`Generate denah parametrik ${lwM}x${ldM}m, ${beds} kamar tidur, ${floors} lantai (${zone})`)
   } else if (low.includes("preset ")) {
     const pMap: [string, string][] = [
       ["villa", "villa"], ["ruko", "ruko2lt"], ["hook", "hook8x14"],

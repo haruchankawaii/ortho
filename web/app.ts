@@ -12818,28 +12818,34 @@ function bindEvents() {
 
   // Parametric Auto-Layout Generator Modal
   const openGenModal = () => {
-    $<HTMLInputElement>("gen-w").value = String(Math.max(5, Math.min(14, Math.round(doc.lot_width_mm / 100) / 10)))
-    $<HTMLInputElement>("gen-d").value = String(Math.max(8, Math.min(22, Math.round(doc.lot_depth_mm / 100) / 10)))
+    $<HTMLInputElement>("gen-w").value = String(doc.lot_width_mm / 1000)
+    $<HTMLInputElement>("gen-d").value = String(doc.lot_depth_mm / 1000)
     $("gen-modal").classList.remove("hidden")
     runGeneratorPreview()
   }
   const closeGenModal = () => $("gen-modal").classList.add("hidden")
   const runGeneratorPreview = () => {
-    const lwM = Math.max(5, Math.min(14, Number($<HTMLInputElement>("gen-w").value) || 7))
-    const ldM = Math.max(8, Math.min(22, Number($<HTMLInputElement>("gen-d").value) || 13))
-    const beds = Number($<HTMLSelectElement>("gen-beds").value) || 2
-    const floors = Number($<HTMLSelectElement>("gen-floors").value) || 1
-    const hasCarport = $<HTMLInputElement>("gen-carport").checked
-    lastGeneratedVariants = engine.generate({
-      lot_width_mm: Math.round(lwM * 1000),
-      lot_depth_mm: Math.round(ldM * 1000),
-      bedrooms: beds,
-      floors,
-      has_carport: hasCarport,
+    const resEl = $("gen-results")
+    lastGeneratedVariants = []
+    resEl.replaceChildren()
+    const width = $<HTMLInputElement>("gen-w")
+    const depth = $<HTMLInputElement>("gen-d")
+    if (!width.reportValidity() || !depth.reportValidity()) return
+    const spec = {
+      lot_width_mm: Math.round(Number(width.value) * 1000),
+      lot_depth_mm: Math.round(Number(depth.value) * 1000),
+      bedrooms: Number($<HTMLSelectElement>("gen-beds").value),
+      floors: Number($<HTMLSelectElement>("gen-floors").value),
+      has_carport: $<HTMLInputElement>("gen-carport").checked,
       zone: doc.zone || "jabodetabek",
       roof_style: "pelana",
-    })
-    const resEl = $("gen-results")
+    }
+    const source = snap
+    lastGeneratedVariants = engine.generate(spec)
+    if (!lastGeneratedVariants.length) {
+      resEl.textContent = engine.layoutFailure(spec)
+      return
+    }
     resEl.innerHTML = lastGeneratedVariants.map((v, idx) => {
       const m2 = (v.floor_m2_x100 / 100).toFixed(2)
       const diffTxt = rabBaseline
@@ -12852,7 +12858,7 @@ function bindEvents() {
         <div class="gen-card">
           <div>
             <div class="gen-card-title">${v.doc.title}</div>
-            <div class="gen-card-spec mono">${m2} m2 · ${v.room_count} Ruang · Atap ${v.doc.roof_style.toUpperCase()}</div>
+            <div class="gen-card-spec mono">${m2} m2 · ${v.bedroom_count} KT · ${v.room_count} Ruang · Atap ${v.doc.roof_style.toUpperCase()}</div>
           </div>
           <div>
             <div class="gen-card-rab mono">${v.rab_total_formatted}</div>
@@ -12868,9 +12874,8 @@ function bindEvents() {
     resEl.querySelectorAll<HTMLButtonElement>(".gen-apply-btn").forEach(btn => {
       btn.onclick = () => {
         const v = lastGeneratedVariants[Number(btn.dataset.genIdx)]
-        if (!v) return
-        clearSelection()
-        replaceProject(normalizeDoc(structuredClone(v.doc)), `Menerapkan ${v.doc.title} (${v.rab_total_formatted}).`)
+        if (!v || v.lint_errors || source !== snap) return
+        if (!replaceProject(normalizeDoc(structuredClone(v.doc)), `Menerapkan ${v.doc.title} (${v.rab_total_formatted}).`)) return
         closeGenModal()
         fitToView()
       }
@@ -12879,6 +12884,12 @@ function bindEvents() {
   $("btn-generator").onclick = openGenModal
   $("btn-gen-close").onclick = closeGenModal
   $("btn-gen-run").onclick = runGeneratorPreview
+  for (const id of ["gen-w", "gen-d", "gen-beds", "gen-floors", "gen-carport"]) {
+    $(id).oninput = () => {
+      lastGeneratedVariants = []
+      $("gen-results").textContent = "Brief berubah. Cari variasi untuk memperbarui hasil."
+    }
+  }
 
   // Smart Copilot Command Drawer with Diff & RAB Preview (#039)
   let lastCopilotPlan: CopilotPlanResult | null = null

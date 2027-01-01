@@ -1,6 +1,7 @@
 namespace ortho_core
 
-/// User specification for parametric residential floor-plan generation.
+/// The site and program are hard requirements. Material, orientation and
+/// relative wing widths may vary. No dimension is rounded or clamped.
 @derive(Eq, Show, std.Json)
 pub struct LayoutSpec {
     pub lot_width_mm: i64 = 6000
@@ -12,362 +13,191 @@ pub struct LayoutSpec {
     pub roof_style: str = "pelana"
 }
 
-priv fn round100_mm(v: i64) -> i64 {
-    ((v + 50) / 100) * 100
+pub fn layout_limit(spec: LayoutSpec) -> str {
+    if spec.bedrooms < 1 || spec.bedrooms > 4 || spec.floors < 1 || spec.floors > 2 {
+        return "Generator mendukung 1–4 kamar tidur dan 1–2 lantai. Sesuaikan jumlah kamar atau lantai."
+    }
+    if spec.lot_width_mm < 5000 || spec.lot_depth_mm < 8000 || spec.lot_width_mm > 100000 || spec.lot_depth_mm > 100000 {
+        return "Pola hunian ini mendukung lahan selebar 5–100 m dan sedalam 8–100 m. Dimensi asli tetap dipertahankan."
+    }
+    if spec.roof_style != "pelana" && spec.roof_style != "limasan" && spec.roof_style != "datar" && spec.roof_style != "miring" {
+        return "Pilih atap pelana, limasan, miring, atau datar."
+    }
+    ""
 }
 
-priv fn abs_i64(v: i64) -> i64 {
-    if v < 0 { -v } else { v }
+priv fn room_services(mut doc: PlanDoc, pt: PtMm, name: str, sku: str, wet: bool) {
+    doc.set_room_meta(pt, name, sku)
+    let _ = doc.add_mep_node_raw(pt, .LightPoint, "G1")
+    let outlet = PtMm.new(pt.x, pt.y - 450)
+    if wet {
+        let _ = doc.add_mep_node_raw(outlet, .FloorDrain, "AK")
+    } else {
+        let _ = doc.add_mep_node_raw(outlet, .Outlet, "P1")
+    }
 }
 
-/// Build one strictly valid planar residential PlanDoc (1 or 2 stories, 0 lint errors)
-/// parameterized by wing ratio, wall material, floor finish, mirror flag, and roof style.
-priv fn build_parametric_house(
-    spec: LayoutSpec,
-    title: str,
-    left_ratio_pct: i64,
-    wall_kind: WallKind,
-    main_floor_sku: str,
-    roof_style: str,
-    depth_trim_mm: i64,
-    mirror_x: bool,
-) -> PlanDoc {
-    let lw = if spec.lot_width_mm < 5000 { 5000 } else if spec.lot_width_mm > 14000 { 14000 } else { round100_mm(spec.lot_width_mm) }
-    let ld = if spec.lot_depth_mm < 8000 { 8000 } else if spec.lot_depth_mm > 22000 { 22000 } else { round100_mm(spec.lot_depth_mm) }
-    let wt = wall_kind.default_thickness_mm()
-    let wt_int = if wt > 120 { 120 } else { wt }
+@derive(Copy)
+priv struct HouseGrid {
+    priv left: i64
+    priv spine: i64
+    priv right: i64
+    priv front: i64
+    priv back: i64
+    priv wall: WallKind
+    priv mirrored: bool
+    priv two_storey: bool
+}
 
-    let front_setback: i64 = if spec.has_carport {
-        if ld >= 11000 { 3500 } else { 2500 }
-    } else {
-        1500
+/// One continuous common room connects the entrance, each private room,
+/// stairs and kitchen. All party walls are split at the same junctions.
+priv fn build_storey(mut doc: PlanDoc, g: HouseGrid, beds: u64, first: u64, finish: str, upper: bool) {
+    let l = g.left
+    let m = g.spine
+    let r = g.right
+    let y0 = g.front
+    let y1 = g.back
+    let wt = g.wall.default_thickness_mm()
+    let post: ColumnKind = if g.two_storey { .Struktur200 } else { .Praktis150 }
+    let (cw, cd) = post.default_size_mm()
+    let wet_y = y1 - 1800
+    let rows = std.num.max<u64>(1, beds)
+    let _ = doc.add_wall_raw(PtMm.new(l, y0), PtMm.new(m, y0), wt, 3200, g.wall)
+    let entry = doc.add_wall_raw(PtMm.new(m, y0), PtMm.new(r, y0), wt, 3200, g.wall)
+    let _ = doc.add_wall_raw(PtMm.new(l, y1), PtMm.new(m, y1), wt, 3200, g.wall)
+    let rear = doc.add_wall_raw(PtMm.new(m, y1), PtMm.new(r, y1), wt, 3200, g.wall)
+    let _ = doc.add_wall_raw(PtMm.new(r, y0), PtMm.new(r, y1), wt, 3200, g.wall)
+    if !upper {
+        let _ = doc.add_opening_raw(entry, 250, 900, 2100, "P1", .DoorSingle { swing_left: false, swing_out: false })
+        let _ = doc.add_mep_node_raw(PtMm.new(m + 150, y0 + 200), .McbPanel, "MCB")
     }
-    let back_setback: i64 = if ld >= 10000 { 1000 } else { 800 }
-    let y_front = front_setback
-    let raw_y_back = ld - back_setback - depth_trim_mm
-    let y_back = if raw_y_back - y_front < 5500 { std.num.min<i64>(ld - 500, y_front + 5500) } else { round100_mm(raw_y_back) }
-    let b_depth = y_back - y_front
-
-    let raw_mid_x = round100_mm((lw * left_ratio_pct) / 100)
-    let mid_x = if raw_mid_x < 2500 { 2500 } else if lw - raw_mid_x < 2500 { lw - 2500 } else { raw_mid_x }
-
-    // Left sleeping wing Y divisions: Front Bedroom -> Bathroom -> Rear Bedroom
-    let km_d: i64 = if b_depth >= 7000 { 1800 } else { 1500 }
-    let kt2_d: i64 = if spec.bedrooms >= 2 && b_depth >= 6000 {
-        round100_mm((b_depth - km_d) * 44 / 100)
-    } else {
-        0
+    let _ = doc.add_opening_raw(entry, r - m - 1150, 900, 1400, "J1", .Window { sill_mm: 800 })
+    let _ = doc.add_opening_raw(rear, (r - m - 1200) / 2, 1200, 1000, "J2", .Window { sill_mm: 1150 })
+    for y in [y0, y1] {
+        let _ = doc.add_column_raw(PtMm.new(r, y), cw, cd, 3200, post)
     }
-    let y_kt1_top = y_back - kt2_d - km_d
-    let y_km_top = y_back - kt2_d
-    // Right living wing Y division: Ruang Keluarga -> Dapur & Makan
-    // Align cleanly with sleeping-wing wall junctions when close (<900mm) to avoid tiny stub segments
-    let dapur_d = round100_mm(std.num.max<i64>(2000, b_depth * 32 / 100))
-    let raw_y_dapur = y_back - dapur_d
-    let y_dapur = if kt2_d > 0 && abs_i64(raw_y_dapur - y_km_top) < 900 {
-        y_km_top
-    } else if kt2_d == 0 && raw_y_dapur > y_kt1_top - 400 {
-        y_kt1_top
-    } else if abs_i64(raw_y_dapur - y_kt1_top) < 900 {
-        y_kt1_top
-    } else {
-        raw_y_dapur
-    }
-
-    let doc = PlanDoc {
-        title: title.clone()
-        client_name: "Auto-Layout Ortho"
-        architect_name: "Ortho Generator"
-        scale_denom: 100
-        north_deg: 0
-        roof_style: roof_style.clone()
-        lot_width_mm: lw
-        lot_depth_mm: ld
-        zone: if spec.zone.is_empty() { "jabodetabek" } else { spec.zone.clone() }
-    }
-
-    // Site boundary lines
-    if y_front > 0 {
-        let _ = doc.add_wall_raw(PtMm.new(0, 0), PtMm.new(lw, 0), 50, 1000, .SiteBoundary)
-        let _ = doc.add_wall_raw(PtMm.new(0, 0), PtMm.new(0, y_front), 50, 1000, .SiteBoundary)
-        let _ = doc.add_wall_raw(PtMm.new(lw, 0), PtMm.new(lw, y_front), 50, 1000, .SiteBoundary)
-    }
-    if y_back < ld {
-        let _ = doc.add_wall_raw(PtMm.new(0, y_back), PtMm.new(0, ld), 50, 1000, .SiteBoundary)
-        let _ = doc.add_wall_raw(PtMm.new(0, ld), PtMm.new(lw, ld), 50, 1000, .SiteBoundary)
-        let _ = doc.add_wall_raw(PtMm.new(lw, y_back), PtMm.new(lw, ld), 50, 1000, .SiteBoundary)
-    }
-
-    // Outer front & back walls (split cleanly at mid_x)
-    let w_fl = doc.add_wall_raw(PtMm.new(0, y_front), PtMm.new(mid_x, y_front), wt, 3200, wall_kind)
-    let w_fr = doc.add_wall_raw(PtMm.new(mid_x, y_front), PtMm.new(lw, y_front), wt, 3200, wall_kind)
-    let w_bl = doc.add_wall_raw(PtMm.new(0, y_back), PtMm.new(mid_x, y_back), wt, 3200, wall_kind)
-    let w_br = doc.add_wall_raw(PtMm.new(mid_x, y_back), PtMm.new(lw, y_back), wt, 3200, wall_kind)
-
-    // Outer left wall (split at y_kt1_top and y_km_top)
-    let _ = doc.add_wall_raw(PtMm.new(0, y_front), PtMm.new(0, y_kt1_top), wt, 3200, wall_kind)
-    let w_l_km = doc.add_wall_raw(PtMm.new(0, y_kt1_top), PtMm.new(0, y_km_top), wt, 3200, wall_kind)
-    if kt2_d > 0 {
-        let _ = doc.add_wall_raw(PtMm.new(0, y_km_top), PtMm.new(0, y_back), wt, 3200, wall_kind)
-    }
-
-    // Outer right wall (split at y_dapur)
-    let _ = doc.add_wall_raw(PtMm.new(lw, y_front), PtMm.new(lw, y_dapur), wt, 3200, wall_kind)
-    let _ = doc.add_wall_raw(PtMm.new(lw, y_dapur), PtMm.new(lw, y_back), wt, 3200, wall_kind)
-
-    // Center spine wall at X = mid_x: collect sorted unique Y junctions cleanly!
-    let spine_ys: Vec<i64> = [y_front, y_kt1_top, y_km_top, y_dapur, y_back]
-    spine_ys.sort()
-    let uniq_ys: Vec<i64> = []
-    for sy in spine_ys {
-        if uniq_ys.is_empty() || uniq_ys[uniq_ys.len() - 1] != sy {
-            uniq_ys.push(sy)
+    for i in 0..(rows + 1) {
+        let a = y0 + (wet_y - y0) * i.to_i64() / rows.to_i64()
+        let wet = i == rows
+        let b = if wet { y1 } else { y0 + (wet_y - y0) * (i + 1).to_i64() / rows.to_i64() }
+        if i > 0 {
+            let _ = doc.add_wall_raw(PtMm.new(l, a), PtMm.new(m, a), 120, 3200, g.wall)
         }
-    }
-    let w_spine_kt1: u64 = 0
-    let len_spine_kt1: i64 = 0
-    let w_spine_km: u64 = 0
-    let len_spine_km: i64 = 0
-    let w_spine_kt2: u64 = 0
-    let len_spine_kt2: i64 = 0
-    for i in 0..(uniq_ys.len() - 1) {
-        let ya = uniq_ys[i]
-        let yb = uniq_ys[i + 1]
-        let seg_len = yb - ya
-        let wid = doc.add_wall_raw(PtMm.new(mid_x, ya), PtMm.new(mid_x, yb), wt_int, 3200, wall_kind)
-        let ym = (ya + yb) / 2
-        if ym > y_front && ym < y_kt1_top && seg_len > len_spine_kt1 {
-            w_spine_kt1 = wid
-            len_spine_kt1 = seg_len
+        for x in [l, m] {
+            let _ = doc.add_column_raw(PtMm.new(x, a), cw, cd, 3200, post)
+            if wet { let _ = doc.add_column_raw(PtMm.new(x, b), cw, cd, 3200, post) }
         }
-        if ym > y_kt1_top && ym < y_km_top && seg_len > len_spine_km {
-            w_spine_km = wid
-            len_spine_km = seg_len
-        }
-        if kt2_d > 0 && ym > y_km_top && ym < y_back && seg_len > len_spine_kt2 {
-            w_spine_kt2 = wid
-            len_spine_kt2 = seg_len
-        }
-    }
-
-    // Interior horizontal dividers
-    let _ = doc.add_wall_raw(PtMm.new(0, y_kt1_top), PtMm.new(mid_x, y_kt1_top), wt_int, 3200, wall_kind)
-    if kt2_d > 0 {
-        let _ = doc.add_wall_raw(PtMm.new(0, y_km_top), PtMm.new(mid_x, y_km_top), wt_int, 3200, wall_kind)
-    }
-    let w_dapur_div = doc.add_wall_raw(PtMm.new(mid_x, y_dapur), PtMm.new(lw, y_dapur), 100, 3200, .Partition90)
-
-    // Doors, Windows & Vents (guaranteed within wall bounds & collision-free)
-    let rw_len = lw - mid_x
-    let lw_len = mid_x
-    let _ = doc.add_opening_raw(w_fr, 300, 900, 2100, "P1", .DoorSingle { swing_left: false, swing_out: false })
-    if rw_len >= 2400 {
-        let _ = doc.add_opening_raw(w_fr, rw_len - 1350, 1100, 1400, "J1", .Window { sill_mm: 800 })
-    }
-    let j_fl_w: i64 = if lw_len >= 2800 { 1200 } else { 1000 }
-    let _ = doc.add_opening_raw(w_fl, (lw_len - j_fl_w) / 2, j_fl_w, 1400, "J1", .Window { sill_mm: 800 })
-    let _ = doc.add_opening_raw(w_l_km, (km_d - 600) / 2, 600, 400, "BV1", .Vent { sill_mm: 2100 })
-    if w_spine_kt1 > 0 && len_spine_kt1 >= 900 {
-        let off = if len_spine_kt1 >= 1200 { len_spine_kt1 - 1050 } else { (len_spine_kt1 - 800) / 2 }
-        let _ = doc.add_opening_raw(w_spine_kt1, off, 800, 2100, "P2", .DoorSingle { swing_left: true, swing_out: false })
-    }
-    if w_spine_km > 0 && len_spine_km >= 800 {
-        let off = std.num.max<i64>(100, (len_spine_km - 700) / 2)
-        let _ = doc.add_opening_raw(w_spine_km, off, 700, 2000, "P3", .DoorSingle { swing_left: false, swing_out: false })
-    }
-    if w_spine_kt2 > 0 && len_spine_kt2 >= 900 {
-        let off = std.num.max<i64>(100, (len_spine_kt2 - 800) / 2)
-        let _ = doc.add_opening_raw(w_spine_kt2, off, 800, 2100, "P2", .DoorSingle { swing_left: false, swing_out: false })
-        let _ = doc.add_opening_raw(w_bl, (lw_len - 1100) / 2, 1100, 1200, "J2", .Window { sill_mm: 900 })
-    } else {
-        let _ = doc.add_opening_raw(w_bl, (lw_len - 600) / 2, 600, 400, "BV2", .Vent { sill_mm: 2100 })
-    }
-    let arch_w = std.num.min<i64>(1600, rw_len - 500)
-    let _ = doc.add_opening_raw(w_dapur_div, 250, arch_w, 2400, "A1", .Archway)
-    let _ = doc.add_opening_raw(w_br, 300, 800, 2100, "P2", .DoorSingle { swing_left: true, swing_out: false })
-    if rw_len >= 2300 {
-        let _ = doc.add_opening_raw(w_br, rw_len - 1150, 900, 1000, "J3", .Window { sill_mm: 1100 })
-    }
-
-    // Standard furniture positioned with backs flush on solid walls & safely away from door swings (0 ARCH001 collisions)
-    let _ = doc.add_fixture_raw(PtMm.new(1120, y_front + 1200), 1400, 1900, 90, "Kasur Utama", .BedQueen)
-    let _ = doc.add_fixture_raw(PtMm.new(460, y_kt1_top + 500), 450, 700, 90, "Kloset", .ToiletSeated)
-    let _ = doc.add_fixture_raw(PtMm.new(500, y_km_top - 480), 800, 800, 0, "Shower", .ShowerTray)
-    if kt2_d > 0 {
-        let _ = doc.add_fixture_raw(PtMm.new(1100, y_km_top + kt2_d / 2), 1000, 1900, 90, "Kasur 2", .BedSingle)
-    }
-    let sofa_y = y_front + (y_dapur - y_front) / 2
-    if spec.floors >= 2 {
-        let _ = doc.add_fixture_raw(PtMm.new(mid_x + 560, y_front + 1550), 1850, 800, 90, "Sofa 3-Seat", .Sofa3Seat)
-    } else {
-        let _ = doc.add_fixture_raw(PtMm.new(lw - 550, sofa_y), 1900, 800, 270, "Sofa 3-Seat", .Sofa3Seat)
-    }
-    let _ = doc.add_fixture_raw(PtMm.new(lw - 420, y_dapur + 800), 750, 550, 270, "Kompor", .KitchenStove)
-    let _ = doc.add_fixture_raw(PtMm.new(lw - 420, y_back - 600), 800, 550, 270, "Sink", .KitchenSink)
-    if spec.has_carport && y_front >= 2500 {
-        let _ = doc.add_fixture_raw(PtMm.new(mid_x + rw_len / 2, y_front / 2), 1800, std.num.min<i64>(3200, y_front - 300), 0, "Carport", .CarportCar)
-    }
-
-    // Room metadata
-    doc.set_room_meta(PtMm.new(mid_x / 2, (y_front + y_kt1_top) / 2), "Kamar Tidur Utama", main_floor_sku.clone())
-    doc.set_room_meta(PtMm.new(mid_x / 2, (y_kt1_top + y_km_top) / 2), "Kamar Mandi", "floor_keramik_km_30")
-    if kt2_d > 0 {
-        doc.set_room_meta(PtMm.new(mid_x / 2, (y_km_top + y_back) / 2), "Kamar Tidur 2", main_floor_sku.clone())
-    }
-    doc.set_room_meta(PtMm.new(mid_x + rw_len / 2, (y_front + y_dapur) / 2), "Ruang Keluarga", main_floor_sku.clone())
-    doc.set_room_meta(PtMm.new(mid_x + rw_len / 2, (y_dapur + y_back) / 2), "Dapur & Makan", "floor_keramik_40")
-
-    // Structural columns at main grid junctions
-    let col_kind: ColumnKind = if spec.floors >= 2 { .Struktur200 } else { .Praktis150 }
-    let (cw, cd) = col_kind.default_size_mm()
-    for cy in [y_front, y_kt1_top, y_km_top, y_back] {
-        let _ = doc.add_column_raw(PtMm.new(0, cy), cw, cd, 3200, col_kind)
-        let _ = doc.add_column_raw(PtMm.new(mid_x, cy), cw, cd, 3200, col_kind)
-    }
-    for cy in [y_front, y_dapur, y_back] {
-        let _ = doc.add_column_raw(PtMm.new(lw, cy), cw, cd, 3200, col_kind)
-    }
-
-    // Elevation notes & complete MEP points (0 lint warnings!)
-    let _ = doc.add_note_raw(PtMm.new(mid_x + 900, y_front + 700), "+/-0.00", .Elevation)
-    let _ = doc.add_note_raw(PtMm.new(mid_x - 700, y_kt1_top + 600), "-0.05", .Elevation)
-    let _ = doc.add_mep_node_raw(PtMm.new(mid_x + 250, y_front + 300), .McbPanel, "MCB")
-    let _ = doc.add_mep_node_raw(PtMm.new(mid_x / 2, (y_front + y_kt1_top) / 2), .LightPoint, "G1")
-    let _ = doc.add_mep_node_raw(PtMm.new(250, (y_front + y_kt1_top) / 2), .Outlet, "P1")
-    let _ = doc.add_mep_node_raw(PtMm.new(mid_x / 2, (y_kt1_top + y_km_top) / 2), .LightPoint, "G1")
-    let _ = doc.add_mep_node_raw(PtMm.new(mid_x / 2, y_km_top - 400), .FloorDrain, "AK")
-    if kt2_d > 0 {
-        let _ = doc.add_mep_node_raw(PtMm.new(mid_x / 2, (y_km_top + y_back) / 2), .LightPoint, "G1")
-        let _ = doc.add_mep_node_raw(PtMm.new(250, (y_km_top + y_back) / 2), .Outlet, "P1")
-    }
-    let _ = doc.add_mep_node_raw(PtMm.new(mid_x + rw_len / 2, (y_front + y_dapur) / 2), .LightPoint, "G2")
-    let _ = doc.add_mep_node_raw(PtMm.new(lw - 250, (y_front + y_dapur) / 2), .Outlet, "P2")
-    let _ = doc.add_mep_node_raw(PtMm.new(mid_x + rw_len / 2, (y_dapur + y_back) / 2), .LightPoint, "G2")
-    let _ = doc.add_mep_node_raw(PtMm.new(lw - 250, (y_dapur + y_back) / 2), .Outlet, "P2")
-
-    // Optional Lantai 2 when 2 floors requested
-    if spec.floors >= 2 {
-        let y2_front = round100_mm(y_front + 1000)
-        let y2_mid = round100_mm((y2_front + y_back) / 2)
-        // Place Lantai 1 & Lantai 2 stairs at IDENTICAL (X, Y) strictly inside BOTH floor footprints!
-        let stair_d = std.num.min<i64>(2400, std.num.max<i64>(1800, y2_mid - y2_front - 600))
-        let stair_y = round100_mm((y2_front + y2_mid) / 2)
-        let stair_x = lw - 600
-        let _ = doc.add_fixture_raw(PtMm.new(stair_x, stair_y), 950, stair_d, 0, "Tangga Naik", .StairsStraight)
-        doc.sync_active_floor()
-        let _ = doc.add_floor("Lantai 2", false)
-        let w2_fl = doc.add_wall_raw(PtMm.new(0, y2_front), PtMm.new(mid_x, y2_front), wt, 3200, wall_kind)
-        let w2_fr = doc.add_wall_raw(PtMm.new(mid_x, y2_front), PtMm.new(lw, y2_front), wt, 3200, wall_kind)
-        let _ = doc.add_wall_raw(PtMm.new(0, y2_front), PtMm.new(0, y2_mid), wt, 3200, wall_kind)
-        let _ = doc.add_wall_raw(PtMm.new(0, y2_mid), PtMm.new(0, y_back), wt, 3200, wall_kind)
-        let w2_bl = doc.add_wall_raw(PtMm.new(0, y_back), PtMm.new(mid_x, y_back), wt, 3200, wall_kind)
-        let w2_br = doc.add_wall_raw(PtMm.new(mid_x, y_back), PtMm.new(lw, y_back), wt, 3200, wall_kind)
-        let _ = doc.add_wall_raw(PtMm.new(lw, y2_front), PtMm.new(lw, y2_mid), wt, 3200, wall_kind)
-        let _ = doc.add_wall_raw(PtMm.new(lw, y2_mid), PtMm.new(lw, y_back), wt, 3200, wall_kind)
-        let w2_m1 = doc.add_wall_raw(PtMm.new(mid_x, y2_front), PtMm.new(mid_x, y2_mid), wt_int, 3200, wall_kind)
-        let w2_m2 = doc.add_wall_raw(PtMm.new(mid_x, y2_mid), PtMm.new(mid_x, y_back), wt_int, 3200, wall_kind)
-        let _ = doc.add_wall_raw(PtMm.new(0, y2_mid), PtMm.new(mid_x, y2_mid), wt_int, 3200, wall_kind)
-        let w2_km = doc.add_wall_raw(PtMm.new(mid_x, y2_mid), PtMm.new(lw, y2_mid), wt_int, 3200, wall_kind)
-
-        let _ = doc.add_opening_raw(w2_fl, (lw_len - 1100) / 2, 1100, 1400, "J1", .Window { sill_mm: 800 })
-        let _ = doc.add_opening_raw(w2_fr, (rw_len - 1100) / 2, 1100, 1400, "J1", .Window { sill_mm: 800 })
-        let _ = doc.add_opening_raw(w2_bl, (lw_len - 1100) / 2, 1100, 1200, "J2", .Window { sill_mm: 900 })
-        let _ = doc.add_opening_raw(w2_br, (rw_len - 600) / 2, 600, 400, "BV1", .Vent { sill_mm: 2100 })
-        let _ = doc.add_opening_raw(w2_m1, 300, 800, 2100, "P2", .DoorSingle { swing_left: false, swing_out: false })
-        let _ = doc.add_opening_raw(w2_m2, 300, 800, 2100, "P2", .DoorSingle { swing_left: false, swing_out: false })
-        let _ = doc.add_opening_raw(w2_km, 300, 700, 2000, "P3", .DoorSingle { swing_left: false, swing_out: false })
-
-        let _ = doc.add_fixture_raw(PtMm.new(stair_x, stair_y), 950, stair_d, 0, "Tangga Turun", .StairsStraight)
-        let _ = doc.add_fixture_raw(PtMm.new(1120, y2_front + 1200), 1400, 1900, 90, "Kasur Lt.2A", .BedQueen)
-        let _ = doc.add_fixture_raw(PtMm.new(1100, y2_mid + 1200), 1000, 1900, 90, "Kasur Lt.2B", .BedSingle)
-
-        for cy in [y2_front, y2_mid, y_back] {
-            let _ = doc.add_column_raw(PtMm.new(0, cy), 200, 200, 3200, .Struktur200)
-            let _ = doc.add_column_raw(PtMm.new(mid_x, cy), 200, 200, 3200, .Struktur200)
-            let _ = doc.add_column_raw(PtMm.new(lw, cy), 200, 200, 3200, .Struktur200)
-        }
-
-        doc.set_room_meta(PtMm.new(mid_x / 2, (y2_front + y2_mid) / 2), "Kamar Utama Lt.2", main_floor_sku.clone())
-        doc.set_room_meta(PtMm.new(mid_x / 2, (y2_mid + y_back) / 2), "Kamar Anak Lt.2", main_floor_sku.clone())
-        doc.set_room_meta(PtMm.new(mid_x + rw_len / 2, (y2_front + y2_mid) / 2), "Ruang Santai Lt.2", main_floor_sku.clone())
-        doc.set_room_meta(PtMm.new(mid_x + rw_len / 2, (y2_mid + y_back) / 2), "Kamar Mandi Lt.2", "floor_keramik_km_30")
-
-        let _ = doc.add_mep_node_raw(PtMm.new(mid_x / 2, (y2_front + y2_mid) / 2), .LightPoint, "G3")
-        let _ = doc.add_mep_node_raw(PtMm.new(250, (y2_front + y2_mid) / 2), .Outlet, "P3")
-        let _ = doc.add_mep_node_raw(PtMm.new(mid_x / 2, (y2_mid + y_back) / 2), .LightPoint, "G3")
-        let _ = doc.add_mep_node_raw(PtMm.new(250, (y2_mid + y_back) / 2), .Outlet, "P3")
-        let _ = doc.add_mep_node_raw(PtMm.new(mid_x + rw_len / 2, (y2_front + y2_mid) / 2), .LightPoint, "G4")
-        let _ = doc.add_mep_node_raw(PtMm.new(lw - 250, (y2_front + y2_mid) / 2), .Outlet, "P4")
-        let _ = doc.add_mep_node_raw(PtMm.new(mid_x + rw_len / 2, (y2_mid + y_back) / 2), .LightPoint, "G4")
-        let _ = doc.add_mep_node_raw(PtMm.new(lw - 400, (y2_mid + y_back) / 2), .FloorDrain, "AK")
-
-        let _ = doc.switch_floor(0)
-    }
-
-    if mirror_x {
-        doc.sync_active_floor()
-        let fc = doc.floors.len()
-        for fi in 0..fc {
-            let _ = doc.switch_floor(fi)
-            for i in 0..doc.vertices.len() { doc.vertices[i].pos.x = lw - doc.vertices[i].pos.x }
-            for i in 0..doc.fixtures.len() {
-                doc.fixtures[i].pos.x = lw - doc.fixtures[i].pos.x
-                let r_norm = ((doc.fixtures[i].rot_deg % 360) + 360) % 360
-                if r_norm == 90 { doc.fixtures[i].rot_deg = 270 }
-                else if r_norm == 270 { doc.fixtures[i].rot_deg = 90 }
+        let side = doc.add_wall_raw(PtMm.new(l, a), PtMm.new(l, b), wt, 3200, g.wall)
+        let inside = doc.add_wall_raw(PtMm.new(m, a), PtMm.new(m, b), 120, 3200, g.wall)
+        let center = PtMm.new((l + m) / 2, (a + b) / 2)
+        if wet {
+            let _ = doc.add_opening_raw(side, 600, 600, 400, "BV1", .Vent { sill_mm: 2100 })
+            let _ = doc.add_opening_raw(inside, 200, 750, 2100, "P3", .DoorSliding)
+            room_services(mut doc, center, if upper { "Kamar Mandi Lt.2" } else { "Kamar Mandi" }, "floor_keramik_km_30", true)
+            let _ = doc.add_fixture_raw(PtMm.new(l + 500, a + 400), 450, 700, 90, "Kloset", .ToiletSeated)
+            let _ = doc.add_fixture_raw(PtMm.new(l + 600, b - 600), 900, 900, 0, "Shower", .ShowerTray)
+            let _ = doc.add_note_raw(center, "-0.05", .Elevation)
+        } else {
+            let _ = doc.add_opening_raw(side, (b - a - 1200) / 2, 1200, 1400, "J1", .Window { sill_mm: 800 })
+            let _ = doc.add_opening_raw(inside, b - a - 1000, 800, 2100, "P2", .DoorSingle { swing_left: true, swing_out: false })
+            if beds > 0 {
+                let n = first + i
+                let name = if n == 1 { "Kamar Tidur Utama" } else { "Kamar Tidur ${n}" }
+                room_services(mut doc, center, name, finish, false)
+                let queen = n == 1 && m - l >= 2800
+                let kind: FixtureKind = if queen { .BedQueen } else { .BedSingle }
+                let (bw, bd) = kind.default_size_mm()
+                let _ = doc.add_fixture_raw(PtMm.new(l + 200 + bw / 2, a + 180 + bd / 2), bw, bd, 0, name, kind)
+            } else {
+                room_services(mut doc, center, "Ruang Kerja", finish, false)
+                let _ = doc.add_fixture_raw(PtMm.new(l + 550, center.y), 1300, 650, 90, "Meja Kerja", .WorkDesk)
             }
-            for i in 0..doc.room_metas.len() { doc.room_metas[i].anchor.x = lw - doc.room_metas[i].anchor.x }
-            for i in 0..doc.columns.len() { doc.columns[i].pos.x = lw - doc.columns[i].pos.x }
-            for i in 0..doc.notes.len() { doc.notes[i].pos.x = lw - doc.notes[i].pos.x }
-            for i in 0..doc.mep_nodes.len() { doc.mep_nodes[i].pos.x = lw - doc.mep_nodes[i].pos.x }
-            for i in 0..doc.openings.len() {
-                if doc.openings[i].kind is .DoorSingle { swing_left, swing_out } {
-                    doc.openings[i].kind = .DoorSingle { swing_left, swing_out: !swing_out }
-                }
-            }
-            doc.sync_active_floor()
         }
-        let _ = doc.switch_floor(0)
     }
-
-    doc
+    let living = PtMm.new((m + r) / 2, (y0 + y1) / 2)
+    room_services(mut doc, living, if upper { "Ruang Santai Lt.2" } else { "Ruang Keluarga & Dapur" }, finish, false)
+    if !upper {
+        let _ = doc.add_fixture_raw(PtMm.new(r - 550, y1 - 440), 800, 550, 0, "Sink", .KitchenSink)
+        let _ = doc.add_fixture_raw(PtMm.new(r - 1450, y1 - 440), 750, 550, 0, "Kompor", .KitchenStove)
+        let _ = doc.add_mep_node_raw(PtMm.new(r - 800, y1 - 900), .LightPoint, "G2")
+        let _ = doc.add_note_raw(PtMm.new(m + 700, y0 + 1100), "+/-0.00", .Elevation)
+    }
+    if g.two_storey {
+        // Reserve the same shaft on both stories and a landing on either end.
+        let run = std.num.min<i64>(4200, y1 - y0 - 3050)
+        let pos = PtMm.new(r - 660, y0 + 1300 + run / 2)
+        let _ = doc.add_fixture_raw(pos, 1000, run, 0, if upper { "Tangga Turun" } else { "Tangga Naik" }, .StairsStraight)
+    }
+    if !g.two_storey || r - m >= 4200 {
+        let x = if g.two_storey { r - 1850 } else { r - 620 }
+        let _ = doc.add_fixture_raw(PtMm.new(x, y0 + 2400), 2100, 850, 270, "Sofa", .Sofa3Seat)
+    }
+    if g.mirrored {
+        let width = doc.lot_width_mm
+        for i in 0..doc.vertices.len() { doc.vertices[i].pos.x = width - doc.vertices[i].pos.x }
+        for i in 0..doc.fixtures.len() {
+            doc.fixtures[i].pos.x = width - doc.fixtures[i].pos.x
+            doc.fixtures[i].rot_deg = (360 - doc.fixtures[i].rot_deg) % 360
+        }
+        for i in 0..doc.room_metas.len() { doc.room_metas[i].anchor.x = width - doc.room_metas[i].anchor.x }
+        for i in 0..doc.columns.len() { doc.columns[i].pos.x = width - doc.columns[i].pos.x }
+        for i in 0..doc.notes.len() { doc.notes[i].pos.x = width - doc.notes[i].pos.x }
+        for i in 0..doc.mep_nodes.len() { doc.mep_nodes[i].pos.x = width - doc.mep_nodes[i].pos.x }
+        for i in 0..doc.openings.len() {
+            if doc.openings[i].kind is .DoorSingle { swing_left, swing_out } {
+                doc.openings[i].kind = .DoorSingle { swing_left, swing_out: !swing_out }
+            }
+        }
+    }
 }
 
-/// Generate 3 distinct, strictly valid architectural layout variants from a user `LayoutSpec`.
+/// Construct candidates only. Public entry points use ortho_lint.search_layouts
+/// to verify actual faces, access and placement on every storey before release.
 pub fn generate_layout_variants(spec: LayoutSpec) -> Vec<PlanDoc> {
-    let w_m = spec.lot_width_mm / 1000
-    let d_m = spec.lot_depth_mm / 1000
-    let fl_s = if spec.floors >= 2 { "2 Lantai" } else { "1 Lantai" }
-
-    let opt_a = build_parametric_house(
-        spec,
-        "Opsi A: Efisien Tropis (${w_m}x${d_m}m, ${fl_s})",
-        50,
-        .Hebel100,
-        "floor_granit_60",
-        "pelana",
-        0,
-        false,
-    )
-    let opt_b = build_parametric_house(
-        spec,
-        "Opsi B: Ruang Keluarga Luas (${w_m}x${d_m}m, ${fl_s})",
-        44,
-        .Brick150,
-        "floor_granit_60",
-        "limasan",
-        0,
-        false,
-    )
-    let opt_c = build_parametric_house(
-        spec,
-        "Opsi C: Zonal Hemat Biaya (${w_m}x${d_m}m, ${fl_s})",
-        48,
-        .Hebel100,
-        "floor_keramik_40",
-        "datar",
-        800,
-        true,
-    )
-    [opt_a, opt_b, opt_c]
+    let results: Vec<PlanDoc> = []
+    if !layout_limit(spec).is_empty() { return results }
+    let w = spec.lot_width_mm
+    let d = spec.lot_depth_mm
+    let two = spec.floors == 2
+    let ground = if two { spec.bedrooms / 2 } else { spec.bedrooms }
+    let above = spec.bedrooms - ground
+    let rows = std.num.max<u64>(ground, above).to_i64()
+    let front: i64 = if spec.has_carport { 4600 } else { 1500 }
+    let minimum = std.num.max<i64>(if two { 5950 } else { 4600 }, rows * 2400 + 1800)
+    let available = d - front - 600
+    if available < minimum { return results }
+    let span = std.num.min<i64>(w, 9600)
+    let left = (w - span) / 2
+    let depth = std.num.min<i64>(available, std.num.max<i64>(7800, rows * 3700 + 1800))
+    for opt in 0..3u64 {
+        let pct: i64 = if opt == 0 { 50 } else if opt == 1 { 44 } else { 48 }
+        let sleep = std.num.max<i64>(2500, span * pct / 100)
+        let trim: i64 = if opt == 2 { 800 } else if opt == 1 { 300 } else { 0 }
+        let g = HouseGrid {
+            left, spine: left + sleep, right: left + span, front,
+            back: front + std.num.max<i64>(minimum, depth - trim),
+            wall: if opt == 1 { .Brick150 } else { .Hebel100 },
+            two_storey: two, mirrored: opt == 2,
+        }
+        let title = if opt == 0 { "Efisien Tropis" } else if opt == 1 { "Ruang Keluarga Luas" } else { "Zonal Hemat Biaya" }
+        let finish = if opt == 2 { "floor_keramik_40" } else { "floor_granit_60" }
+        let doc = PlanDoc {
+            title: "${title} (${spec.bedrooms} KT, ${spec.floors} Lantai)"
+            client_name: "Auto-Layout Ortho", architect_name: "Ortho Generator",
+            lot_width_mm: w, lot_depth_mm: d, roof_style: spec.roof_style.clone(),
+            zone: if spec.zone.is_empty() { "jabodetabek" } else { spec.zone.clone() }
+        }
+        if spec.has_carport {
+            let _ = doc.add_fixture_raw(PtMm.new(left + sleep / 2, 2250), 1800, 4200, 0, "Carport", .CarportCar)
+        }
+        build_storey(mut doc, g, ground, 1, finish, false)
+        doc.sync_active_floor()
+        if two {
+            let _ = doc.add_floor("Lantai 2", false)
+            build_storey(mut doc, g, above, ground + 1, finish, true)
+            let _ = doc.switch_floor(0)
+        }
+        results.push(move doc)
+    }
+    results
 }

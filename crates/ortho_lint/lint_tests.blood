@@ -269,3 +269,17 @@ test "INT001 catches overlapping interior furniture via SAT OBB while all 8 pres
     assert saw_int001
     assert rep.error_count >= 1
 }
+
+test "generator validates inactive floors and reports unsatisfied briefs" {
+    let spec = ortho_core.LayoutSpec { bedrooms: 3, floors: 2, roof_style: "limasan" }
+    let options = search_layouts(spec)
+    assert options.len() == 3
+    assert options[0].bedrooms == 3
+    let doc = options[0].doc.clone()
+    assert doc.active_floor == 0
+    doc.floors[1].openings[0].width_mm = 50000
+    assert check_layout(spec, doc) is .None
+    let small = ortho_core.LayoutSpec { lot_width_mm: 5000, lot_depth_mm: 8000, bedrooms: 4 }
+    assert search_layouts(small).is_empty()
+    assert layout_failure(small).contains("4 kamar")
+}

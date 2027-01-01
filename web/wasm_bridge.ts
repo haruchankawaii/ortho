@@ -654,6 +654,7 @@ export interface LayoutSpec {
 }
 
 export interface GeneratedVariantOut {
+  bedroom_count: number
   doc: PlanDoc
   room_count: number
   floor_m2_x100: number
@@ -692,6 +693,7 @@ interface OrthoExports {
   ortho_wasm_export_ifc: WasmFn
   ortho_wasm_import_dxf: WasmFn
   ortho_wasm_import_ifc: WasmFn
+  ortho_wasm_layout_failure: WasmFn
   ortho_wasm_generate: WasmFn
 }
 
@@ -875,6 +877,10 @@ export class OrthoEngine {
 
   importIfc(ifcText: string): PlanDoc {
     return this.callJson<PlanDoc>(this.api.ortho_wasm_import_ifc, ifcText)
+  }
+
+  layoutFailure(spec: LayoutSpec): string {
+    return this.dec.decode(this.callRaw(this.api.ortho_wasm_layout_failure, JSON.stringify(spec)))
   }
 
   generate(spec: LayoutSpec): GeneratedVariantOut[] {

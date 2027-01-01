@@ -27,6 +27,7 @@ pub struct FloorIsoData {
 /// Full evaluated snapshot returned to the browser UI on every document update.
 @derive(std.Json)
 pub struct GeneratedVariantOut {
+    pub bedroom_count: u64
     pub doc: ortho_core.PlanDoc
     pub room_count: u64
     pub floor_m2_x100: i64
@@ -453,22 +454,30 @@ pub fn wasm_import_ifc(mut out: [u8], ifc_bytes: [u8]) -> u32 {
     write_str(mut out, doc.to_json())
 }
 
+@export("ortho_wasm_layout_failure")
+pub fn wasm_layout_failure(mut out: [u8], spec_bytes: [u8]) -> u32 {
+    let src = std.text.from_utf8_lossy(spec_bytes)
+    let spec = std.json.decode<ortho_core.LayoutSpec>(src) catch { _ => return 0u32 }
+    write_str(mut out, ortho_lint.layout_failure(spec))
+}
+
 @export("ortho_wasm_generate")
 pub fn wasm_generate(mut out: [u8], spec_bytes: [u8]) -> u32 {
     let src = std.text.from_utf8_lossy(spec_bytes)
     let spec = std.json.decode<ortho_core.LayoutSpec>(src) catch { _ => return 0u32 }
-    let variants = ortho_core.generate_layout_variants(spec)
+    let variants = ortho_lint.search_layouts(spec)
     let results: Vec<GeneratedVariantOut> = []
-    for d in variants {
+    for valid in variants {
+        let d = valid.doc
         let rooms = ortho_geom.detect_rooms(d)
-        let lint = ortho_lint.check_plan(d, rooms.view_of())
         let rab = ortho_rab.estimate(d, rooms.view_of())
         results.push(GeneratedVariantOut {
             doc: d.clone()
-            room_count: rooms.len()
+            room_count: valid.rooms
+            bedroom_count: valid.bedrooms
             floor_m2_x100: rab.total_floor_m2_x100
-            lint_errors: lint.error_count
-            lint_warnings: lint.warning_count
+            lint_errors: 0
+            lint_warnings: valid.warnings
             rab_total_idr: rab.total_idr
             rab_total_formatted: rab.total_formatted
             cost_per_m2_formatted: rab.cost_per_m2_formatted
