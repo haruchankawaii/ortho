@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Kernel-Blood_0.0.27-111111?style=flat-square" alt="Blood 0.0.27" />
+  <img src="https://img.shields.io/badge/Kernel-Blood_0.0.30-111111?style=flat-square" alt="Blood 0.0.30" />
   <img src="https://img.shields.io/badge/Tests-77%2F77_Passing-1B6B44?style=flat-square" alt="77/77 Blood Tests Passing" />
   <img src="https://img.shields.io/badge/Runtime-WebAssembly_%2B_WebGL2-0A3678?style=flat-square" alt="WebAssembly + WebGL2" />
   <img src="https://img.shields.io/badge/Assets-50_GLB_1%3A1-111111?style=flat-square" alt="50 1:1 GLB Assets" />
@@ -22,12 +22,12 @@
 
 ---
 
-**Ortho** adalah studio drafting arsitektur 2D, 2.5D, dan 3D PBR yang berjalan penuh di komputer lokal (*local-first*, tanpa server backend dan tanpa langganan). Seluruh kernel geometri, kalkulator RAB SNI, auditor bangunan, dan eksportir dokumen ditulis dalam bahasa pemrograman **Blood (`v0.0.27`)**, lalu dikompilasi menjadi WebAssembly (`ortho.wasm`) untuk aplikasi studio browser/desktop serta biner asli (`ortho.exe`) untuk CLI dan server AI MCP.
+**Ortho** adalah studio drafting arsitektur 2D, 2.5D, dan 3D PBR yang berjalan penuh di komputer lokal (*local-first*, tanpa server backend dan tanpa langganan). Seluruh kernel geometri, kalkulator RAB SNI, auditor bangunan, dan eksportir dokumen ditulis dalam bahasa pemrograman **Blood (`v0.0.30`)**, lalu dikompilasi menjadi WebAssembly (`ortho.wasm`) untuk aplikasi studio browser/desktop serta biner asli (`ortho.exe`) untuk CLI dan server AI MCP.
 
 Setiap perubahan pada denah langsung memperbarui model 3D WebGL2, estimasi biaya material dan upah tukang, hasil audit PBG/struktur/iklim, serta lembar gambar kerja DED secara bersamaan dari satu grafik dinding (*planar wall-graph*).
 
 > [!NOTE]
-> **Disclaimer Pengembangan Aktif:** Ortho akan terus menerima pembaruan secara sangat dinamis. Bahasa pemrograman **Blood** (`v0.0.27`) saat ini masih berstatus eksperimental dan belum mencapai rilis stabil sepenuhnya, sehingga struktur kernel, API internal, format berkas proyek, dan fungsionalitas Ortho dapat berubah cepat mengikuti perkembangan kompiler serta ekosistem Blood.
+> **Disclaimer Pengembangan Aktif:** Ortho akan terus menerima pembaruan secara sangat dinamis. Bahasa pemrograman **Blood** (`v0.0.30`) saat ini masih berstatus eksperimental dan belum mencapai rilis stabil sepenuhnya, sehingga struktur kernel, API internal, format berkas proyek, dan fungsionalitas Ortho dapat berubah cepat mengikuti perkembangan kompiler serta ekosistem Blood.
 
 ---
 
@@ -121,7 +121,7 @@ Seluruh inti komputasi Ortho terpisah secara ketat dari lapisan I/O dan antarmuk
 
 ```mermaid
 flowchart LR
-    subgraph Kernel["Pure Blood Kernel (caps: [], Blood 0.0.27)"]
+    subgraph Kernel["Pure Blood Kernel (caps: [], Blood 0.0.30)"]
         CORE["ortho_core\nPlanDoc, EditCmd, Undo/Redo, Presets, Generator"]
         GEOM["ortho_geom\nPtMm i64, Room Cycle, Grid As, Curved Walls, DXF/IFC Import"]
         RAB["ortho_rab\nDecimal SNI RAB, AHSP Shopping, BBS, S-Curve, Renovation"]
@@ -164,7 +164,7 @@ flowchart LR
 
 ### Prasyarat
 
-- **Blood Toolchain `v0.0.27`** (untuk build kernel, CLI, dan menjalankan unit test)
+- **Blood Toolchain `v0.0.30`** (untuk build kernel, CLI, dan menjalankan unit test)
 - **Bun** (untuk bundling TypeScript sisi klien dan server lokal pengembangan)
 - Browser modern dengan dukungan **WebGL2** dan **WebAssembly** (Microsoft Edge / Chrome disarankan untuk mode aplikasi desktop `Ortho.bat`)
 
@@ -191,7 +191,7 @@ blood test
 blood build ortho_wasm --target wasm32 --emit cdylib -o web/public/ortho.wasm
 
 # 3. Kompilasi biner native Windows CLI & server MCP
-blood build ortho.main -o dist/ortho.exe
+blood build ortho_cli.main -o dist/ortho.exe
 ```
 
 ---

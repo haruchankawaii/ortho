@@ -14404,7 +14404,7 @@ async function boot() {
     }
     setFeedback(readOnlyShareMode
       ? "Mode Pratinjau Klien (Read-Only) dimuat dari link share."
-      : "Ortho v5.3 siap (Blood 0.0.27 Wasm, Walk Physics, Skylight/Void, 3D Hotspots, Bilingual ID/EN & 50 Aset 1:1).")
+      : "Ortho v5.3 siap (Blood 0.0.30 Wasm, Walk Physics, Skylight/Void, 3D Hotspots, Bilingual ID/EN & 50 Aset 1:1).")
   } catch (err) {
     setFeedback(`Gagal memuat ortho.wasm: ${err}`, true)
     console.error(err)
