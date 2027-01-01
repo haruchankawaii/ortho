@@ -1,0 +1,100 @@
+namespace ortho_core
+
+priv fn reflect_point(p: PtMm, horizontal: bool, span: i64) -> PtMm {
+    if horizontal { PtMm.new(span - p.x, p.y) } else { PtMm.new(p.x, span - p.y) }
+}
+
+// Reflect local +Y (back). Local X also changes handedness, which a rotation
+// alone cannot represent for an asymmetric cabinet, stair or furniture asset.
+priv fn reflect_angle(deg: i32, horizontal: bool) -> i32 {
+    let local = ((deg % 360) + 360) % 360
+    let turn: i32 = if horizontal { 360 } else { 540 }
+    deg - local + (turn - local) % 360
+}
+
+priv fn reflect_layer(mut layer: FloorLayer, horizontal: bool, span: i64) {
+    for i in 0..layer.vertices.len() {
+        layer.vertices[i].pos = reflect_point(layer.vertices[i].pos, horizontal, span)
+    }
+    for i in 0..layer.walls.len() {
+        layer.walls[i].arc_bulge_mm = -layer.walls[i].arc_bulge_mm
+    }
+    for i in 0..layer.openings.len() {
+        // The host endpoints keep their IDs, so offset and hinge end stay fixed.
+        layer.openings[i].kind = match layer.openings[i].kind {
+            .DoorSingle { swing_left, swing_out } => .DoorSingle { swing_left, swing_out: !swing_out }
+            .DoorDouble { swing_out } => .DoorDouble { swing_out: !swing_out }
+            .DoorPivot { swing_out } => .DoorPivot { swing_out: !swing_out }
+            k => k
+        }
+    }
+    for i in 0..layer.fixtures.len() {
+        layer.fixtures[i].pos = reflect_point(layer.fixtures[i].pos, horizontal, span)
+        layer.fixtures[i].rot_deg = reflect_angle(layer.fixtures[i].rot_deg, horizontal)
+        layer.fixtures[i].mirrored_x = !layer.fixtures[i].mirrored_x
+    }
+    for i in 0..layer.millworks.len() {
+        layer.millworks[i].pos = reflect_point(layer.millworks[i].pos, horizontal, span)
+        layer.millworks[i].rot_deg = reflect_angle(layer.millworks[i].rot_deg, horizontal)
+        layer.millworks[i].mirrored_x = !layer.millworks[i].mirrored_x
+    }
+    for i in 0..layer.custom_solids.len() {
+        layer.custom_solids[i].pos = reflect_point(layer.custom_solids[i].pos, horizontal, span)
+        layer.custom_solids[i].rot_deg = reflect_angle(layer.custom_solids[i].rot_deg, horizontal)
+    }
+    for i in 0..layer.room_metas.len() {
+        layer.room_metas[i].anchor = reflect_point(layer.room_metas[i].anchor, horizontal, span)
+    }
+    for i in 0..layer.columns.len() {
+        layer.columns[i].pos = reflect_point(layer.columns[i].pos, horizontal, span)
+    }
+    for i in 0..layer.notes.len() {
+        layer.notes[i].pos = reflect_point(layer.notes[i].pos, horizontal, span)
+    }
+    for i in 0..layer.manual_dims.len() {
+        layer.manual_dims[i].a = reflect_point(layer.manual_dims[i].a, horizontal, span)
+        layer.manual_dims[i].b = reflect_point(layer.manual_dims[i].b, horizontal, span)
+        layer.manual_dims[i].offset_mm = -layer.manual_dims[i].offset_mm
+    }
+    for i in 0..layer.mep_nodes.len() {
+        layer.mep_nodes[i].pos = reflect_point(layer.mep_nodes[i].pos, horizontal, span)
+    }
+    for i in 0..layer.mep_runs.len() {
+        layer.mep_runs[i].a = reflect_point(layer.mep_runs[i].a, horizontal, span)
+        layer.mep_runs[i].b = reflect_point(layer.mep_runs[i].b, horizontal, span)
+    }
+}
+
+/// Reflect one project, retaining the active storey and all original object IDs.
+/// The command owns the revision increment. Generator variants use the same transform.
+pub fn PlanDoc.reflect_geometry(mut doc: PlanDoc, horizontal: bool) {
+    let span = if horizontal { doc.lot_width_mm } else { doc.lot_depth_mm }
+    let active = doc.snapshot_active_layer()
+    reflect_layer(mut active, horizontal, span)
+    doc.load_layer(active)
+    for i in 0..doc.floors.len() {
+        if i == doc.active_floor { doc.floors[i] = active.clone() }
+        else { reflect_layer(mut doc.floors[i], horizontal, span) }
+    }
+    for i in 0..doc.lot_polygon.len() {
+        doc.lot_polygon[i] = reflect_point(doc.lot_polygon[i], horizontal, span)
+    }
+    if horizontal {
+        if doc.road_side == "hook_left" { doc.road_side = "hook_right" }
+        else if doc.road_side == "hook_right" { doc.road_side = "hook_left" }
+        if doc.section_cut_x_mm > 0 && doc.section_cut_x_mm < span { doc.section_cut_x_mm = span - doc.section_cut_x_mm }
+    } else {
+        doc.slope_front_back_mm = -doc.slope_front_back_mm
+        if doc.section_cut_y_mm > 0 && doc.section_cut_y_mm < span { doc.section_cut_y_mm = span - doc.section_cut_y_mm }
+    }
+    // Camera space is Y-up, with plan +Y mapping to glTF -Z.
+    for i in 0..doc.camera_bookmarks.len() {
+        if horizontal {
+            doc.camera_bookmarks[i].tx_mm = span - doc.camera_bookmarks[i].tx_mm
+            doc.camera_bookmarks[i].yaw_mrad = -doc.camera_bookmarks[i].yaw_mrad
+        } else {
+            doc.camera_bookmarks[i].tz_mm = -span - doc.camera_bookmarks[i].tz_mm
+            doc.camera_bookmarks[i].yaw_mrad = 3142 - doc.camera_bookmarks[i].yaw_mrad
+        }
+    }
+}

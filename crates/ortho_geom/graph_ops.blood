@@ -342,88 +342,7 @@ priv fn apply_in_place(
             "Fillet/Extended wall #${wall_a_id} & #${wall_b_id} to (${ix.x}, ${ix.y})"
         }
         .MirrorPlan { horizontal } => {
-            let axis_x = doc.lot_width_mm
-            let axis_y = doc.lot_depth_mm
-            for i in 0..doc.vertices.len() {
-                let p = doc.vertices[i].pos
-                doc.vertices[i].pos = if horizontal {
-                    ortho_core.PtMm.new(axis_x - p.x, p.y)
-                } else {
-                    ortho_core.PtMm.new(p.x, axis_y - p.y)
-                }
-            }
-            for i in 0..doc.openings.len() {
-                if doc.openings[i].kind is .DoorSingle { swing_left, swing_out } {
-                    doc.openings[i].kind = .DoorSingle { swing_left, swing_out: !swing_out }
-                } else if doc.openings[i].kind is .DoorDouble { swing_out } {
-                    doc.openings[i].kind = .DoorDouble { swing_out: !swing_out }
-                }
-            }
-            for i in 0..doc.fixtures.len() {
-                let f = doc.fixtures[i]
-                let npos = if horizontal {
-                    ortho_core.PtMm.new(axis_x - f.pos.x, f.pos.y)
-                } else {
-                    ortho_core.PtMm.new(f.pos.x, axis_y - f.pos.y)
-                }
-                let nrot = if horizontal { (360 - (f.rot_deg % 360)) % 360 } else { (180 - (f.rot_deg % 360) + 360) % 360 }
-                doc.fixtures[i].pos = npos
-                doc.fixtures[i].rot_deg = nrot
-            }
-            for i in 0..doc.room_metas.len() {
-                let p = doc.room_metas[i].anchor
-                doc.room_metas[i].anchor = if horizontal {
-                    ortho_core.PtMm.new(axis_x - p.x, p.y)
-                } else {
-                    ortho_core.PtMm.new(p.x, axis_y - p.y)
-                }
-            }
-            for i in 0..doc.columns.len() {
-                let p = doc.columns[i].pos
-                doc.columns[i].pos = if horizontal {
-                    ortho_core.PtMm.new(axis_x - p.x, p.y)
-                } else {
-                    ortho_core.PtMm.new(p.x, axis_y - p.y)
-                }
-            }
-            for i in 0..doc.manual_dims.len() {
-                let a = doc.manual_dims[i].a
-                let b = doc.manual_dims[i].b
-                if horizontal {
-                    doc.manual_dims[i].a = ortho_core.PtMm.new(axis_x - a.x, a.y)
-                    doc.manual_dims[i].b = ortho_core.PtMm.new(axis_x - b.x, b.y)
-                } else {
-                    doc.manual_dims[i].a = ortho_core.PtMm.new(a.x, axis_y - a.y)
-                    doc.manual_dims[i].b = ortho_core.PtMm.new(b.x, axis_y - b.y)
-                }
-            }
-            for i in 0..doc.notes.len() {
-                let p = doc.notes[i].pos
-                doc.notes[i].pos = if horizontal {
-                    ortho_core.PtMm.new(axis_x - p.x, p.y)
-                } else {
-                    ortho_core.PtMm.new(p.x, axis_y - p.y)
-                }
-            }
-            for i in 0..doc.mep_nodes.len() {
-                let p = doc.mep_nodes[i].pos
-                doc.mep_nodes[i].pos = if horizontal {
-                    ortho_core.PtMm.new(axis_x - p.x, p.y)
-                } else {
-                    ortho_core.PtMm.new(p.x, axis_y - p.y)
-                }
-            }
-            for i in 0..doc.mep_runs.len() {
-                let a = doc.mep_runs[i].a
-                let b = doc.mep_runs[i].b
-                if horizontal {
-                    doc.mep_runs[i].a = ortho_core.PtMm.new(axis_x - a.x, a.y)
-                    doc.mep_runs[i].b = ortho_core.PtMm.new(axis_x - b.x, b.y)
-                } else {
-                    doc.mep_runs[i].a = ortho_core.PtMm.new(a.x, axis_y - a.y)
-                    doc.mep_runs[i].b = ortho_core.PtMm.new(b.x, axis_y - b.y)
-                }
-            }
+            doc.reflect_geometry(horizontal)
             doc.rev += 1
             if horizontal { "Mirrored plan horizontally (kiri-kanan)" } else { "Mirrored plan vertically (depan-belakang)" }
         }
@@ -564,9 +483,9 @@ priv fn apply_in_place(
             "Deleted opening #${opening_id}"
         }
         .PlaceFixture { pos, width_mm, depth_mm, rot_deg, label, kind } =>
-            place_fixture(mut doc, pos, width_mm, depth_mm, rot_deg, label, kind, "")
-        .PlaceAsset { pos, width_mm, depth_mm, rot_deg, label, kind, asset_id } =>
-            place_fixture(mut doc, pos, width_mm, depth_mm, rot_deg, label, kind, asset_id)
+            place_fixture(mut doc, pos, width_mm, depth_mm, rot_deg, label, kind, "", false)
+        .PlaceAsset { pos, width_mm, depth_mm, rot_deg, label, kind, asset_id, mirrored_x } =>
+            place_fixture(mut doc, pos, width_mm, depth_mm, rot_deg, label, kind, asset_id, mirrored_x)
         .UpdateFixture { fixture_id, pos, width_mm, depth_mm, rot_deg, label, kind } => {
             let .Some(fi) = doc.find_fixture_idx(fixture_id) else {
                 fail .NotFound { what: "fixture", id: fixture_id }
@@ -1746,6 +1665,7 @@ priv fn apply_in_place(
                         let _ = doc.add_fixture_raw(ortho_core.PtMm.new(f.pos.x + ox, f.pos.y + oy), f.width_mm, f.depth_mm, f.rot_deg, f.label.clone(), f.kind)
                         let fi = doc.fixtures.len() - 1
                         doc.fixtures[fi].asset_id = f.asset_id.clone()
+                        doc.fixtures[fi].mirrored_x = f.mirrored_x
                     }
                     for c in src_col {
                         let _ = doc.add_column_raw(ortho_core.PtMm.new(c.pos.x + ox, c.pos.y + oy), c.width_mm, c.depth_mm, c.height_mm, c.kind)
@@ -1928,14 +1848,15 @@ pub fn detect_rooms(doc: ortho_core.PlanDoc) -> Vec<ortho_core.RoomFace> {
 
 priv fn place_fixture(
     mut doc: ortho_core.PlanDoc, pos: ortho_core.PtMm, width_mm: i64, depth_mm: i64,
-    rot_deg: i32, label: str, kind: ortho_core.FixtureKind, asset_id: str,
+    rot_deg: i32, label: str, kind: ortho_core.FixtureKind, asset_id: str, mirrored_x: bool,
 ) -> str {
     let (dw, dd) = kind.default_size_mm()
     let w = if width_mm > 0 { width_mm } else { dw }
     let d = if depth_mm > 0 { depth_mm } else { dd }
-    let fid = doc.add_fixture_raw(pos, w, d, rot_deg, label.clone(), kind)
+    let fid = doc.add_fixture_raw(pos, w, d, rot_deg, label, kind)
     let fi = doc.fixtures.len() - 1
     doc.fixtures[fi].asset_id = asset_id.clone()
+    doc.fixtures[fi].mirrored_x = mirrored_x
     // The stair itself owns its cutout. A room-wide floor_void annotation
     // would remove the entire upper slab and stay behind after moving it.
     if kind is .StairsStraight | .StairsL | .StairsU {

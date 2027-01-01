@@ -33,6 +33,7 @@ export interface FootprintBox {
   fixtureId?: number
   fixtureKind?: string
   assetId?: string
+  mirroredX?: boolean
 }
 
 export interface DoorSwingZone {
@@ -564,7 +565,7 @@ export function buildAssetInstances3D(
         y_m: zMm * 0.001,
         z_m: -f.pos.y * 0.001,
         rot_rad: (f.rot_deg * Math.PI) / 180,
-        sx,
+        sx: f.mirrored_x ? -sx : sx,
         sy: 1.0,
         sz,
       })
@@ -576,10 +577,11 @@ export function buildAssetInstances3D(
     doc.floors.forEach((fl, idx) => {
       const fList = idx === doc.active_floor ? doc.fixtures : fl.fixtures
       const wList = idx === doc.active_floor ? doc.walls : fl.walls
-      let storyH = fl.floor_height_mm || 3200
+      let storyH = 0
       for (const w of wList || []) {
         if (w.kind !== "SiteBoundary" && (w.height_mm || 0) > storyH) storyH = w.height_mm
       }
+      if (storyH < 2400) storyH = fl.floor_height_mm || 3200
       const rawElev = idx === doc.active_floor ? (doc.floor_elevation_mm || fl.elevation_mm || 0) : (fl.elevation_mm || 0)
       const effElev = idx === 0 ? rawElev : Math.max(rawElev, cumMm)
       const rms = idx === doc.active_floor ? activeRooms : []
@@ -587,10 +589,11 @@ export function buildAssetInstances3D(
       cumMm = effElev + Math.max(2400, storyH)
     })
   } else {
-    let storyH = 3200
+    let storyH = 0
     for (const w of doc.walls || []) {
       if (w.kind !== "SiteBoundary" && (w.height_mm || 0) > storyH) storyH = w.height_mm
     }
+    if (storyH < 2400) storyH = doc.floors?.[0]?.floor_height_mm || 3200
     processFloor(doc.fixtures, doc.floor_elevation_mm || 0, Math.max(2400, storyH), activeRooms)
   }
 
@@ -784,9 +787,11 @@ export function computeStairExclusionZones(doc: PlanDoc): { label: string; corne
   const addStair = (f: Fixture, label: string) => {
     if (!["StairsStraight", "StairsL", "StairsU"].includes(f.kind)) return
     const a = f.rot_deg * Math.PI / 180
-    const dy = doc.active_floor > 0 ? 300 : -300
-    const x = f.pos.x - Math.sin(a) * dy, y = f.pos.y + Math.cos(a) * dy
-    zones.push({ label, corners: obbCornersMm(x, y, f.width_mm, f.depth_mm + 600, f.rot_deg) })
+    const dx = doc.active_floor > 0 && f.kind === "StairsL" ? (f.mirrored_x ? -300 : 300) : 0
+    const dy = dx ? 0 : doc.active_floor > 0 && f.kind !== "StairsU" ? 300 : -300
+    const x = f.pos.x + Math.cos(a) * dx - Math.sin(a) * dy
+    const y = f.pos.y + Math.sin(a) * dx + Math.cos(a) * dy
+    zones.push({ label, corners: obbCornersMm(x, y, f.width_mm + 2 * Math.abs(dx), f.depth_mm + 2 * Math.abs(dy), f.rot_deg) })
   }
   for (const f of doc.fixtures) addStair(f, f.label || "Area Tangga")
   for (const f of doc.floors?.[doc.active_floor - 1]?.fixtures || []) {
@@ -917,6 +922,7 @@ export function checkInteriorPlacement(
   }
   const fixture = kind ? {
     id, pos: box.pos, width_mm: box.width_mm, depth_mm: box.depth_mm, rot_deg: box.rot_deg,
+    mirrored_x: candidate.mirroredX ?? existing?.mirrored_x ?? false,
     label: candidate.label, kind, asset_id: candidate.assetId ?? existing?.asset_id ?? "",
   } : undefined
   const conflict = previewPlacement(doc, box, fixture)

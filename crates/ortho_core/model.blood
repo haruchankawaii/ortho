@@ -257,6 +257,7 @@ pub struct Fixture {
     pub label: str
     pub kind: FixtureKind
     pub asset_id: str = ""
+    pub mirrored_x: bool = false
 }
 
 /// User-assigned room metadata anchored to an interior point so room names
@@ -484,6 +485,7 @@ pub struct Millwork {
     pub kind: MillworkKind = .KitchenSet
     pub finish: MillworkFinish = .HplOak
     pub has_upper: bool = true
+    pub mirrored_x: bool = false
     pub label: str = "Kitchen Set Custom"
     pub phase: BuildPhase = .New
 }

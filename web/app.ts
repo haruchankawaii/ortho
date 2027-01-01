@@ -1015,7 +1015,7 @@ interface CustomBlock {
   id: string
   name: string
   walls: { a: PtMm; b: PtMm; thickness_mm: number; height_mm: number; kind: string; finish?: string }[]
-  fixtures: { pos: PtMm; width_mm: number; depth_mm: number; rot_deg: number; label: string; kind: string; asset_id?: string }[]
+  fixtures: { pos: PtMm; width_mm: number; depth_mm: number; rot_deg: number; label: string; kind: string; asset_id?: string; mirrored_x?: boolean }[]
   columns: { pos: PtMm; width_mm: number; depth_mm: number; height_mm: number; kind: string }[]
   mep_nodes: { pos: PtMm; kind: string; circuit: string }[]
 }
@@ -2004,7 +2004,7 @@ function stampCustomBlock(block: CustomBlock, origin: PtMm) {
       mount_z_mm: cat?.mount_z_mm || 0,
       rot_deg: f.rot_deg,
       mount: cat?.mount ?? "floor",
-      label: f.label || f.kind, fixtureKind: f.kind, assetId: f.asset_id,
+      label: f.label || f.kind, fixtureKind: f.kind, assetId: f.asset_id, mirroredX: f.mirrored_x,
     })
     if (!chk.ok) {
       setFeedback(chk.reason, true)
@@ -2017,7 +2017,7 @@ function stampCustomBlock(block: CustomBlock, origin: PtMm) {
         depth_mm: f.depth_mm,
         rot_deg: f.rot_deg,
         label: f.label,
-        kind: f.kind, asset_id: f.asset_id,
+        kind: f.kind, mirrored_x: f.mirrored_x, asset_id: f.asset_id,
       },
     })
     if (res.ok) {
@@ -3071,7 +3071,7 @@ function render3DMatBar() {
             mount_z_mm: cat?.mount_z_mm || 0,
             rot_deg: f.rot_deg,
             mount: cat?.mount ?? "floor",
-            label: f.label || target.label, fixtureKind: f.kind, assetId: f.asset_id,
+            label: f.label || target.label, fixtureKind: f.kind, assetId: f.asset_id, mirroredX: f.mirrored_x,
           })
           if (chk.ok) { chosenPos = pt; break }
           if (chk.collidedLabel) lastCol = chk.collidedLabel
@@ -3081,7 +3081,7 @@ function render3DMatBar() {
           return null
         }
         const r = engine.apply(cur, {
-          PlaceFixture: { pos: chosenPos, width_mm: f.width_mm, depth_mm: f.depth_mm, rot_deg: f.rot_deg, label: f.label, kind: f.kind, asset_id: f.asset_id },
+          PlaceFixture: { pos: chosenPos, width_mm: f.width_mm, depth_mm: f.depth_mm, rot_deg: f.rot_deg, label: f.label, kind: f.kind, mirrored_x: f.mirrored_x, asset_id: f.asset_id },
         })
         if (!r.ok) return null
         const nd = normalizeDoc(r.doc)
@@ -3848,13 +3848,14 @@ function buildStairRamps3D(d: PlanDoc): StairRamp3D[] {
       if ((fx.label || "").toLowerCase().includes("turun") || (fx.label || "").toLowerCase().includes("down")) continue
       const rad = ((fx.rot_deg || 0) * Math.PI) / 180
       const c = Math.cos(rad), s = Math.sin(rad)
+      const hand = fx.mirrored_x ? -1 : 1
       // Transform plan local (lx, ly) in mm -> glTF world (X, Z) in meters (X = wx/1000, Z = -wy/1000)
       const toWorldXZ = (lxMm: number, lyMm: number): [number, number] => [
-        (fx.pos.x + lxMm * c - lyMm * s) * 0.001,
-        -(fx.pos.y + lxMm * s + lyMm * c) * 0.001,
+        (fx.pos.x + hand * lxMm * c - lyMm * s) * 0.001,
+        -(fx.pos.y + hand * lxMm * s + lyMm * c) * 0.001,
       ]
       // Local +X unit vector & Local +Y unit vector in glTF XZ plane
-      const lxUx = c, lxUz = -s
+      const lxUx = hand * c, lxUz = -hand * s
       const lyVx = -s, lyVz = -c
       const hw = fx.width_mm * 0.5
       const hd = fx.depth_mm * 0.5
@@ -10438,12 +10439,12 @@ function openContextMenu2D(clientX: number, clientY: number, wpt: PtMm) {
         const chk = checkInteriorPlacement(doc, assetCatalog, {
           x_mm: cPos.x, y_mm: cPos.y, width_mm: eff.width_mm, depth_mm: eff.depth_mm,
           height_mm: cat?.height_mm || 1000, mount_z_mm: cat?.mount_z_mm || 0, rot_deg: f.rot_deg,
-          mount: cat?.mount ?? "floor", label: f.label || f.kind, fixtureKind: f.kind, assetId: f.asset_id,
+          mount: cat?.mount ?? "floor", label: f.label || f.kind, fixtureKind: f.kind, assetId: f.asset_id, mirroredX: f.mirrored_x,
         })
         if (chk.ok) { chosen = cPos; break }
       }
       if (!chosen) { setFeedback("AREA MERAH: Tidak ada ruang kosong di sekitar untuk duplikasi.", true); return }
-      const r = engine.apply(doc, { PlaceFixture: { pos: chosen, width_mm: f.width_mm, depth_mm: f.depth_mm, rot_deg: f.rot_deg, label: f.label, kind: f.kind, asset_id: f.asset_id } })
+      const r = engine.apply(doc, { PlaceFixture: { pos: chosen, width_mm: f.width_mm, depth_mm: f.depth_mm, rot_deg: f.rot_deg, label: f.label, kind: f.kind, mirrored_x: f.mirrored_x, asset_id: f.asset_id } })
       if (!r.ok) return
       const nd = normalizeDoc(r.doc)
       commitDoc(nd, `AREA HIJAU: '${f.label || f.kind}' diduplikasi 1:1.`)
@@ -14220,7 +14221,7 @@ function pasteFromClipboard(forceOffsetMm?: number): boolean {
   if (cadClipboard.kind === "fixture") {
     const f = cadClipboard.fixture
     const pos = { x: f.pos.x + off, y: f.pos.y + off }
-    runCmd({ PlaceFixture: { pos, width_mm: f.width_mm, depth_mm: f.depth_mm, rot_deg: f.rot_deg, label: f.label, kind: f.kind, asset_id: f.asset_id || "" } })
+    runCmd({ PlaceFixture: { pos, width_mm: f.width_mm, depth_mm: f.depth_mm, rot_deg: f.rot_deg, label: f.label, kind: f.kind, mirrored_x: f.mirrored_x, asset_id: f.asset_id || "" } })
     return true
   }
   if (cadClipboard.kind === "column") {

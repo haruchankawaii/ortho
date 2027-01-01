@@ -84,10 +84,12 @@ export interface Fixture {
   label: string
   kind: string
   asset_id?: string
+  mirrored_x?: boolean
 }
 export type MillworkKind = "KitchenSet" | "Wardrobe" | "TvBackdrop"
 export type MillworkFinish = "HplOak" | "HplWalnut" | "DucoWhite" | "SlateDark"
 export interface Millwork {
+  mirrored_x?: boolean
   id: number
   pos: PtMm
   length_mm: number
@@ -854,7 +856,9 @@ export class OrthoEngine {
   apply(doc: PlanDoc, cmd: any): { ok: boolean; message: string; doc: PlanDoc } {
     // Keep old callers and saved command histories compatible. Attaching
     // the model separately would validate a different volume first.
-    if (cmd.PlaceFixture?.asset_id) cmd = { PlaceAsset: cmd.PlaceFixture }
+    if (cmd.PlaceFixture?.asset_id || cmd.PlaceFixture?.mirrored_x) {
+      cmd = { PlaceAsset: { ...cmd.PlaceFixture, asset_id: cmd.PlaceFixture.asset_id ?? "", mirrored_x: !!cmd.PlaceFixture.mirrored_x } }
+    }
     return this.callJson(this.api.ortho_wasm_apply, JSON.stringify({ doc, cmd }))
   }
 

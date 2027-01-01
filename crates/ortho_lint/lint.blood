@@ -338,7 +338,7 @@ pub fn check_plan(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> Lint
     // Keep imported geometry inspectable even when a new edit would be refused.
     let issues: Vec<ortho_geom.PlacementConflict> = []
     for f in doc.fixtures {
-        if ortho_geom.placement_conflict(doc, ortho_geom.asset_bounds(f)) is .Some(issue) { issues.push(move issue) }
+        if ortho_geom.placement_conflict(doc, ortho_geom.asset_bounds(doc, f)) is .Some(issue) { issues.push(move issue) }
     }
     for m in doc.millworks {
         if m.phase is .Demolish { continue }

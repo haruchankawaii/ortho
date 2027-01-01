@@ -5,6 +5,9 @@ pub const ACCESS_MM: i64 = 600
 pub const WINDOW_MM: i64 = 200
 
 @derive(Copy, Eq, Show, std.Json)
+pub enum LandingSide { Front, Back, Left, Right }
+
+@derive(Eq, Show, std.Json)
 pub struct PlacementBox {
     pub id: u64 = 0
     pub pos: ortho_core.PtMm
@@ -15,6 +18,7 @@ pub struct PlacementBox {
     pub rot_deg: i32 = 0
     pub front_mm: i64 = 0
     pub stair: bool = false
+    pub landing: LandingSide = .Back
     pub shell: bool = false
 }
 
@@ -204,10 +208,18 @@ priv fn reserved(b: PlacementBox, floor: u64) -> Footprint {
     // on the departure level and the exit on the arrival level.
     if b.stair {
         let extra = ACCESS_MM.to_f64() / 2.0
-        let offset = if floor == 0 { -extra } else { extra }
-        r.hy += extra
-        r.x -= r.uy * offset
-        r.y += r.ux * offset
+        let side: LandingSide = if floor == 0 { .Front } else { b.landing }
+        if side is .Left | .Right {
+            let offset = if side is .Left { -extra } else { extra }
+            r.hx += extra
+            r.x += r.ux * offset
+            r.y += r.uy * offset
+        } else {
+            let offset = if side is .Front { -extra } else { extra }
+            r.hy += extra
+            r.x -= r.uy * offset
+            r.y += r.ux * offset
+        }
     }
     if b.front_mm > 0 {
         let extra = b.front_mm.to_f64() / 2.0
@@ -320,7 +332,7 @@ priv fn openings_conflict(doc: ortho_core.PlanDoc, b: PlacementBox, a: Footprint
 }
 
 priv fn same_stair(a: PlacementBox, b: PlacementBox) -> bool {
-    a.stair && b.stair && a.pos == b.pos && a.width_mm == b.width_mm && a.depth_mm == b.depth_mm && a.rot_deg == b.rot_deg
+    a.stair && b.stair && a.landing == b.landing && a.pos == b.pos && a.width_mm == b.width_mm && a.depth_mm == b.depth_mm && a.rot_deg == b.rot_deg
 }
 
 priv fn floor_conflict(doc: ortho_core.PlanDoc, b: PlacementBox, projected: bool) -> Option<PlacementConflict> {
@@ -350,13 +362,13 @@ priv fn floor_conflict(doc: ortho_core.PlanDoc, b: PlacementBox, projected: bool
         if pair_conflict(doc.active_floor, b, millwork_bounds(m), m.label) is .Some(issue) { return .Some(issue) }
     }
     for f in doc.fixtures {
-        let other = asset_bounds(f)
+        let other = asset_bounds(doc, f)
         if projected && same_stair(b, other) { continue }
         if pair_conflict(doc.active_floor, b, other, f.label) is .Some(issue) { return .Some(issue) }
     }
     if doc.active_floor > 0 && doc.active_floor <= doc.floors.len() {
         for f in doc.floors[doc.active_floor - 1].fixtures {
-            let lower = asset_bounds(f)
+            let lower = asset_bounds(doc, f)
             if !lower.stair { continue }
             if same_stair(b, lower) { continue }
             if pair_conflict(doc.active_floor, b, lower, "void tangga") is .Some(issue) { return .Some(issue) }
@@ -382,7 +394,7 @@ pub fn placement_conflict(doc: ortho_core.PlanDoc, b: PlacementBox) -> Option<Pl
     let .Some(issue) = first_conflict(doc, b) else { return .None }
     // Clearing the threshold alone can still leave the object in the swing.
     // Offer a translation only after testing the resulting position as well.
-    let probe = b
+    let probe = b.clone()
     let delta = issue.shift
     for _ in 0..4u64 {
         if delta.x == 0 && delta.y == 0 { break }
@@ -414,9 +426,9 @@ priv fn check_change(old: ortho_core.PlanDoc, next: ortho_core.PlanDoc, b: Place
 
 priv fn check_placement_edits(old: ortho_core.PlanDoc, next: ortho_core.PlanDoc, obstacles_changed: bool) fails { GeomError } {
     for f in next.fixtures {
-        let b = asset_bounds(f)
+        let b = asset_bounds(next, f)
         let same = false
-        if old.find_fixture_idx(f.id) is .Some(i) { same = asset_bounds(old.fixtures[i]) == b }
+        if old.find_fixture_idx(f.id) is .Some(i) { same = asset_bounds(old, old.fixtures[i]) == b }
         if same && !obstacles_changed { continue }
         check_change(old, next, b, same)?
     }

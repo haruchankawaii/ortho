@@ -16,7 +16,7 @@ pub enum EditCmd {
     UpdateOpening { opening_id: u64, offset_mm: i64, width_mm: i64, height_mm: i64, code: str, kind: OpeningKind }
     DeleteOpening { opening_id: u64 }
     PlaceFixture { pos: PtMm, width_mm: i64, depth_mm: i64, rot_deg: i32, label: str, kind: FixtureKind }
-    PlaceAsset { pos: PtMm, width_mm: i64, depth_mm: i64, rot_deg: i32, label: str, kind: FixtureKind, asset_id: str }
+    PlaceAsset { pos: PtMm, width_mm: i64, depth_mm: i64, rot_deg: i32, label: str, kind: FixtureKind, asset_id: str, mirrored_x: bool = false }
     UpdateFixture { fixture_id: u64, pos: PtMm, width_mm: i64, depth_mm: i64, rot_deg: i32, label: str, kind: FixtureKind }
     MoveFixture { fixture_id: u64, to: PtMm, rot_deg: i32 }
     SetFixtureAsset { fixture_id: u64, asset_id: str }

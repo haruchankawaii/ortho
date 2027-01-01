@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Kernel-Blood_0.0.30-111111?style=flat-square" alt="Blood 0.0.30" />
-  <img src="https://img.shields.io/badge/Tests-77%2F77_Passing-1B6B44?style=flat-square" alt="77/77 Blood Tests Passing" />
+  <img src="https://img.shields.io/badge/Tests-94%2F94_Passing-1B6B44?style=flat-square" alt="94/94 Blood Tests Passing" />
   <img src="https://img.shields.io/badge/Runtime-WebAssembly_%2B_WebGL2-0A3678?style=flat-square" alt="WebAssembly + WebGL2" />
   <img src="https://img.shields.io/badge/Assets-50_GLB_1%3A1-111111?style=flat-square" alt="50 1:1 GLB Assets" />
   <img src="https://img.shields.io/badge/UI-Bilingual_ID_%2F_EN-111111?style=flat-square" alt="Bilingual Indonesian and English" />
@@ -195,9 +195,20 @@ blood build ortho_cli.main -o dist/ortho.exe
 bun build web/app.ts --outdir web/public --target browser --minify
 
 # 4. Regresi WASM dan editor (tes editor memerlukan Playwright dan Chromium)
-bun test tests/wasm.test.ts
+bun scripts/placement_catalog.ts --check
+bun test tests/wasm.test.ts tests/layouts.test.ts tests/placement.test.ts
 node tests/editor.cjs
 ```
+
+### Generator dan penempatan
+
+Generator mempertahankan ukuran lahan, jumlah kamar, jumlah lantai dan kebutuhan carport. Rentang pola saat ini mencakup lebar 5–100 m, kedalaman 8–100 m, 1–4 kamar tidur dan 1–2 lantai. Setiap opsi diperiksa pada semua lantai. Hasil kosong berarti belum ada pola yang lolos untuk permintaan itu. File tujuan CLI dan MCP tetap utuh jika pencarian gagal.
+
+Pratinjau dan perintah penempatan memakai profil **Hunian 600 mm**. Profil ini menyediakan 600 mm untuk akses pintu dan bordes, 450 mm di depan lemari dan kabinet dapur, serta 200 mm di depan jendela pada ketinggian yang beririsan. Pemeriksaan memakai jejak persegi panjang berotasi dan rentang tinggi objek. Uji jalur mencari rantai penghalang yang memisahkan pintu di satu ruang. Profil ini merupakan asumsi perancangan awal. Pemeriksaan persyaratan aksesibilitas proyek tetap diperlukan.
+
+Perintah cermin (`X`) berlaku untuk seluruh lantai dan batas lahan. Posisi perangkat MEP, potongan dan kamera tersimpan ikut berubah. Aset asimetris menyimpan arah pencerminan dalam `mirrored_x`, yang bernilai `false` untuk dokumen lama.
+
+Sesudah mengubah ukuran katalog, jalankan `bun scripts/placement_catalog.ts` sebelum membangun ulang mesin. Perintah ini memperbarui tabel dimensi Blood dari `web/assets/catalog.json`.
 
 ### Harga proyek dan skala cetak
 
@@ -221,6 +232,7 @@ dist\ortho.exe generate 8 15 3 2 desain.ortho.json
 # Inspeksi ruang, audit linter, dan hitung RAB wilayah tertentu
 dist\ortho.exe inspect rumah.ortho.json
 dist\ortho.exe lint rumah.ortho.json
+dist\ortho.exe lint rumah.ortho.json --json
 dist\ortho.exe rab rumah.ortho.json jabodetabek
 
 # Ekspor Paket PBG 12 Lembar PDF, Blueprint DED Cyanotype, Excel 6-Sheet, IFC4, atau 3D X-Ray GLB
@@ -235,7 +247,7 @@ dist\ortho.exe import-dxf denah.dxf hasil-dxf.ortho.json
 dist\ortho.exe import-ifc model.ifc hasil-ifc.ortho.json
 ```
 
-Untuk menghubungkan Ortho ke klien AI (**Claude Desktop**, **Cursor**, **Antigravity**) melalui **16 tool MCP v5.1** (`plan_preset`, `plan_generate`, `plan_apply`, `plan_pbg`, `plan_climate`, `plan_lighting`, `plan_structure`, `plan_renovation`, `plan_export`, dll.), lihat panduan lengkap di **[MCP.md](MCP.md)**.
+Untuk menghubungkan Ortho ke klien AI (**Claude Desktop**, **Cursor**, **Antigravity**) melalui **20 tool MCP v5.3** (`plan_preset`, `plan_generate`, `plan_apply`, `plan_pbg`, `plan_climate`, `plan_lighting`, `plan_structure`, `plan_renovation`, `plan_export`, dll.), lihat panduan lengkap di **[MCP.md](MCP.md)**.
 
 ---
 

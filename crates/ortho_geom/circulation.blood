@@ -77,7 +77,7 @@ priv fn passage_gap(a: Footprint, b: Footprint) -> f64 {
 
 priv fn room_obstacles(doc: ortho_core.PlanDoc, room: ortho_core.RoomFace, ignore: u64) -> Vec<Footprint> {
     let boxes: Vec<PlacementBox> = []
-    for f in doc.fixtures { boxes.push(asset_bounds(f)) }
+    for f in doc.fixtures { boxes.push(asset_bounds(doc, f)) }
     for m in doc.millworks { if !(m.phase is .Demolish) { boxes.push(millwork_bounds(m)) } }
     for s in doc.custom_solids {
         if !(s.phase is .Demolish) && !(s.kind is .Skylight) { boxes.push(solid_bounds(s)) }
@@ -144,8 +144,9 @@ priv fn passage_conflict(doc: ortho_core.PlanDoc, room: ortho_core.RoomFace, b: 
 
 priv fn circulation_conflict(doc: ortho_core.PlanDoc, b: PlacementBox) -> Option<PlacementConflict> {
     if b.shell || b.z_mm >= 2000 { return .None }
-    let has_void = false
-    for meta in doc.room_metas { if meta.floor_sku == "floor_void" { has_void = true; break } }
+    let has_void = for meta in doc.room_metas {
+        if meta.floor_sku == "floor_void" { break true }
+    } else { false }
     if !has_void && doc.openings.len() < 2 { return .None }
     for room in detect_rooms(doc) {
         if !point_in_polygon(b.pos, room.polygon.view_of()) { continue }
@@ -155,7 +156,7 @@ priv fn circulation_conflict(doc: ortho_core.PlanDoc, b: PlacementBox) -> Option
             let stair_hint = false
             if doc.active_floor > 0 && doc.active_floor <= doc.floors.len() {
                 for f in doc.floors[doc.active_floor - 1].fixtures {
-                    if !asset_bounds(f).stair { continue }
+                    if !asset_bounds(doc, f).stair { continue }
                     for meta in doc.room_metas {
                         if meta.floor_sku == "floor_void" && meta.anchor == f.pos && point_in_polygon(f.pos, room.polygon.view_of()) {
                             stair_hint = true

@@ -15,10 +15,12 @@ priv struct LocalXform {
     priv cy: f64
     priv cos_r: f64
     priv sin_r: f64
+    priv mirrored_x: bool
 }
 
 priv fn LocalXform.pt(xf: LocalXform, lx: f64, ly: f64) -> (f64, f64) {
-    (xf.cx + lx * xf.cos_r - ly * xf.sin_r, xf.cy + lx * xf.sin_r + ly * xf.cos_r)
+    let x = if xf.mirrored_x { -lx } else { lx }
+    (xf.cx + x * xf.cos_r - ly * xf.sin_r, xf.cy + x * xf.sin_r + ly * xf.cos_r)
 }
 
 priv fn push_seg(mut out: Vec<SegMm>, xf: LocalXform, x0: f64, y0: f64, x1: f64, y1: f64) {
@@ -51,6 +53,7 @@ priv fn push_oval(mut out: Vec<SegMm>, xf: LocalXform, cx: f64, cy: f64, rx: f64
 pub fn fixture_symbol_lines(f: ortho_core.Fixture) -> Vec<SegMm> {
     let rad = f.rot_deg.to_f64() * std.f64.PI / 180.0
     let xf = LocalXform {
+        mirrored_x: f.mirrored_x
         cx: f.pos.x.to_f64()
         cy: f.pos.y.to_f64()
         cos_r: std.f64.cos(rad)
@@ -359,6 +362,7 @@ pub fn fixture_symbol_lines(f: ortho_core.Fixture) -> Vec<SegMm> {
 pub fn millwork_symbol_lines(mw: ortho_core.Millwork) -> Vec<SegMm> {
     let rad = mw.rot_deg.to_f64() * std.f64.PI / 180.0
     let xf = LocalXform {
+        mirrored_x: mw.mirrored_x
         cx: mw.pos.x.to_f64()
         cy: mw.pos.y.to_f64()
         cos_r: std.f64.cos(rad)

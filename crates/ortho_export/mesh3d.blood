@@ -15,6 +15,43 @@ priv struct MeshPart {
     priv indices: Vec<u32>
 }
 
+// Geometry is emitted into shared material buffers. Reflect only the vertices
+// appended by this object, preserving outward normals and triangle winding.
+@derive(Copy)
+priv struct MeshStart {
+    vertex: u64
+    index: u64
+}
+
+priv fn MeshPart.mark(m: MeshPart) -> MeshStart {
+    MeshStart { vertex: m.positions.len(), index: m.indices.len() }
+}
+
+priv fn MeshPart.flip_local_x(mut m: MeshPart, start: MeshStart, pos: ortho_core.PtMm, rot: i32) {
+    if start.vertex == m.positions.len() { return }
+    let angle = rot.to_f64() * std.f64.PI / 180.0
+    let ux = std.f64.cos(angle)
+    let uz = -std.f64.sin(angle)
+    let center = mm_to_gltf(pos.x.to_f64(), pos.y.to_f64(), 0.0)
+    for i in start.vertex..m.positions.len() {
+        let p = m.positions[i]
+        let n = m.normals[i]
+        let d = 2.0 * ((p.x - center.x) * ux + (p.z - center.z) * uz)
+        let dn = 2.0 * (n.x * ux + n.z * uz)
+        m.positions[i].x -= d * ux
+        m.positions[i].z -= d * uz
+        m.normals[i].x -= dn * ux
+        m.normals[i].z -= dn * uz
+    }
+    let i = start.index
+    while i + 2 < m.indices.len() {
+        let tmp = m.indices[i + 1]
+        m.indices[i + 1] = m.indices[i + 2]
+        m.indices[i + 2] = tmp
+        i += 3
+    }
+}
+
 priv fn MeshPart.new(name: str) -> MeshPart {
     MeshPart { name: name.clone(), custom_rgb: 0u32, positions: [], normals: [], indices: [] }
 }
@@ -2151,7 +2188,8 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
                             cy1 = std.num.min<f64>(cy1, b_y1[fi + 1] - 78.0)
                         }
                         if cx1 > cx0 + 450.0 && cy1 > cy0 + 450.0 {
-                            let open_s = stair_exit_side(sf.kind, sf.rot_deg)
+                            let exit_rot = if sf.mirrored_x && sf.kind is .StairsL { sf.rot_deg + 180 } else { sf.rot_deg }
+                            let open_s = stair_exit_side(sf.kind, exit_rot)
                             story_cutouts.push(SlabRect { x0: cx0, y0: cy0, x1: cx1, y1: cy1 })
                             rail_voids.push(VoidRailRect { x0: cx0, y0: cy0, x1: cx1, y1: cy1, open_side: open_s })
                             break
@@ -2746,13 +2784,45 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
             if skip_catalog_fixtures && (f.kind.has_curated_glb() || !f.asset_id.is_empty()) { continue }
             // Never extrude rising stairs into a closed top-story ceiling/roof, and never extrude downward landing markers ("Tangga Turun")!
             if (f.kind is .StairsStraight | .StairsL | .StairsU) && (is_top_story || is_downward_stair_label(f.label)) { continue }
+            let start_wood = m_wood.mark()
+            let start_frames = m_frames.mark()
+            let start_fabric = m_fabric.mark()
+            let start_ceramic = m_ceramic.mark()
+            let start_glass = m_glass.mark()
+            let start_stone = m_stone.mark()
+            let start_water = m_water.mark()
+            let start_concrete = m_concrete.mark()
             push_fixture_3d(mut m_wood, mut m_frames, mut m_fabric, mut m_ceramic, mut m_glass, mut m_stone, mut m_water, mut m_concrete, d, f, z0, story_h, s_style, c_style)
+            if f.mirrored_x {
+                m_wood.flip_local_x(start_wood, f.pos, f.rot_deg)
+                m_frames.flip_local_x(start_frames, f.pos, f.rot_deg)
+                m_fabric.flip_local_x(start_fabric, f.pos, f.rot_deg)
+                m_ceramic.flip_local_x(start_ceramic, f.pos, f.rot_deg)
+                m_glass.flip_local_x(start_glass, f.pos, f.rot_deg)
+                m_stone.flip_local_x(start_stone, f.pos, f.rot_deg)
+                m_water.flip_local_x(start_water, f.pos, f.rot_deg)
+                m_concrete.flip_local_x(start_concrete, f.pos, f.rot_deg)
+            }
         }
 
         // Parametric Built-In Millwork (Kitchen Set, Floor-to-Ceiling Wardrobe, TV Backdrop) (#107)
         for mw in d.millworks {
             if !phase_visible_in_reno_view(mw.phase, rview) { continue }
+            let start_wood = m_wood.mark()
+            let start_frames = m_frames.mark()
+            let start_fabric = m_fabric.mark()
+            let start_ceramic = m_ceramic.mark()
+            let start_stone = m_stone.mark()
+            let start_lamp = m_lamp.mark()
             push_millwork_3d(mut m_wood, mut m_frames, mut m_fabric, mut m_ceramic, mut m_stone, mut m_lamp, mw, z0)
+            if mw.mirrored_x {
+                m_wood.flip_local_x(start_wood, mw.pos, mw.rot_deg)
+                m_frames.flip_local_x(start_frames, mw.pos, mw.rot_deg)
+                m_fabric.flip_local_x(start_fabric, mw.pos, mw.rot_deg)
+                m_ceramic.flip_local_x(start_ceramic, mw.pos, mw.rot_deg)
+                m_stone.flip_local_x(start_stone, mw.pos, mw.rot_deg)
+                m_lamp.flip_local_x(start_lamp, mw.pos, mw.rot_deg)
+            }
         }
 
         // User-crafted parametric Custom 3D Objects & Architectural Massing (#075)
@@ -3892,4 +3962,18 @@ priv fn encode_glb_parts(doc: ortho_core.PlanDoc, parts: Vec<MeshPart>) -> Vec<u
     push_u32_le(mut out, 0x004E_4942u32)
     out.push_bytes(bin.view_of())
     std.bytes.Bytes.into_vec(move out)
+}
+
+test "reflected 3D triangles preserve normals, winding and earlier objects" {
+    let mesh = MeshPart.new("wood")
+    let a = Vec3 { x: 1.0, y: 0.0, z: 0.0 }
+    let b = Vec3 { x: 1.0, y: 1.0, z: 0.0 }
+    let c = Vec3 { x: 1.0, y: 0.0, z: 1.0 }
+    push_tri(mut mesh, a, b, c)
+    let start = mesh.mark()
+    push_tri(mut mesh, a, b, c)
+    mesh.flip_local_x(start, ortho_core.PtMm.new(2000, 0), 0)
+    assert mesh.positions[0].x == 1.0 && mesh.positions[3].x == 3.0
+    assert mesh.normals[0].x == 1.0 && mesh.normals[3].x == -1.0
+    assert mesh.indices[1] == 1 && mesh.indices[4] == 5 && mesh.indices[5] == 4
 }

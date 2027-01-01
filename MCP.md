@@ -25,7 +25,7 @@ Dengan `ortho mcp`, agen AI (Claude Desktop, Cursor, Antigravity, dll.) dapat me
 | Tool | Fungsi | Argumen Utama |
 |---|---|---|
 | `plan_preset` | Buat `.ortho.json` dari 8 preset (`tipe45`, `tipe70`, `ruko2lt`, `hook8x14`, `villa`, `tipe36`, `studio`, `empty`) | `preset`, `out_path` |
-| `plan_generate` | Hasilkan denah parametrik valid (`0 ERR`) dari ukuran lahan, kamar, lantai, & carport | `lot_width_mm`, `lot_depth_mm`, `bedrooms`, `floors`, `has_carport?`, `zone?`, `out_path` |
+| `plan_generate` | Simpan opsi pertama yang lolos pemeriksaan semua lantai. Bila tidak ada opsi, kembalikan galat dan pertahankan file tujuan | `lot_width_mm`, `lot_depth_mm`, `bedrooms`, `floors`, `has_carport?`, `zone?`, `roof_style?`, `out_path` |
 | `plan_inspect` | Inspeksi lengkap: lantai, jumlah `custom_solids`, daftar ruang (`m2`), linter `ARCH001`..`ARCH009`, & RAB | `path` |
 | `plan_apply` | Terapkan `EditCmd` (`AddWall`, `AddWallRect`, `AddArcWall`, `SetWallArc`, `FilletWallsRadius`, `MoveWall`, `TransformSelection`, `SetEntityPhase`, `SetRenoView`, `SetRoofConfig`, `SetExteriorStyle`, `SetCanopyStyle`, `SetStairStyle`, `SaveCameraBookmark`, `DeleteCameraBookmark`, `PlaceMillwork`, `DeleteMillwork`, `PlaceCustomSolid`, `UpdateCustomSolid`, `DeleteCustomSolid`, `SetOpeningArchTop`, `ApplyArchTheme`, `SetArchStyle`, `SetWallPaint`, `SetWallFinish`, `SetRoofFinish`, `SetRoofStyle`, `PlaceFixture` termasuk `SteppingPath`, `SetFixtureAsset`, `PlaceRoomModule`, `AutoPlaceColumns`, `PlaceOpening` termasuk `DoorBifold`/`DoorPivot`/`WindowCorner`/`LouverVent`, `UpdateOpening`, `PlaceMepNode`, `AutoRouteMep`, `SetSiteContour`, `SetRoomElevation`, `SetRoomCeiling`, `SetSectionCuts`, `SetStudioBadge`, `SetLotPolygon`, `SetPriceOverride`, `SetInteriorPrice`, `AddFloor`, `SwitchFloor`) | `path`, `cmd` |
 | `plan_lint` | Audit arsitektur, ergonomi tangga, kolisi furnitur & MEP (`ARCH001`..`ARCH009`, `INT001`) | `path` |
@@ -44,3 +44,22 @@ Dengan `ortho mcp`, agen AI (Claude Desktop, Cursor, Antigravity, dll.) dapat me
 | `plan_room_void_skylight` | Wizard 1-klik untuk mengubah ruangan menjadi **Void Mezzanine 3D** (`floor_void` dengan railing kaca otomatis) atau memasang **Lubang Skylight Atap Nyata** | `path`, `room_name`, `action?` (`toggle_void` / `add_skylight`) |
 | `plan_mep_3d_summary` | Ringkasan utilitas **MEP 3D lintas lantai**: kapasitas **Toren Air SNI 8153**, jumlah pasangan **Unit AC Outdoor**, total BTU/PK, jumlah **shaft pipa vertikal**, & skylight | `path` |
 | `plan_export` | Ekspor multi-format (`lang: "id"` atau `"en"`): `pdf` (**12 lembar** A4/A3), `blueprint_pdf` (**7 lembar Blueprint DED** `cyanotype`/`mono`), `blueprint_svg` (lembar spesifik `plan`/`iso3d`/`elevations`/`structure`/`mep`/`renovation`/`details`), `xlsx` (**Excel 6-sheet berumus + BOQ Interior 1:1 + BBS**), `ifc` (**Open-BIM IFC4**), `png`, `svg`, `dxf`, `csv`, `shopping_csv`, `schedule_csv`, `obj`, `glb`, `glb_xray` (**3D X-Ray Struktur & MEP**) | `path`, `format`, `out_path`, `paper?`, `style?`, `sheets?`, `lang?` |
+
+## 3. Validasi penempatan
+
+Gunakan `PlaceAsset` untuk memasang model katalog dan ukurannya dalam satu `plan_apply`. Contoh berikut memakai satuan milimeter dan derajat.
+
+```json
+{
+  "path": "rumah.ortho.json",
+  "cmd": {
+    "PlaceAsset": {
+      "pos": { "x": 2500, "y": 3200 },
+      "width_mm": 2480, "depth_mm": 1640, "rot_deg": 15,
+      "kind": "Sofa3Seat", "asset_id": "sofa_l_shape", "label": "Sofa L"
+    }
+  }
+}
+```
+
+Jika perintah ditolak, file tetap utuh. Untuk mengaudit dokumen yang ada, panggil `plan_lint` atau jalankan `ortho lint rumah.ortho.json --json`. Keduanya menyediakan `placement_conflicts` untuk lantai aktif. Setiap entri menjelaskan konflik pertama pada satu objek, termasuk `floor_index` mulai dari nol, `object_id`, `obstacle_id`, area, profil, jarak aktual dan jarak yang diperlukan. Nilai negatif menunjukkan penetrasi. Gunakan `shift.x` dan `shift.y` sebagai perpindahan relatif dalam mm hanya bila `shift_valid` bernilai `true`. Periksa ulang setelah perubahan dokumen.

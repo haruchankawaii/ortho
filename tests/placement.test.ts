@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { OrthoEngine, openingCommand, type OpeningKind, type PlanDoc } from "../web/wasm_bridge"
-import { checkInteriorPlacement, autoFurnishWholeHouse, DEFAULT_ASSET_CATALOG as catalog } from "../web/assets_catalog"
+import { buildAssetInstances3D, checkInteriorPlacement, autoFurnishWholeHouse, DEFAULT_ASSET_CATALOG as catalog } from "../web/assets_catalog"
 
 const url = URL.createObjectURL(new Blob([await Bun.file("web/public/ortho.wasm").arrayBuffer()]))
 const engine = await OrthoEngine.load(url)
@@ -151,4 +151,43 @@ test("an explicit mezzanine void has no floor, a stair doesn't erase the whole u
   expect(engine.evaluate(up).rooms[0].floor_sku).not.toBe("floor_void")
   apply(up, { PlaceFixture: tv })
   reject(up, { PlaceFixture: cabinet(1500, 3000) })
+})
+
+test("mirror preserves asymmetric 3D assets, placement and every storey on the round trip", () => {
+  const base = apply(engine.preset("tipe70"), { SwitchFloor: { floor_index: 1 } })
+  for (const horizontal of [true, false]) {
+    const cmd = { MirrorPlan: { horizontal } }
+    const once = apply(base, cmd)
+    expect(once.active_floor).toBe(1)
+    for (const [i, layer] of base.floors.entries()) {
+      for (const [j, f] of layer.fixtures.entries()) {
+        const g = once.floors[i].fixtures[j]
+        expect(g.pos).toEqual(horizontal ? point(base.lot_width_mm - f.pos.x, f.pos.y) : point(f.pos.x, base.lot_depth_mm - f.pos.y))
+        expect(g.mirrored_x).toBe(true)
+      }
+      const floor = apply(once, { SwitchFloor: { floor_index: i } })
+      expect(engine.evaluate(floor).lint.placement_conflicts).toEqual([])
+    }
+    const twice = apply(once, cmd)
+    expect({ ...twice, rev: base.rev }).toEqual(base)
+  }
+  const item = { ...cabinet(1600, 3000, 15), width_mm: 2480, depth_mm: 1640, kind: "Sofa3Seat", asset_id: "sofa_l_shape" }
+  const doc = apply(blank(), { PlaceFixture: item })
+  const once = apply(doc, { MirrorPlan: { horizontal: true } })
+  const inst = buildAssetInstances3D(once, [], catalog)[0]
+  expect(inst.sx).toBe(-1)
+  expect(inst.rot_rad).toBeCloseTo(345 * Math.PI / 180)
+  expect(inst.x_m).toBeCloseTo(4.4)
+  const copy = apply(once, { PlaceFixture: { ...item, mirrored_x: true, pos: point(1600, 8000) } })
+  expect(copy.fixtures[1].mirrored_x).toBe(true)
+})
+
+test("ceiling-mounted objects use actual storey height, including short floors", () => {
+  const doc = opening()
+  const light = { ...cabinet(3500, 1000), kind: "PendantLamp", asset_id: "pendant_lamp", width_mm: 420, depth_mm: 420 }
+  const installed = apply(doc, { PlaceFixture: light })
+  expect(buildAssetInstances3D(installed, [], catalog)[0].y_m).toBeCloseTo(2.225)
+  const box = { pos: light.pos, width_mm: 420, depth_mm: 420, height_mm: 2225 }
+  expect(engine.checkPlacement(installed, box)).toBeNull()
+  expect(engine.checkPlacement(installed, { ...box, height_mm: 2226 })?.kind).toBe("volume")
 })

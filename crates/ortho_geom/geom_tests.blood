@@ -368,3 +368,41 @@ test "legal splits up to either jamb preserve the opening in world space" {
         assert op.offset_mm >= 0 && a.x + op.offset_mm + op.width_mm <= b.x
     }
 }
+
+test "MirrorPlan reflects inactive layers, phased solids, curves, annotations and devices exactly once" {
+    let doc = ortho_core.preset_tipe70_2lt()
+    doc.custom_solids.push(ortho_core.CustomSolid { id: 800, pos: ortho_core.PtMm.new(1234, 4500), rot_deg: 75, phase: .Demolish })
+    let _ = doc.add_millwork_raw(ortho_core.PtMm.new(1400, 3600), 2100, 600, 2300, 15, .KitchenSet, .HplOak, true, "K")
+    let _ = doc.add_manual_dim_raw(ortho_core.PtMm.new(100, 3000), ortho_core.PtMm.new(1100, 3000), 300, "")
+    doc.openings[0].kind = .DoorPivot { swing_out: true }
+    doc.walls[0].arc_bulge_mm = 420
+    doc.section_cut_x_mm = 1700
+    doc.section_cut_y_mm = 8100
+    doc.road_side = "hook_left"
+    doc.lot_polygon = [ortho_core.PtMm.new(300, 0), ortho_core.PtMm.new(6000, 0), ortho_core.PtMm.new(6000, 11000)]
+    doc.sync_active_floor()
+    let original = doc.clone()
+    let _ = apply_command(mut doc, .MirrorPlan { horizontal: true })?
+    assert doc.active_floor == 0 && doc.rev == original.rev + 1
+    assert doc.floors[0].millworks == doc.millworks
+    assert doc.millworks[0].pos.x == 4600 && doc.millworks[0].rot_deg == 345
+    assert doc.custom_solids[0].pos.x == 4766 && doc.custom_solids[0].rot_deg == 285
+    assert doc.custom_solids[0].phase is .Demolish
+    assert doc.floors[1].fixtures[0].pos.x == 6000 - original.floors[1].fixtures[0].pos.x
+    assert doc.floors[1].mep_nodes[0].pos.x == 6000 - original.floors[1].mep_nodes[0].pos.x
+    assert doc.manual_dims[0].offset_mm == -300 && doc.manual_dims[0].a.x == 5900
+    assert doc.lot_polygon[0].x == 5700 && doc.road_side == "hook_right"
+    assert doc.section_cut_x_mm == 4300 && doc.section_cut_y_mm == 8100
+    assert doc.walls[0].arc_bulge_mm == -420
+    assert doc.openings[0].kind == .DoorPivot { swing_out: false }
+    let _ = apply_command(mut doc, .MirrorPlan { horizontal: true })?
+    doc.rev = original.rev
+    assert doc == original
+    let _ = apply_command(mut doc, .MirrorPlan { horizontal: false })?
+    assert doc.millworks[0].pos.y == 8400 && doc.millworks[0].rot_deg == 165
+    assert doc.custom_solids[0].pos.y == 7500 && doc.custom_solids[0].rot_deg == 105
+    assert doc.section_cut_y_mm == 3900
+    let _ = apply_command(mut doc, .MirrorPlan { horizontal: false })?
+    doc.rev = original.rev
+    assert doc == original
+}

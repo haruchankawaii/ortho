@@ -45,7 +45,6 @@ priv struct HouseGrid {
     priv front: i64
     priv back: i64
     priv wall: WallKind
-    priv mirrored: bool
     priv two_storey: bool
 }
 
@@ -132,23 +131,6 @@ priv fn build_storey(mut doc: PlanDoc, g: HouseGrid, beds: u64, first: u64, fini
         let x = if g.two_storey { r - 1850 } else { r - 620 }
         let _ = doc.add_fixture_raw(PtMm.new(x, y0 + 2400), 2100, 850, 270, "Sofa", .Sofa3Seat)
     }
-    if g.mirrored {
-        let width = doc.lot_width_mm
-        for i in 0..doc.vertices.len() { doc.vertices[i].pos.x = width - doc.vertices[i].pos.x }
-        for i in 0..doc.fixtures.len() {
-            doc.fixtures[i].pos.x = width - doc.fixtures[i].pos.x
-            doc.fixtures[i].rot_deg = (360 - doc.fixtures[i].rot_deg) % 360
-        }
-        for i in 0..doc.room_metas.len() { doc.room_metas[i].anchor.x = width - doc.room_metas[i].anchor.x }
-        for i in 0..doc.columns.len() { doc.columns[i].pos.x = width - doc.columns[i].pos.x }
-        for i in 0..doc.notes.len() { doc.notes[i].pos.x = width - doc.notes[i].pos.x }
-        for i in 0..doc.mep_nodes.len() { doc.mep_nodes[i].pos.x = width - doc.mep_nodes[i].pos.x }
-        for i in 0..doc.openings.len() {
-            if doc.openings[i].kind is .DoorSingle { swing_left, swing_out } {
-                doc.openings[i].kind = .DoorSingle { swing_left, swing_out: !swing_out }
-            }
-        }
-    }
 }
 
 /// Construct candidates only. Public entry points use ortho_lint.search_layouts
@@ -177,7 +159,7 @@ pub fn generate_layout_variants(spec: LayoutSpec) -> Vec<PlanDoc> {
             left, spine: left + sleep, right: left + span, front,
             back: front + std.num.max<i64>(minimum, depth - trim),
             wall: if opt == 1 { .Brick150 } else { .Hebel100 },
-            two_storey: two, mirrored: opt == 2,
+            two_storey: two,
         }
         let title = if opt == 0 { "Efisien Tropis" } else if opt == 1 { "Ruang Keluarga Luas" } else { "Zonal Hemat Biaya" }
         let finish = if opt == 2 { "floor_keramik_40" } else { "floor_granit_60" }
@@ -197,6 +179,7 @@ pub fn generate_layout_variants(spec: LayoutSpec) -> Vec<PlanDoc> {
             build_storey(mut doc, g, above, ground + 1, finish, true)
             let _ = doc.switch_floor(0)
         }
+        if opt == 2 { doc.reflect_geometry(true) }
         results.push(move doc)
     }
     results

@@ -3837,10 +3837,11 @@ export class OrthoViewer3D {
       const iz = ov ? ov.z_m : inst.z_m
       const ir = ov ? ov.rot_rad : inst.rot_rad
       const b = this.assetBounds.get(inst.assetId)
-      const maxS = Math.max(inst.sx, inst.sy, inst.sz)
-      const scx = b ? ix + b.cx * maxS : ix
+      const maxS = Math.max(Math.abs(inst.sx), inst.sy, inst.sz)
+      const c = Math.cos(ir), s = Math.sin(ir)
+      const scx = b ? ix + b.cx * inst.sx * c + b.cz * inst.sz * s : ix
       const scy = b ? iy + b.cy * inst.sy : iy + 0.6
-      const scz = b ? iz + b.cz * maxS : iz
+      const scz = b ? iz - b.cx * inst.sx * s + b.cz * inst.sz * c : iz
       const sr = (b ? b.r : 1.6) * maxS + 0.35
       if (!this.sphereInFrustum(scx, scy, scz, sr)) continue
       const ddx = scx - eye[0], ddy = scy - eye[1], ddz = scz - eye[2]
