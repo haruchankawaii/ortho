@@ -1,0 +1,98 @@
+namespace ortho_desktop
+
+priv const RED: u32 = 0xE43A21
+priv const INK: u32 = 0x181A1A
+priv const GREY: u32 = 0x62676A
+priv const RULE: u32 = 0xDCDDDB
+priv const PALE: u32 = 0xF1F2F0
+priv const WHITE: u32 = 0xFFFFFF
+priv const PAPER: u32 = 0xF8F9F7
+
+@derive(Copy)
+pub struct Frame {
+    w: f32, h: f32
+    left: f32, right: f32
+    top: f32, bottom: f32
+    scale: f32, x: f32, y: f32
+    row: f32
+}
+
+priv fn clamp(v: f32, low: f32, high: f32) -> f32 {
+    if v < low { low } else if v > high { high } else { v }
+}
+
+priv fn frame(s: Editor, w: f32, h: f32) -> Frame {
+    let left: f32 = if w < 930.0 { 52.0 } else if w < 1140.0 { 144.0 } else { 168.0 }
+    let right = w - (if w < 1000.0 { 224.0 } else if w < 1250.0 { 256.0 } else { 288.0 })
+    let top: f32 = 96.0
+    let bottom = h - 60.0
+    let d = s.history.current
+    let sx = (right-left-94.0) / std.num.max<i64>(1,d.lot_width_mm).to_f32()
+    let sy = (bottom-top-78.0) / std.num.max<i64>(1,d.lot_depth_mm).to_f32()
+    let k = std.num.max<f32>(0.0001,std.num.min<f32>(sx,sy))*s.zoom
+    Frame { w: w, h: h, left: left, right: right, top: top, bottom: bottom,
+        scale: k, x: (left+right-d.lot_width_mm.to_f32()*k)*0.5+s.pan_x+6.0,
+        y: (top+bottom+d.lot_depth_mm.to_f32()*k)*0.5+s.pan_y+4.0,
+        row: clamp((h-183.0)/14.0,22.0,39.0) }
+}
+
+pub fn Frame.inside(f: Frame, x: f32, y: f32) -> bool {
+    x >= f.left && x < f.right && y >= f.top && y < f.bottom
+}
+
+pub fn Frame.world(f: Frame, x: f32, y: f32) -> ortho_core.PtMm {
+    ortho_core.PtMm.new(std.f64.round(((x-f.x)/f.scale).to_f64()).to_i64(),std.f64.round(((f.y-y)/f.scale).to_f64()).to_i64())
+}
+
+pub fn Frame.point(f: Frame, p: ortho_core.PtMm) -> ui.canvas.Pt {
+    ui.canvas.Pt { x: f.x+p.x.to_f32()*f.scale, y: f.y-p.y.to_f32()*f.scale }
+}
+
+priv fn zoom_at(mut s: Editor, f: Frame, x: f32, y: f32, factor: f32) {
+    let previous = s.zoom
+    s.zoom = clamp(previous*factor,0.18,24.0)
+    let ratio = 1.0-s.zoom/previous
+    s.pan_x += (x-(f.left+f.right)*0.5-s.pan_x-6.0)*ratio
+    s.pan_y += (y-(f.top+f.bottom)*0.5-s.pan_y-4.0)*ratio
+}
+
+priv fn rect(mut v: ui.View<Msg>, x: f32, y: f32, w: f32, h: f32, rgb: u32) {
+    if w <= 0.0 || h <= 0.0 { return }
+    let _ = v.paint_rect(ui.PaintRect { at: ui.Rect { x: x, y: y, w: w, h: h }, fill: ui.Color.from_rgb(rgb, 1.0) })
+}
+
+priv fn txt(mut v: ui.View<Msg>, x: f32, y: f32, w: f32, text: str, size: f32, rgb: u32, face: u8 = 0u8, align: ui.TextAlign = .Left) {
+    if w <= 1.0 || text.is_empty() { return }
+    let _ = v.paint_text(text, ui.PaintText { at: ui.Rect { x: x, y: y, w: w, h: size * 1.5 }, color: ui.Color.from_rgb(rgb,1.0), font: ui.Font.aligned(size,face,align) })
+}
+
+priv fn pt(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt { x: x, y: y } }
+priv fn stroke(rgb: u32, weight: f32) -> ui.canvas.StrokeStyle {
+    ui.canvas.StrokeStyle { width: weight, ink: ui.Color.from_rgb(rgb,1.0) }
+}
+priv fn line(mut c: Plot, x: f32, y: f32, u: f32, v: f32, rgb: u32, weight: f32 = 1.0) {
+    c.line(pt(x,y),pt(u,v),stroke(rgb,weight))
+}
+priv fn outline(mut c: Plot, x: f32, y: f32, w: f32, h: f32, rgb: u32, weight: f32 = 1.0) {
+    line(mut c,x,y,x+w,y,rgb,weight)
+    line(mut c,x+w,y,x+w,y+h,rgb,weight)
+    line(mut c,x+w,y+h,x,y+h,rgb,weight)
+    line(mut c,x,y+h,x,y,rgb,weight)
+}
+priv fn quad(mut c: Plot, a: ui.canvas.Pt, b: ui.canvas.Pt, d: ui.canvas.Pt, e: ui.canvas.Pt, rgb: u32) {
+    let ink = ui.Color.from_rgb(rgb,1.0)
+    c.face(a,b,d,ink)
+    c.face(d,e,a,ink)
+}
+
+/// Two opposing cut corners on a 32-unit grid. Keep in sync with icon.svg.
+priv fn logo(mut c: Plot, x: f32, y: f32, size: f32) {
+    for i in 0..2u64 {
+        let unit = if i == 0 { size/32.0 } else { -size/32.0 }
+        let u = if i == 0 { x } else { x+size }
+        let v = if i == 0 { y } else { y+size }
+        quad(mut c,pt(u+9.0*unit,v),pt(u+32.0*unit,v),pt(u+24.0*unit,v+8.0*unit),pt(u+12.0*unit,v+8.0*unit),RED)
+        quad(mut c,pt(u,v+9.0*unit),pt(u+9.0*unit,v),pt(u+12.0*unit,v+8.0*unit),pt(u+8.0*unit,v+12.0*unit),RED)
+        quad(mut c,pt(u,v+9.0*unit),pt(u+8.0*unit,v+12.0*unit),pt(u+8.0*unit,v+19.0*unit),pt(u,v+27.0*unit),RED)
+    }
+}

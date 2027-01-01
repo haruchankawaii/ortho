@@ -1,0 +1,51 @@
+namespace ortho_desktop
+
+/// Blood 0.0.30 caps each canvas at 256 strokes / 128 triangles. Split a
+/// continuous display list on those limits without dropping late entities.
+pub enum Mark {
+    Line(ui.canvas.Pt,ui.canvas.Pt,ui.canvas.StrokeStyle)
+    Arc(ui.canvas.Pt,f32,f32,f32,ui.canvas.StrokeStyle)
+    Face(ui.canvas.Pt,ui.canvas.Pt,ui.canvas.Pt,ui.Color)
+}
+
+pub struct Plot {
+    ops: Vec<Mark> = []
+    clip_from: u64 = 0
+}
+
+pub fn Plot.line(mut p: Plot, a: ui.canvas.Pt, b: ui.canvas.Pt, st: ui.canvas.StrokeStyle) {
+    p.ops.push(.Line(a,b,st))
+}
+pub fn Plot.arc(mut p: Plot, center: ui.canvas.Pt, r: f32, start: f32, end: f32, st: ui.canvas.StrokeStyle) {
+    p.ops.push(.Arc(center,r,start,end,st))
+}
+pub fn Plot.face(mut p: Plot, a: ui.canvas.Pt, b: ui.canvas.Pt, d: ui.canvas.Pt, ink: ui.Color) {
+    p.ops.push(.Face(a,b,d,ink))
+}
+
+priv fn display(mut v: ui.View<Msg>, plot: Plot, f: Frame) {
+    let n = plot.ops.len()
+    let i: u64 = 0
+    while i < n {
+        let first = i
+        let lines: u64 = 0
+        let tris: u64 = 0
+        while i < n && lines < ui.canvas.CTX_STROKES && tris < ui.canvas.CTX_TRIS {
+            if plot.ops[i] is .Face(_,_,_,_) { tris += 1 } else { lines += 1 }
+            i += 1
+        }
+        let end = i
+        v.canvas_static("batch-${first}",ui.Size { w: f.w, h: f.h }) { mut c =>
+            for j in first..end {
+                if j == plot.clip_from || (j == first && first > plot.clip_from) {
+                    c.set_clip(ui.Rect { x: f.left, y: f.top, w: f.right-f.left, h: f.bottom-f.top })
+                }
+                match plot.ops[j] {
+                    .Line(a,b,st) => c.line(a,b,st)
+                    .Arc(at,r,a,b,st) => c.arc(at,r,a,b,st)
+                    .Face(a,b,d,color) => c.tri_solid(a,b,d,color,if j < 12 { 56 } else { ui.engine.TRI_SHARP_CA })
+                }
+            }
+        }
+    }
+}

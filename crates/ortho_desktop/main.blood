@@ -1,0 +1,66 @@
+namespace ortho_desktop
+
+pub enum Msg { Event(ui.InputEvent), Quit }
+
+priv fn shell(s: Editor, mut sh: ui.app.Shell<u64,Msg>) {
+    let mark = if s.dirty { "* " } else { "" }
+    sh.window(1,"${mark}${s.history.current.title}    —    Ortho",1220.0,752.0)
+    sh.on_close(.Quit)
+    sh.on_quit(.Quit)
+}
+
+priv fn draw(_id: u64, s: Editor, mut v: ui.View<Msg>) {
+    let w = v.width()
+    let h = v.height()
+    let f = frame(s,w,h)
+    v.stack("studio", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.from_rgb(WHITE,1.0)) }) }) { mut v =>
+        chrome(mut v,s,f)
+        if !s.prompt.is_empty() { command_line(mut v,s,f) }
+        let plot = Plot {}
+        canvas(mut plot,s,f)
+        display(mut v,plot,f)
+        v.on_input() { move ev => .Send(.Event(move ev)) }
+        v.stack("annotation",ui.Box { h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: false }) }) { mut v =>
+            if !s.model { annotations(mut v,s,f) }
+        }
+    }
+}
+
+priv fn update(mut s: Editor, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, ui.desktop.Host } {
+    match move msg {
+        .Quit => request(mut s,"quit")
+        .Event(e) => handle(mut s,e)
+    }
+    if s.exiting { cmds.quit() }
+}
+
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs } {
+    let args = std.os.args()
+    let state = editor(ortho_core.preset_villa_tropis())
+    if !args.is_empty() { open_path(mut state,args[0]) }
+    provide { ui.WindowHost, ui.desktop.DesktopSys } {
+        provide { ui.desktop.Host.Live } {
+            let runner = ui.app.Runner.open<u64,Msg>()
+            defer runner.close()
+            runner.set_quit_policy(.Ask)
+            let initialized = false
+            while !state.exiting {
+                let live = runner.next(mut state,shell,draw) { mut s, move msg, mut cmds => update(mut s,move msg,mut cmds) }
+                if !live { break }
+                if !initialized {
+                    initialized = runner.with_window(1) { mut w => let _ = w.set_min_size(760.0,532.0) }
+                }
+                if state.clip != "" {
+                    let _ = runner.with_window(1) { mut w =>
+                        if state.clip == "paste" {
+                            if w.clipboard_read() is .Some(text) { insert_text(mut state,text) }
+                        } else { let _ = w.clipboard_write(state.input) }
+                    }
+                    state.clip = ""
+                    runner.invalidate(1)
+                }
+            }
+            0u8
+        }
+    }
+}

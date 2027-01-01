@@ -1,0 +1,264 @@
+namespace ortho_desktop
+
+priv fn request(mut s: Editor, key: str) needs { std.sys.Fs, ui.desktop.Host } {
+    if s.dirty {
+        s.pending = key.clone()
+        choose(mut s,"confirm")
+        notice(mut s,"Ada perubahan yang belum disimpan",true)
+        return
+    }
+    if key == "quit" { s.exiting = true }
+    else if key == "open" { open_dialog(mut s) }
+    else { s = editor(ortho_core.preset_by_name(key)) }
+}
+
+priv fn ask(mut s: Editor, name: str, message: str, value: str = "") {
+    s.prompt = name.clone()
+    s.input = value.clone()
+    s.caret = value.len()
+    s.select_all = !value.is_empty()
+    notice(mut s,message)
+}
+
+priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
+    let key = a.key
+    let i = a.index
+    match key {
+        "cancel" => { s.pending = ""; choose(mut s,"project"); notice(mut s,"Dibatalkan") }
+        "discard" | "save_next" => {
+            if key == "save_next" && !save_dialog(mut s,false) { return }
+            let op = s.pending.clone()
+            s.pending = ""
+            choose(mut s,"project")
+            if op == "quit" { s.exiting = true }
+            else if op == "open" { open_dialog(mut s) }
+            else { s = editor(ortho_core.preset_by_name(op)) }
+        }
+        "open" | "empty" | "tipe36" | "tipe45" | "tipe70" | "studio" | "villa" | "ruko2lt" | "hook8x14" => request(mut s,key)
+        "save" | "saveas" => { let _ = save_dialog(mut s,key == "saveas") }
+        "write" => export_dialog(mut s,i)
+        "paper" => s.a3 = !s.a3
+        "mono" => s.mono = !s.mono
+        "new" | "layers" | "layout" | "project" | "style" | "cost" | "assets" | "lint" | "more" | "floor" | "export" | "delete_floor" => choose(mut s,key)
+        "select" | "vent" | "fillet" | "trim" | "cabinet" | "solid" => pick_tool(mut s,key)
+        "asset_id" => {
+            let page = s.page
+            pick_tool(mut s,"asset")
+            s.page = page
+            s.asset = i
+            let a1 = asset_at(i)
+            notice(mut s,"${a1.name}   /   ${a1.width} × ${a1.depth} mm   /   R untuk memutar")
+        }
+        "rotate" => {
+            if s.selected.kind == "fixture" { transform(mut s,0,0,90,false) }
+            else { s.rot = (s.rot+90)%360; notice(mut s,"Rotasi ${s.rot}°") }
+        }
+        "duplicate" => transform(mut s,1200,0,0,true)
+        "remove" => delete_pick(mut s)
+        "floor_add" | "floor_copy" => {
+            let n = std.num.max<u64>(1,s.history.current.floors.len())+1
+            let _ = edit(mut s,.AddFloor { name: "Lantai ${n}", copy_structure: key == "floor_copy" })
+        }
+        "floor_remove" => {
+            let ix = s.history.current.active_floor
+            let _ = edit(mut s,.DeleteFloor { floor_index: ix })
+            choose(mut s,"floor")
+        }
+        "switch" => { if i != s.history.current.active_floor { let _ = edit(mut s,.SwitchFloor { floor_index: i }) } }
+        "grid" => s.grid_visible = !s.grid_visible
+        "snap" => s.snap = !s.snap
+        "ortho" => s.ortho = !s.ortho
+        "grid_size" => s.grid = match s.grid { 1 => 10, 10 => 50, 50 => 100, 100 => 200, 200 => 500, _ => 1 }
+        "label" => s.labels = !s.labels
+        "dim_layer" => s.dimension = !s.dimension
+        "furn" => s.furniture = !s.furniture
+        "mep_layer" => s.services = !s.services
+        "beds" => { s.spec.bedrooms = s.spec.bedrooms%4+1; s.variants.clear() }
+        "storeys" => { s.spec.floors = s.spec.floors%2+1; s.variants.clear() }
+        "carport" => { s.spec.has_carport = !s.spec.has_carport; s.variants.clear() }
+        "generate" => run_generator(mut s)
+        "variant" => use_layout(mut s,i)
+        "diag" => {
+            let info = s.data.lint.diagnostics[i].message.clone()
+            s.cursor = s.data.lint.diagnostics[i].at
+            s.selected = hit_test(s,s.cursor,120)
+            notice(mut s,info,true)
+        }
+        "mirror_x" | "mirror_y" => { let _ = edit(mut s,.MirrorPlan { horizontal: key == "mirror_x" }) }
+        "tropis_bali" | "industrial" | "japandi" | "scandi" => { let _ = edit(mut s,.ApplyArchTheme { theme: key.clone() }) }
+        "autocol" => { let _ = edit(mut s,.AutoPlaceColumns { kind: .Praktis150, max_span_mm: 3500 }) }
+        "autoroute" => { let _ = edit(mut s,.AutoRouteMep) }
+        "prices" => { let _ = edit(mut s,.ClearPriceOverrides) }
+        "command" => ask(mut s,"command","Perintah atau EditCmd JSON")
+        "" => {}
+        _ => change_property(mut s,a)
+    }
+}
+
+priv fn click_ui(mut s: Editor, f: Frame, x: f32, y: f32) needs { std.sys.Fs, ui.desktop.Host } {
+    let l = f.left
+    let r = f.right
+    let w = f.w
+    let h = f.h
+    if y < 56.0 {
+        if x >= w-106.0 { choose(mut s,"export") }
+        else if x >= w-187.0 { let _ = save_dialog(mut s,false) }
+        else if x >= w-247.0 { request(mut s,"open") }
+        else if x >= w-307.0 { choose(mut s,"new") }
+        else if x >= l { change_property(mut s,item("rename","Nama proyek")) }
+        return
+    }
+    if y >= h-28.0 {
+        if x > w-118.0 { zoom_at(mut s,f,(l+r)*0.5,(f.top+f.bottom)*0.5,if x < w-65.0 { 0.8 } else { 1.25 }) }
+        else if x > w-216.0 { s.ortho = !s.ortho }
+        else if x > w-299.0 { s.snap = !s.snap }
+        else if x > w-404.0 { activate(mut s,item("grid_size","")) }
+        return
+    }
+    if x >= r {
+        if y < 96.0 {
+            let portion = (x-r)/(w-r)
+            choose(mut s,if portion < 0.42 { "project" } else if portion < 0.74 { "layers" } else { "cost" })
+        } else if y >= h-62.0 { choose(mut s,"lint") }
+        else if y >= h-134.0 { choose(mut s,"cost") }
+        else if y >= 151.0 {
+            let rows = panel_rows(s)
+            let first = page_base(s,f,rows.len())
+            let size = page_size(f)
+            if y >= h-165.0 {
+                if x < (w+r)*0.5 { if first > 0 { s.page = first/size-1 } }
+                else if first+size < rows.len() { s.page = first/size+1 }
+            } else {
+                let i = first+((y-151.0)/31.0).to_u64()
+                if i < rows.len() && i < first+size { activate(mut s,rows[i]) }
+            }
+        }
+        return
+    }
+    if x < l {
+        for i in 0..14u64 {
+            let y0 = tool_y(f,i)
+            if y >= y0 && y < y0+f.row {
+                if i == 13 { choose(mut s,"more") }
+                else { pick_tool(mut s,palette(i).key) }
+                return
+            }
+        }
+    } else if y < 96.0 {
+        if x < l+96.0 { s.model = x >= l+48.0; s.anchor = .None; fit(mut s) }
+        else if x >= r-74.0 { fit(mut s) }
+        else if x >= r-157.0 { history_step(mut s,x >= r-117.0) }
+        else if x < l+194.0 { choose(mut s,"floor") }
+        else if x < l+286.0 && r-l > 454.0 { choose(mut s,"layout") }
+    } else if y >= f.bottom { ask(mut s,"command","Perintah atau EditCmd JSON") }
+}
+
+priv fn keyboard(mut s: Editor, key: ui.KeyIn, ctrl: bool, shift: bool) needs { std.sys.Fs, ui.desktop.Host } {
+    if !s.prompt.is_empty() { input_key(mut s,key,ctrl); return }
+    let amount = if shift { 10*s.grid } else { s.grid }
+    match key {
+        .Escape => { s.pending = ""; pick_tool(mut s,"select") }
+        .Delete | .Backspace => delete_pick(mut s)
+        .Left => transform(mut s,-amount,0,0,false)
+        .Right => transform(mut s,amount,0,0,false)
+        .Up => transform(mut s,0,amount,0,false)
+        .Down => transform(mut s,0,-amount,0,false)
+        .F { n: 3 } => s.snap = !s.snap
+        .F { n: 8 } => s.ortho = !s.ortho
+        .Enter => ask(mut s,"command","Perintah atau EditCmd JSON")
+        .Home => fit(mut s)
+        .Char { ch } => {
+            let code = if ch >= 97 && ch <= 122 { ch-32 } else { ch }
+            if ctrl {
+                match code {
+                    90 => history_step(mut s,shift)
+                    89 => history_step(mut s,true)
+                    83 => { let _ = save_dialog(mut s,shift) }
+                    79 => request(mut s,"open")
+                    78 => choose(mut s,"new")
+                    69 => choose(mut s,"export")
+                    68 => transform(mut s,1200,0,0,true)
+                    75 => ask(mut s,"command","Perintah atau EditCmd JSON")
+                    _ => {}
+                }
+            } else if code == 82 { activate(mut s,item("rotate","")) }
+            else if code == 49 || code == 50 { s.model = code == 50; fit(mut s) }
+            else {
+                for i in 0..13u64 {
+                    let a = palette(i)
+                    let b: [u8] = a.detail
+                    if b[0].to_u32() == code { pick_tool(mut s,a.key); return }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+priv fn handle(mut s: Editor, e: ui.InputEvent) needs { std.sys.Fs, ui.desktop.Host } {
+    let f = frame(s,e.rect.w,e.rect.h)
+    let x = e.x
+    let y = e.y
+    let raw = f.world(x,y)
+    let radius = std.num.max<i64>(1,(6.5/f.scale).to_i64())
+    if e.kind is .Down { .. } | .Move | .Up { .. } | .Wheel { .. } {
+        s.mouse_x = x
+        s.mouse_y = y
+        if f.inside(x,y) {
+            let snap = s.snap && s.tool != "select" && s.tool != "asset" && s.tool != "delete"
+            s.cursor = ortho_geom.compute_snap(s.history.current,raw,s.anchor,s.ortho,snap,s.grid,radius).pos
+        }
+    }
+    match e.kind {
+        .Text { text } => {
+            // The Windows backend can report the same committed character twice.
+            // A new physical key always starts a fresh sequence, even for repeats.
+            if !s.prompt.is_empty() && !e.mods.ctrl && !e.mods.cmd {
+                if s.text_seen != text || e.time_ns > s.text_stamp+20000000 {
+                    insert_text(mut s,text)
+                    s.text_seen = text.clone()
+                    s.text_stamp = e.time_ns
+                }
+            }
+        }
+        .Key { key, .. } => { s.text_seen = ""; keyboard(mut s,key,e.mods.ctrl || e.mods.cmd,e.mods.shift) }
+        .Down { button: .Right, .. } => pick_tool(mut s,"select")
+        .Down { button, .. } => {
+            s.drag_x = x
+            s.drag_y = y
+            if !f.inside(x,y) { click_ui(mut s,f,x,y); return }
+            s.prompt = ""
+            if button == .Middle || s.tool == "pan" { s.drag = "pan" }
+            else if s.model { s.drag = "orbit" }
+            else { click_plan(mut s,raw,radius) }
+        }
+        .Wheel { dy, .. } => {
+            if x >= f.right {
+                let rows = panel_rows(s)
+                let first = page_base(s,f,rows.len())
+                let size = page_size(f)
+                if dy < 0.0 && first+size < rows.len() { s.page = first/size+1 }
+                if dy > 0.0 && first > 0 { s.page = first/size-1 }
+            } else if f.inside(x,y) { zoom_at(mut s,f,x,y,if dy > 0.0 { 1.16 } else { 1.0/1.16 }) }
+        }
+        .Move => {
+            if s.drag == "pan" || s.drag == "orbit" {
+                if s.drag == "pan" { s.pan_x += x-s.drag_x; s.pan_y += y-s.drag_y }
+                else { s.yaw += (x-s.drag_x).to_f64()*0.01; s.pitch = clamp(s.pitch.to_f32()+(y-s.drag_y)*0.01,0.05,1.55).to_f64() }
+                s.drag_x = x
+                s.drag_y = y
+            }
+        }
+        .Up { .. } => {
+            if s.drag == "move" && s.anchor is .Some(p) {
+                let dx = s.cursor.x-p.x
+                let dy = s.cursor.y-p.y
+                if f.inside(x,y) && (dx != 0 || dy != 0) && ((x-s.drag_x).abs()+(y-s.drag_y).abs()) >= 3.0 { transform(mut s,dx,dy,0,false) }
+                s.anchor = .None
+            }
+            s.drag = ""
+        }
+        .Leave | .Cancel | .Blur => { if s.drag == "move" { s.anchor = .None }; s.drag = ""; s.mouse_x = -1.0; s.mouse_y = -1.0 }
+        _ => {}
+    }
+}

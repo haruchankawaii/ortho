@@ -1,0 +1,67 @@
+namespace ortho_desktop
+
+/// Stable catalogue keys shared with the asset bounds, BOM and GLB exporters.
+pub struct Asset {
+    id: str
+    name: str
+    kind: ortho_core.FixtureKind
+    width: i64
+    depth: i64
+}
+
+priv const ASSETS: u64 = 50
+
+priv fn asset_at(index: u64) -> Asset {
+    match index {
+        0 => Asset { id: "bed_king", name: "Kasur King 180x200", kind: .BedKing, width: 1800, depth: 2000 }
+        1 => Asset { id: "bed_queen", name: "Kasur Queen 160x200", kind: .BedQueen, width: 1600, depth: 2000 }
+        2 => Asset { id: "bed_single", name: "Kasur Single 100x200", kind: .BedSingle, width: 1000, depth: 2000 }
+        3 => Asset { id: "wardrobe", name: "Lemari Pakaian 3 Pintu", kind: .Wardrobe, width: 1600, depth: 600 }
+        4 => Asset { id: "work_desk", name: "Meja Kerja & Kursi", kind: .WorkDesk, width: 1300, depth: 1070 }
+        5 => Asset { id: "vanity_mirror", name: "Meja Rias & Cermin", kind: .WorkDesk, width: 1100, depth: 550 }
+        6 => Asset { id: "sofa_3seat", name: "Sofa 3-Seater Tropis", kind: .Sofa3Seat, width: 2100, depth: 850 }
+        7 => Asset { id: "coffee_table_rug", name: "Meja Kopi & Karpet", kind: .DiningTable4, width: 1400, depth: 900 }
+        8 => Asset { id: "tv_console", name: "Credenza & TV 55 in", kind: .TvConsole, width: 1800, depth: 450 }
+        9 => Asset { id: "bookshelf_credenza", name: "Rak Buku Arsitektural", kind: .Wardrobe, width: 1600, depth: 400 }
+        10 => Asset { id: "dining_table_4", name: "Meja Makan + 4 Kursi", kind: .DiningTable4, width: 1200, depth: 1440 }
+        11 => Asset { id: "floor_lamp", name: "Lampu Lantai Brass", kind: .IndoorPlant, width: 420, depth: 440 }
+        12 => Asset { id: "indoor_plant", name: "Tanaman Pot Indoor", kind: .IndoorPlant, width: 600, depth: 600 }
+        13 => Asset { id: "palm_pot", name: "Palem Tropis Pot Bali", kind: .IndoorPlant, width: 950, depth: 990 }
+        14 => Asset { id: "kitchen_stove", name: "Kitchen Set Kompor", kind: .KitchenStove, width: 750, depth: 550 }
+        15 => Asset { id: "kitchen_sink", name: "Kitchen Set Sink", kind: .KitchenSink, width: 800, depth: 550 }
+        16 => Asset { id: "kitchen_island", name: "Kitchen Island + 2 Bar", kind: .DiningTable4, width: 1800, depth: 860 }
+        17 => Asset { id: "fridge_double", name: "Kulkas 2 Pintu", kind: .FridgeDouble, width: 780, depth: 700 }
+        18 => Asset { id: "laundry_washer", name: "Mesin Cuci Front-Load", kind: .FridgeDouble, width: 640, depth: 640 }
+        19 => Asset { id: "toilet_seated", name: "Kloset Duduk Modern", kind: .ToiletSeated, width: 450, depth: 700 }
+        20 => Asset { id: "washbasin", name: "Wastafel & Cermin", kind: .Washbasin, width: 550, depth: 450 }
+        21 => Asset { id: "shower_tray", name: "Shower Kaca Rainfall", kind: .ShowerTray, width: 900, depth: 900 }
+        22 => Asset { id: "bathtub_freestanding", name: "Bathtub Oval + Keran", kind: .ShowerTray, width: 1700, depth: 800 }
+        23 => Asset { id: "water_heater", name: "Water Heater (+1.85m)", kind: .AcSplit, width: 400, depth: 360 }
+        24 => Asset { id: "ac_split", name: "AC Split (+2.35m)", kind: .AcSplit, width: 900, depth: 220 }
+        25 => Asset { id: "pendant_lamp", name: "Lampu Gantung Plafon", kind: .PendantLamp, width: 420, depth: 420 }
+        26 => Asset { id: "outdoor_lounge", name: "Sofa Teras Kayu Jati", kind: .Sofa3Seat, width: 1500, depth: 780 }
+        27 => Asset { id: "pergola_wood", name: "Pergola Kayu Teras", kind: .CanopyCarport, width: 3000, depth: 2600 }
+        28 => Asset { id: "scooter_motorbike", name: "Skuter Motor (1:1)", kind: .CarportCar, width: 750, depth: 1850 }
+        29 => Asset { id: "carport_car", name: "Mobil SUV (1:1)", kind: .CarportCar, width: 1800, depth: 4200 }
+        30 => Asset { id: "kitchen_l_set", name: "Kitchen Set Sudut L", kind: .KitchenStove, width: 2210, depth: 1510 }
+        31 => Asset { id: "sofa_l_shape", name: "Sofa L-Shape Sudut", kind: .Sofa3Seat, width: 2480, depth: 1640 }
+        32 => Asset { id: "tv_wall_panel", name: "Backdrop TV Wall-Panel", kind: .TvConsole, width: 2190, depth: 420 }
+        33 => Asset { id: "dining_table_6", name: "Meja Makan + 6 Kursi", kind: .DiningTable4, width: 1800, depth: 1540 }
+        34 => Asset { id: "bunk_bed", name: "Ranjang Tingkat Anak", kind: .BedSingle, width: 2040, depth: 1065 }
+        35 => Asset { id: "foyer_shoe_bench", name: "Rak Sepatu & Bangku Foyer", kind: .Wardrobe, width: 1280, depth: 419 }
+        36 => Asset { id: "study_desk_shelf", name: "Meja Belajar + Rak Buku", kind: .WorkDesk, width: 1400, depth: 720 }
+        37 => Asset { id: "indoor_dry_garden", name: "Taman Kering Indoor", kind: .IndoorPlant, width: 1600, depth: 1000 }
+        38 => Asset { id: "mini_gazebo", name: "Gazebo Mini Belakang", kind: .CanopyCarport, width: 2400, depth: 2400 }
+        39 => Asset { id: "vertical_garden", name: "Vertical Garden Dinding", kind: .IndoorPlant, width: 1800, depth: 225 }
+        40 => Asset { id: "car_suv_modern", name: "Mobil SUV Modern 1:1", kind: .CarportCar, width: 1895, depth: 4420 }
+        41 => Asset { id: "motorcycle_scooter", name: "Motor Matic 1:1", kind: .CarportCar, width: 680, depth: 1720 }
+        42 => Asset { id: "fish_pond_koi", name: "Kolam Ikan Koi Minimalis", kind: .IndoorPlant, width: 2200, depth: 1400 }
+        43 => Asset { id: "outdoor_patio_set", name: "Set Meja Kursi Teras Rotan", kind: .DiningTable4, width: 1692, depth: 1692 }
+        44 => Asset { id: "bbq_grill_station", name: "Stasiun BBQ Taman Outdoor", kind: .KitchenStove, width: 1500, depth: 670 }
+        45 => Asset { id: "pergola_louvre_alu", name: "Pergola Kisi Aluminium", kind: .CanopyCarport, width: 3250, depth: 2650 }
+        46 => Asset { id: "tree_frangipani", name: "Pohon Kamboja Bali 1:1", kind: .IndoorPlant, width: 1782, depth: 1638 }
+        47 => Asset { id: "tree_palm_tropical", name: "Pohon Palem Tropis 1:1", kind: .IndoorPlant, width: 1690, depth: 1055 }
+        48 => Asset { id: "garden_lamp_bollard", name: "Lampu Taman Bollard 3000K", kind: .IndoorPlant, width: 240, depth: 240 }
+        _ => Asset { id: "fence_wood_slat_panel", name: "Modul Pagar Kisi Kayu 2m", kind: .RosterWall, width: 2000, depth: 200 }
+    }
+}

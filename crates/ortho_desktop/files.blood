@@ -1,0 +1,108 @@
+namespace ortho_desktop
+
+priv fn open_path(mut s: Editor, path: str) needs { std.sys.Fs } {
+    try {
+        let raw = std.sys.Fs.read_text(path)?
+        let from_dxf = path.ends_with(".dxf") || path.ends_with(".DXF")
+        let from_ifc = path.ends_with(".ifc") || path.ends_with(".IFC")
+        let doc = if from_dxf { ortho_geom.import_dxf(raw,"Impor DXF")? }
+            else if from_ifc { ortho_geom.import_ifc(raw,"Impor IFC")? }
+            else { ortho_core.PlanDoc.from_json(raw)? }
+        if doc.lot_width_mm <= 0 || doc.lot_depth_mm <= 0 || (!doc.floors.is_empty() && doc.active_floor >= doc.floors.len()) {
+            notice(mut s,"Ukuran lahan atau indeks lantai tidak valid",true)
+            return
+        }
+        s = editor(move doc)
+        if !from_ifc && !from_dxf { s.path = path.clone() }
+        else { s.dirty = true }
+        notice(mut s,"Dibuka  /  ${path}")
+    } catch { _ => notice(mut s,"Berkas tidak dapat dibaca. Periksa format JSON, DXF, atau IFC",true) }
+}
+
+priv fn open_dialog(mut s: Editor) needs { std.sys.Fs, ui.desktop.Host } {
+    try {
+        let result = ui.desktop.open_files(ui.desktop.OpenFileOptions { title: .Some("Buka proyek Ortho"), allowed_extensions: ["json","dxf","ifc"] })?
+        if result is .Some(paths) && !paths.is_empty() { open_path(mut s,paths[0]) }
+    } catch { _ => notice(mut s,"Dialog gagal. Gunakan perintah OPEN diikuti lokasi berkas",true) }
+}
+
+priv fn save_path(mut s: Editor, path: str) -> bool needs { std.sys.Fs } {
+    try {
+        let text = s.history.current.to_json()
+        std.sys.write_text(path,text)?
+        if std.sys.Fs.read_text(path)? != text { notice(mut s,"Verifikasi simpan gagal",true); return false }
+        s.path = path.clone()
+        s.dirty = false
+        notice(mut s,"Tersimpan  /  ${path}")
+        true
+    } catch { _ => { notice(mut s,"Gagal menyimpan proyek",true); false } }
+}
+
+priv fn save_dialog(mut s: Editor, copy: bool) -> bool needs { std.sys.Fs, ui.desktop.Host } {
+    if !copy && !s.path.is_empty() {
+        let dest = s.path.clone()
+        return save_path(mut s,dest)
+    }
+    try {
+        let result = ui.desktop.save_file(ui.desktop.SaveFileOptions { title: .Some("Simpan proyek"), default_name: .Some("Proyek.ortho.json"), allowed_extensions: ["json"] })?
+        if result is .Some(dest) { return save_path(mut s,dest) }
+        false
+    } catch { _ => { notice(mut s,"Dialog gagal. Gunakan SAVE diikuti lokasi berkas",true); false } }
+}
+
+priv fn output_format(index: u64) -> (str,str) {
+    match index {
+        0 => ("Dokumen PDF","pdf")
+        1 => ("Gambar kerja PDF","pdf")
+        2 => ("Denah vektor","svg")
+        3 => ("Denah 2400 px","png")
+        4 => ("AutoCAD","dxf")
+        5 => ("BIM IFC4","ifc")
+        6 => ("RAB Excel","xlsx")
+        7 => ("RAB tabel","csv")
+        8 => ("Model 3D","glb")
+        9 => ("Model 3D","obj")
+        10 => ("Model X-ray","glb")
+        11 => ("Gambar kerja","svg")
+        12 => ("Jadwal proyek","csv")
+        13 => ("Belanja material","csv")
+        _ => ("Pemeriksaan","json")
+    }
+}
+
+priv fn export_path(mut s: Editor, i: u64, dest: str) needs { std.sys.Fs } {
+    if dest == s.path { notice(mut s,"Gunakan berkas terpisah dari proyek",true); return }
+    let doc = s.history.current
+    let rooms = s.data.rooms.view_of()
+    let rab = s.data.rab
+    let paper: ortho_export.PaperSize = if s.a3 { .A3Landscape } else { .A4Landscape }
+    let style = if s.mono { "mono" } else { "cyanotype" }
+    try {
+        match i {
+            0 => std.sys.Fs.write(dest,ortho_export.export_pdf(doc,rooms,rab,paper))?
+            1 => std.sys.Fs.write(dest,ortho_export.export_blueprint_pdf(doc,"plan,iso3d,elevations,structure,mep,renovation",style,paper))?
+            2 => std.sys.write_text(dest,ortho_export.export_svg(doc,rooms,rab,false))?
+            3 => std.sys.Fs.write(dest,ortho_export.export_png(doc,rooms,rab,2400)?)?
+            4 => std.sys.write_text(dest,ortho_export.export_dxf(doc,rooms))?
+            5 => std.sys.write_text(dest,ortho_export.export_ifc(doc))?
+            6 => std.sys.Fs.write(dest,ortho_export.export_xlsx(doc,rooms,rab))?
+            7 => std.sys.write_text(dest,ortho_export.export_csv(doc,rooms,rab))?
+            8 => std.sys.Fs.write(dest,ortho_export.export_glb(doc))?
+            9 => std.sys.write_text(dest,ortho_export.export_obj(doc))?
+            10 => std.sys.Fs.write(dest,ortho_export.export_glb_xray(doc))?
+            11 => std.sys.write_text(dest,ortho_export.export_blueprint_svg(doc,"plan",style))?
+            12 => std.sys.write_text(dest,ortho_export.export_schedule_csv(doc,ortho_rab.build_schedule(rab)))?
+            13 => std.sys.write_text(dest,ortho_export.export_shopping_csv(doc,ortho_rab.build_shopping_list(rab)))?
+            _ => std.sys.write_text(dest,std.json.encode<ortho_lint.LintReport>(s.data.lint))?
+        }
+        notice(mut s,"Ekspor selesai  /  ${dest}")
+    } catch { _ => notice(mut s,"Ekspor gagal. Periksa lokasi tujuan dan hak tulis",true) }
+}
+
+priv fn export_dialog(mut s: Editor, i: u64) needs { std.sys.Fs, ui.desktop.Host } {
+    let (label,ext) = output_format(i)
+    try {
+        let result = ui.desktop.save_file(ui.desktop.SaveFileOptions { title: .Some("Ekspor ${label}"), default_name: .Some("Ortho-${i+1}.${ext}"), allowed_extensions: [ext.clone()] })?
+        if result is .Some(dest) { export_path(mut s,i,dest) }
+    } catch { _ => notice(mut s,"Dialog ekspor gagal",true) }
+}

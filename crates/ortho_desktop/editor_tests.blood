@@ -1,0 +1,62 @@
+namespace ortho_desktop
+
+test "desktop uses checked edits and coherent history for rooms, openings and RAB" {
+    let s = editor(ortho_core.PlanDoc.empty("Test", 9000, 12000))
+    pick_tool(mut s,"rect")
+    draw_to(mut s,ortho_core.PtMm.new(1000,1000))
+    draw_to(mut s,ortho_core.PtMm.new(7000,9000))
+    assert s.history.current.walls.len() == 4 && s.data.rooms.len() == 1
+    let before = s.data.rab.total_idr
+    assert before > 0
+    pick_tool(mut s,"door")
+    let p = ortho_core.PtMm.new(4000,1000)
+    place_opening(mut s,p,200)
+    assert s.data.openings.len() == 1
+    let saved = s.history.current.to_json()
+    place_opening(mut s,p,200)
+    assert s.error && s.history.current.to_json() == saved
+    assert s.history.undo_len() == 2
+    history_step(mut s,false)
+    assert s.data.openings.is_empty() && s.data.rab.total_idr == before
+    history_step(mut s,true)
+    assert s.history.current.to_json() == saved
+    s.selected = hit_test(s,p,100)
+    assert s.selected.kind == "opening"
+    delete_pick(mut s)
+    assert s.data.openings.is_empty()
+}
+
+test "desktop catalogue and selection respect geometry placement and active layers" {
+    let s = editor(ortho_core.PlanDoc.empty("Test", 8000, 12000))
+    for i in 0..ASSETS {
+        let a = asset_at(i)
+        assert a.width > 0 && a.depth > 0 && !a.id.is_empty()
+        for j in 0..i { assert asset_at(j).id != a.id }
+    }
+    pick_tool(mut s,"asset")
+    let p = ortho_core.PtMm.new(3000,4000)
+    s.cursor = p
+    click_plan(mut s,p,80)
+    assert s.history.current.fixtures.len() == 1
+    click_plan(mut s,p,80)
+    assert s.error && s.history.current.fixtures.len() == 1
+    s.selected = hit_test(s,p,80)
+    assert s.selected.kind == "fixture"
+    transform(mut s,1000,0,90,false)
+    assert s.history.current.fixtures[0].pos.x == 4000 && s.history.current.fixtures[0].rot_deg == 90
+    s.furniture = false
+    assert hit_test(s,ortho_core.PtMm.new(4000,4000),80).kind == ""
+}
+
+test "desktop generator does not alter the open plan before applying a checked variant" {
+    let s = editor(ortho_core.PlanDoc.empty("Awal", 8000, 14000))
+    run_generator(mut s)
+    assert !s.variants.is_empty() && !s.dirty
+    use_layout(mut s,0)
+    assert s.dirty && !s.data.rooms.is_empty()
+    history_step(mut s,false)
+    assert s.history.current.title == "Awal"
+    s.spec.lot_width_mm = 500
+    run_generator(mut s)
+    assert s.variants.is_empty() && s.error && s.history.current.walls.is_empty()
+}

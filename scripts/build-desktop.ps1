@@ -1,0 +1,103 @@
+<#
+.SYNOPSIS
+    Build a standalone Windows GUI. Only Blood and LLVM are needed at build time.
+#>
+param([switch]$SkipBuild)
+$ErrorActionPreference = "Stop"
+$Root = Split-Path -Parent $PSScriptRoot
+Push-Location -LiteralPath $Root
+try {
+    New-Item -ItemType Directory -Force -Path dist,target | Out-Null
+    $raw = Join-Path $Root 'target\OrthoStudio.raw.exe'
+    $app = Join-Path $Root 'dist\OrthoStudio.exe'
+    if (!$SkipBuild) {
+        blood --frozen build ortho_desktop.main -o $raw
+        if ($LASTEXITCODE) { throw "Blood desktop build failed" }
+    }
+    # The Windows UI runtime provides its own native event loop.
+    llvm-objcopy --subsystem=windows $raw $app
+    if ($LASTEXITCODE) { throw "Cannot set the GUI subsystem" }
+
+    # Embed six PNG icon sizes in the PE. These two outlines match web/icon.svg
+    # and the paths drawn in crates/ortho_desktop/view.blood.
+    Add-Type -AssemblyName System.Drawing
+    if (!('OrthoIconWriter' -as [type])) {
+        Add-Type @"
+using System;
+using System.Runtime.InteropServices;
+public static class OrthoIconWriter {
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+    public static extern IntPtr BeginUpdateResource(string file, bool deleteAll);
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+    public static extern bool UpdateResource(IntPtr update, IntPtr type, IntPtr name, ushort lang, byte[] buf, uint count);
+    [DllImport("kernel32.dll", CharSet=CharSet.Unicode, SetLastError=true)]
+    public static extern bool EndUpdateResource(IntPtr update, bool discard);
+}
+"@
+    }
+    $sizes = 16,24,32,48,64,256
+    $points = [System.Drawing.PointF[]]@(
+        [System.Drawing.PointF]::new(0,9),[System.Drawing.PointF]::new(9,0),
+        [System.Drawing.PointF]::new(32,0),[System.Drawing.PointF]::new(24,8),
+        [System.Drawing.PointF]::new(12,8),[System.Drawing.PointF]::new(8,12),
+        [System.Drawing.PointF]::new(8,19),[System.Drawing.PointF]::new(0,27)
+    )
+    $opposite = [System.Drawing.PointF[]]@(
+        foreach ($point in $points) { [System.Drawing.PointF]::new(32-$point.X,32-$point.Y) }
+    )
+    $brush = [System.Drawing.SolidBrush]::new([System.Drawing.Color]::FromArgb(228,58,33))
+    $ico = [System.IO.MemoryStream]::new()
+    $group = [System.IO.MemoryStream]::new()
+    $a = [System.IO.BinaryWriter]::new($ico)
+    $b = [System.IO.BinaryWriter]::new($group)
+    $images = [System.Collections.Generic.List[byte[]]]::new()
+    $handle = [OrthoIconWriter]::BeginUpdateResource($app,$false)
+    if (!$handle.ToInt64()) { throw 'Cannot open generated executable for icon resources' }
+    $discard = $true
+    try {
+        foreach ($writer in $a,$b) {
+            $writer.Write([uint16]0)
+            $writer.Write([uint16]1)
+            $writer.Write([uint16]$sizes.Count)
+        }
+        $offset = 6 + 16*$sizes.Count
+        foreach ($size in $sizes) {
+            $im = [System.Drawing.Bitmap]::new($size,$size)
+            $g = [System.Drawing.Graphics]::FromImage($im)
+            $png = [System.IO.MemoryStream]::new()
+            try {
+                $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+                $g.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::Half
+                $g.ScaleTransform($size/32,$size/32)
+                $g.FillPolygon($brush,$points)
+                $g.FillPolygon($brush,$opposite)
+                $im.Save($png,[System.Drawing.Imaging.ImageFormat]::Png)
+                $data = $png.ToArray()
+                $images.Add($data)
+                if ($size -eq 256) { [IO.File]::WriteAllBytes((Join-Path $Root 'dist\Ortho.png'),$data) }
+            } finally { $png.Dispose(); $g.Dispose(); $im.Dispose() }
+            foreach ($writer in $a,$b) {
+                $writer.Write([byte]($size%256))
+                $writer.Write([byte]($size%256))
+                $writer.Write([uint16]0)
+                $writer.Write([uint16]1)
+                $writer.Write([uint16]32)
+                $writer.Write([uint32]$data.Length)
+            }
+            $a.Write([uint32]$offset)
+            $offset += $data.Length
+            $b.Write([uint16]$images.Count)
+            if (![OrthoIconWriter]::UpdateResource($handle,[IntPtr]3,[IntPtr]$images.Count,0,$data,$data.Length)) { throw 'Writing RT_ICON failed' }
+        }
+        foreach ($bytes in $images) { $a.Write($bytes) }
+        [IO.File]::WriteAllBytes((Join-Path $Root 'dist\Ortho.ico'),$ico.ToArray())
+        if (![OrthoIconWriter]::UpdateResource($handle,[IntPtr]14,[IntPtr]1,0,$group.ToArray(),$group.Length)) { throw 'Writing RT_GROUP_ICON failed' }
+        $discard = $false
+    } finally {
+        $a.Dispose()
+        $b.Dispose()
+        $brush.Dispose()
+        if (![OrthoIconWriter]::EndUpdateResource($handle,$discard)) { throw 'Finalizing desktop icon failed' }
+    }
+    Write-Host "Ortho desktop built at $app"
+} finally { Pop-Location }

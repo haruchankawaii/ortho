@@ -1,0 +1,204 @@
+namespace ortho_desktop
+
+priv fn cycle_opening(kind: ortho_core.OpeningKind) -> ortho_core.OpeningKind {
+    match kind {
+        .DoorSingle { .. } => .DoorDouble { swing_out: false }
+        .DoorDouble { .. } => .DoorSliding
+        .DoorSliding => .DoorBifold
+        .DoorBifold => .DoorPivot { swing_out: true }
+        .DoorPivot { .. } => .Window { sill_mm: 900 }
+        .Window { .. } => .WindowCorner { sill_mm: 900 }
+        .WindowCorner { .. } => .Vent { sill_mm: 1900 }
+        .Vent { .. } => .LouverVent { sill_mm: 1800 }
+        .LouverVent { .. } => .Archway
+        _ => .DoorSingle { swing_left: false, swing_out: false }
+    }
+}
+
+priv fn property_value(s: Editor, a: Item) -> str {
+    let d = s.history.current
+    match a.key {
+        "lot" => "${d.lot_width_mm} ${d.lot_depth_mm}"
+        "genlot" => "${s.spec.lot_width_mm} ${s.spec.lot_depth_mm}"
+        "rename" => d.title.clone()
+        "zone" => d.zone.clone()
+        "scale" => "${d.scale_denom}"
+        "roomname" | "fixname" => a.label.clone()
+        "paint" => "E1DBD0"
+        "price" => "${s.data.rab.lines[a.index].unit_price_idr}"
+        "assetprice" => ""
+        _ => if a.detail.ends_with(" mm") { a.detail[0..(a.detail.len()-3)].clone() } else { a.detail.clone() }
+    }
+}
+
+priv fn change_property(mut s: Editor, a: Item) {
+    s.input_ix = a.index
+    if a.key == "arch" || a.key == "opentype" {
+        let sel = s.selected.clone()
+        let .Some(i) = s.history.current.find_opening_idx(sel.id) else { return }
+        let o = s.history.current.openings[i]
+        let cmd: ortho_core.EditCmd = if a.key == "arch" { .SetOpeningArchTop { opening_id: sel.id, arch_top: !o.arch_top } }
+            else { .UpdateOpening { opening_id: sel.id, kind: cycle_opening(o.kind), code: o.code.clone(), offset_mm: o.offset_mm, width_mm: o.width_mm, height_mm: o.height_mm } }
+        if edit(mut s,cmd) { s.selected = move sel }
+        return
+    }
+    let init = property_value(s,a)
+    ask(mut s,a.key,a.label,init)
+}
+
+priv fn hex_color(text: str) -> Option<u32> {
+    let raw: [u8] = text
+    if raw.len() != 6 { return .None }
+    let color: u32 = 1
+    for b in raw {
+        let c = b.to_u32()
+        let digit = if c >= 48 && c <= 57 { c-48 } else if c >= 65 && c <= 70 { c-55 } else if c >= 97 && c <= 102 { c-87 } else { return .None }
+        color = color*16+digit
+    }
+    .Some(color)
+}
+
+priv fn property_cmd(s: Editor, key: str, text: str, n: i64) -> Option<ortho_core.EditCmd> {
+    let d = s.history.current
+    let id = s.selected.id
+    let cmd: ortho_core.EditCmd = match key {
+        "rename" | "zone" | "client" | "architect" | "scale" => .SetProjectInfo {
+            title: if key == "rename" { text.clone() } else { d.title.clone() }
+            client_name: if key == "client" { text.clone() } else { d.client_name.clone() }
+            architect_name: if key == "architect" { text.clone() } else { d.architect_name.clone() }
+            scale_denom: if key == "scale" { n.to_u32() } else { d.scale_denom }
+            zone: if key == "zone" { text.clone() } else { d.zone.clone() }
+        }
+        "roof" => .SetRoofStyle { style: text.clone() }
+        "roof_finish" => .SetRoofFinish { finish: text.clone() }
+        "canopy" => .SetCanopyStyle { style: text.clone() }
+        "stair" => .SetStairStyle { style: text.clone() }
+        "price" => {
+            if s.input_ix >= s.data.rab.lines.len() { return .None }
+            .SetPriceOverride { sku: s.data.rab.lines[s.input_ix].sku.clone(), unit_price_idr: n }
+        }
+        "assetprice" => {
+            let .Some(i) = d.find_fixture_idx(id) else { return .None }
+            .SetInteriorPrice { asset_id: d.fixtures[i].asset_id.clone(), unit_price_idr: .Some(n) }
+        }
+        "paint" => {
+            let .Some(value) = hex_color(text) else { return .None }
+            .SetWallPaint { wall_id: id, paint_rgb: value }
+        }
+        "bulge" => .SetWallArc { wall_id: id, bulge_mm: n }
+        "wallsize" | "wallheight" => {
+            let .Some(i) = d.find_wall_idx(id) else { return .None }
+            let w = d.walls[i]
+            .UpdateWall { wall_id: id, thickness_mm: if key == "wallsize" { n } else { w.thickness_mm }, height_mm: if key == "wallheight" { n } else { w.height_mm }, kind: w.kind }
+        }
+        "opencode" | "openoffset" | "openwidth" | "openheight" => {
+            let .Some(i) = d.find_opening_idx(id) else { return .None }
+            let o = d.openings[i]
+            .UpdateOpening { opening_id: id, offset_mm: if key == "openoffset" { n } else { o.offset_mm },
+                width_mm: if key == "openwidth" { n } else { o.width_mm }, height_mm: if key == "openheight" { n } else { o.height_mm },
+                code: if key == "opencode" { text.clone() } else { o.code.clone() }, kind: o.kind }
+        }
+        "fixname" | "fixwidth" | "fixdepth" => {
+            let .Some(i) = d.find_fixture_idx(id) else { return .None }
+            let a = d.fixtures[i]
+            .UpdateFixture { fixture_id: id, pos: a.pos, rot_deg: a.rot_deg, kind: a.kind,
+                label: if key == "fixname" { text.clone() } else { a.label.clone() },
+                width_mm: if key == "fixwidth" { n } else { a.width_mm }, depth_mm: if key == "fixdepth" { n } else { a.depth_mm } }
+        }
+        "roomname" | "finish" | "elevation" | "ceiling" => {
+            for r in s.data.rooms {
+                if r.id != id { continue }
+                if key == "elevation" { return .Some(.SetRoomElevation { anchor: r.centroid, elevation_mm: n }) }
+                if key == "ceiling" { return .Some(.SetRoomCeiling { anchor: r.centroid, ceiling_style: text.clone() }) }
+                return .Some(.SetRoomMeta { anchor: r.centroid, name: if key == "roomname" { text.clone() } else { r.name.clone() },
+                    floor_sku: if key == "finish" { text.clone() } else { r.floor_sku.clone() } })
+            }
+            return .None
+        }
+        _ => { return .None }
+    }
+    .Some(move cmd)
+}
+
+priv fn command(mut s: Editor, text: str) needs { std.sys.Fs, ui.desktop.Host } {
+    if text.starts_with("{") || text.starts_with("\"") {
+        let cmd = std.json.decode<ortho_core.EditCmd>(text) catch { _ => { notice(mut s,"EditCmd JSON tidak valid",true); return } }
+        let _ = edit(mut s,cmd)
+        return
+    }
+    if text.starts_with("OPEN ") {
+        if s.dirty { notice(mut s,"Simpan perubahan sebelum OPEN",true); return }
+        open_path(mut s,text[5..text.len()].clone())
+        return
+    }
+    if text.starts_with("SAVE ") { let _ = save_path(mut s,text[5..text.len()].clone()); return }
+    let angle = match s.anchor {
+        .Some(p) => std.f64.atan2((s.cursor.y-p.y).to_f64(),(s.cursor.x-p.x).to_f64())*180.0/std.f64.PI
+        .None => 0.0
+    }
+    match ortho_geom.parse_command_line(text,s.anchor,angle) {
+        .SelectTool { tool, param_mm } => {
+            if tool == "mirror" { let _ = edit(mut s,.MirrorPlan { horizontal: true }) }
+            else if tool == "autocol" { let _ = edit(mut s,.AutoPlaceColumns { kind: .Praktis150, max_span_mm: param_mm }) }
+            else if tool == "offset" {
+                let .Some(i) = s.history.current.find_wall_idx(s.selected.id) else { notice(mut s,"Pilih dinding untuk offset",true); return }
+                let .Some((a,b)) = ortho_geom.wall_endpoints(s.history.current,s.history.current.walls[i]) else { return }
+                let len = std.num.max<i64>(1,ortho_geom.dist_mm(a,b))
+                transform(mut s,(a.y-b.y)*param_mm/len,(b.x-a.x)*param_mm/len,0,true)
+            } else {
+                pick_tool(mut s,tool)
+                if tool == "wall" || tool == "rect" { s.thickness = param_mm }
+                if tool == "door" || tool == "window" || tool == "vent" { s.width = param_mm }
+            }
+        }
+        .AddWallSegment { a,b } => { pick_tool(mut s,"wall"); s.anchor = .Some(a); draw_to(mut s,b) }
+        .ExtendWallTo { target } => { s.tool = "wall"; draw_to(mut s,target) }
+        .ToggleOrtho => s.ortho = !s.ortho
+        .ToggleOsnap => s.snap = !s.snap
+        .Undo => history_step(mut s,false)
+        .Redo => history_step(mut s,true)
+        .Cancel => pick_tool(mut s,"select")
+        .Export { format } => {
+            for i in 0..15u64 {
+                let (_,ext) = output_format(i)
+                if ext == format { export_dialog(mut s,i); return }
+            }
+            choose(mut s,"export")
+        }
+        .Error { message } => notice(mut s,message,true)
+    }
+}
+
+priv fn submit(mut s: Editor) needs { std.sys.Fs, ui.desktop.Host } {
+    let k = s.prompt.clone()
+    let t = s.input.trim().clone()
+    s.prompt = ""
+    if k == "command" { command(mut s,t); return }
+    if k == "lot" || k == "genlot" {
+        let parts = t.split(" ")
+        if parts.len() != 2 { notice(mut s,"Gunakan lebar dan panjang dalam mm, misalnya 8000 14000",true); return }
+        let w = std.num.parse_i64(parts[0]) ?? 0
+        let h = std.num.parse_i64(parts[1]) ?? 0
+        if w <= 0 || h <= 0 || w > 10000000 || h > 10000000 { notice(mut s,"Ukuran lahan tidak valid",true); return }
+        if k == "genlot" { s.spec.lot_width_mm = w; s.spec.lot_depth_mm = h; s.variants.clear() }
+        else if edit(mut s,.SetLotSize { width_mm: w, depth_mm: h }) { fit(mut s) }
+        return
+    }
+    let number = std.num.parse_i64(t) ?? 0
+    match k {
+        "price" | "assetprice" | "openoffset" | "elevation" | "bulge" => {
+            let parsed: Option<i64> = try std.num.parse_i64(t)
+            if parsed is .None || (number < 0 && k != "elevation" && k != "bulge") { notice(mut s,"Angka tidak valid",true); return }
+        }
+        "width" | "thick" | "fixwidth" | "fixdepth" | "wallsize" | "wallheight" | "openwidth" | "openheight" | "scale" => {
+            if number <= 0 || number > 1000000 { notice(mut s,"Gunakan bilangan positif",true); return }
+        }
+        _ => {}
+    }
+    if k == "width" { s.width = number; return }
+    if k == "thick" { s.thickness = number; return }
+    if k == "text" { s.note = t.clone(); return }
+    let selected = s.selected.clone()
+    let .Some(cmd) = property_cmd(s,k,t,number) else { notice(mut s,"Nilai tidak valid",true); return }
+    if edit(mut s,cmd) { s.selected = move selected }
+}

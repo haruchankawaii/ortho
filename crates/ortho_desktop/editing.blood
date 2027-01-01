@@ -1,0 +1,193 @@
+namespace ortho_desktop
+
+priv fn nearest(doc: ortho_core.PlanDoc, p: ortho_core.PtMm, r: i64) -> Option<(u64, i64)> {
+    let best = r
+    let hit: Option<(u64, i64)> = .None
+    for w in doc.walls {
+        let .Some((a, b)) = ortho_geom.wall_endpoints(doc,w) else { continue }
+        let q = ortho_geom.project_point_on_seg(p, a, b)
+        if q.dist_mm <= best {
+            best = q.dist_mm
+            hit = .Some((w.id, q.offset_mm))
+        }
+    }
+    hit
+}
+
+priv fn inside(p: ortho_core.PtMm, c: ortho_core.PtMm, w: i64, d: i64, rot: i32) -> bool {
+    let angle = rot.to_f64() * 0.017453292519943295
+    let dx = (p.x - c.x).to_f64()
+    let dy = (p.y - c.y).to_f64()
+    let x = dx * std.f64.cos(angle) + dy * std.f64.sin(angle)
+    let y = dy * std.f64.cos(angle) - dx * std.f64.sin(angle)
+    x.abs() <= w.to_f64() * 0.5 && y.abs() <= d.to_f64() * 0.5
+}
+
+priv fn hit_test(s: Editor, p: ortho_core.PtMm, radius: i64) -> Pick {
+    let d = s.history.current
+    if s.services {
+        for n in d.mep_nodes {
+            if ortho_geom.dist_mm(n.pos,p) <= radius { return Pick { kind: "mep", id: n.id } }
+        }
+    }
+    for n in d.notes {
+        if ortho_geom.dist_mm(n.pos,p) <= radius { return Pick { kind: "note", id: n.id } }
+    }
+    for c in d.columns {
+        if inside(p,c.pos,c.width_mm+radius,c.depth_mm+radius,0) { return Pick { kind: "column", id: c.id } }
+    }
+    for op in s.data.openings {
+        if ortho_geom.project_point_on_seg(p,op.p_start,op.p_end).dist_mm <= radius {
+            return Pick { kind: "opening", id: op.opening_id }
+        }
+    }
+    for a in d.vertices {
+        if ortho_geom.dist_mm(a.pos,p) <= radius { return Pick { kind: "vertex", id: a.id } }
+    }
+    for poly in s.data.walls {
+        if ortho_geom.point_in_polygon(p,poly.corners.view_of()) { return Pick { kind: "wall", id: poly.wall_id } }
+    }
+    if s.furniture {
+        for f in d.fixtures {
+            if inside(p,f.pos,f.width_mm,f.depth_mm,f.rot_deg) { return Pick { kind: "fixture", id: f.id } }
+        }
+        for m in d.millworks {
+            if inside(p,m.pos,m.length_mm,m.depth_mm,m.rot_deg) { return Pick { kind: "millwork", id: m.id } }
+        }
+        for b in d.custom_solids {
+            if inside(p,b.pos,b.width_mm,b.depth_mm,b.rot_deg) { return Pick { kind: "solid", id: b.id } }
+        }
+    }
+    if nearest(d,p,radius) is .Some((id,_)) { return Pick { kind: "wall", id: id } }
+    if s.dimension {
+        for n in d.manual_dims {
+            if ortho_geom.project_point_on_seg(p,n.a,n.b).dist_mm <= radius { return Pick { kind: "dim", id: n.id } }
+        }
+    }
+    if s.services {
+        for m in d.mep_runs {
+            if ortho_geom.project_point_on_seg(p,m.a,m.b).dist_mm <= radius { return Pick { kind: "run", id: m.id } }
+        }
+    }
+    for r in s.data.rooms {
+        if ortho_geom.point_in_polygon(p, r.polygon.view_of()) { return Pick { kind: "room", id: r.id } }
+    }
+    Pick {}
+}
+
+priv fn delete_pick(mut s: Editor) {
+    let id = s.selected.id
+    let cmd: ortho_core.EditCmd = match s.selected.kind {
+        "wall" => .DeleteWall { wall_id: id }
+        "opening" => .DeleteOpening { opening_id: id }
+        "fixture" => .DeleteFixture { fixture_id: id }
+        "column" => .DeleteColumn { column_id: id }
+        "note" => .DeleteNote { note_id: id }
+        "dim" => .DeleteManualDim { dim_id: id }
+        "mep" => .DeleteMepNode { node_id: id }
+        "run" => .DeleteMepRun { run_id: id }
+        "solid" => .DeleteCustomSolid { solid_id: id }
+        "millwork" => .DeleteMillwork { millwork_id: id }
+        _ => { notice(mut s, "Pilih objek yang dapat dihapus"); return }
+    }
+    let _ = edit(mut s,cmd)
+}
+
+priv fn transform(mut s: Editor, dx: i64, dy: i64, angle: i32, copy: bool) {
+    let id = s.selected.id
+    let kind = s.selected.kind.clone()
+    let cmd: ortho_core.EditCmd = match kind {
+        "vertex" => {
+            let .Some(p) = s.history.current.find_vertex_pos(id) else { return }
+            .MoveVertex { vertex_id: id, to: ortho_core.PtMm.new(p.x+dx,p.y+dy) }
+        }
+        "wall" if !copy && angle == 0 => .MoveWall { wall_id: id, dx: dx, dy: dy }
+        "fixture" if !copy => {
+            let .Some(i) = s.history.current.find_fixture_idx(id) else { return }
+            let f = s.history.current.fixtures[i]
+            .MoveFixture { fixture_id: id, to: ortho_core.PtMm.new(f.pos.x+dx,f.pos.y+dy), rot_deg: (f.rot_deg+angle)%360 }
+        }
+        "column" | "note" | "mep" | "wall" | "fixture" => .TransformSelection {
+            wall_ids: if kind == "wall" { [id] } else { [] }
+            fixture_ids: if kind == "fixture" { [id] } else { [] }
+            column_ids: if kind == "column" { [id] } else { [] }
+            note_ids: if kind == "note" { [id] } else { [] }
+            mep_node_ids: if kind == "mep" { [id] } else { [] }
+            mode: if copy { "copy" } else if angle != 0 { "rotate" } else { "move" }
+            dx: dx, dy: dy, rot_deg: angle, count: 1
+        }
+        _ => { return }
+    }
+    if edit(mut s,cmd) && !copy { s.selected = Pick { kind: move kind, id: id } }
+}
+
+priv fn place_opening(mut s: Editor, p: ortho_core.PtMm, radius: i64) {
+    let .Some((id, off)) = nearest(s.history.current,p,radius) else {
+        notice(mut s,"Klik lebih dekat ke garis dinding",true)
+        return
+    }
+    let kind: ortho_core.OpeningKind = match s.tool {
+        "window" => .Window { sill_mm: 900 }
+        "vent" => .Vent { sill_mm: 2000 }
+        _ => .DoorSingle { swing_left: false, swing_out: false }
+    }
+    let code = if s.tool == "door" { "P1" } else if s.tool == "window" { "J1" } else { "V1" }
+    let height: i64 = if s.tool == "door" { 2100 } else if s.tool == "window" { 1200 } else { 400 }
+    let cmd = ortho_core.EditCmd.PlaceOpening { wall_id: id, offset_mm: off-s.width/2, width_mm: s.width, height_mm: height, code: code, kind: kind }
+    let _ = edit(mut s,cmd)
+}
+
+priv fn draw_to(mut s: Editor, p: ortho_core.PtMm) {
+    let .Some(a) = s.anchor else {
+        s.anchor = .Some(p)
+        notice(mut s,"Titik awal ${p.x}, ${p.y} mm. Klik titik akhir")
+        return
+    }
+    if p == a { notice(mut s,"Tentukan titik akhir yang berbeda",true); return }
+    let cmd: ortho_core.EditCmd = match s.tool {
+        "rect" => .AddWallRect { a: a, b: p, thickness_mm: s.thickness, height_mm: 3000, kind: .Brick150 }
+        "dim" => .AddManualDim { a: a, b: p, offset_mm: 350, label_override: "" }
+        "measure" => {
+            s.anchor = .None
+            notice(mut s,"Jarak ${ortho_geom.dist_mm(a,p)} mm")
+            return
+        }
+        _ => .AddWall { a: a, b: p, thickness_mm: s.thickness, height_mm: 3000, kind: .Brick150 }
+    }
+    if edit(mut s,cmd) && s.tool == "wall" { s.anchor = .Some(p) }
+}
+
+priv fn click_plan(mut s: Editor, raw: ortho_core.PtMm, radius: i64) {
+    let p = s.cursor
+    let cmd: ortho_core.EditCmd = match s.tool {
+        "select" | "delete" => {
+            s.selected = hit_test(s,raw,radius)
+            if s.tool == "delete" { delete_pick(mut s); return }
+            choose(mut s,"project")
+            if s.selected.kind != "" && s.selected.kind != "room" {
+                s.drag = "move"
+                s.anchor = .Some(ortho_geom.snap_to_grid(raw,s.grid))
+            }
+            return
+        }
+        "wall" | "rect" | "dim" | "measure" => { draw_to(mut s,p); return }
+        "door" | "window" | "vent" => { place_opening(mut s,raw,radius*2); return }
+        "column" => .PlaceColumn { pos: p, width_mm: 150, depth_mm: 150, height_mm: 3000, kind: .Praktis150 }
+        "mep" => .PlaceMepNode { pos: p, kind: .LightPoint, circuit: "L1" }
+        "note" => .AddNote { pos: p, text: s.note.clone(), kind: .Text }
+        "asset" => {
+            let a = asset_at(s.asset)
+            .PlaceAsset { pos: p, width_mm: a.width, depth_mm: a.depth, rot_deg: s.rot, label: a.name.clone(), kind: a.kind, asset_id: a.id.clone() }
+        }
+        "cabinet" => .PlaceMillwork { pos: p, length_mm: 1800, depth_mm: 600, height_mm: 850, rot_deg: s.rot, kind: .KitchenSet, finish: .HplOak, has_upper: true, label: "Kitchen set" }
+        "solid" => .PlaceCustomSolid { pos: p, width_mm: 900, depth_mm: 600, height_mm: 800, z_mm: 0, rot_deg: s.rot, kind: .Box, material: "oak", color_rgb: 0xBE9771, label: "Balok" }
+        "fillet" | "trim" => {
+            let .Some((id,_)) = nearest(s.history.current,raw,radius) else { return }
+            if s.tool == "trim" { .TrimWallAt { wall_id: id, click: raw } }
+            else if s.selected.kind != "wall" { s.selected = Pick { kind: "wall", id: id }; return }
+            else { .FilletWalls { wall_a_id: s.selected.id, wall_b_id: id } }
+        }
+        _ => { return }
+    }
+    let _ = edit(mut s,cmd)
+}

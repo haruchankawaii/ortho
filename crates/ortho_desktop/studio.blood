@@ -1,0 +1,213 @@
+namespace ortho_desktop
+
+priv fn prefix(text: str, count: u64) -> str {
+    if text.len() <= count { return text.clone() }
+    let b: [u8] = text
+    let n = count
+    while n > 0 && b[n] >= 128 && b[n] < 192 { n -= 1 }
+    let buf = std.bytes.Bytes.with_capacity(n)
+    for i in 0..n { buf.push_byte(b[i]) }
+    buf.to_str() ?? ""
+}
+
+priv fn fit_text(mut v: ui.View<Msg>, text: str, space: f32, size: f32, face: u8) -> str {
+    let font = ui.Font.sized(size,face)
+    if v.measure_text(text,font) <= space { return text.clone() }
+    let lo: u64 = 0
+    let hi = text.len()
+    while hi-lo > 1 {
+        let mid = (lo+hi)/2
+        if v.measure_text(prefix(text,mid),font)+size < space { lo = mid } else { hi = mid }
+    }
+    "${prefix(text,lo)}…"
+}
+
+priv fn button(mut v: ui.View<Msg>, s: Editor, x: f32, y: f32, w: f32, h: f32, label: str, active: bool = false, bg: u32 = WHITE) {
+    let over = s.mouse_x >= x && s.mouse_x < x+w && s.mouse_y >= y && s.mouse_y < y+h
+    if over || bg != WHITE { rect(mut v,x,y,w,h,if over && bg != INK { PALE } else { bg }) }
+    let color = if bg == INK { WHITE } else if active { RED } else { INK }
+    txt(mut v,x,y+h*0.5-9.0,w,label,12.0,color,2,.Center)
+    if active { rect(mut v,x,y+h-2.0,w,2.0,RED) }
+}
+
+priv fn tool_y(f: Frame, i: u64) -> f32 {
+    99.0+f.row*i.to_f32()+(if i >= 2 { 10.0 } else { 0.0 })+(if i >= 9 { 10.0 } else { 0.0 })
+}
+
+priv fn tool_glyph(mut c: Plot, x: f32, y: f32, i: u64, rgb: u32) {
+    match i {
+        0 => {
+            line(mut c,x-6.0,y-7.0,x-2.0,y+7.0,rgb,1.5)
+            line(mut c,x-6.0,y-7.0,x+7.0,y-1.0,rgb,1.5)
+            line(mut c,x-2.0,y+7.0,x+1.0,y+1.0,rgb,1.5)
+            line(mut c,x+7.0,y-1.0,x+1.0,y+1.0,rgb,1.5)
+            line(mut c,x+1.0,y+1.0,x+6.0,y+7.0,rgb,1.5)
+        }
+        1 => {
+            line(mut c,x-7.0,y,x+7.0,y,rgb,1.3)
+            line(mut c,x,y-7.0,x,y+7.0,rgb,1.3)
+            for j in 0..4u64 {
+                let u: f32 = if j%2 == 0 { 1.0 } else { -1.0 }
+                let t: f32 = if j > 1 { 1.0 } else { -1.0 }
+                line(mut c,x+u*7.0,y,x+u*4.0,y+t*2.5,rgb)
+                line(mut c,x,y+t*7.0,x+u*2.5,y+t*4.0,rgb)
+            }
+        }
+        2 => {
+            line(mut c,x-6.0,y+5.5,x+5.0,y-5.5,rgb,3.5)
+            outline(mut c,x-8.0,y+3.5,4.0,4.0,rgb)
+            outline(mut c,x+3.0,y-7.5,4.0,4.0,rgb)
+        }
+        3 => { outline(mut c,x-7.0,y-6.0,14.0,12.0,rgb,1.5); line(mut c,x+1.0,y-6.0,x+1.0,y+1.0,rgb,1.5) }
+        4 => {
+            line(mut c,x-6.0,y-6.0,x-6.0,y+6.0,rgb,1.7)
+            line(mut c,x-8.0,y+6.0,x+7.0,y+6.0,rgb)
+            c.arc(pt(x-6.0,y+6.0),12.0,-1.570796,0.0,stroke(rgb,1.15))
+        }
+        5 => {
+            outline(mut c,x-7.0,y-3.5,14.0,7.0,rgb,1.2)
+            line(mut c,x-7.0,y,x+7.0,y,rgb,1.3)
+            line(mut c,x,y-3.5,x,y+3.5,rgb,1.2)
+        }
+        6 => { outline(mut c,x-5.5,y-5.5,11.0,11.0,rgb,1.4); line(mut c,x-5.0,y+5.0,x+5.0,y-5.0,rgb,1.3) }
+        7 => {
+            outline(mut c,x-7.0,y-1.0,14.0,6.0,rgb,1.4)
+            outline(mut c,x-5.0,y-6.0,10.0,5.0,rgb,1.2)
+            line(mut c,x-5.0,y+5.0,x-5.0,y+7.0,rgb,1.4)
+            line(mut c,x+5.0,y+5.0,x+5.0,y+7.0,rgb,1.4)
+        }
+        8 => { c.arc(pt(x,y),6.5,0.0,6.283185,stroke(rgb,1.4)); line(mut c,x-4.0,y-4.0,x+4.0,y+4.0,rgb,1.3); line(mut c,x+4.0,y-4.0,x-4.0,y+4.0,rgb,1.3) }
+        9 => { line(mut c,x-7.0,y,x+7.0,y,rgb,1.4); line(mut c,x-6.0,y-5.0,x-6.0,y+5.0,rgb,1.3); line(mut c,x+6.0,y-5.0,x+6.0,y+5.0,rgb,1.3) }
+        10 => { line(mut c,x-6.0,y-6.0,x+6.0,y-6.0,rgb,1.6); line(mut c,x,y-6.0,x,y+6.0,rgb,1.6); line(mut c,x-3.0,y+6.0,x+3.0,y+6.0,rgb,1.4) }
+        11 => {
+            outline(mut c,x-8.0,y-3.5,16.0,7.0,rgb,1.3)
+            for j in 0..3u64 { let u = x-4.0+j.to_f32()*4.0; line(mut c,u,y-3.5,u,y+0.5,rgb) }
+        }
+        12 => {
+            line(mut c,x-6.0,y-5.0,x+6.0,y-5.0,rgb,1.3)
+            line(mut c,x-2.0,y-7.0,x+2.0,y-7.0,rgb,1.3)
+            outline(mut c,x-4.5,y-3.0,9.0,10.0,rgb,1.35)
+        }
+        _ => { for j in 0..3u64 { line(mut c,x-6.0+j.to_f32()*5.0,y,x-4.0+j.to_f32()*5.0,y,rgb,2.2) } }
+    }
+}
+
+priv fn page_size(f: Frame) -> u64 { std.num.max<f32>(1.0,(f.h-318.0)/31.0).to_u64() }
+priv fn page_base(s: Editor, f: Frame, count: u64) -> u64 {
+    if count == 0 { return 0 }
+    let size = page_size(f)
+    std.num.min<u64>(s.page,(count-1)/size)*size
+}
+
+priv fn inspector(mut v: ui.View<Msg>, s: Editor, f: Frame) {
+    let x = f.right
+    let width = f.w-x
+    let w = width-36.0
+    let t = x+18.0
+    button(mut v,s,x,56.0,width*0.42,40.0,"Properti",s.panel == "project")
+    button(mut v,s,x+width*0.42,56.0,width*0.32,40.0,"Lapisan",s.panel == "layers")
+    button(mut v,s,x+width*0.74,56.0,width*0.26,40.0,"RAB",s.panel == "cost")
+    txt(mut v,t,110.0,w,heading(s),19.0,INK,2)
+    let rows = panel_rows(s)
+    let first = page_base(s,f,rows.len())
+    let size = page_size(f)
+    for i in first..std.num.min<u64>(first+size,rows.len()) {
+        let a = rows[i]
+        let y = 151.0+(i-first).to_f32()*31.0
+        let over = !a.key.is_empty() && s.mouse_x >= x && s.mouse_y >= y && s.mouse_y < y+31.0
+        let active = a.key == "asset_id" && s.tool == "asset" && s.asset == a.index
+        if over || active { rect(mut v,x+1.0,y,width-1.0,31.0,PALE) }
+        rect(mut v,t,y,w,1.0,RULE)
+        let detail = fit_text(mut v,a.detail,w*0.61,11.5,2)
+        let len = if detail.is_empty() { 0.0 } else { v.measure_text(detail,ui.Font.sized(11.5,2))+11.0 }
+        let label = fit_text(mut v,a.label,w-len,12.0,0)
+        txt(mut v,t,y+6.0,w-len,label,12.0,if active || over { RED } else if a.key.is_empty() { GREY } else { INK })
+        txt(mut v,t,y+6.5,w,detail,11.5,if active { RED } else { INK },2,.Right)
+    }
+    if rows.len() > size {
+        let y = f.h-165.0
+        button(mut v,s,t,y,32.0,26.0,"←")
+        button(mut v,s,t+w-32.0,y,32.0,26.0,"→")
+        txt(mut v,t+34.0,y+4.0,w-68.0,"${first/size+1}  /  ${(rows.len()-1)/size+1}",11.0,GREY,0,.Center)
+    }
+    rect(mut v,x,f.h-134.0,width,1.0,RULE)
+    txt(mut v,t,f.h-120.0,w,"ESTIMASI BANGUNAN",10.0,GREY,2)
+    txt(mut v,t,f.h-102.0,w,s.data.rab.total_formatted,if width < 245.0 { 18.0 } else { 21.0 },INK,2)
+    let n = s.data.lint.diagnostics.len()
+    rect(mut v,x,f.h-62.0,width,1.0,RULE)
+    rect(mut v,t,f.h-49.0,7.0,7.0,if n == 0 { GREY } else { RED })
+    txt(mut v,t+15.0,f.h-54.0,w-20.0,"${n} temuan",11.5,INK,2)
+    txt(mut v,t,f.h-54.0,w,"Periksa  →",11.5,GREY,0,.Right)
+}
+
+priv fn chrome(mut v: ui.View<Msg>, s: Editor, f: Frame) {
+    let l = f.left
+    let r = f.right
+    let w = f.w
+    let h = f.h
+    let d = s.history.current
+    rect(mut v,l,f.top,r-l,f.bottom-f.top,PAPER)
+    if s.grid_visible && !s.model && r > l && f.bottom > f.top { diagram_grid(mut v,f) }
+    rect(mut v,0.0,55.0,w,1.0,INK)
+    rect(mut v,0.0,95.0,w,1.0,RULE)
+    rect(mut v,l-1.0,56.0,1.0,h-84.0,RULE)
+    rect(mut v,r,56.0,1.0,h-84.0,RULE)
+    txt(mut v,53.0,10.0,88.0,"Ortho",23.0,INK,2)
+    let title_x = std.num.max<f32>(148.0,l+16.0)
+    let title_w = w-325.0-title_x
+    if title_w > 10.0 {
+        let title = fit_text(mut v,d.title,title_w,13.0,2)
+        txt(mut v,title_x,18.0,title_w,title,13.0,INK,2)
+        if s.dirty { rect(mut v,title_x-11.0,25.0,5.0,5.0,RED) }
+    }
+    button(mut v,s,w-307.0,11.0,60.0,34.0,"Baru")
+    button(mut v,s,w-247.0,11.0,60.0,34.0,"Buka")
+    button(mut v,s,w-187.0,11.0,76.0,34.0,"Simpan")
+    button(mut v,s,w-101.0,11.0,84.0,34.0,"Ekspor  ↗",false,INK)
+    if l > 80.0 { txt(mut v,18.0,68.0,l-32.0,"ALAT GAMBAR",10.0,GREY,2) }
+    else { txt(mut v,0.0,68.0,l,"ALAT",10.0,GREY,2,.Center) }
+    for i in 0..14u64 {
+        let a = palette(i)
+        let y = tool_y(f,i)
+        if i == 2 || i == 9 { rect(mut v,14.0,y-5.0,l-28.0,1.0,RULE) }
+        let on = a.key == s.tool && !s.model
+        let over = s.mouse_x < l && s.mouse_y >= y && s.mouse_y < y+f.row
+        if on { rect(mut v,0.0,y,l-1.0,f.row,INK); rect(mut v,0.0,y,3.0,f.row,RED) }
+        else if over { rect(mut v,0.0,y,l-1.0,f.row,PALE) }
+        if l > 80.0 {
+            txt(mut v,44.0,y+f.row*0.5-9.0,l-60.0,a.label,12.0,if on { WHITE } else { INK },if on { 2 } else { 0 })
+            txt(mut v,0.0,y+f.row*0.5-8.0,l-16.0,a.detail,10.5,if on { WHITE } else { GREY },0,.Right)
+        }
+    }
+    button(mut v,s,l,56.0,48.0,40.0,"2D",!s.model)
+    button(mut v,s,l+48.0,56.0,48.0,40.0,"3D",s.model)
+    button(mut v,s,l+104.0,56.0,90.0,40.0,"${d.floor_name}  ▾")
+    if r-l > 454.0 { button(mut v,s,l+196.0,56.0,90.0,40.0,"Generator",s.panel == "layout") }
+    button(mut v,s,r-157.0,56.0,40.0,40.0,"↶")
+    button(mut v,s,r-117.0,56.0,40.0,40.0,"↷")
+    button(mut v,s,r-74.0,56.0,74.0,40.0,"Paskan")
+    inspector(mut v,s,f)
+    rect(mut v,l,f.bottom,r-l,1.0,RULE)
+    txt(mut v,l+14.0,f.bottom+6.0,20.0,">",13.0,RED,2)
+    if s.prompt.is_empty() {
+        let info = fit_text(mut v,s.status,r-l-112.0,11.5,0)
+        txt(mut v,l+32.0,f.bottom+7.0,r-l-112.0,info,11.5,if s.error { RED } else { GREY })
+        txt(mut v,r-75.0,f.bottom+7.0,59.0,"Ctrl + K",11.0,GREY,0,.Right)
+    }
+    rect(mut v,0.0,h-28.0,w,28.0,INK)
+    txt(mut v,16.0,h-22.0,270.0,"X  ${s.cursor.x}     Y  ${s.cursor.y}    mm",11.0,WHITE,2)
+    txt(mut v,w-404.0,h-22.0,105.0,"Kisi  ${s.grid} mm",11.0,WHITE,2)
+    txt(mut v,w-299.0,h-22.0,83.0,"F3   SNAP",11.0,if s.snap { WHITE } else { 0x9DA1A3 },2)
+    txt(mut v,w-216.0,h-22.0,96.0,"F8   ORTHO",11.0,if s.ortho { WHITE } else { 0x9DA1A3 },2)
+    txt(mut v,w-118.0,h-23.0,100.0,"−      ${(s.zoom*100.0).to_i64()}%      +",12.0,WHITE,2,.Center)
+}
+
+priv fn canvas(mut c: Plot, s: Editor, f: Frame) {
+    logo(mut c,17.0,15.0,26.0)
+    for i in 0..14u64 {
+        tool_glyph(mut c,24.0,tool_y(f,i)+f.row*0.5,i,if s.tool == palette(i).key && !s.model { WHITE } else { INK })
+    }
+    if f.right <= f.left || f.bottom <= f.top { return }
+    c.clip_from = c.ops.len()
+    if !s.model { plan(mut c,s,f) }
+}

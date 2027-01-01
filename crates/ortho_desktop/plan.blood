@@ -1,0 +1,188 @@
+namespace ortho_desktop
+
+priv fn object_box(mut c: Plot, f: Frame, at: ortho_core.PtMm, width: i64, depth: i64, rot: i32, color: u32, fill: bool) {
+    let o = f.point(at)
+    let angle = rot.to_f64()*std.f64.PI/180.0
+    let cs = std.f64.cos(angle).to_f32()*f.scale*0.5
+    let sn = std.f64.sin(angle).to_f32()*f.scale*0.5
+    let dx = width.to_f32()*cs
+    let dy = -width.to_f32()*sn
+    let ex = depth.to_f32()*sn
+    let ey = depth.to_f32()*cs
+    let a = pt(o.x-dx-ex,o.y-dy-ey)
+    let b = pt(o.x+dx-ex,o.y+dy-ey)
+    let d = pt(o.x+dx+ex,o.y+dy+ey)
+    let e = pt(o.x-dx+ex,o.y-dy+ey)
+    if fill { quad(mut c,a,b,d,e,color); return }
+    let st = stroke(color,1.2)
+    c.line(a,b,st)
+    c.line(b,d,st)
+    c.line(d,e,st)
+    c.line(e,a,st)
+}
+
+priv fn diagram_grid(mut v: ui.View<Msg>, f: Frame) {
+    let pitch = f.scale*500.0
+    while pitch < 13.0 { pitch *= 2.0 }
+    while pitch > 42.0 { pitch *= 0.5 }
+    let ix = std.f64.floor(((f.left-f.x)/pitch).to_f64()).to_i64()
+    let iy = std.f64.floor(((f.top-f.y)/pitch).to_f64()).to_i64()
+    let k = ix
+    while f.x+k.to_f32()*pitch < f.right {
+        let x = f.x+k.to_f32()*pitch
+        if x >= f.left { rect(mut v,x,f.top,0.7,f.bottom-f.top,if k%5 == 0 { 0xE2E5E1 } else { 0xEEEFEc }) }
+        k += 1
+    }
+    k = iy
+    while f.y+k.to_f32()*pitch < f.bottom {
+        let y = f.y+k.to_f32()*pitch
+        if y >= f.top { rect(mut v,f.left,y,f.right-f.left,0.7,if k%5 == 0 { 0xE2E5E1 } else { 0xEEEFEc }) }
+        k += 1
+    }
+}
+
+priv fn opening_symbol(mut c: Plot, f: Frame, o: ortho_geom.OpeningRender, rgb: u32) {
+    let a = f.point(o.p_start)
+    let b = f.point(o.p_end)
+    if o.swing_radius_mm > 0 {
+        let pivot = f.point(o.hinge)
+        c.line(pivot,f.point(o.leaf_tip),stroke(rgb,1.45))
+        let start = -o.arc_start_deg*std.f64.PI/180.0
+        let delta = (o.arc_start_deg-o.arc_end_deg)*std.f64.PI/180.0
+        if delta > std.f64.PI { delta -= std.f64.TAU }
+        if delta < -std.f64.PI { delta += std.f64.TAU }
+        let end = start+delta
+        c.arc(pivot,o.swing_radius_mm.to_f32()*f.scale,std.num.min<f64>(start,end).to_f32(),std.num.max<f64>(start,end).to_f32(),stroke(rgb,0.8))
+    } else {
+        let len = std.num.max<i64>(1,ortho_geom.dist_mm(o.p_start,o.p_end)).to_f32()
+        let dx = (b.y-a.y)*o.thickness_mm.to_f32()*0.5/len
+        let dy = (a.x-b.x)*o.thickness_mm.to_f32()*0.5/len
+        line(mut c,a.x+dx,a.y+dy,b.x+dx,b.y+dy,rgb,0.95)
+        line(mut c,a.x-dx,a.y-dy,b.x-dx,b.y-dy,rgb,0.95)
+        c.line(a,b,stroke(rgb,0.8))
+    }
+}
+
+priv fn symbol(mut c: Plot, f: Frame, segs: [ortho_export.SegMm], ink: u32) {
+    for l in segs {
+        line(mut c,f.x+l.x0.to_f32()*f.scale,f.y-l.y0.to_f32()*f.scale,f.x+l.x1.to_f32()*f.scale,f.y-l.y1.to_f32()*f.scale,ink,0.9)
+    }
+}
+
+priv fn dimension_line(mut c: Plot, x: f32, y: f32, u: f32, v: f32) {
+    line(mut c,x,y,u,v,GREY,0.8)
+    line(mut c,x-3.0,y+3.0,x+3.0,y-3.0,INK,1.2)
+    line(mut c,u-3.0,v+3.0,u+3.0,v-3.0,INK,1.2)
+}
+
+priv fn plan(mut c: Plot, s: Editor, f: Frame) {
+    let d = s.history.current
+    let lot = d.effective_lot_polygon()
+    for i in 0..lot.len() {
+        c.line(f.point(lot[i]),f.point(lot[(i+1)%lot.len()]),ui.canvas.StrokeStyle { width: 1.15, ink: ui.Color.from_rgb(GREY,1.0), dash_period: 7.0, dash_duty: 0.55 })
+    }
+    if s.dimension {
+        let rx = f.x+d.lot_width_mm.to_f32()*f.scale
+        let ty = f.y-d.lot_depth_mm.to_f32()*f.scale
+        dimension_line(mut c,f.x,ty-17.0,rx,ty-17.0)
+        dimension_line(mut c,f.x-17.0,ty,f.x-17.0,f.y)
+        line(mut c,f.x,ty-23.0,f.x,ty-5.0,GREY,0.65)
+        line(mut c,rx,ty-23.0,rx,ty-5.0,GREY,0.65)
+        line(mut c,f.x-23.0,ty,f.x-5.0,ty,GREY,0.65)
+        line(mut c,f.x-23.0,f.y,f.x-5.0,f.y,GREY,0.65)
+        for n in d.manual_dims {
+            let a = f.point(n.a)
+            let b = f.point(n.b)
+            dimension_line(mut c,a.x,a.y,b.x,b.y)
+        }
+    }
+    let id = s.selected.id
+    for wall in s.data.walls {
+        let a = wall.corners
+        if a.len() < 4 { continue }
+        let ink = if id == wall.wall_id { RED } else if wall.kind == .SiteBoundary { GREY } else { INK }
+        quad(mut c,f.point(a[0]),f.point(a[1]),f.point(a[2]),f.point(a[3]),ink)
+    }
+    for o in s.data.openings { opening_symbol(mut c,f,o,if o.opening_id == id { RED } else { 0x434748 }) }
+    if s.furniture {
+        for a in d.fixtures {
+            let ink = if a.id == id { RED } else { 0x53595A }
+            let segs = ortho_export.fixture_symbol_lines(a)
+            symbol(mut c,f,segs.view_of(),ink)
+            if id == a.id || segs.is_empty() { object_box(mut c,f,a.pos,a.width_mm,a.depth_mm,a.rot_deg,ink,false) }
+        }
+        for m in d.millworks {
+            let segs = ortho_export.millwork_symbol_lines(m)
+            symbol(mut c,f,segs.view_of(),if m.id == id { RED } else { GREY })
+        }
+        for b in d.custom_solids { object_box(mut c,f,b.pos,b.width_mm,b.depth_mm,b.rot_deg,if id == b.id { RED } else { GREY },false) }
+    }
+    for a in d.columns { object_box(mut c,f,a.pos,a.width_mm,a.depth_mm,0,if a.id == id { RED } else { 0x343737 },true) }
+    if s.services {
+        for m in d.mep_runs { c.line(f.point(m.a),f.point(m.b),stroke(if id == m.id { RED } else { GREY },1.0)) }
+        for n in d.mep_nodes {
+            let p = f.point(n.pos)
+            let ink = if n.id == id { RED } else { INK }
+            c.arc(p,4.5,0.0,6.283185,stroke(ink,1.2))
+            line(mut c,p.x-3.0,p.y-3.0,p.x+3.0,p.y+3.0,ink)
+            line(mut c,p.x-3.0,p.y+3.0,p.x+3.0,p.y-3.0,ink)
+        }
+    }
+    if s.selected.kind == "room" {
+        for room in s.data.rooms {
+            if room.id != id { continue }
+            let poly = room.polygon
+            for i in 0..poly.len() { c.line(f.point(poly[i]),f.point(poly[(i+1)%poly.len()]),stroke(RED,2.0)) }
+        }
+    }
+    if s.selected.kind == "vertex" && d.find_vertex_pos(id) is .Some(v) { c.arc(f.point(v),5.0,0.0,6.283185,stroke(RED,2.0)) }
+    if !f.inside(s.mouse_x,s.mouse_y) { return }
+    let p = f.point(s.cursor)
+    if s.anchor is .Some(start) {
+        let a = f.point(start)
+        if s.tool == "rect" { outline(mut c,a.x,a.y,p.x-a.x,p.y-a.y,RED,1.6) }
+        else { c.line(a,p,stroke(RED,1.5)) }
+    }
+    if s.tool != "select" && s.tool != "pan" {
+        line(mut c,p.x-9.0,p.y,p.x+9.0,p.y,RED)
+        line(mut c,p.x,p.y-9.0,p.x,p.y+9.0,RED)
+        if s.tool == "asset" {
+            let a = asset_at(s.asset)
+            object_box(mut c,f,s.cursor,a.width,a.depth,s.rot,RED,false)
+        }
+    }
+}
+
+priv fn tag(mut v: ui.View<Msg>, f: Frame, x: f32, y: f32, label: str, size: f32, color: u32) {
+    let width = v.measure_text(label,ui.Font.sized(size,2))+8.0
+    if x-width*0.5 <= f.left || x+width*0.5 >= f.right || y <= f.top+9.0 || y >= f.bottom-9.0 { return }
+    rect(mut v,x-width*0.5,y-size*0.75,width,size*1.5,PAPER)
+    txt(mut v,x-width*0.5,y-size*0.75,width,label,size,color,2,.Center)
+}
+
+priv fn annotations(mut v: ui.View<Msg>, s: Editor, f: Frame) {
+    let d = s.history.current
+    if s.dimension {
+        let ty = f.y-d.lot_depth_mm.to_f32()*f.scale
+        tag(mut v,f,f.x+d.lot_width_mm.to_f32()*f.scale*0.5,ty-17.0,"${d.lot_width_mm}",10.0,INK)
+        tag(mut v,f,f.x-17.0,(ty+f.y)*0.5,"${d.lot_depth_mm}",10.0,INK)
+        for n in d.manual_dims {
+            let a = f.point(n.a)
+            let b = f.point(n.b)
+            tag(mut v,f,(a.x+b.x)*0.5,(a.y+b.y)*0.5,if n.label_override.is_empty() { "${ortho_geom.dist_mm(n.a,n.b)}" } else { n.label_override.clone() },10.0,INK)
+        }
+    }
+    if s.labels {
+        for r in s.data.rooms {
+            let at = f.point(r.centroid)
+            let size = clamp(f.scale*260.0,9.0,12.0)
+            if std.f64.sqrt(r.area_mm2.to_f64()).to_f32()*f.scale < 43.0 { continue }
+            tag(mut v,f,at.x,at.y,r.name,size,if s.selected.kind == "room" && s.selected.id == r.id { RED } else { INK })
+            if f.scale >= 0.055 { tag(mut v,f,at.x,at.y+17.0,"${ortho_rab.format_x100(r.area_mm2/10000)} m²",10.0,GREY) }
+        }
+    }
+    for n in d.notes { let p = f.point(n.pos); tag(mut v,f,p.x,p.y,n.text,11.0,if n.id == s.selected.id { RED } else { INK }) }
+    if s.anchor is .Some(a) && a != s.cursor && f.inside(s.mouse_x,s.mouse_y) {
+        tag(mut v,f,s.mouse_x+40.0,s.mouse_y-18.0,"${ortho_geom.dist_mm(a,s.cursor)} mm",11.0,RED)
+    }
+}

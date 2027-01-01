@@ -8,6 +8,7 @@ Workspace {
         "crates/ortho_mcp"
         "crates/ortho_wasm"
         "crates/ortho_cli"
+        "crates/ortho_desktop"
     ]
     toolchain: "0.0.30"
 }

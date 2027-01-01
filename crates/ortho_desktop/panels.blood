@@ -1,0 +1,253 @@
+namespace ortho_desktop
+
+/// One descriptor drives both the visible row and its hit target.
+pub struct Item {
+    key: str
+    label: str
+    detail: str = ""
+    index: u64 = 0
+}
+
+priv fn item(key: str, label: str, detail: str = "", index: u64 = 0) -> Item {
+    Item { key: key.clone(), label: label.clone(), detail: detail.clone(), index: index }
+}
+
+priv fn palette(i: u64) -> Item {
+    match i {
+        0 => item("select","Pilih","V")
+        1 => item("pan","Geser","H")
+        2 => item("wall","Dinding","W")
+        3 => item("rect","Ruang","B")
+        4 => item("door","Pintu","D")
+        5 => item("window","Jendela","J")
+        6 => item("column","Kolom","K")
+        7 => item("asset","Furnitur","F")
+        8 => item("mep","Instalasi","L")
+        9 => item("dim","Dimensi","I")
+        10 => item("note","Catatan","T")
+        11 => item("measure","Ukur","M")
+        12 => item("delete","Hapus","E")
+        _ => item("more","Alat lain","+")
+    }
+}
+
+priv fn preset(i: u64) -> Item {
+    match i {
+        0 => item("empty","Proyek kosong","6 × 12 m")
+        1 => item("tipe45","Tipe 45","6 × 12 m")
+        2 => item("tipe70","Tipe 70","2 lantai")
+        3 => item("ruko2lt","Ruko","2 lantai")
+        4 => item("hook8x14","Rumah hook","8 × 14 m")
+        5 => item("villa","Villa tropis","10 × 14 m")
+        6 => item("tipe36","Tipe 36","6 × 10 m")
+        _ => item("studio","Studio","4 × 6 m")
+    }
+}
+
+priv fn yes(flag: bool) -> str { if flag { "Aktif" } else { "Mati" } }
+
+priv fn heading(s: Editor) -> str {
+    match s.panel {
+        "layers" => "Lapisan"
+        "assets" => "Katalog"
+        "cost" => "Anggaran"
+        "lint" => "Pemeriksaan"
+        "export" => "Ekspor"
+        "new" => "Proyek baru"
+        "more" => "Peralatan"
+        "floor" => "Lantai"
+        "layout" => "Generator"
+        "style" => "Material"
+        "confirm" => "Simpan dulu?"
+        "delete_floor" => "Hapus lantai?"
+        _ => match s.selected.kind {
+            "room" => "Ruang"
+            "fixture" => "Furnitur"
+            "vertex" => "Simpul"
+            "opening" => "Bukaan"
+            "column" => "Kolom"
+            "wall" => "Dinding"
+            "" => "Ringkasan"
+            _ => "Elemen"
+        }
+    }
+}
+
+priv fn project_rows(s: Editor) -> Vec<Item> {
+    let d = s.history.current
+    let rows: Vec<Item> = []
+    let sel = s.selected
+    if sel.kind == "room" {
+        for r in s.data.rooms {
+            if r.id == sel.id {
+                rows.push(item("roomname",r.name,"Edit"))
+                rows.push(item("","Luas","${ortho_rab.format_x100(r.area_mm2/10000)} m²"))
+                rows.push(item("","Keliling","${r.perimeter_mm} mm"))
+                rows.push(item("elevation","Elevasi","${r.elevation_mm} mm"))
+                rows.push(item("finish","Lantai",r.floor_sku))
+                rows.push(item("ceiling","Plafon",r.ceiling_style))
+            }
+        }
+        return move rows
+    }
+    if !sel.kind.is_empty() {
+        rows.push(item("","ID elemen","#${sel.id}"))
+        if sel.kind == "wall" && d.find_wall_idx(sel.id) is .Some(i) {
+            let w = d.walls[i]
+            rows.push(item("","Panjang","${ortho_geom.wall_length_mm(d,w)} mm"))
+            rows.push(item("wallsize","Tebal","${w.thickness_mm} mm"))
+            rows.push(item("wallheight","Tinggi","${w.height_mm} mm"))
+            rows.push(item("bulge","Lengkung","${w.arc_bulge_mm} mm"))
+            rows.push(item("paint","Warna dinding","RGB"))
+            rows.push(item("trim","Potong dinding","TR"))
+        }
+        if sel.kind == "fixture" && d.find_fixture_idx(sel.id) is .Some(i) {
+            let a = d.fixtures[i]
+            rows.push(item("fixname",a.label,"Edit"))
+            rows.push(item("fixwidth","Lebar","${a.width_mm} mm"))
+            rows.push(item("fixdepth","Kedalaman","${a.depth_mm} mm"))
+            rows.push(item("rotate","Putar +90°","${a.rot_deg}°"))
+            if !a.asset_id.is_empty() { rows.push(item("assetprice","Harga interior","Rp")) }
+        }
+        if sel.kind == "opening" && d.find_opening_idx(sel.id) is .Some(i) {
+            let a = d.openings[i]
+            rows.push(item("opencode","Kode",a.code))
+            rows.push(item("openwidth","Lebar","${a.width_mm} mm"))
+            rows.push(item("openheight","Tinggi","${a.height_mm} mm"))
+            rows.push(item("openoffset","Posisi","${a.offset_mm} mm"))
+            rows.push(item("opentype","Jenis bukaan","Ganti"))
+            rows.push(item("arch","Lengkung atas",yes(a.arch_top)))
+        }
+        if sel.kind == "vertex" && d.find_vertex_pos(sel.id) is .Some(a) {
+            rows.push(item("","X","${a.x} mm"))
+            rows.push(item("","Y","${a.y} mm"))
+        }
+        if sel.kind == "wall" || sel.kind == "fixture" || sel.kind == "column" || sel.kind == "note" || sel.kind == "mep" {
+            rows.push(item("duplicate","Duplikat","Ctrl+D"))
+        }
+        if sel.kind != "vertex" { rows.push(item("remove","Hapus elemen","Del")) }
+        rows.push(item("select","Lepas seleksi","Esc"))
+        return move rows
+    }
+    if s.tool == "wall" || s.tool == "rect" { rows.push(item("thick","Tebal dinding","${s.thickness} mm")) }
+    if s.tool == "door" || s.tool == "window" || s.tool == "vent" { rows.push(item("width","Lebar bukaan","${s.width} mm")) }
+    if s.tool == "note" { rows.push(item("text","Isi catatan",s.note)) }
+    rows.push(item("lot","Lahan","${ortho_export.format_mm_as_m(d.lot_width_mm)} × ${ortho_export.format_mm_as_m(d.lot_depth_mm)} m"))
+    rows.push(item("","Luas lantai","${ortho_rab.format_x100(s.data.rab.total_floor_m2_x100)} m²"))
+    rows.push(item("floor","Lantai","${s.data.rab.floor_count}"))
+    rows.push(item("","Ruang aktif","${s.data.rooms.len()}"))
+    rows.push(item("","Dinding","${d.walls.len()}"))
+    rows.push(item("","Bukaan","${d.openings.len()}"))
+    rows.push(item("assets","Furnitur","${d.fixtures.len()}"))
+    rows.push(item("style","Material","→"))
+    rows.push(item("zone","Wilayah",s.data.rab.zone_label))
+    rows.push(item("rename","Nama proyek","Edit"))
+    rows.push(item("client","Klien",d.client_name))
+    rows.push(item("architect","Arsitek",d.architect_name))
+    rows.push(item("scale","Skala cetak","1 / ${d.scale_denom}"))
+    rows.push(item("saveas","Simpan sebagai","Ctrl+Shift+S"))
+    move rows
+}
+
+priv fn panel_rows(s: Editor) -> Vec<Item> {
+    let d = s.history.current
+    let rows: Vec<Item> = []
+    match s.panel {
+        "new" => {
+            for i in 0..8u64 { rows.push(preset(i)) }
+            rows.push(item("layout","Buat dari parameter","→"))
+            rows.push(item("open","Impor JSON / DXF / IFC"))
+        }
+        "assets" => {
+            rows.push(item("rotate","Putar +90°","${s.rot}°"))
+            for i in 0..ASSETS {
+                let a = asset_at(i)
+                rows.push(item("asset_id",a.name,if s.asset == i && s.tool == "asset" { "●" } else { "" },i))
+            }
+        }
+        "cost" => {
+            rows.push(item("","Bangunan",s.data.rab.total_formatted))
+            rows.push(item("","Per m²",s.data.rab.cost_per_m2_formatted))
+            rows.push(item("","Total + isi",ortho_rab.format_idr(s.data.rab.combined_total_idr)))
+            rows.push(item("prices","Reset harga","↺"))
+            for i in 0..s.data.rab.lines.len() {
+                let a = s.data.rab.lines[i]
+                rows.push(item("price",a.label,a.subtotal_formatted,i))
+            }
+        }
+        "lint" => {
+            for i in 0..s.data.lint.diagnostics.len() {
+                let a = s.data.lint.diagnostics[i]
+                rows.push(item("diag",a.message,a.code,i))
+            }
+            if rows.is_empty() { rows.push(item("","Tidak ada temuan")) }
+        }
+        "layers" => {
+            rows.push(item("grid","Kisi denah",yes(s.grid_visible)))
+            rows.push(item("label","Nama ruang",yes(s.labels)))
+            rows.push(item("dim_layer","Dimensi",yes(s.dimension)))
+            rows.push(item("furn","Furnitur",yes(s.furniture)))
+            rows.push(item("mep_layer","Instalasi",yes(s.services)))
+            rows.push(item("snap","Snap objek",yes(s.snap)))
+            rows.push(item("grid_size","Langkah kisi","${s.grid} mm"))
+            rows.push(item("ortho","Kunci sumbu",yes(s.ortho)))
+            rows.push(item("floor","Kelola lantai","→"))
+        }
+        "floor" => {
+            if d.floors.is_empty() { rows.push(item("",d.floor_name,"Aktif")) }
+            for i in 0..d.floors.len() { rows.push(item("switch",d.floors[i].name,if d.active_floor == i { "Aktif" } else { "" },i)) }
+            rows.push(item("floor_add","Tambah lantai","+"))
+            rows.push(item("floor_copy","Salin struktur","+"))
+            if d.floors.len() > 1 { rows.push(item("delete_floor","Hapus lantai aktif")) }
+        }
+        "layout" => {
+            rows.push(item("genlot","Lahan","${s.spec.lot_width_mm} × ${s.spec.lot_depth_mm}"))
+            rows.push(item("beds","Kamar tidur","${s.spec.bedrooms}"))
+            rows.push(item("storeys","Lantai","${s.spec.floors}"))
+            rows.push(item("carport","Carport",yes(s.spec.has_carport)))
+            rows.push(item("generate","Buat alternatif","→"))
+            for i in 0..s.variants.len() {
+                rows.push(item("variant","Terapkan ${i+1}","${s.variants[i].rooms} ruang",i))
+            }
+        }
+        "more" => {
+            rows.push(item("vent","Ventilasi"))
+            rows.push(item("cabinet","Kitchen set"))
+            rows.push(item("solid","Balok 3D"))
+            rows.push(item("trim","Potong dinding","TR"))
+            rows.push(item("fillet","Sambung dinding","FI"))
+            rows.push(item("mirror_x","Cermin kiri–kanan"))
+            rows.push(item("mirror_y","Cermin depan–belakang"))
+            rows.push(item("autocol","Kolom otomatis"))
+            rows.push(item("autoroute","Jalur MEP otomatis"))
+            rows.push(item("command","Baris perintah","Ctrl+K"))
+            rows.push(item("saveas","Simpan sebagai"))
+        }
+        "export" => {
+            rows.push(item("paper","Ukuran kertas",if s.a3 { "A3" } else { "A4" }))
+            rows.push(item("mono","Gambar kerja",if s.mono { "Mono" } else { "Cyanotype" }))
+            for i in 0..15u64 { let (label,fmt) = output_format(i); rows.push(item("write",label,fmt,i)) }
+        }
+        "style" => {
+            rows.push(item("tropis_bali","Tropis Bali"))
+            rows.push(item("japandi","Japandi"))
+            rows.push(item("industrial","Industrial"))
+            rows.push(item("scandi","Skandinavia"))
+            rows.push(item("roof","Bentuk atap",d.roof_style))
+            rows.push(item("roof_finish","Penutup atap",d.roof_finish))
+            rows.push(item("stair","Tangga",d.stair_style))
+            rows.push(item("canopy","Kanopi",d.canopy_style))
+        }
+        "confirm" => {
+            rows.push(item("save_next","Simpan dan lanjut"))
+            rows.push(item("discard","Lanjut tanpa simpan"))
+            rows.push(item("cancel","Batal","Esc"))
+        }
+        "delete_floor" => {
+            rows.push(item("floor_remove","Hapus ${d.floor_name}"))
+            rows.push(item("cancel","Batal","Esc"))
+        }
+        _ => { return project_rows(s) }
+    }
+    move rows
+}

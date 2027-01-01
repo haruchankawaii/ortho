@@ -1,0 +1,69 @@
+namespace ortho_desktop
+
+/// Keep the editor on UTF-8 character boundaries. Only Text events insert
+/// characters. Windows also sends a Key event for the same keystroke.
+priv fn boundary(text: str, at: u64, left: bool) -> u64 {
+    let bytes: [u8] = text
+    if (left && at == 0) || (!left && at >= text.len()) { return at }
+    let n = if left { at-1 } else { at+1 }
+    while n > 0 && n < text.len() && bytes[n] >= 128 && bytes[n] < 192 {
+        if left { n -= 1 } else { n += 1 }
+    }
+    n
+}
+
+priv fn insert_text(mut s: Editor, value: str) {
+    if value == "\r" || value == "\n" || value == "\t" { return }
+    if s.select_all {
+        s.input = value.clone()
+        s.caret = value.len()
+    } else {
+        let left = s.input[0..s.caret]
+        let right = s.input[s.caret..s.input.len()]
+        s.input = "${left}${value}${right}"
+        s.caret += value.len()
+    }
+    s.select_all = false
+}
+
+priv fn input_key(mut s: Editor, key: ui.KeyIn, ctrl: bool) needs { std.sys.Fs, ui.desktop.Host } {
+    match key {
+        .Enter => submit(mut s)
+        .Escape => s.prompt = ""
+        .Char { ch } if ctrl => {
+            if ch == 65 || ch == 97 { s.select_all = true }
+            if ch == 86 || ch == 118 { s.clip = "paste" }
+            if ch == 67 || ch == 99 { s.clip = "copy" }
+        }
+        .Left | .Right | .Home | .End => {
+            if key is .Home { s.caret = 0 }
+            else if key is .End { s.caret = s.input.len() }
+            else { s.caret = boundary(s.input,s.caret,key is .Left) }
+            s.select_all = false
+        }
+        .Backspace | .Delete => {
+            if s.select_all { insert_text(mut s,""); return }
+            let a = if key is .Backspace { boundary(s.input,s.caret,true) } else { s.caret }
+            let b = if key is .Delete { boundary(s.input,s.caret,false) } else { s.caret }
+            s.input = "${s.input[0..a]}${s.input[b..s.input.len()]}"
+            s.caret = a
+        }
+        _ => {}
+    }
+}
+
+priv fn command_line(mut v: ui.View<Msg>, s: Editor, f: Frame) {
+    let x = f.left+32.0
+    let y = f.bottom+5.0
+    let w = f.right-x-44.0
+    if w < 40.0 { return }
+    let font = ui.Font.sized(13.0,0)
+    let first = if s.caret > 512 { boundary(s.input,s.caret-512,false) } else { 0u64 }
+    while first < s.caret && v.measure_text(s.input[first..s.caret],font) > w-6.0 { first = boundary(s.input,first,false) }
+    let before = v.measure_text(s.input[first..s.caret],font)
+    let visible = fit_text(mut v,s.input[first..s.input.len()].clone(),w,13.0,0)
+    if s.select_all { rect(mut v,x-2.0,y,4.0+v.measure_text(visible,font),21.0,INK) }
+    else { rect(mut v,x+before,y+2.0,1.5,17.0,RED) }
+    txt(mut v,x,y,w,visible,13.0,if s.select_all { WHITE } else { INK })
+    txt(mut v,f.right-37.0,y,30.0,"↵",13.0,RED,2,.Center)
+}

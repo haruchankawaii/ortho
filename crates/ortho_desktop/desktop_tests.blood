@@ -1,0 +1,91 @@
+namespace ortho_desktop
+
+test "native shell opens, saves, cancels close, preserves unsaved data, and exports" {
+    provide { std.sys.MemFs, ui.desktop.Host.Memory } {
+        let s = editor(ortho_core.preset_tipe45())
+        let original = s.history.current.to_json()
+        request(mut s,"open")
+        assert s.history.current.to_json() == original
+        ask(mut s,"rename","Nama proyek","Denah baru")
+        submit(mut s)
+        assert s.history.current.title == "Denah baru" && s.dirty
+        request(mut s,"quit")
+        assert !s.exiting && s.panel == "confirm"
+        activate(mut s,item("cancel",""))
+        assert s.dirty && !s.exiting
+        ui.desktop.MemoryDesktopCtrl.push_save_reply(.Some("/rumah.ortho.json"))
+        assert save_dialog(mut s,false)
+        assert !s.dirty
+        let json = s.history.current.to_json()
+        open_path(mut s,"/missing")
+        assert s.error && s.history.current.to_json() == json
+        request(mut s,"empty")
+        assert s.history.current.walls.is_empty()
+        ui.desktop.MemoryDesktopCtrl.push_open_reply(.Some(["/rumah.ortho.json"]))
+        request(mut s,"open")
+        assert !s.error && s.history.current.to_json() == json
+        for i in [0u64,1u64,2u64,4u64,5u64,6u64,7u64,8u64,9u64,10u64,11u64,12u64,13u64,14u64] {
+            let (_,ext) = output_format(i)
+            let dest = "/hasil${i}.${ext}"
+            export_path(mut s,i,dest)
+            assert !s.error
+            let bytes = std.sys.Fs.read(dest) ?? []
+            assert !bytes.is_empty()
+        }
+        request(mut s,"quit")
+        assert s.exiting
+    }
+}
+
+test "CAD actions, editable properties and viewport batches keep exact geometry" {
+    provide { std.sys.MemFs, ui.desktop.Host.Memory } {
+        let s = editor(ortho_core.PlanDoc.empty("A",10000,12000))
+        command(mut s,"REC")
+        assert s.tool == "rect"
+        draw_to(mut s,ortho_core.PtMm.new(1000,1000))
+        draw_to(mut s,ortho_core.PtMm.new(6000,7000))
+        let p = ortho_core.PtMm.new(3250,1000)
+        s.selected = hit_test(s,p,100)
+        ask(mut s,"wallsize","Tebal","180")
+        submit(mut s)
+        let .Some(ix) = s.history.current.find_wall_idx(s.selected.id) else { assert false; return }
+        assert s.history.current.walls[ix].thickness_mm == 180
+        command(mut s,"UNDO")
+        assert s.history.current.walls[ix].thickness_mm == 150
+        let cmd = ortho_core.EditCmd.SetRoofStyle { style: "limasan" }
+        command(mut s,std.json.encode<ortho_core.EditCmd>(cmd))
+        assert s.history.current.roof_style == "limasan"
+        let f = frame(s,1130.0,680.0)
+        let q = f.point(p)
+        assert f.world(q.x,q.y) == p
+        zoom_at(mut s,f,q.x,q.y,2.5)
+        assert frame(s,1130.0,680.0).world(q.x,q.y) == p
+        let villa = editor(ortho_core.preset_villa_tropis())
+        let plot = Plot {}
+        canvas(mut plot,villa,frame(villa,1300.0,780.0))
+        assert plot.ops.len() > ui.canvas.CTX_STROKES
+    }
+}
+
+test "native command input handles Unicode, selection and repeated keys" {
+    provide { std.sys.MemFs, ui.desktop.Host.Memory } {
+        let s = editor(ortho_core.PlanDoc.empty("A",6000,10000))
+        ask(mut s,"rename","Judul","A")
+        insert_text(mut s,"Ruang 4 m²")
+        input_key(mut s,.Backspace,false)
+        assert s.input == "Ruang 4 m"
+        insert_text(mut s,"²")
+        submit(mut s)
+        assert s.history.current.title == "Ruang 4 m²"
+        ask(mut s,"command","Perintah")
+        let e = ui.InputEvent { kind: .Text { text: "w" }, x: 1.0, y: 1.0, rect: ui.Rect { x: 0.0, y: 0.0, w: 1100.0, h: 640.0 }, mods: ui.Mods {}, time_ns: 2000 }
+        handle(mut s,e)
+        handle(mut s,e)
+        assert s.input == "w"
+        e.kind = .Key { key: .Char { ch: 87 }, repeat: true }
+        handle(mut s,e)
+        e.kind = .Text { text: "w" }
+        handle(mut s,e)
+        assert s.input == "ww"
+    }
+}

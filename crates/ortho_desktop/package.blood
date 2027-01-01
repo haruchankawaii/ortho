@@ -1,0 +1,16 @@
+Package {
+    name: "ortho_desktop"
+    entry: "ortho_desktop.main"
+    caps: [.Fs, .Stdio, .Env]
+    test_caps: [.Fs, .Stdio, .Env]
+    deps: [
+        Dep { name: "ortho_core" }
+        Dep { name: "ortho_geom" }
+        Dep { name: "ortho_lint" }
+        Dep { name: "ortho_rab" }
+        Dep { name: "ortho_export" }
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "ui.app", source: .Blood, allow_ffi: true }
+        Dep { name: "ui.desktop", source: .Blood, allow_ffi: true }
+    ]
+}

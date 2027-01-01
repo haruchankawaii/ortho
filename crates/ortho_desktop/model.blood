@@ -1,0 +1,181 @@
+namespace ortho_desktop
+
+/// Expensive joins, lint and estimating run on document changes, never on hover.
+pub struct Drawing {
+    rooms: Vec<ortho_core.RoomFace>
+    walls: Vec<ortho_geom.WallSegmentPoly>
+    openings: Vec<ortho_geom.OpeningRender>
+    rab: ortho_rab.RabReport
+    lint: ortho_lint.LintReport
+}
+
+priv fn drawing(doc: ortho_core.PlanDoc) -> Drawing {
+    let rooms = ortho_geom.detect_rooms(doc)
+    let rab = ortho_rab.estimate(doc, rooms.view_of())
+    let lint = ortho_lint.check_plan(doc, rooms.view_of())
+    Drawing { rooms: move rooms, walls: ortho_geom.build_wall_polygons(doc), openings: ortho_geom.build_opening_renders(doc), rab: move rab, lint: move lint }
+}
+
+@derive(Eq)
+pub struct Pick {
+    kind: str = ""
+    id: u64 = 0
+}
+
+pub struct Editor {
+    history: ortho_core.History
+    data: Drawing
+    path: str = ""
+    pending: str = ""
+    exiting: bool = false
+    a3: bool = false
+    mono: bool = false
+    dirty: bool = false
+    changes: u64 = 0
+    tool: str = "select"
+    panel: str = "project"
+    page: u64 = 0
+    selected: Pick = Pick {}
+    anchor: Option<ortho_core.PtMm> = .None
+    cursor: ortho_core.PtMm = ortho_core.PtMm { x: 0, y: 0 }
+    mouse_x: f32 = -1.0
+    mouse_y: f32 = -1.0
+    drag_x: f32 = 0.0
+    drag_y: f32 = 0.0
+    drag: str = ""
+    zoom: f32 = 1.0
+    pan_x: f32 = 0.0
+    pan_y: f32 = 0.0
+    grid: i64 = 100
+    ortho: bool = false
+    snap: bool = true
+    grid_visible: bool = true
+    furniture: bool = true
+    labels: bool = true
+    services: bool = true
+    dimension: bool = true
+    model: bool = false
+    yaw: f64 = 0.6
+    pitch: f64 = 0.73
+    thickness: i64 = 150
+    width: i64 = 900
+    rot: i32 = 0
+    asset: u64 = 0
+    note: str = "Catatan"
+    input: str = ""
+    prompt: str = ""
+    caret: u64 = 0
+    text_seen: str = ""
+    text_stamp: u64 = 0
+    select_all: bool = false
+    clip: str = ""
+    input_ix: u64 = 0
+    status: str = "Pilih elemen atau seret untuk memindahkan"
+    error: bool = false
+    spec: ortho_core.LayoutSpec = ortho_core.LayoutSpec {}
+    variants: Vec<ortho_lint.CheckedLayout> = []
+}
+
+priv fn editor(move doc: ortho_core.PlanDoc) -> Editor {
+    let data = drawing(doc)
+    let spec = ortho_core.LayoutSpec { lot_width_mm: doc.lot_width_mm, lot_depth_mm: doc.lot_depth_mm, zone: doc.zone.clone() }
+    Editor { history: ortho_core.History.new(move doc, 80), data: move data, spec: move spec }
+}
+
+priv fn notice(mut s: Editor, text: str, bad: bool = false) {
+    s.status = text.clone()
+    s.error = bad
+}
+
+priv fn fit(mut s: Editor) {
+    s.zoom = 1.0
+    s.pan_x = 0.0
+    s.pan_y = 0.0
+    s.yaw = 0.6
+    s.pitch = 0.73
+}
+
+priv fn sync(mut s: Editor) {
+    s.data = drawing(s.history.current)
+    s.dirty = true
+    s.changes += 1
+    s.selected = Pick {}
+    s.anchor = .None
+    s.drag = ""
+}
+
+priv fn history_step(mut s: Editor, redo: bool) {
+    let ok = if redo { s.history.redo() } else { s.history.undo() }
+    if ok {
+        sync(mut s)
+        notice(mut s, if redo { "Perubahan diulang" } else { "Perubahan dibatalkan" })
+    } else { notice(mut s, "Tidak ada perubahan lagi") }
+}
+
+priv fn issue(err: ortho_geom.GeomError) -> str {
+    match err {
+        .ZeroLengthWall => "Titik awal dan akhir harus berbeda"
+        .NotFound { what, .. } => "${what} tidak ditemukan"
+        .OpeningOutOfBounds { .. } => "Bukaan melewati ujung dinding"
+        .OpeningOverlap { .. } => "Bukaan bertumpuk"
+        .InvalidParam { message } => message.clone()
+    }
+}
+
+priv fn edit(mut s: Editor, cmd: ortho_core.EditCmd) -> bool {
+    let next = s.history.current.clone()
+    try {
+        let msg = ortho_geom.apply_command(mut next, cmd)?
+        s.history.commit(move next)
+        sync(mut s)
+        notice(mut s, msg)
+        true
+    } catch {
+        e => { notice(mut s, issue(e), true); false }
+    }
+}
+
+priv fn pick_tool(mut s: Editor, tool: str) {
+    s.tool = tool.clone()
+    s.selected = Pick {}
+    s.anchor = .None
+    s.drag = ""
+    s.prompt = ""
+    s.page = 0
+    s.model = false
+    s.panel = if tool == "asset" { "assets" } else { "project" }
+    s.width = if tool == "window" { 1200 } else if tool == "vent" { 600 } else { 900 }
+    notice(mut s, match tool {
+        "wall" | "rect" | "dim" | "measure" => "Klik titik awal, lalu titik akhir. Esc untuk selesai"
+        "door" | "window" | "vent" => "Klik dinding pada pusat bukaan"
+        "fillet" => "Pilih dua dinding"
+        "asset" => "Pilih aset, klik untuk meletakkan. R untuk memutar"
+        "select" => "Pilih elemen atau seret untuk memindahkan"
+        "pan" => "Seret untuk menggeser denah"
+        _ => "Klik pada denah. Esc untuk selesai"
+    })
+}
+
+priv fn choose(mut s: Editor, panel: str) {
+    s.panel = panel.clone()
+    s.page = 0
+    s.prompt = ""
+}
+
+priv fn run_generator(mut s: Editor) {
+    s.variants = ortho_lint.search_layouts(s.spec)
+    s.page = 0
+    if s.variants.is_empty() {
+        notice(mut s, ortho_lint.layout_failure(s.spec), true)
+    } else { notice(mut s, "Pilih alternatif denah untuk diterapkan") }
+}
+
+priv fn use_layout(mut s: Editor, ix: u64) {
+    if ix >= s.variants.len() { return }
+    let next = s.variants[ix].doc.clone()
+    s.history.commit(move next)
+    sync(mut s)
+    pick_tool(mut s, "select")
+    fit(mut s)
+    notice(mut s, "Alternatif ${ix+1} diterapkan. Ctrl+Z untuk kembali")
+}
