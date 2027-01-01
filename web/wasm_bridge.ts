@@ -653,6 +653,7 @@ type WasmFn = (outPtr: number, outCap: number, inPtr: number, inLen: number) => 
 interface OrthoExports {
   memory: WebAssembly.Memory
   blood_alloc: (size: number, align: number) => number
+  blood_free: (ptr: number, size: number) => void
   ortho_wasm_preset: WasmFn
   ortho_wasm_evaluate: WasmFn
   ortho_wasm_apply: WasmFn
@@ -678,13 +679,22 @@ interface OrthoExports {
   ortho_wasm_generate: WasmFn
 }
 
-const OUT_CAP = 6 * 1024 * 1024  // 6 MiB output buffer (fits high-DPI PNG & multi-page PDF)
+const OUT_CAP = 6 * 1024 * 1024
+const MAX_OUT_CAP = 32 * 1024 * 1024
+const NEED_SPACE = 0x80000000 // write_bytes in ortho_wasm/bridge.blood
 const IN_CAP = 1 * 1024 * 1024   // 1 MiB input buffer
+
+export class EngineError extends Error {
+  constructor(readonly code: "capacity" | "invalid" | "trap", message: string, options?: ErrorOptions) {
+    super(message, options)
+  }
+}
 
 export class OrthoEngine {
   private mod: WebAssembly.Module
   private api!: OrthoExports
   private outAddr = 0
+  private outCap = OUT_CAP
   private inAddr = 0
   private enc = new TextEncoder()
   private dec = new TextDecoder()
@@ -696,8 +706,10 @@ export class OrthoEngine {
 
   private bindInstance(instance: WebAssembly.Instance) {
     this.api = instance.exports as unknown as OrthoExports
-    this.outAddr = this.api.blood_alloc(OUT_CAP, 8)
-    this.inAddr = this.api.blood_alloc(IN_CAP, 8)
+    this.outCap = OUT_CAP
+    this.outAddr = this.api.blood_alloc(this.outCap, 8) >>> 0
+    this.inAddr = this.api.blood_alloc(IN_CAP, 8) >>> 0
+    if (!this.outAddr || !this.inAddr) throw new EngineError("capacity", "Memori untuk mesin Ortho tidak cukup.")
   }
 
   /**
@@ -721,23 +733,35 @@ export class OrthoEngine {
 
   private callRaw(fn: WasmFn, payload: string): Uint8Array {
     const input = this.enc.encode(payload)
-    if (input.length > IN_CAP) throw new RangeError("Input terlalu besar untuk buffer Wasm")
-    new Uint8Array(this.api.memory.buffer, this.inAddr, input.length).set(input)
-    let written = 0
+    if (input.length > IN_CAP) throw new EngineError("capacity", "Masukan melebihi batas 1 MiB. Kurangi ukuran proyek atau berkas impor.")
     try {
-      written = fn(this.outAddr, OUT_CAP, this.inAddr, input.length) >>> 0
+      new Uint8Array(this.api.memory.buffer, this.inAddr, input.length).set(input)
+      let written = fn(this.outAddr, this.outCap, this.inAddr, input.length) >>> 0
+      if (written & NEED_SPACE) {
+        const required = written & (NEED_SPACE - 1)
+        if (required <= this.outCap || required > MAX_OUT_CAP) {
+          throw new EngineError("capacity", "Hasil melebihi batas 32 MiB. Kurangi jumlah objek lalu coba lagi.")
+        }
+        const larger = this.api.blood_alloc(required, 8) >>> 0
+        if (!larger) throw new EngineError("capacity", "Memori tidak cukup. Kurangi jumlah objek lalu coba lagi.")
+        this.api.blood_free(this.outAddr, this.outCap)
+        this.outAddr = larger
+        this.outCap = required
+        written = fn(this.outAddr, this.outCap, this.inAddr, input.length) >>> 0
+      }
+      if (written > this.outCap) throw new EngineError("capacity", "Kapasitas hasil tidak cukup. Kurangi jumlah objek lalu coba lagi.")
+      if (!written) throw new EngineError("invalid", "Data tidak valid atau hasil kosong. Periksa isi proyek dan pengaturan ekspor.")
+      // Memory can grow during either call. Copy before the next operation reuses it.
+      return new Uint8Array(this.api.memory.buffer, this.outAddr, written).slice()
     } catch (err) {
-      // Discard retired wasm32 instance after a trap so the session remains usable
+      if (err instanceof EngineError) throw err
       this.recoverAfterTrap()
-      throw err
+      throw new EngineError("trap", "Operasi terhenti. Mesin Ortho sudah dimuat ulang, silakan coba lagi.", { cause: err })
     }
-    // Re-read memory.buffer after Wasm call in case memory grew
-    return new Uint8Array(this.api.memory.buffer, this.outAddr, written).slice()
   }
 
   private callJson<T>(fn: WasmFn, payload: string): T {
     const raw = this.callRaw(fn, payload)
-    if (raw.length === 0) throw new Error("Blood Wasm mengembalikan respon kosong")
     return JSON.parse(this.dec.decode(raw)) as T
   }
 

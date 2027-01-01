@@ -126,7 +126,9 @@ priv struct ExportPngReq {
 }
 
 priv fn write_bytes(mut dest: [u8], data: [u8]) -> u32 {
-    if data.len() > dest.len() { return 0u32 }
+    // ABI: 0 means invalid or empty, bit 31 means retry with the required
+    // capacity in the low bits. Never return the size of an unwritten slice.
+    if data.len() > dest.len() { return 0x8000_0000u32 | data.len().to_u32() }
     for i in 0..data.len() {
         dest[i] = data[i]
     }

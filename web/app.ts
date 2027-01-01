@@ -10130,10 +10130,22 @@ function navigateHistory(direction: "undo" | "redo") {
 function doUndo() { navigateHistory("undo") }
 function doRedo() { navigateHistory("redo") }
 
+function prepareExport<T extends string | Uint8Array>(generate: () => T): T | undefined {
+  try {
+    const data = generate()
+    if (!data.length) throw new Error("Hasil ekspor kosong.")
+    return data
+  } catch (error) {
+    setFeedback(error instanceof Error ? error.message : "Ekspor gagal.", true)
+    return undefined
+  }
+}
+
 function triggerExportPdf(paper: "A4" | "A3") {
   const isEn = getLang() === "en"
   setFeedback(bi(`Membuat Paket Tukang PDF (${paper}) di Blood Wasm...`, `Generating 12-Sheet Construction PDF (${paper}) in Blood Wasm...`))
-  const bytes = engine.exportPdf(doc, isEn ? (`${paper}_EN` as "A4_EN" | "A3_EN") : paper)
+  const bytes = prepareExport(() => engine.exportPdf(doc, isEn ? (`${paper}_EN` as "A4_EN" | "A3_EN") : paper))
+  if (!bytes) return
   downloadBlob(bytes, `ortho-denah-${paper.toLowerCase()}${isEn ? "-en" : ""}.pdf`, "application/pdf")
   setFeedback(bi(`PDF ${paper} selesai (${(bytes.length / 1024).toFixed(1)} KB).`, `PDF ${paper} ready (${(bytes.length / 1024).toFixed(1)} KB).`))
 }
@@ -10141,38 +10153,44 @@ function triggerExportPdf(paper: "A4" | "A3") {
 function triggerExportPng() {
   setFeedback("Merender PNG HD (SHX Stroke Font) di Blood Wasm...")
   setTimeout(() => {
-    const bytes = engine.exportPng(doc, 2000)
+    const bytes = prepareExport(() => engine.exportPng(doc, 2000))
+    if (!bytes) return
     downloadBlob(bytes, "ortho-denah-hd.png", "image/png")
     setFeedback(`PNG HD selesai (${(bytes.length / 1024).toFixed(1)} KB).`)
   }, 20)
 }
 
 function triggerExportSvg() {
-  const svg = engine.exportSvg(doc)
+  const svg = prepareExport(() => engine.exportSvg(doc))
+  if (!svg) return
   downloadBlob(svg, "ortho-denah.svg", "image/svg+xml")
   setFeedback(`SVG selesai (${(svg.length / 1024).toFixed(1)} KB).`)
 }
 
 function triggerExportDxf() {
-  const dxf = engine.exportDxf(doc)
+  const dxf = prepareExport(() => engine.exportDxf(doc))
+  if (!dxf) return
   downloadBlob(dxf, "ortho-denah.dxf", "application/dxf")
   setFeedback(`DXF R12 selesai (${(dxf.length / 1024).toFixed(1)} KB).`)
 }
 
 function triggerExportCsv() {
-  const csv = engine.exportCsv(doc)
+  const csv = prepareExport(() => engine.exportCsv(doc))
+  if (!csv) return
   downloadBlob(csv, "ortho-rab-boq.csv", "text/csv;charset=utf-8")
   setFeedback(`RAB CSV selesai (${(csv.length / 1024).toFixed(1)} KB), siap buka di Excel/Sheets.`)
 }
 
 function triggerExportObj() {
-  const obj = engine.exportObj(doc)
+  const obj = prepareExport(() => engine.exportObj(doc))
+  if (!obj) return
   downloadBlob(obj, "ortho-model-3d.obj", "text/plain;charset=utf-8")
   setFeedback(`3D Wavefront OBJ selesai (${(obj.length / 1024).toFixed(1)} KB), siap buka di Blender/SketchUp.`)
 }
 
 function triggerExportGlb() {
-  const glb = engine.exportGlb(doc)
+  const glb = prepareExport(() => engine.exportGlb(doc))
+  if (!glb) return
   downloadBlob(glb, "ortho-model-3d.glb", "model/gltf-binary")
   setFeedback(`3D glTF 2.0 GLB selesai (${(glb.length / 1024).toFixed(1)} KB), siap buka di Blender/3D Viewer.`)
 }
@@ -12074,7 +12092,8 @@ function bindEvents() {
   })
   $("btn-bp-dl-svg").onclick = () => {
     const targetDoc = getBpPreviewDoc()
-    const svg = engine.exportBlueprintSvg(targetDoc, bpModalSheet, effectiveBpStyle())
+    const svg = prepareExport(() => engine.exportBlueprintSvg(targetDoc, bpModalSheet, effectiveBpStyle()))
+    if (!svg) return
     downloadBlob(svg, `ortho-blueprint-${bpModalSheet}-${bpModalStyle}.svg`, "image/svg+xml;charset=utf-8")
     setFeedback(`Blueprint SVG (${BP_SHEET_LABELS[bpModalSheet] || bpModalSheet}) siap diunduh.`)
   }
@@ -12150,7 +12169,8 @@ function bindEvents() {
     if (marginVal === "wide") flags.push("margin_wide")
     else if (marginVal === "tight") flags.push("margin_tight")
     const sheetsCsv = flags.join(",")
-    const pdfBytes = engine.exportBlueprintPdf(exportDoc, sheetsCsv, effectiveBpStyle(), paper)
+    const pdfBytes = prepareExport(() => engine.exportBlueprintPdf(exportDoc, sheetsCsv, effectiveBpStyle(), paper))
+    if (!pdfBytes) return
     const totalPages = sheets.length + (includeAllFloors && sheets.includes("plan") ? doc.floors.length - 1 : 0)
     downloadBlob(pdfBytes, `ortho-blueprint-${bpModalStyle}-${paper.toLowerCase()}.pdf`, "application/pdf")
     setFeedback(`Paket Blueprint PDF ${totalPages} halaman (${paper} ${bpModalStyle === "cyanotype" ? "Cyanotype" : "Hitam-Putih"}) siap diunduh (${(pdfBytes.length / 1024).toFixed(1)} KB).`)
@@ -12335,13 +12355,15 @@ function bindEvents() {
   $("btn-export-dxf").onclick = triggerExportDxf
   $("btn-export-ifc").onclick = () => {
     closeAllPopovers()
-    const ifc = engine.exportIfc(doc)
+    const ifc = prepareExport(() => engine.exportIfc(doc))
+    if (!ifc) return
     downloadBlob(ifc, "ortho-model.ifc", "application/x-step;charset=utf-8")
     setFeedback(`Open-BIM IFC4 STEP selesai (${(ifc.length / 1024).toFixed(1)} KB), siap buka di Revit/ArchiCAD/FreeCAD.`)
   }
   $("btn-export-xlsx").onclick = () => {
     closeAllPopovers()
-    const bytes = engine.exportXlsx(doc)
+    const bytes = prepareExport(() => engine.exportXlsx(doc))
+    if (!bytes) return
     downloadBlob(bytes, "ortho-rab-lengkap.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     setFeedback(`Excel XLSX 6-Sheet berumus (+ Interior 1:1) selesai (${(bytes.length / 1024).toFixed(1)} KB).`)
   }
@@ -12360,12 +12382,14 @@ function bindEvents() {
   }
   $("btn-export-csv").onclick = triggerExportCsv
   $("btn-export-sched-csv").onclick = () => {
-    const csv = engine.exportScheduleCsv(doc)
+    const csv = prepareExport(() => engine.exportScheduleCsv(doc))
+    if (!csv) return
     downloadBlob(csv, "ortho-jadwal-kurva-s.csv", "text/csv;charset=utf-8")
     setFeedback(`Kurva-S CSV selesai (${(csv.length / 1024).toFixed(1)} KB), siap buka di Excel/Sheets.`)
   }
   $("btn-export-shop-csv").onclick = () => {
-    const csv = engine.exportShoppingCsv(doc)
+    const csv = prepareExport(() => engine.exportShoppingCsv(doc))
+    if (!csv) return
     downloadBlob(csv, "ortho-belanja-material-sni.csv", "text/csv;charset=utf-8")
     setFeedback(`Daftar Belanja Material SNI CSV selesai (${(csv.length / 1024).toFixed(1)} KB).`)
   }
