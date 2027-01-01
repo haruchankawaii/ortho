@@ -5,6 +5,12 @@
 import { PlanDoc, EvalSnapshot } from "./wasm_bridge"
 import { bi, getLang, translateCeilingStyle, translateFloorSku, translateRabCategory } from "./i18n"
 
+const esc = (s: string) => s
+  .replace(/&/g, "&amp;")
+  .replace(/</g, "&lt;")
+  .replace(/>/g, "&gt;")
+  .replace(/"/g, "&quot;")
+
 export interface ProposalStageTerm {
   no: number
   title: string
@@ -25,23 +31,11 @@ export interface ProposalTermsInput {
   stages: ProposalStageTerm[]
 }
 
-export interface InteriorBoqLine {
-  name: string
-  category: string
-  count: number
-  subtotalIdr: number
-}
-
-export interface InteriorBoqInput {
-  totalIdr: number
-  totalUnits: number
-  lines: InteriorBoqLine[]
-}
-
 export function buildCommercialProposalHtml(
   doc: PlanDoc,
   snap: EvalSnapshot,
   prop: ProposalTermsInput,
+  includeInterior: boolean,
 ): string {
   const floorM2 = (snap.rab.total_floor_m2_x100 / 100).toFixed(2)
   const dateStr = new Date().toLocaleDateString(getLang() === "en" ? "en-US" : "id-ID", {
@@ -53,6 +47,9 @@ export function buildCommercialProposalHtml(
   const rowsHtml = snap.rab.lines.map((l, idx) =>
     `<tr><td class="mono">${idx + 1}</td><td>${translateRabCategory(l.category)}</td><td>${l.label}</td><td class="num mono">${l.qty_display} ${l.unit}</td><td class="num mono">${fmt(l.unit_price_idr)}</td><td class="num mono">${fmt(l.subtotal_idr)}</td></tr>`
   ).join("")
+  const interiorRows = includeInterior ? snap.rab.interior.items.map((item, idx) =>
+    `<tr><td class="mono">${snap.rab.lines.length + idx + 1}</td><td>Interior</td><td>${esc(item.name)}</td><td class="num mono">${item.count} unit</td><td class="num mono">${fmt(item.unit_price_idr)}</td><td class="num mono">${fmt(item.subtotal_idr)}</td></tr>`
+  ).join("") : ""
   const terminRows = prop.stages.map(s =>
     `<tr><td class="mono">0${s.no}</td><td><strong>${s.title}</strong><div class="sub">${s.desc}</div></td><td class="num mono">${s.pct}%</td><td class="num mono"><strong>${fmt(s.amountIdr)}</strong></td></tr>`
   ).join("")
@@ -113,10 +110,10 @@ export function buildCommercialProposalHtml(
   <h2>1. ${bi("Rincian Anggaran Biaya (RAB SNI)", "Bill of Quantities (BOQ Breakdown)")}</h2>
   <table>
     <thead><tr><th>No</th><th>${bi("Kategori", "Category")}</th><th>${bi("Uraian Pekerjaan", "Item Description")}</th><th class="num">${bi("Volume", "Qty")}</th><th class="num">${bi("Harga Satuan", "Unit Price")}</th><th class="num">${bi("Subtotal", "Subtotal")}</th></tr></thead>
-    <tbody>${rowsHtml}</tbody>
+    <tbody>${rowsHtml}${interiorRows}</tbody>
   </table>
   <div class="summary-box">
-    <div class="sum-row"><span>${bi("Subtotal RAB Konstruksi", "Construction BOQ Subtotal")}</span><span class="mono">${fmt(prop.baseSubIdr)}</span></div>
+    <div class="sum-row"><span>${includeInterior ? bi("Subtotal Bangunan + Interior", "Building + Interior Subtotal") : bi("Subtotal RAB Konstruksi", "Construction BOQ Subtotal")}</span><span class="mono">${fmt(prop.baseSubIdr)}</span></div>
     <div class="sum-row"><span>${bi("Fee Kontraktor", "Contractor Fee")} (${prop.feePct}%)</span><span class="mono">${fmt(prop.feeIdr)}</span></div>
     <div class="sum-row"><span>${bi("Biaya Tak Terduga (Contingency)", "Contingency Reserve")} (${prop.contPct}%)</span><span class="mono">${fmt(prop.contIdr)}</span></div>
     <div class="sum-row"><span>${bi("PPN", "VAT / Tax")} (${prop.ppnPct}%)</span><span class="mono">${fmt(prop.ppnIdr)}</span></div>
@@ -140,21 +137,16 @@ export function renderClientShowcaseDocument(params: {
   doc: PlanDoc
   snap: EvalSnapshot
   svgFloor: string
-  intBoq: InteriorBoqInput
   hero3dDataUrl: string
   pano360DataUrl: string
   galleryShots: { title: string; slug: string; dataUrl: string }[]
 }): string {
-  const { doc, snap, svgFloor, intBoq, hero3dDataUrl, pano360DataUrl, galleryShots } = params
+  const { doc, snap, svgFloor, hero3dDataUrl, pano360DataUrl, galleryShots } = params
   const en = getLang() === "en"
   const tx = (idS: string, enS: string) => (en ? enS : idS)
-  const esc = (s: string) => s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
   const bldgIdr = snap.rab.total_idr
-  const comboIdr = bldgIdr + intBoq.totalIdr
+  const intBoq = snap.rab.interior
+  const comboIdr = snap.rab.combined_total_idr
   const areaM2 = (snap.rab.total_floor_m2_x100 / 100).toFixed(2)
   const stories = snap.rab.floor_count || 1
   const pbg = snap.pbg
@@ -207,13 +199,13 @@ export function renderClientShowcaseDocument(params: {
       <td class="mono r">Rp ${l.subtotal_idr.toLocaleString("id-ID")}</td>
     </tr>
   `).join("")
-  const intRows = intBoq.lines.length > 0
-    ? intBoq.lines.map(it => `
+  const intRows = intBoq.items.length > 0
+    ? intBoq.items.map(it => `
       <tr>
         <td>${esc(it.name)}</td>
         <td class="mono">${esc(it.category)}</td>
         <td class="mono r">${it.count} ${tx("unit", "pcs")}</td>
-        <td class="mono r">Rp ${it.subtotalIdr.toLocaleString("id-ID")}</td>
+        <td class="mono r">Rp ${it.subtotal_idr.toLocaleString("id-ID")}</td>
       </tr>
     `).join("")
     : `<tr><td colspan="4">${tx("Belum ada aset interior 1:1 terpasang pada proyek ini.", "No 1:1 interior furniture assets placed yet.")}</td></tr>`
@@ -354,7 +346,7 @@ export function renderClientShowcaseDocument(params: {
       </table>
     </div>
     <div class="card">
-      <h2 class="mono">${tx("BOQ Paket Interior 1:1", "1:1 Interior Furniture BOQ")} (${intBoq.totalUnits} ${tx("Unit", "Pcs")})</h2>
+      <h2 class="mono">${tx("BOQ Paket Interior 1:1", "1:1 Interior Furniture BOQ")} (${intBoq.total_units} ${tx("Unit", "Pcs")})</h2>
       <table>
         <thead><tr><th>${tx("Aset 1:1", "1:1 Asset")}</th><th>${tx("Kategori", "Category")}</th><th class="r">Qty</th><th class="r">Subtotal</th></tr></thead>
         <tbody>${intRows}</tbody>
@@ -386,7 +378,7 @@ export function renderClientShowcaseDocument(params: {
   if(ROOMS_HS.length > 0) selectRoomHotspot(0);
   var BLDG = ${bldgIdr};
   var COMBO = ${comboIdr};
-  var INT_UNITS = ${intBoq.totalUnits};
+  var INT_UNITS = ${intBoq.total_units};
   var AREA = Math.max(1, ${Number(areaM2)});
   function fmt(n){ return "Rp " + Math.round(n).toLocaleString("id-ID"); }
   function setMode(withInt){

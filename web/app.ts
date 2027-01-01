@@ -17,7 +17,6 @@ import {
   autoFurnishWholeHouse,
   buildAssetInstances3D,
   checkInteriorPlacement,
-  computeInteriorBoq,
   effectiveFootprintMm,
   fetchAssetCatalog,
   findFixtureOverlapInDoc,
@@ -471,8 +470,7 @@ function updatePresentHud(stopLabel?: string) {
     metaEl.textContent = `${m2} m2 (${lt} Lantai)${doc.client_name ? ` | ${doc.client_name}` : ""}`
   }
   if (rabEl) {
-    const intBoq = computeInteriorBoq(doc, assetCatalog, interiorPriceOverrides)
-    const tot = includeInteriorRab ? snap.rab.total_idr + intBoq.totalIdr : snap.rab.total_idr
+    const tot = includeInteriorRab ? snap.rab.combined_total_idr : snap.rab.total_idr
     rabEl.textContent = `Rp ${tot.toLocaleString("id-ID")}${includeInteriorRab ? " (+Interior)" : ""}`
   }
   if (stopEl && stopLabel) {
@@ -717,10 +715,9 @@ function computeProposalTerms(baseSubIdr: number) {
 }
 
 function exportCommercialProposalHtml() {
-  const intBoq = computeInteriorBoq(doc, assetCatalog, interiorPriceOverrides)
-  const baseSubIdr = includeInteriorRab ? snap.rab.total_idr + intBoq.totalIdr : snap.rab.total_idr
+  const baseSubIdr = includeInteriorRab ? snap.rab.combined_total_idr : snap.rab.total_idr
   const prop = computeProposalTerms(baseSubIdr)
-  const html = buildCommercialProposalHtml(doc, snap, prop)
+  const html = buildCommercialProposalHtml(doc, snap, prop, includeInteriorRab)
   const slug = (doc.title || "ortho-proposal").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "ortho-proposal"
   downloadBlob(html, `${slug}-proposal.html`, "text/html;charset=utf-8")
   setFeedback(bi(`Proposal Penawaran & Termin '${slug}-proposal.html' siap diunduh.`, `Commercial Proposal '${slug}-proposal.html' ready to download.`))
@@ -729,7 +726,7 @@ function exportCommercialProposalHtml() {
 function renderFinSimulator(
   displayTotalIdr: number,
   rab: EvalSnapshot["rab"],
-  intBoq: ReturnType<typeof computeInteriorBoq>,
+  intBoq: EvalSnapshot["rab"]["interior"],
 ) {
   const statusEl = document.getElementById("fin-budget-status")
   const savEl = document.getElementById("fin-savings-list")
@@ -772,10 +769,10 @@ function renderFinSimulator(
       if (save >= 400_000) tips.push({ title: `Kurangi aksen ${l.label} ke cat plester`, saveIdr: save, detail: "Fokuskan aksen hanya di fasad depan" })
     }
   }
-  if (includeInteriorRab && intBoq.totalIdr > 0) {
+  if (includeInteriorRab && intBoq.total_idr > 0) {
     tips.push({
-      title: `Tunda Paket Interior 1:1 (${intBoq.totalUnits} unit) ke Tahap 2`,
-      saveIdr: intBoq.totalIdr,
+      title: `Tunda Paket Interior 1:1 (${intBoq.total_units} unit) ke Tahap 2`,
+      saveIdr: intBoq.total_idr,
       detail: "Prioritaskan bangunan siap huni lebih dulu",
     })
   }
@@ -832,7 +829,7 @@ function renderFinSimulator(
     if (isCore) stage1Idr += l.subtotal_idr
     else stage2BldgIdr += l.subtotal_idr
   }
-  const stage2TotalIdr = stage2BldgIdr + intBoq.totalIdr
+  const stage2TotalIdr = stage2BldgIdr + intBoq.total_idr
   const s1Pct = rab.total_idr > 0 ? Math.round((stage1Idr / rab.total_idr) * 100) : 70
   stgEl.innerHTML = `
     <div class="rab-row">
@@ -847,7 +844,7 @@ function renderFinSimulator(
         <span class="rab-cat mono">${bi("TAHAP 2 (FINISHING + INTERIOR)", "STAGE 2 (FINISHING + INTERIOR)")}</span>
         <strong class="mono">Rp ${stage2TotalIdr.toLocaleString("id-ID")}</strong>
       </div>
-      <div class="rab-lbl">${bi("Lantai/Cat/Eksterior", "Floor/Paint/Exterior")} (Rp ${stage2BldgIdr.toLocaleString("id-ID")}) + Interior 1:1 (${intBoq.totalUnits} unit: Rp ${intBoq.totalIdr.toLocaleString("id-ID")})</div>
+      <div class="rab-lbl">${bi("Lantai/Cat/Eksterior", "Floor/Paint/Exterior")} (Rp ${stage2BldgIdr.toLocaleString("id-ID")}) + Interior 1:1 (${intBoq.total_units} unit: Rp ${intBoq.total_idr.toLocaleString("id-ID")})</div>
     </div>
   `
 
@@ -1025,9 +1022,6 @@ interface CustomBlock {
 let customBlocks: CustomBlock[] = []
 let rabBaseline: RabBaseline | null = null
 let includeInteriorRab = false
-let interiorPriceOverrides: Record<string, number> = (() => {
-  try { return JSON.parse(localStorage.getItem("ortho_interior_prices_v1") || "{}") || {} } catch { return {} }
-})()
 let lastGeneratedVariants: GeneratedVariantOut[] = []
 let readOnlyShareMode = false
 
@@ -1140,7 +1134,6 @@ async function decodeShareHash(hash: string): Promise<{ doc: PlanDoc; pins: Revi
 
 function buildClientShowcaseHtml(): string {
   const svgFloor = engine.exportSvg(doc)
-  const intBoq = computeInteriorBoq(doc, assetCatalog, interiorPriceOverrides)
   let hero3dDataUrl = ""
   let pano360DataUrl = ""
   let galleryShots: { title: string; slug: string; dataUrl: string }[] = []
@@ -1156,7 +1149,6 @@ function buildClientShowcaseHtml(): string {
     doc,
     snap,
     svgFloor,
-    intBoq,
     hero3dDataUrl,
     pano360DataUrl,
     galleryShots,
@@ -1812,6 +1804,38 @@ function runCmd(cmd: any): boolean {
   }
   commitDoc(res.doc, res.message, describeEditCmd(cmd, getLang() === "en"))
   return true
+}
+
+// Older releases stored prices globally. Only offer matching items on the
+// original local autosave, never on a preset, shared link or imported file.
+function migrateLocalInteriorPrices(saved: PlanDoc): PlanDoc {
+  try {
+    const key = "ortho_interior_prices_v1"
+    const old = localStorage.getItem(key)
+    if (!old || localStorage.getItem(key + "_reviewed")) return saved
+    const prices = JSON.parse(old)
+    const matches = engine.evaluate(saved).rab.interior.items.filter(item => {
+      const price = prices?.[item.asset_id]
+      return Number.isSafeInteger(price) && price >= 0 && price !== item.default_unit_price_idr &&
+        !saved.price_overrides.some(row => row.sku === "interior:" + item.asset_id)
+    })
+    let next = saved
+    if (matches.length && confirm(bi(
+      `Impor ${matches.length} harga interior lama ke proyek terakhir ini? Harga tidak akan diterapkan ke proyek lain.`,
+      `Import ${matches.length} previous interior prices into this project only?`,
+    ))) {
+      for (const item of matches) {
+        const edit = engine.apply(next, { SetInteriorPrice: { asset_id: item.asset_id, unit_price_idr: prices[item.asset_id] } })
+        if (!edit.ok) return saved
+        next = edit.doc
+      }
+      localStorage.setItem("ortho_autosave_v1", JSON.stringify(next))
+    }
+    localStorage.setItem(key + "_reviewed", "1")
+    return next
+  } catch {
+    return saved
+  }
 }
 
 function normalizeDoc(raw: PlanDoc): PlanDoc {
@@ -6142,15 +6166,19 @@ function setAuditPane(pane: "summary" | "pbg" | "climate" | "lighting" | "struct
   })
 }
 
+function escapeInteriorText(text: string) {
+  return text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")
+}
+
 function updatePanels() {
   const areaStr = `${(snap.rab.total_floor_m2_x100 / 100).toFixed(2)} m2`
   const wallStr = `${(snap.rab.total_wall_net_m2_x100 / 100).toFixed(2)} m2`
 
-  const intBoq = computeInteriorBoq(doc, assetCatalog, interiorPriceOverrides)
-  const displayTotalIdr = includeInteriorRab ? snap.rab.total_idr + intBoq.totalIdr : snap.rab.total_idr
+  const intBoq = snap.rab.interior
+  const displayTotalIdr = includeInteriorRab ? snap.rab.combined_total_idr : snap.rab.total_idr
   const displayTotalStr = `Rp ${displayTotalIdr.toLocaleString("id-ID")}`
-  const floorM2 = Math.max(1, snap.rab.total_floor_m2_x100 / 100)
-  const displayPerM2Str = `Rp ${Math.round(displayTotalIdr / floorM2).toLocaleString("id-ID")}/m2`
+  const perM2 = includeInteriorRab ? snap.rab.combined_cost_per_m2_idr : snap.rab.cost_per_m2_idr
+  const displayPerM2Str = `Rp ${perM2.toLocaleString("id-ID")}/m2`
 
   $("hud-area").textContent = areaStr
   $("hud-rab").textContent = displayTotalStr
@@ -6177,44 +6205,46 @@ function updatePanels() {
   if (breakEl) {
     breakEl.classList.toggle("hidden", !includeInteriorRab)
     if (includeInteriorRab) {
-      breakEl.textContent = `Bangunan: ${snap.rab.total_formatted} + Interior (${intBoq.totalUnits} unit): Rp ${intBoq.totalIdr.toLocaleString("id-ID")}`
+      breakEl.textContent = `Bangunan: ${snap.rab.total_formatted} + Interior (${intBoq.total_units} unit): Rp ${intBoq.total_idr.toLocaleString("id-ID")}`
     }
   }
   const intSumEl = document.getElementById("rab-interior-sum")
-  if (intSumEl) intSumEl.textContent = `Rp ${intBoq.totalIdr.toLocaleString("id-ID")} (${intBoq.totalUnits} unit)`
+  if (intSumEl) intSumEl.textContent = `Rp ${intBoq.total_idr.toLocaleString("id-ID")} (${intBoq.total_units} unit)`
   const intListEl = document.getElementById("rab-interior-list")
   if (intListEl) {
-    intListEl.innerHTML = intBoq.lines.length
-      ? intBoq.lines.map(il => `
+    intListEl.innerHTML = intBoq.items.length
+      ? intBoq.items.map(il => `
         <div class="rab-row">
           <div class="rab-row-top">
-            <span class="rab-cat">${il.category}${il.isOverridden ? ' <span class="rab-tag-custom mono">KUSTOM</span>' : ""}</span>
-            <span class="rab-sub-amt mono">Rp ${il.subtotalIdr.toLocaleString("id-ID")}</span>
+            <span class="rab-cat">${il.category}${il.is_overridden ? ' <span class="rab-tag-custom mono">KUSTOM</span>' : ""}</span>
+            <span class="rab-sub-amt mono">Rp ${il.subtotal_idr.toLocaleString("id-ID")}</span>
           </div>
-          <div class="rab-lbl">${il.name}</div>
+          <div class="rab-lbl">${escapeInteriorText(il.name)}</div>
           <div class="rab-price-edit mono">
             <span>${il.count} unit x Rp</span>
-            <input type="number" class="rab-price-inp rab-int-inp ${il.isOverridden ? "custom" : ""}" data-aid="${il.assetId}" value="${il.unitPriceIdr}" step="100000" min="0" aria-label="Harga interior ${il.name}" />
-            ${il.isOverridden ? `<button type="button" class="rab-reset-one rab-int-reset mono" data-reset-aid="${il.assetId}" title="Reset ke Rp ${il.defaultPriceIdr.toLocaleString("id-ID")}">x</button>` : ""}
+            <input type="number" class="rab-price-inp rab-int-inp ${il.is_overridden ? "custom" : ""}" data-aid="${escapeInteriorText(il.asset_id)}" value="${il.unit_price_idr}" step="100000" min="0" aria-label="Harga interior ${escapeInteriorText(il.name)}" />
+            ${il.is_overridden ? `<button type="button" class="rab-reset-one rab-int-reset mono" data-reset-aid="${escapeInteriorText(il.asset_id)}" title="Reset ke Rp ${il.default_unit_price_idr.toLocaleString("id-ID")}">x</button>` : ""}
           </div>
         </div>
       `).join("")
       : `<div class="rab-qty">Belum ada furnitur interior 1:1 terpasang.</div>`
     intListEl.querySelectorAll<HTMLInputElement>(".rab-int-inp").forEach(inp => {
       inp.onchange = () => {
-        const aid = inp.dataset.aid!
-        const val = Math.max(0, Math.round(Number(inp.value) || 0))
-        interiorPriceOverrides[aid] = val
-        try { localStorage.setItem("ortho_interior_prices_v1", JSON.stringify(interiorPriceOverrides)) } catch {}
-        updatePanels()
+        const asset_id = inp.dataset.aid!
+        const item = intBoq.items.find(row => row.asset_id === asset_id)
+        const price = inp.valueAsNumber
+        if (!item || !Number.isSafeInteger(price) || price < 0) {
+          updatePanels()
+          setFeedback("Masukkan harga Rupiah bulat minimal 0.", true)
+          return
+        }
+        if (price === item.unit_price_idr) return
+        const unit_price_idr = price === item.default_unit_price_idr ? null : price
+        if (!runCmd({ SetInteriorPrice: { asset_id, unit_price_idr } })) updatePanels()
       }
     })
     intListEl.querySelectorAll<HTMLButtonElement>(".rab-int-reset").forEach(btn => {
-      btn.onclick = () => {
-        delete interiorPriceOverrides[btn.dataset.resetAid!]
-        try { localStorage.setItem("ortho_interior_prices_v1", JSON.stringify(interiorPriceOverrides)) } catch {}
-        updatePanels()
-      }
+      btn.onclick = () => runCmd({ SetInteriorPrice: { asset_id: btn.dataset.resetAid!, unit_price_idr: null } })
     })
   }
 
@@ -14381,7 +14411,7 @@ async function boot() {
           if (parsed.rev === 1 && (parsed.columns.length === 0 || parsed.mep_nodes.length === 0) && parsed.title.includes("Tipe 45")) {
             doc = engine.preset("tipe45")
           } else {
-            doc = parsed
+            doc = migrateLocalInteriorPrices(parsed)
           }
         } catch {
           doc = engine.preset("tipe45")

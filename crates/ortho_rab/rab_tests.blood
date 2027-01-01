@@ -237,3 +237,41 @@ test "M26.1 Renovation BuildPhase skips Existing cost and bills Demolish + Debri
     let sched = build_schedule(reno)
     assert sched.scurve[sched.scurve.len() - 1].cumulative_pct_x10 == 1000
 }
+
+test "interior prices are per project, exact at zero, and stable after switching floors" {
+    let doc = ortho_core.preset_tipe70_2lt()
+    let rooms = ortho_geom.detect_rooms(doc)
+    let before = estimate(doc, rooms.view_of())
+    assert before.interior.total_units == 10
+    assert before.interior.total_idr == 40_000_000
+    let _ = ortho_geom.apply_command(mut doc, .SetInteriorPrice { asset_id: "shower_tray", unit_price_idr: .Some(1_234_567) })?
+    let restored = ortho_core.PlanDoc.from_json(doc.to_json())?
+    let changed = estimate(restored, rooms.view_of())
+    assert before.total_idr == changed.total_idr
+    assert changed.interior.total_idr == 37_834_567
+    assert changed.combined_total_idr == 296_301_367
+    assert restored.switch_floor(1)
+    assert compute_interior_boq(restored) == changed.interior
+    let _ = ortho_geom.apply_command(mut restored, .SetInteriorPrice { asset_id: "shower_tray", unit_price_idr: .Some(0) })?
+    let free = compute_interior_boq(restored)
+    assert free.total_idr == 36_600_000 && free.total_units == 10
+    let _ = ortho_geom.apply_command(mut restored, .SetInteriorPrice { asset_id: "shower_tray", unit_price_idr: .None })?
+    assert compute_interior_boq(restored) == before.interior
+    assert restored.price_overrides.is_empty()
+}
+
+test "group identical interior SKUs and exclude site paths and private vehicles" {
+    let doc = ortho_core.PlanDoc.empty("Test", 6000, 6000)
+    let p = ortho_core.PtMm.new(1000, 1000)
+    let _ = doc.add_fixture_raw(p, 900, 900, 0, "1", .ShowerTray)
+    let _ = doc.add_fixture_raw(p, 900, 900, 0, "2", .ShowerTray)
+    doc.fixtures[1].asset_id = "shower_tray"
+    let _ = doc.add_fixture_raw(p, 1000, 1000, 0, "Path", .SteppingPath)
+    let _ = doc.add_fixture_raw(p, 1800, 4000, 0, "Car", .CarportCar)
+    doc.fixtures[3].asset_id = "car_suv_modern"
+    doc.set_interior_price("shower_tray", .Some(1_234_567))
+    let boq = compute_interior_boq(doc)
+    assert boq.items.len() == 1 && boq.total_units == 2
+    assert boq.items[0].is_overridden && boq.items[0].default_unit_price_idr == 3_400_000
+    assert boq.items[0].subtotal_idr == 2_469_134 && boq.total_idr == 2_469_134
+}

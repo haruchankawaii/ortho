@@ -184,6 +184,7 @@ export function describeEditCmd(cmd: any, isEn: boolean): string {
     DeleteFloor: ["Hapus Lantai", "Delete Story Floor"],
     TransformSelection: ["Transformasi Seleksi", "Transform Selection"],
     MirrorPlan: ["Cerminkan Denah", "Mirror Plan"],
+    SetInteriorPrice: ["Ubah Harga Interior", "Edit Interior Price"],
     SetPriceOverride: ["Ubah Harga Satuan RAB", "Override RAB Unit Price"],
     SetSiteContour: ["Ubah Kontur / Sisi Jalan", "Update Site Contour"],
     SetLotPolygon: ["Ubah Poligon Kavling", "Edit Lot Polygon"],

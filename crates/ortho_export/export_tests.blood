@@ -295,7 +295,7 @@ test "pure-Blood XLSX workbook packs 4 live-formula sheets into valid ZIP and PD
     assert raw_text.contains("BBS Besi SNI")
     assert raw_text.contains("Interior 1-1")
     assert raw_text.contains("<f>&apos;RAB Rekap&apos;!G${rab.lines.len() + 5}</f>")
-    assert raw_text.contains("<f>ROUND(D5*F5,0)</f>")
+    assert raw_text.contains("<f>ROUND(D5*F5,0)-IF(MOD(ROUND(ABS(D5*F5),6),2)=0.5,SIGN(D5*F5),0)</f>")
     assert raw_text.contains("<f>ROUNDUP(G5*1.05/12,0)</f>")
     assert raw_text.contains("<f>SUM(G5:G")
     assert raw_text.contains("<f>D5*E5</f>")
@@ -531,7 +531,7 @@ test "M25.2 Exterior fence/driveway styles and Batch 4 outdoor assets BOQ export
     })?
     let fid = doc.fixtures[doc.fixtures.len() - 1].id
     let _ = ortho_geom.apply_command(mut doc, .SetFixtureAsset { fixture_id: fid, asset_id: "fish_pond_koi" })?
-    let boq = compute_interior_boq(doc)
+    let boq = ortho_rab.compute_interior_boq(doc)
     let found_koi = false
     for it in boq.items {
         if it.asset_id == "fish_pond_koi" && it.unit_price_idr == 8_500_000 { found_koi = true }
@@ -964,4 +964,34 @@ test "blank XLSX has a default style and no totals pointing to themselves" {
     assert !text.contains("<f>SUM(G5:G5)</f>")
     assert !text.contains("<f>SUM(F4:F4)</f>")
     assert !text.contains("<f>SUM(E5:E5)</f>")
+}
+
+test "PDF price appendices and XLSX carry the same project SKUs and Rupiah as RAB" {
+    let doc = ortho_core.preset_tipe45()
+    doc.set_interior_price("shower_tray", .Some(1_234_567))
+    doc.set_price_override("wall_hebel_100", 215_150)
+    let rooms = ortho_geom.detect_rooms(doc)
+    let rab = ortho_rab.estimate(doc, rooms.view_of())
+    assert rab.lines[0].subtotal_idr == 26_030_998
+    for i in 0..60 {
+        rab.schedule.push(ortho_rab.OpeningScheduleRow {
+            code: "EXTRA-$i", kind_label: "Door", width_mm: 900, height_mm: 2100, sill_mm: 0, count: 1
+        })
+    }
+    let bytes = export_pdf(doc, rooms.view_of(), rab, .A4Landscape)
+    let parsed = pdf.parse_doc(bytes.view_of())?
+    let summary = pdf.check_doc(bytes.view_of(), mut parsed)?
+    assert summary.pages > 12
+    let pages = pdf.collect_pages(bytes.view_of(), mut parsed)?
+    let buf = std.bytes.Bytes.new()
+    pdf.extract_all_text(bytes.view_of(), mut parsed, pages.view_of(), mut buf)?
+    let text = buf.to_str()?
+    assert text.contains("EXTRA-59")
+    assert text.contains("shower_tray") && text.contains("Rp 1.234.567")
+    assert text.contains("wall_hebel_100") && text.contains("Rp 26.030.998")
+    assert text.contains(ortho_rab.format_idr(rab.combined_total_idr))
+    let xlsx = export_xlsx(doc, rooms.view_of(), rab)
+    let xml = std.text.from_utf8_lossy(xlsx.view_of())
+    assert xml.contains("<v>1234567</v>") && xml.contains("<v>26030998</v>")
+    assert xml.contains("<v>${rab.combined_total_idr}</v>")
 }

@@ -593,6 +593,22 @@ export interface EvalSnapshot {
     total_formatted: string
     cost_per_m2_idr: number
     cost_per_m2_formatted: string
+    combined_total_idr: number
+    combined_cost_per_m2_idr: number
+    interior: {
+      total_idr: number
+      total_units: number
+      items: {
+        asset_id: string
+        name: string
+        category: string
+        count: number
+        unit_price_idr: number
+        default_unit_price_idr: number
+        is_overridden: boolean
+        subtotal_idr: number
+      }[]
+    }
     lines: {
       category: string
       sku: string

@@ -498,9 +498,17 @@ priv fn build_sheet2_stream(
     rab: ortho_rab.RabReport,
     pw_pt: f64,
     ph_pt: f64,
-) -> Vec<u8> {
+    next_opening: u64,
+    next_price: u64,
+    appendix: u64,
+) -> (Vec<u8>, u64, u64) {
     let s = std.bytes.Bytes.with_capacity(16_384)
     let margin = 10.0 * MM_TO_PT
+
+    let op = next_opening
+    let price = next_price
+    let price_count = rab.lines.len() + rab.interior.items.len()
+    let caption = if appendix == 0 { "Lembar 2/12" } else { "Lampiran RAB $appendix" }
 
     // Outer frame
     s.push_str("0.07 0.09 0.15 RG 1.4 w\n")
@@ -513,83 +521,94 @@ priv fn build_sheet2_stream(
     s.push_str("1 1 1 rg\n")
     pdf_text(mut s, "F2", 13.0, margin + 16.0, top_y - 20.0, "ORTHO - JADWAL PINTU/JENDELA & ESTIMASI RAB")
     s.push_str("0.72 0.78 0.86 rg\n")
-    pdf_text(mut s, "F1", 8.5, margin + 16.0, top_y - 34.0, "Proyek: ${doc.title}  |  Wilayah Harga: ${rab.zone_label}  |  Lembar 2/12")
+    pdf_text(mut s, "F1", 8.5, margin + 16.0, top_y - 34.0, "Proyek: ${doc.title}  |  Wilayah Harga: ${rab.zone_label}  |  $caption")
 
     // Section 1: Jadwal Pintu & Jendela
-    let y = top_y - 68.0
-    s.push_str("0.06 0.08 0.12 rg\n")
-    pdf_text(mut s, "F2", 10.5, margin + 16.0, y, "1. JADWAL BUKAAN (PINTU, JENDELA & VENTILASI)")
-    y -= 18.0
+    let y = top_y - 58.0
+    if op < rab.schedule.len() || appendix == 0 {
+        s.push_str("0.06 0.08 0.12 rg\n")
+        pdf_text(mut s, "F2", 10.5, margin + 16.0, y, "1. JADWAL BUKAAN (PINTU, JENDELA & VENTILASI)")
+        y -= 15.0
 
-    // Table header
-    s.push_str("0.93 0.95 0.97 rg\n")
-    pdf_rect(mut s, margin + 16.0, y - 4.0, pw_pt - 2.0 * margin - 32.0, 18.0, "f")
-    s.push_str("0.08 0.10 0.15 rg\n")
-    pdf_text(mut s, "F2", 8.2, margin + 22.0, y + 2.0, "KODE")
-    pdf_text(mut s, "F2", 8.2, margin + 80.0, y + 2.0, "JENIS BUKAAN")
-    pdf_text(mut s, "F2", 8.2, margin + 250.0, y + 2.0, "LEBAR (cm)")
-    pdf_text(mut s, "F2", 8.2, margin + 340.0, y + 2.0, "TINGGI (cm)")
-    pdf_text(mut s, "F2", 8.2, margin + 430.0, y + 2.0, "AMBANG (cm)")
-    pdf_text(mut s, "F2", 8.2, margin + 520.0, y + 2.0, "JUMLAH")
-    y -= 18.0
+        // Table header
+        s.push_str("0.93 0.95 0.97 rg\n")
+        pdf_rect(mut s, margin + 16.0, y - 4.0, pw_pt - 2.0 * margin - 32.0, 18.0, "f")
+        s.push_str("0.08 0.10 0.15 rg\n")
+        pdf_text(mut s, "F2", 8.2, margin + 22.0, y + 2.0, "KODE")
+        pdf_text(mut s, "F2", 8.2, margin + 80.0, y + 2.0, "JENIS BUKAAN")
+        pdf_text(mut s, "F2", 8.2, margin + 250.0, y + 2.0, "LEBAR (cm)")
+        pdf_text(mut s, "F2", 8.2, margin + 340.0, y + 2.0, "TINGGI (cm)")
+        pdf_text(mut s, "F2", 8.2, margin + 430.0, y + 2.0, "AMBANG (cm)")
+        pdf_text(mut s, "F2", 8.2, margin + 520.0, y + 2.0, "JUMLAH")
+        y -= 15.0
 
-    for row in rab.schedule {
-        s.push_str("0.15 0.18 0.24 rg\n")
-        pdf_text(mut s, "F2", 7.6, margin + 22.0, y, row.code)
-        pdf_text(mut s, "F1", 7.6, margin + 80.0, y, row.kind_label)
-        pdf_text(mut s, "F1", 7.6, margin + 250.0, y, "${row.width_mm / 10} cm")
-        pdf_text(mut s, "F1", 7.6, margin + 340.0, y, "${row.height_mm / 10} cm")
-        pdf_text(mut s, "F1", 7.6, margin + 430.0, y, "${row.sill_mm / 10} cm")
-        pdf_text(mut s, "F2", 7.6, margin + 520.0, y, "${row.count} unit")
-        s.push_str("0.88 0.90 0.92 RG 0.35 w\n")
-        pdf_line(mut s, margin + 16.0, y - 3.0, pw_pt - margin - 16.0, y - 3.0)
-        y -= 13.0
+        while op < rab.schedule.len() && y >= margin + 46.0 {
+            let row = rab.schedule[op]
+            op += 1
+            s.push_str("0.15 0.18 0.24 rg\n")
+            pdf_text(mut s, "F2", 7.6, margin + 22.0, y, row.code)
+            pdf_text(mut s, "F1", 7.6, margin + 80.0, y, row.kind_label)
+            pdf_text(mut s, "F1", 7.6, margin + 250.0, y, "${row.width_mm / 10} cm")
+            pdf_text(mut s, "F1", 7.6, margin + 340.0, y, "${row.height_mm / 10} cm")
+            pdf_text(mut s, "F1", 7.6, margin + 430.0, y, "${row.sill_mm / 10} cm")
+            pdf_text(mut s, "F2", 7.6, margin + 520.0, y, "${row.count} unit")
+            s.push_str("0.88 0.90 0.92 RG 0.35 w\n")
+            pdf_line(mut s, margin + 16.0, y - 3.0, pw_pt - margin - 16.0, y - 3.0)
+            y -= 10.0
+        }
     }
 
-    // Section 2: Rincian Estimasi RAB (Exact Decimal Rupiah)
-    y -= 12.0
-    s.push_str("0.06 0.08 0.12 rg\n")
-    pdf_text(mut s, "F2", 10.0, margin + 16.0, y, "2. ESTIMASI VOLUME MATERIAL & RAB KASAR (EXACT DECIMAL)")
-    y -= 16.0
-
-    s.push_str("0.93 0.95 0.97 rg\n")
-    pdf_rect(mut s, margin + 16.0, y - 4.0, pw_pt - 2.0 * margin - 32.0, 16.0, "f")
-    s.push_str("0.08 0.10 0.15 rg\n")
-    pdf_text(mut s, "F2", 7.8, margin + 22.0, y + 1.0, "KATEGORI")
-    pdf_text(mut s, "F2", 7.8, margin + 95.0, y + 1.0, "URAIAN PEKERJAAN / MATERIAL")
-    pdf_text(mut s, "F2", 7.8, margin + 355.0, y + 1.0, "VOLUME")
-    pdf_text(mut s, "F2", 7.8, margin + 435.0, y + 1.0, "HARGA SATUAN")
-    pdf_text(mut s, "F2", 7.8, margin + 540.0, y + 1.0, "SUBTOTAL")
-    y -= 15.0
-
-    let row_step: f64 = if rab.lines.len() > 21 { 9.2 } else if rab.lines.len() > 16 { 10.4 } else if rab.lines.len() > 11 { 12.2 } else { 15.0 }
-    let row_font: f64 = if rab.lines.len() > 21 { 6.2 } else if rab.lines.len() > 16 { 6.7 } else if rab.lines.len() > 11 { 7.4 } else { 8.0 }
-    for line in rab.lines {
-        if y < margin + 42.0 { break }
-        s.push_str("0.15 0.18 0.24 rg\n")
-        pdf_text(mut s, "F1", row_font, margin + 22.0, y, line.category)
-        pdf_text(mut s, "F1", row_font, margin + 95.0, y, line.label)
-        pdf_text(mut s, "F2", row_font, margin + 355.0, y, "${line.qty_display} ${line.unit}")
-        pdf_text(mut s, "F1", row_font, margin + 435.0, y, ortho_rab.format_idr(line.unit_price_idr))
-        pdf_text(mut s, "F2", row_font, margin + 540.0, y, line.subtotal_formatted)
-        s.push_str("0.88 0.90 0.92 RG 0.3 w\n")
-        pdf_line(mut s, margin + 16.0, y - 2.4, pw_pt - margin - 16.0, y - 2.4)
-        y -= row_step
+    // Continue the ledger across appendices without dropping rows below the footer.
+    if op == rab.schedule.len() && price < price_count && y >= margin + 90.0 {
+        y -= 12.0
+        s.push_str("0.06 0.08 0.12 rg\n")
+        pdf_text(mut s, "F2", 10.0, margin + 16.0, y, "2. ESTIMASI RAB - BANGUNAN & INTERIOR")
+        y -= 16.0
+        s.push_str("0.93 0.95 0.97 rg\n")
+        pdf_rect(mut s, margin + 16.0, y - 4.0, pw_pt - 2.0 * margin - 32.0, 16.0, "f")
+        s.push_str("0.08 0.10 0.15 rg\n")
+        pdf_text(mut s, "F2", 7.8, margin + 22.0, y + 1.0, "KATEGORI")
+        pdf_text(mut s, "F2", 7.8, margin + 95.0, y + 1.0, "URAIAN PEKERJAAN / MATERIAL")
+        pdf_text(mut s, "F2", 7.8, margin + 355.0, y + 1.0, "VOLUME")
+        pdf_text(mut s, "F2", 7.8, margin + 435.0, y + 1.0, "HARGA SATUAN")
+        pdf_text(mut s, "F2", 7.8, margin + 540.0, y + 1.0, "SUBTOTAL")
+        pdf_text(mut s, "F2", 7.8, margin + 630.0, y + 1.0, "SKU")
+        y -= 15.0
+        let step = std.num.max<f64>(8.0, std.num.min<f64>(15.0, (y - margin - 38.0) / (price_count - price).to_f64()))
+        let font = std.num.min<f64>(8.0, step - 1.8)
+        while price < price_count && y >= margin + 46.0 {
+            let (cat, label, qty, unit_price, subtotal, sku) = if price < rab.lines.len() {
+                let line = rab.lines[price]
+                (line.category.clone(), line.label.clone(), "${line.qty_display} ${line.unit}", line.unit_price_idr, line.subtotal_formatted.clone(), line.sku.clone())
+            } else {
+                let it = rab.interior.items[price - rab.lines.len()]
+                ("Interior", it.name.clone(), "${it.count} unit", it.unit_price_idr, ortho_rab.format_idr(it.subtotal_idr), it.asset_id.clone())
+            }
+            s.push_str("0.15 0.18 0.24 rg\n")
+            pdf_text(mut s, "F1", font, margin + 22.0, y, cat)
+            pdf_text(mut s, "F1", font, margin + 95.0, y, label)
+            pdf_text(mut s, "F2", font, margin + 355.0, y, qty)
+            pdf_text(mut s, "F1", font, margin + 435.0, y, ortho_rab.format_idr(unit_price))
+            pdf_text(mut s, "F2", font, margin + 540.0, y, subtotal)
+            pdf_text(mut s, "F1", std.num.min<f64>(font, 6.4), margin + 630.0, y, sku)
+            s.push_str("0.88 0.90 0.92 RG 0.3 w\n")
+            pdf_line(mut s, margin + 16.0, y - 2.4, pw_pt - margin - 16.0, y - 2.4)
+            y -= step
+            price += 1
+        }
     }
 
-    // Grand Total Bar
-    y -= 5.0
     s.push_str("0.06 0.45 0.42 rg\n")
-    pdf_rect(mut s, margin + 16.0, y - 8.0, pw_pt - 2.0 * margin - 32.0, 22.0, "f")
+    pdf_rect(mut s, margin + 16.0, margin + 18.0, pw_pt - 2.0 * margin - 32.0, 20.0, "f")
     s.push_str("1 1 1 rg\n")
-    pdf_text(mut s, "F2", 9.4, margin + 26.0, y, "TOTAL ESTIMASI MATERIAL & PASANG (${ortho_rab.format_x100(rab.total_floor_m2_x100)} m2)")
-    pdf_text(mut s, "F2", 10.8, margin + 530.0, y, rab.total_formatted)
-
-    // Footer note
+    pdf_text(mut s, "F2", 8.5, margin + 24.0, margin + 25.0, "BANGUNAN   ${rab.total_formatted}")
+    pdf_text(mut s, "F2", 8.5, margin + 250.0, margin + 25.0, "INTERIOR   ${ortho_rab.format_idr(rab.interior.total_idr)}")
+    pdf_text(mut s, "F2", 8.5, margin + 475.0, margin + 25.0, "TOTAL   ${ortho_rab.format_idr(rab.combined_total_idr)}")
     s.push_str("0.42 0.47 0.54 rg\n")
-    pdf_text(mut s, "F1", 6.8, margin + 16.0, margin + 9.0, "Catatan: Estimasi mencakup struktur dasar (kolom, sloof, ring balok), dinding, lantai (+waste), plafon, atap, cat, bukaan, dan MEP. Dihasilkan oleh Ortho.")
-
-    std.bytes.Bytes.into_vec(move s)
+    if op < rab.schedule.len() || price < price_count {
+        pdf_text(mut s, "F2", 7.0, margin + 16.0, margin + 7.0, "Lanjutan pada Lampiran RAB ${appendix + 1}")
+    }
+    (std.bytes.Bytes.into_vec(move s), op, price)
 }
 
 /// Build Sheet 3 content stream: Dedicated MEP Electrical & Plumbing Plan + Legend.
@@ -1552,8 +1571,8 @@ priv fn build_sheet6_proposal_stream(
     }
 
     // Compact SNI Material vs Labor, Store Order, Climate & Interior BOQ summary strip under Termin table (#069)
-    let int_boq = compute_interior_boq(doc.clone())
-    let combo_idr = rab.total_idr + int_boq.total_idr
+    let int_boq = rab.interior
+    let combo_idr = rab.combined_total_idr
     let sh_y = ty - 10.0
     s.push_str("0.97 0.98 0.99 rg 0.78 0.82 0.86 RG 0.6 w\n")
     pdf_rect(mut s, left_x, sh_y - 47.0, col_w, 57.0, "B")
@@ -2339,7 +2358,11 @@ priv fn pdf_replace_bytes(src: [u8], pat: str, rep: str) -> Vec<u8> {
 /// Localize Indonesian construction-drawing PDF text streams into crisp English when `lang == "en"` (#121).
 priv fn pdf_localize_stream_en(raw: Vec<u8>) -> Vec<u8> {
     let cur = raw.clone()
-    let pairs: [(str, str); 38] = [
+    let pairs: [(str, str); 42] = [
+        ("Lanjutan pada Lampiran RAB", "Continued in BOQ appendix"),
+        ("Lampiran RAB", "BOQ appendix"),
+        ("BANGUNAN & INTERIOR", "BUILDING & INTERIOR"),
+        ("BANGUNAN   Rp", "BUILDING   Rp"),
         ("ORTHO BLUEPRINT - LEMBAR 1/12", "ORTHO BLUEPRINT - SHEET 1/12"),
         ("LEMBAR 3/12 - DENAH KELISTRIKAN & PLUMBING", "SHEET 3/12 - ELECTRICAL & PLUMBING MEP PLAN"),
         ("LEMBAR 4/12 - TAMPAK DEPAN & POT. A-A", "SHEET 4/12 - FRONT ELEVATION & SECTION A-A"),
@@ -2410,7 +2433,15 @@ pub fn export_pdf_lang(
     let is_en = lang == "en"
 
     let raw_s1 = build_sheet1_stream(doc, rooms, rab, pw, ph)
-    let raw_s2 = build_sheet2_stream(doc, rab, pw, ph)
+    let (raw_s2, op, price) = build_sheet2_stream(doc, rab, pw, ph, 0, 0, 0)
+    let appendices: Vec<Vec<u8>> = []
+    while op < rab.schedule.len() || price < rab.lines.len() + rab.interior.items.len() {
+        let (page, next_op, next_price) = build_sheet2_stream(doc, rab, pw, ph, op, price, appendices.len() + 1)
+        if is_en { page = pdf_localize_stream_en(page) }
+        appendices.push(std.compress.deflate.deflate_zlib_level(page.view_of(), 6u8))
+        op = next_op
+        price = next_price
+    }
     let raw_s3 = build_sheet3_mep_stream(doc, rooms, pw, ph)
     let raw_s4 = build_sheet4_elevation_stream(doc, pw, ph)
     let raw_s5 = build_sheet5_elev4_stream(doc, pw, ph)
@@ -2462,7 +2493,9 @@ pub fn export_pdf_lang(
 
     // Obj 2: Pages (12 sheets — Complete PBG/IMB Blueprint, Site Plan, Details, BBS, RCP Ceiling & Floor/Interior)
     offsets.push(out.len())
-    out.push_str("2 0 obj\n<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R 11 0 R 13 0 R 15 0 R 17 0 R 19 0 R 21 0 R 23 0 R 25 0 R 27 0 R] /Count 12 >>\nendobj\n")
+    out.push_str("2 0 obj\n<< /Type /Pages /Kids [5 0 R 7 0 R 9 0 R 11 0 R 13 0 R 15 0 R 17 0 R 19 0 R 21 0 R 23 0 R 25 0 R 27 0 R")
+    for i in 0..appendices.len() { out.push_str(" ${29 + i * 2} 0 R") }
+    out.push_str("] /Count ${12 + appendices.len()} >>\nendobj\n")
 
     // Obj 3: Font F1 (Helvetica)
     offsets.push(out.len())
@@ -2591,6 +2624,18 @@ pub fn export_pdf_lang(
     out.push_str("28 0 obj\n<< /Length ${z12.len()} /Filter /FlateDecode >>\nstream\n")
     out.push_bytes(z12.view_of())
     out.push_str("\nendstream\nendobj\n")
+
+    for i in 0..appendices.len() {
+        let id = 29 + i * 2
+        offsets.push(out.len())
+        out.push_str("${id} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ")
+        pdf_pt(mut out, pw); out.push_byte(' '); pdf_pt(mut out, ph)
+        out.push_str("] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${id + 1} 0 R >>\nendobj\n")
+        offsets.push(out.len())
+        out.push_str("${id + 1} 0 obj\n<< /Length ${appendices[i].len()} /Filter /FlateDecode >>\nstream\n")
+        out.push_bytes(appendices[i].view_of())
+        out.push_str("\nendstream\nendobj\n")
+    }
 
     // Classic xref table
     let xref_pos = out.len()

@@ -35,6 +35,9 @@ pub struct RabReport {
     pub total_formatted: str
     pub cost_per_m2_idr: i64
     pub cost_per_m2_formatted: str
+    pub interior: InteriorBoqSummary
+    pub combined_total_idr: i64
+    pub combined_cost_per_m2_idr: i64
     pub lines: Vec<RabLine>
     pub schedule: Vec<OpeningScheduleRow>
 }
@@ -1191,8 +1194,15 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
 
     let floor_m2_x100 = total_floor_mm2 / 10_000
     let wall_m2_x100 = total_wall_net_mm2 / 10_000
+    let interior = compute_interior_boq(doc)
+    let parts: Vec<decimal.Decimal> = [grand_dec, decimal.Decimal.from_i64(interior.total_idr)]
+    let combined = decimal.Decimal.sum(parts.view_of()) catch { _ => decimal.Decimal.ZERO }
+    let combined_total_idr = combined.to_i64_trunc() catch { _ => 0 }
+    let combined_cost_per_m2_idr: i64 = 0
     let cost_per_m2: i64 = if total_floor_mm2 > 0 {
         let floor_dec = decimal.Decimal.from_i64(total_floor_mm2).div_rounded(million, 2u8, .HalfEven) catch { _ => decimal.Decimal.ONE }
+        let full_cpm = combined.div_rounded(floor_dec, 0u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
+        combined_cost_per_m2_idr = full_cpm.to_i64_trunc() catch { _ => 0 }
         let cpm = grand_dec.div_rounded(floor_dec, 0u8, .HalfEven) catch { _ => decimal.Decimal.ZERO }
         cpm.to_i64_trunc() catch { _ => 0 }
     } else {
@@ -1209,6 +1219,9 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
         total_formatted: format_idr(total_idr)
         cost_per_m2_idr: cost_per_m2
         cost_per_m2_formatted: format_idr(cost_per_m2)
+        interior: move interior
+        combined_total_idr
+        combined_cost_per_m2_idr
         lines: move lines
         schedule: move schedule
     }

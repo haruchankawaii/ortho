@@ -787,6 +787,13 @@ priv fn apply_in_place(
                 "Harga kustom '${sku}' disimpan"
             }
         }
+        .SetInteriorPrice { asset_id, unit_price_idr } => {
+            if asset_id.trim().is_empty() || (unit_price_idr ?? 0) < 0 {
+                fail .InvalidParam { message: "Periksa kode aset dan harga interior." }
+            }
+            doc.set_interior_price(asset_id, unit_price_idr)
+            if unit_price_idr is .None { "Harga interior direset" } else { "Harga interior disimpan dalam proyek" }
+        }
         .ClearPriceOverrides => {
             doc.price_overrides.clear()
             doc.rev += 1

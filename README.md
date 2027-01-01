@@ -99,8 +99,8 @@ Setiap perubahan pada denah langsung memperbarui model 3D WebGL2, estimasi biaya
 
 | Format Keluaran | Cakupan Dokumen |
 |---|---|
-| **Blueprint Studio DED (`BP-01`..`BP-07`)** | 7 lembar gambar kerja bebas perabotan dalam tema Cyanotype (`#0A3678`) atau Plotter hitam-putih, mendukung cetak multi-lantai (`BP-01A/BP-01B`) dan margin PDF (`5 / 10 / 18 mm`): `BP-01` Denah DED berdimensi 3 lapis, `BP-02` Dual-Panel See-Through + Exploded Axonometric dengan vector Hidden-Line clipping, `BP-03` Tampak & Potongan berarsiran material SNI, `BP-04` Fondasi & Rencana Atap, `BP-05` Instalasi MEP, `BP-06` Renovasi Bongkar-Pasang, dan `BP-07` Detail Struktur `1:20` (*Footplat, Sloof, Kolom K1/KP, Ring Balok & Dak* + BBS). |
-| **Paket PBG / Kontraktor PDF 1.7** | 12 lembar PDF vektor murni (A4/A3) yang dikompresi `deflate` langsung dari kernel Blood dan diverifikasi secara otomatis oleh unit test `pkg/pdf`. |
+| **Blueprint Studio DED (`BP-01`..`BP-07`)** | 7 lembar gambar kerja bebas perabotan dalam tema Cyanotype (`#0A3678`) atau Plotter hitam-putih, mendukung cetak multi-lantai (`BP-01A/BP-01B`) dan margin PDF (`5 / 10 / 18 mm`): `BP-01` Denah DED berdimensi 3 lapis, `BP-02` Dual-Panel See-Through + Exploded Axonometric dengan vector Hidden-Line clipping, `BP-03` Tampak & Potongan berarsiran material SNI, `BP-04` Fondasi & Rencana Atap, `BP-05` Instalasi MEP, `BP-06` Renovasi Bongkar-Pasang, dan `BP-07` Detail Struktur skematis `NTS` (*Footplat, Sloof, Kolom K1/KP, Ring Balok & Dak* + BBS). |
+| **Paket PBG / Kontraktor PDF 1.7** | 12 lembar utama PDF vektor (A4/A3) dengan lampiran otomatis untuk jadwal bukaan dan baris RAB yang tidak muat. Data dikompresi `deflate` langsung dari kernel Blood dan diverifikasi secara otomatis oleh unit test `pkg/pdf`. |
 | **Excel `.XLSX` 6-Sheet Berumus** | Workbook siap pakai berisi rumus hidup untuk Ringkasan Proyek, RAB Bangunan, BOQ Paket Interior 1:1, Daftar Belanja Toko Bangunan AHSP SNI, Bar Bending Schedule (`BBS 12 m`), dan Jadwal Pelaksanaan Kurva-S. |
 | **Pertukaran CAD & Open-BIM** | Ekspor/impor **DXF R12** berlapis standar (`A-WALL`, `A-DOOR`, `S-COLS`, `S-GRID`, `S-FNDN`, `E-LITE`, `P-WATR`), **Open-BIM `.IFC` (IFC4)** round-trip, **SVG**, **PNG HD**, **`.OBJ`**, **`.GLB`**, dan **`glb_xray`** (3D X-Ray Struktur & MEP). |
 
@@ -182,7 +182,7 @@ bun web\server.ts
 ### 2. Verifikasi & Kompilasi dari Kode Sumber
 
 ```powershell
-# 1. Periksa tipe, linter Blood, dan jalankan seluruh 71 unit test
+# 1. Periksa tipe, linter Blood, dan jalankan seluruh unit test
 blood check --all-errors
 blood lint
 blood test
@@ -192,7 +192,18 @@ blood build ortho_wasm --target wasm32 --emit cdylib -o web/public/ortho.wasm
 
 # 3. Kompilasi biner native Windows CLI & server MCP
 blood build ortho_cli.main -o dist/ortho.exe
+bun build web/app.ts --outdir web/public --target browser --minify
+
+# 4. Regresi WASM dan editor (tes editor memerlukan Playwright dan Chromium)
+bun test tests/wasm.test.ts
+node tests/editor.cjs
 ```
+
+### Harga proyek dan skala cetak
+
+Harga interior disimpan di `price_overrides` dengan awalan `interior:`. Perintah `plan_apply` menerima `{"SetInteriorPrice":{"asset_id":"shower_tray","unit_price_idr":1234567}}` sebagai nilai `cmd`. Nilai `0` berarti tanpa biaya. Nilai `null` mengembalikan harga katalog. Di Excel, lembar `Interior 1-1` merujuk ke total `RAB Rekap` dan menjumlahkannya dengan total aset.
+
+Cetak Blueprint PDF pada 100%. Denah, fondasi dan atap, MEP, serta renovasi memakai skala yang tercetak di setiap lembar. Tanda `AUTO` menunjukkan skala pengganti saat pilihan awal tidak muat. Gunakan batang skala pada SVG. Gambar skematis bertanda `NTS` tidak memiliki skala ukur.
 
 ---
 

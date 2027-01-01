@@ -724,7 +724,16 @@ pub fn PlanDoc.find_price_override(doc: PlanDoc, sku: str) -> Option<i64> {
 }
 
 pub fn PlanDoc.set_price_override(mut doc: PlanDoc, sku: str, unit_price_idr: i64) {
-    if unit_price_idr <= 0 {
+    doc.store_price_override(sku, unit_price_idr, unit_price_idr <= 0)
+}
+
+/// Interior items can be supplied by the owner at zero cost. Only None resets.
+pub fn PlanDoc.set_interior_price(mut doc: PlanDoc, asset_id: str, price: Option<i64>) {
+    doc.store_price_override("interior:$asset_id", price ?? 0, price is .None)
+}
+
+priv fn PlanDoc.store_price_override(mut doc: PlanDoc, sku: str, unit_price_idr: i64, reset: bool) {
+    if reset {
         let kept: Vec<PriceOverride> = []
         for ov in doc.price_overrides {
             if ov.sku != sku { kept.push(ov.clone()) }
