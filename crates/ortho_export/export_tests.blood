@@ -293,7 +293,8 @@ test "pure-Blood XLSX workbook packs 4 live-formula sheets into valid ZIP and PD
     assert raw_text.contains("Kurva-S")
     assert raw_text.contains("Jadwal Bukaan")
     assert raw_text.contains("BBS Besi SNI")
-    assert raw_text.contains("Interior 1:1")
+    assert raw_text.contains("Interior 1-1")
+    assert raw_text.contains("<f>&apos;RAB Rekap&apos;!G${rab.lines.len() + 5}</f>")
     assert raw_text.contains("<f>ROUND(D5*F5,0)</f>")
     assert raw_text.contains("<f>ROUNDUP(G5*1.05/12,0)</f>")
     assert raw_text.contains("<f>SUM(G5:G")
@@ -951,4 +952,16 @@ test "blueprint plan prints physical scale and reports an automatic fallback whe
             }
         }
     }
+}
+
+test "blank XLSX has a default style and no totals pointing to themselves" {
+    let doc = ortho_core.PlanDoc.empty("Empty", 6000, 12000)
+    let rooms = ortho_geom.detect_rooms(doc)
+    let rab = ortho_rab.estimate(doc, rooms.view_of())
+    let xlsx = export_xlsx(doc, rooms.view_of(), rab)
+    let text = std.text.from_utf8_lossy(xlsx.view_of())
+    assert text.contains("<cellStyles")
+    assert !text.contains("<f>SUM(G5:G5)</f>")
+    assert !text.contains("<f>SUM(F4:F4)</f>")
+    assert !text.contains("<f>SUM(E5:E5)</f>")
 }

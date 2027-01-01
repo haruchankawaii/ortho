@@ -161,7 +161,16 @@ priv fn cell_formula(mut out: std.bytes.Bytes, col: str, row: u64, style: u64, f
     out.push_str("<c r=\"${col}${row}\" s=\"${style}\"><f>${xml_esc(formula)}</f><v>${cached}</v></c>")
 }
 
-priv fn build_sheet1_rab(doc: ortho_core.PlanDoc, rab: ortho_rab.RabReport) -> str {
+// Empty ranges must not include their own total cell.
+priv fn cell_sum(mut s: std.bytes.Bytes, col: str, first: u64, row: u64, style: u64, cached: str) {
+    if row == first {
+        cell_num(mut s, col, row, style, "0")
+    } else {
+        cell_formula(mut s, col, row, style, "SUM(${col}${first}:${col}${row - 1})", cached)
+    }
+}
+
+priv fn build_sheet1_rab(doc: ortho_core.PlanDoc, rab: ortho_rab.RabReport) -> (str, u64) {
     let s = std.bytes.Bytes.with_capacity(12_288)
     s.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
     s.push_str("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">")
@@ -215,12 +224,11 @@ priv fn build_sheet1_rab(doc: ortho_core.PlanDoc, rab: ortho_rab.RabReport) -> s
         r += 1
     }
 
-    let last_data = if r > 5 { r - 1 } else { 5 }
     let tot_row = r
     s.push_str("<row r=\"${tot_row}\">")
     cell_str(mut s, "A", tot_row, 6, "TOTAL")
     cell_str(mut s, "C", tot_row, 6, "TOTAL ESTIMASI MATERIAL & PASANG")
-    cell_formula(mut s, "G", tot_row, 4, "SUM(G5:G${last_data})", "${rab.total_idr}")
+    cell_sum(mut s, "G", 5, tot_row, 4, "${rab.total_idr}")
     s.push_str("</row>")
 
     let m2_row = tot_row + 1
@@ -232,7 +240,7 @@ priv fn build_sheet1_rab(doc: ortho_core.PlanDoc, rab: ortho_rab.RabReport) -> s
     s.push_str("</row>")
 
     s.push_str("</sheetData></worksheet>")
-    s.to_str() ?? ""
+    (s.to_str() ?? "", tot_row)
 }
 
 priv fn build_sheet2_shopping(doc: ortho_core.PlanDoc, shop: ortho_rab.ShoppingListReport) -> str {
@@ -281,10 +289,9 @@ priv fn build_sheet2_shopping(doc: ortho_core.PlanDoc, shop: ortho_rab.ShoppingL
         r += 1
     }
 
-    let last_data = if r > 5 { r - 1 } else { 5 }
     s.push_str("<row r=\"${r}\">")
     cell_str(mut s, "B", r, 6, "TOTAL ESTIMASI BELANJA MATERIAL")
-    cell_formula(mut s, "E", r, 4, "SUM(E5:E${last_data})", "${shop.material_total_idr}")
+    cell_sum(mut s, "E", 5, r, 4, "${shop.material_total_idr}")
     s.push_str("</row>")
 
     s.push_str("</sheetData></worksheet>")
@@ -344,11 +351,10 @@ priv fn build_sheet3_schedule(doc: ortho_core.PlanDoc, sched: ortho_rab.Schedule
         s.push_str("</row>")
         r += 1
     }
-    let last_t = if r > 5 { r - 1 } else { 5 }
     s.push_str("<row r=\"${r}\">")
     cell_str(mut s, "B", r, 6, "TOTAL PROYEK")
-    cell_formula(mut s, "F", r, 5, "SUM(F5:F${last_t})", "100.0")
-    cell_formula(mut s, "G", r, 4, "SUM(G5:G${last_t})", "${sum_cost}")
+    cell_sum(mut s, "F", 5, r, 5, "100.0")
+    cell_sum(mut s, "G", 5, r, 4, "${sum_cost}")
     s.push_str("</row>")
 
     r += 2
@@ -413,10 +419,9 @@ priv fn build_sheet4_openings(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFa
         s.push_str("</row>")
         r += 1
     }
-    let last_op = if r > 4 { r - 1 } else { 4 }
     s.push_str("<row r=\"${r}\">")
     cell_str(mut s, "B", r, 6, "TOTAL UNIT BUKAAN")
-    cell_formula(mut s, "F", r, 6, "SUM(F4:F${last_op})", "${sum_units}")
+    cell_sum(mut s, "F", 4, r, 6, "${sum_units}")
     s.push_str("</row>")
 
     r += 2
@@ -442,10 +447,9 @@ priv fn build_sheet4_openings(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFa
         s.push_str("</row>")
         r += 1
     }
-    let rm_end = if r > rm_start { r - 1 } else { rm_start }
     s.push_str("<row r=\"${r}\">")
     cell_str(mut s, "A", r, 6, "TOTAL LUAS LANTAI AKTIF")
-    cell_formula(mut s, "C", r, 5, "SUM(C${rm_start}:C${rm_end})", ortho_rab.format_x100(sum_area_x100))
+    cell_sum(mut s, "C", rm_start, r, 5, ortho_rab.format_x100(sum_area_x100))
     s.push_str("</row>")
 
     s.push_str("</sheetData></worksheet>")
@@ -505,12 +509,11 @@ priv fn build_sheet5_bbs(doc: ortho_core.PlanDoc, bbs: ortho_rab.BbsReport) -> s
         s.push_str("</row>")
         r += 1
     }
-    let last_r = if r > 5 { r - 1 } else { 5 }
     s.push_str("<row r=\"${r}\">")
     cell_str(mut s, "B", r, 6, "TOTAL BESI BETON (12M + OVERLAP 5%)")
-    cell_formula(mut s, "G", r, 5, "SUM(G5:G${last_r})", ortho_rab.format_x100(sum_len_x100))
-    cell_formula(mut s, "H", r, 6, "SUM(H5:H${last_r})", "${bbs.total_bars_12m}")
-    cell_formula(mut s, "I", r, 5, "SUM(I5:I${last_r})", "${bbs.total_weight_kg}.0")
+    cell_sum(mut s, "G", 5, r, 5, ortho_rab.format_x100(sum_len_x100))
+    cell_sum(mut s, "H", 5, r, 6, "${bbs.total_bars_12m}")
+    cell_sum(mut s, "I", 5, r, 5, "${bbs.total_weight_kg}.0")
     s.push_str("</row>")
 
     s.push_str("</sheetData></worksheet>")
@@ -658,7 +661,7 @@ pub fn compute_interior_boq(doc: ortho_core.PlanDoc) -> InteriorBoqSummary {
     InteriorBoqSummary { items, total_units, total_idr }
 }
 
-priv fn build_sheet6_interior(doc: ortho_core.PlanDoc, rab: ortho_rab.RabReport, boq: InteriorBoqSummary) -> str {
+priv fn build_sheet6_interior(doc: ortho_core.PlanDoc, rab: ortho_rab.RabReport, boq: InteriorBoqSummary, rab_total_row: u64) -> str {
     let s = std.bytes.Bytes.with_capacity(8192)
     s.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n")
     s.push_str("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">")
@@ -711,18 +714,17 @@ priv fn build_sheet6_interior(doc: ortho_core.PlanDoc, rab: ortho_rab.RabReport,
         r = 6
     }
 
-    let last_r = r - 1
     let tot_int_row = r
     s.push_str("<row r=\"${tot_int_row}\">")
     cell_str(mut s, "B", tot_int_row, 6, "TOTAL PAKET INTERIOR 1:1")
-    cell_formula(mut s, "D", tot_int_row, 6, "SUM(D5:D${last_r})", "${boq.total_units}")
-    cell_formula(mut s, "F", tot_int_row, 4, "SUM(F5:F${last_r})", "${boq.total_idr}")
+    cell_sum(mut s, "D", 5, tot_int_row, 6, "${boq.total_units}")
+    cell_sum(mut s, "F", 5, tot_int_row, 4, "${boq.total_idr}")
     s.push_str("</row>")
 
     let bld_row = tot_int_row + 2
     s.push_str("<row r=\"${bld_row}\">")
     cell_str(mut s, "B", bld_row, 6, "ESTIMASI BANGUNAN SAJA (RAB REKAP)")
-    cell_num(mut s, "F", bld_row, 4, "${rab.total_idr}")
+    cell_formula(mut s, "F", bld_row, 4, "'RAB Rekap'!G$rab_total_row", "${rab.total_idr}")
     s.push_str("</row>")
 
     let combo_row = bld_row + 1
@@ -779,7 +781,7 @@ pub fn export_xlsx(
     wb.push_str("<sheet name=\"Kurva-S\" sheetId=\"3\" r:id=\"rId3\"/>")
     wb.push_str("<sheet name=\"Jadwal Bukaan\" sheetId=\"4\" r:id=\"rId4\"/>")
     wb.push_str("<sheet name=\"BBS Besi SNI\" sheetId=\"5\" r:id=\"rId5\"/>")
-    wb.push_str("<sheet name=\"Interior 1:1\" sheetId=\"6\" r:id=\"rId6\"/>")
+    wb.push_str("<sheet name=\"Interior 1-1\" sheetId=\"6\" r:id=\"rId6\"/>")
     wb.push_str("</sheets></workbook>")
     let workbook = wb.to_str() ?? ""
 
@@ -825,15 +827,15 @@ pub fn export_xlsx(
     st.push_str("<xf numFmtId=\"164\" fontId=\"3\" fillId=\"3\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyNumberFormat=\"1\"/>")
     st.push_str("<xf numFmtId=\"2\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyNumberFormat=\"1\"/>")
     st.push_str("<xf numFmtId=\"0\" fontId=\"3\" fillId=\"3\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\"/>")
-    st.push_str("</cellXfs></styleSheet>")
+    st.push_str("</cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>")
     let styles = st.to_str() ?? ""
 
-    let s1 = build_sheet1_rab(doc, rab)
+    let (s1, rab_total_row) = build_sheet1_rab(doc, rab)
     let s2 = build_sheet2_shopping(doc, shop)
     let s3 = build_sheet3_schedule(doc, sched)
     let s4 = build_sheet4_openings(doc, rooms, rab)
     let s5 = build_sheet5_bbs(doc, bbs)
-    let s6 = build_sheet6_interior(doc, rab, int_boq)
+    let s6 = build_sheet6_interior(doc, rab, int_boq, rab_total_row)
 
     let files: Vec<(str, str)> = [
         ("[Content_Types].xml", move content_types),

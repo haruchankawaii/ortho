@@ -12365,7 +12365,7 @@ function bindEvents() {
     const bytes = prepareExport(() => engine.exportXlsx(doc))
     if (!bytes) return
     downloadBlob(bytes, "ortho-rab-lengkap.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    setFeedback(`Excel XLSX 6-Sheet berumus (+ Interior 1:1) selesai (${(bytes.length / 1024).toFixed(1)} KB).`)
+    setFeedback(`Excel XLSX 6-Sheet berumus (+ Interior 1-1) selesai (${(bytes.length / 1024).toFixed(1)} KB).`)
   }
   const expGalBtn = document.getElementById("btn-export-gallery")
   if (expGalBtn) expGalBtn.onclick = () => openGallery4Modal()
