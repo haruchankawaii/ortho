@@ -32,13 +32,19 @@ priv fn split_wall_at(
     mut doc: ortho_core.PlanDoc,
     wall_id: u64,
     split_pt: ortho_core.PtMm,
-) {
+) fails { GeomError } {
     let .Some(wi) = doc.find_wall_idx(wall_id) else { return }
     let w = doc.walls[wi]
     let .Some((pa, pb)) = wall_endpoints(doc, w) else { return }
     if !point_strictly_on_seg(split_pt, pa, pb, SNAP_MERGE_TOL_MM) { return }
 
     let split_dist = dist_mm(pa, split_pt)
+    // Endpoints are legal jambs. Never move or truncate a hosted opening.
+    for op in doc.openings {
+        if op.wall_id == wall_id && op.offset_mm < split_dist && split_dist - op.offset_mm < op.width_mm {
+            fail .InvalidParam { message: "Potongan melintasi bukaan. Geser titik potong atau pindahkan bukaan terlebih dahulu." }
+        }
+    }
     let vx = doc.get_or_add_vertex(split_pt)
     if vx == w.a || vx == w.b { return }
 
@@ -61,11 +67,9 @@ priv fn split_wall_at(
     for i in 0..doc.openings.len() {
         if doc.openings[i].wall_id == wall_id {
             let op_start = doc.openings[i].offset_mm
-            let op_mid = op_start + doc.openings[i].width_mm / 2
-            if op_mid >= split_dist {
-                let new_off = op_start - split_dist
+            if op_start >= split_dist {
                 doc.openings[i].wall_id = w2_id
-                doc.openings[i].offset_mm = if new_off < 0 { 0 } else { new_off }
+                doc.openings[i].offset_mm = op_start - split_dist
             }
         }
     }
@@ -74,6 +78,23 @@ priv fn split_wall_at(
 /// Insert a new wall with automatic planar splitting of both the new wall and any
 /// crossed existing walls so the wall graph stays strictly planar.
 pub fn insert_wall_planar(
+    mut doc: ortho_core.PlanDoc,
+    raw_a: ortho_core.PtMm,
+    raw_b: ortho_core.PtMm,
+    thickness_mm: i64,
+    height_mm: i64,
+    kind: ortho_core.WallKind,
+) -> Vec<u64> fails { GeomError } {
+    if doc.openings.is_empty() {
+        return insert_wall_in_place(mut doc, raw_a, raw_b, thickness_mm, height_mm, kind)?
+    }
+    let staged = doc.clone()
+    let ids = insert_wall_in_place(mut staged, raw_a, raw_b, thickness_mm, height_mm, kind)?
+    doc = move staged
+    ids
+}
+
+priv fn insert_wall_in_place(
     mut doc: ortho_core.PlanDoc,
     raw_a: ortho_core.PtMm,
     raw_b: ortho_core.PtMm,
@@ -129,7 +150,7 @@ pub fn insert_wall_planar(
             }
         }
         for tid in target_ids {
-            split_wall_at(mut doc, tid, split_pt)
+            split_wall_at(mut doc, tid, split_pt)?
         }
     }
 
@@ -196,11 +217,26 @@ pub fn apply_command(
     mut doc: ortho_core.PlanDoc,
     cmd: ortho_core.EditCmd,
 ) -> str fails { GeomError } {
+    // A later cut can fail after earlier edges have already been added.
+    // Stage the entire command once, including ids, revisions and child walls.
+    if !doc.openings.is_empty() && (cmd is .AddWall { .. } | .AddWallRect { .. } | .TrimWallAt { .. } | .PlaceRoomModule { .. } | .AddArcWall { .. } | .TransformSelection { .. }) {
+        let staged = doc.clone()
+        let msg = apply_in_place(mut staged, cmd)?
+        doc = move staged
+        return msg
+    }
+    apply_in_place(mut doc, cmd)?
+}
+
+priv fn apply_in_place(
+    mut doc: ortho_core.PlanDoc,
+    cmd: ortho_core.EditCmd,
+) -> str fails { GeomError } {
     match cmd {
         .AddWall { a, b, thickness_mm, height_mm, kind } => {
             let t = if thickness_mm <= 0 { kind.default_thickness_mm() } else { thickness_mm }
             let h = if height_mm <= 0 { 3000 } else { height_mm }
-            let ids = insert_wall_planar(mut doc, a, b, t, h, kind)?
+            let ids = insert_wall_in_place(mut doc, a, b, t, h, kind)?
             "Added ${ids.len()} wall segment(s)"
         }
         .AddWallRect { a, b, thickness_mm, height_mm, kind } => {
@@ -217,10 +253,10 @@ pub fn apply_command(
             let p1 = ortho_core.PtMm.new(x1, y0)
             let p2 = ortho_core.PtMm.new(x1, y1)
             let p3 = ortho_core.PtMm.new(x0, y1)
-            let n1 = insert_wall_planar(mut doc, p0, p1, t, h, kind)?.len()
-            let n2 = insert_wall_planar(mut doc, p1, p2, t, h, kind)?.len()
-            let n3 = insert_wall_planar(mut doc, p2, p3, t, h, kind)?.len()
-            let n4 = insert_wall_planar(mut doc, p3, p0, t, h, kind)?.len()
+            let n1 = insert_wall_in_place(mut doc, p0, p1, t, h, kind)?.len()
+            let n2 = insert_wall_in_place(mut doc, p1, p2, t, h, kind)?.len()
+            let n3 = insert_wall_in_place(mut doc, p2, p3, t, h, kind)?.len()
+            let n4 = insert_wall_in_place(mut doc, p3, p0, t, h, kind)?.len()
             "Added rectangular room (${n1 + n2 + n3 + n4} wall segments)"
         }
         .FilletWalls { wall_a_id, wall_b_id } => {
@@ -419,7 +455,7 @@ pub fn apply_command(
                         let .Some((sa, sb)) = wall_endpoints(doc, doc.walls[pwi]) else { continue }
                         if point_strictly_on_seg(cp, sa, sb, 25) {
                             let before_len = doc.walls.len()
-                            split_wall_at(mut doc, pid, cp)
+                            split_wall_at(mut doc, pid, cp)?
                             if doc.walls.len() > before_len {
                                 piece_ids.push(doc.walls[doc.walls.len() - 1].id)
                             }
@@ -1358,10 +1394,10 @@ pub fn apply_command(
             let p2 = ortho_core.PtMm.new(x1, y1)
             let p3 = ortho_core.PtMm.new(x0, y1)
 
-            let wbs = insert_wall_planar(mut doc, p0, p1, 120, 3200, .Hebel100)?
-            let _ = insert_wall_planar(mut doc, p1, p2, 120, 3200, .Hebel100)?
-            let wts = insert_wall_planar(mut doc, p2, p3, 120, 3200, .Hebel100)?
-            let _ = insert_wall_planar(mut doc, p3, p0, 120, 3200, .Hebel100)?
+            let wbs = insert_wall_in_place(mut doc, p0, p1, 120, 3200, .Hebel100)?
+            let _ = insert_wall_in_place(mut doc, p1, p2, 120, 3200, .Hebel100)?
+            let wts = insert_wall_in_place(mut doc, p2, p3, 120, 3200, .Hebel100)?
+            let _ = insert_wall_in_place(mut doc, p3, p0, 120, 3200, .Hebel100)?
             let wb: u64 = if !wbs.is_empty() { wbs[0] } else { 0 }
             let wt: u64 = if !wts.is_empty() { wts[0] } else { 0 }
 
@@ -1469,7 +1505,7 @@ pub fn apply_command(
                     center.x + std.f64.round(rad_mm.to_f64() * std.f64.cos(ang)).to_i64(),
                     center.y + std.f64.round(rad_mm.to_f64() * std.f64.sin(ang)).to_i64(),
                 )
-                created += insert_wall_planar(mut doc, prev, cur, t, h, kind)?.len()
+                created += insert_wall_in_place(mut doc, prev, cur, t, h, kind)?.len()
                 prev = cur
             }
             "Dinding lengkung (${created} segmen, R=${rad_mm / 10} cm) ditambahkan"
@@ -1711,7 +1747,7 @@ pub fn apply_command(
                     for sw in src_walls {
                         let pa = ortho_core.PtMm.new(sw.0.x + ox, sw.0.y + oy)
                         let pb = ortho_core.PtMm.new(sw.1.x + ox, sw.1.y + oy)
-                        let nws = insert_wall_planar(mut doc, pa, pb, sw.2.thickness_mm, sw.2.height_mm, sw.2.kind)?
+                        let nws = insert_wall_in_place(mut doc, pa, pb, sw.2.thickness_mm, sw.2.height_mm, sw.2.kind)?
                         if !nws.is_empty() {
                             let new_wid = nws[0]
                             for o in src_ops {

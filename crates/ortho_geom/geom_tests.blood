@@ -328,3 +328,43 @@ test "property: arbitrary axis-aligned rectangle always has exact W*H room area"
         rooms.len() == 1 && rooms[0].area_mm2 == w * h
     }
 }
+
+priv fn wall_with_door() -> ortho_core.PlanDoc {
+    let doc = ortho_core.PlanDoc.empty("Test", 6000, 6000)
+    let id = doc.add_wall_raw(ortho_core.PtMm.new(0, 0), ortho_core.PtMm.new(4000, 0), 120, 3000, .Hebel100)
+    let _ = doc.add_opening_raw(id, 1200, 900, 2100, "P1", .DoorSingle { swing_left: false, swing_out: false })
+    doc
+}
+
+test "cutting either half of a door rejects the whole wall command" {
+    let doc = wall_with_door()
+    let before = doc.clone()
+    let cuts: Vec<i64> = [1500, 1800]
+    for x in cuts {
+        let result = apply_command(mut doc, .AddWallRect {
+            a: ortho_core.PtMm.new(500, -500), b: ortho_core.PtMm.new(x, 1000)
+            thickness_mm: 120, height_mm: 3000, kind: .Hebel100
+        }) catch { _ => "rejected" }
+        assert result == "rejected"
+        assert doc == before
+        let ids = insert_wall_planar(mut doc, ortho_core.PtMm.new(x, 0), ortho_core.PtMm.new(x, 1000), 120, 3000, .Hebel100) catch { _ => [] }
+        assert ids.is_empty()
+        assert doc == before
+    }
+}
+
+test "legal splits up to either jamb preserve the opening in world space" {
+    let cuts: Vec<i64> = [800, 1200, 2100, 3000]
+    for x in cuts {
+        let doc = wall_with_door()
+        let door = doc.openings[0].clone()
+        let _ = insert_wall_planar(mut doc, ortho_core.PtMm.new(x, 0), ortho_core.PtMm.new(x, 1000), 120, 3000, .Hebel100)?
+        assert doc.walls.len() == 3 && doc.openings.len() == 1
+        let op = doc.openings[0]
+        assert op.id == door.id && op.width_mm == door.width_mm
+        let wi = doc.find_wall_idx(op.wall_id).get()?
+        let (a, b) = wall_endpoints(doc, doc.walls[wi]).get()?
+        assert a.x + op.offset_mm == 1200
+        assert op.offset_mm >= 0 && a.x + op.offset_mm + op.width_mm <= b.x
+    }
+}
