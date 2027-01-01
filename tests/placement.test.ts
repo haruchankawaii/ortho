@@ -1,0 +1,124 @@
+import { expect, test } from "bun:test"
+import { OrthoEngine, openingCommand, type OpeningKind, type PlanDoc } from "../web/wasm_bridge"
+import { checkInteriorPlacement, autoFurnishWholeHouse, DEFAULT_ASSET_CATALOG as catalog } from "../web/assets_catalog"
+
+const url = URL.createObjectURL(new Blob([await Bun.file("web/public/ortho.wasm").arrayBuffer()]))
+const engine = await OrthoEngine.load(url)
+URL.revokeObjectURL(url)
+const point = (x: number, y: number) => ({ x, y })
+const blank = () => engine.preset("blank")
+function apply(doc: PlanDoc, cmd: any) {
+  const result = engine.apply(doc, cmd)
+  expect(result.ok, result.message).toBe(true)
+  return result.doc
+}
+function reject(doc: PlanDoc, cmd: any) {
+  const result = engine.apply(doc, cmd)
+  expect(result.ok).toBe(false)
+  expect(result.doc).toEqual(doc)
+  return result.message
+}
+function opening(kind: OpeningKind = { DoorSingle: { swing_left: false, swing_out: false } }) {
+  const doc = apply(blank(), { AddWall: { a: point(0, 0), b: point(6000, 0), thickness_mm: 120, height_mm: 3000, kind: "Hebel100" } })
+  return apply(doc, openingCommand(doc.walls[0].id, 1200, 900, typeof kind === "object" && "WindowCorner" in kind ? 1000 : 2100, kind))
+}
+const cabinet = (x: number, y: number, rot_deg = 0) => ({
+  pos: point(x, y), width_mm: 900, depth_mm: 600, rot_deg, kind: "TvConsole", label: "Tangga", asset_id: "tv_console",
+})
+function preview(doc: PlanDoc, f: ReturnType<typeof cabinet>, id?: number) {
+  return checkInteriorPlacement(doc, catalog, {
+    x_mm: f.pos.x, y_mm: f.pos.y, width_mm: f.width_mm, depth_mm: f.depth_mm, rot_deg: f.rot_deg,
+    mount: "floor", mount_z_mm: 0, height_mm: 1350, label: f.label, fixtureKind: f.kind, assetId: f.asset_id,
+  }, id)
+}
+
+test("audit cases are red in preview, refused on commit and diagnosed on import", () => {
+  const doc = opening()
+  for (const [x, y, type, actual] of [[1650, 480, "door", 120], [3000, 340, "wall", -20], [3000, 359, "wall", -1]] as const) {
+    const f = cabinet(x, y)
+    const check = preview(doc, f)
+    expect(check.ok).toBe(false)
+    expect(check.reason).not.toContain("Hijau")
+    expect(check.conflict).toMatchObject({ kind: type, actual_mm: actual, floor_index: 0 })
+    expect(check.conflict!.area).toHaveLength(4)
+    expect(reject(doc, { PlaceFixture: f })).toContain(check.conflict!.message)
+    const imported = { ...doc, fixtures: [{ id: 300, ...f }] }
+    expect(engine.evaluate(imported).lint.placement_conflicts).toEqual([{ ...check.conflict!, object_id: 300 }])
+    expect(check.conflict!.shift_valid).toBe(true)
+    const delta = check.conflict!.shift
+    const shifted = cabinet(x + delta.x, y + delta.y)
+    expect(preview(doc, shifted).ok).toBe(true)
+    apply(doc, { PlaceFixture: shifted })
+  }
+  expect(preview(doc, cabinet(3000, 360)).ok).toBe(true)
+  expect(preview(doc, cabinet(3000, 360, 15)).ok).toBe(false)
+})
+
+test("asset id, rotation, copy and attempted wall moves are atomic", () => {
+  let doc = opening()
+  const asset = { ...cabinet(3000, 360), kind: "IndoorPlant", asset_id: "garden_lamp_bollard", width_mm: 240, depth_mm: 240 }
+  doc = apply(doc, { PlaceFixture: asset })
+  expect(doc.fixtures).toHaveLength(1)
+  expect(doc.fixtures[0].asset_id).toBe(asset.asset_id)
+  const fixture_id = doc.fixtures[0].id
+  reject(doc, { SetFixtureAsset: { fixture_id, asset_id: "fish_pond_koi" } })
+  reject(doc, { MoveFixture: { fixture_id, to: point(1550, 470), rot_deg: 15 } })
+  reject(doc, { MoveWall: { wall_id: doc.walls[0].id, dx: 0, dy: 200 } })
+  const copy = { fixture_ids: [fixture_id], wall_ids: [], column_ids: [], note_ids: [], mep_node_ids: [], mode: "copy", dx: 10, dy: 0, rot_deg: 0, count: 1 }
+  reject(doc, { TransformSelection: copy })
+  const copied = apply(doc, { TransformSelection: { ...copy, dx: 1000 } })
+  expect(copied.fixtures[1].asset_id).toBe(asset.asset_id)
+  expect(engine.evaluate(copied).lint.placement_conflicts).toEqual([])
+})
+
+test("corner windows, sliding doors and real 3D mount heights use the same profile", () => {
+  const win = opening({ WindowCorner: { sill_mm: 900 } })
+  const box = { pos: point(1650, 220), width_mm: 200, depth_mm: 200, height_mm: 900 }
+  expect(engine.checkPlacement(win, box)).toBeNull()
+  expect(engine.checkPlacement(win, { ...box, height_mm: 901 })?.kind).toBe("window")
+  expect(engine.checkPlacement(win, { ...box, z_mm: 1900 })).toBeNull()
+  const door = opening("DoorSliding")
+  expect(engine.checkPlacement(door, box)?.kind).toBe("door")
+  const plant = apply(blank(), { PlaceFixture: { ...cabinet(1500, 1500), kind: "Wardrobe", asset_id: "wardrobe" } })
+  const ac = { ...cabinet(1500, 1500), kind: "AcSplit", asset_id: "ac_split" }
+  expect(preview(plant, ac).ok).toBe(true)
+  apply(plant, { PlaceFixture: ac })
+  const heater = { ...ac, asset_id: "water_heater" }
+  expect(preview(plant, heater).ok).toBe(false)
+  reject(plant, { PlaceFixture: heater })
+})
+
+test("all room modules and furnished presets remain usable", () => {
+  for (const module of ["bedroom_30x30", "kitchen_25x20", "bathroom_15x20"]) {
+    const doc = apply(blank(), { PlaceRoomModule: { module, origin: point(1000, 1000) } })
+    expect(engine.evaluate(doc).lint.placement_conflicts).toEqual([])
+    reject(doc, { PlaceRoomModule: { module, origin: point(1100, 1100) } })
+  }
+  for (const key of ["studio", "tipe36", "tipe45", "tipe70", "ruko2lt", "hook8x14", "villa"]) {
+    const doc = engine.preset(key)
+    for (let i = 0; i < Math.max(1, doc.floors.length); i++) {
+      const layer = i ? apply(doc, { SwitchFloor: { floor_index: i } }) : doc
+      expect(engine.evaluate(layer).lint.placement_conflicts).toEqual([])
+    }
+  }
+  const doc = engine.preset("tipe45")
+  const result = autoFurnishWholeHouse(doc, engine.evaluate(doc).rooms, catalog, (cur, cmd) => engine.apply(cur, cmd))
+  expect(result.totalPlaced).toBeGreaterThan(0)
+  expect(engine.evaluate(result.doc).lint.placement_conflicts).toEqual([])
+})
+
+test("placing a stair below an occupied landing fails before writing a void or allocating an id", () => {
+  let doc = apply(blank(), { AddFloor: { name: "Up", copy_structure: false } })
+  doc = apply(doc, { PlaceFixture: cabinet(3000, 5650) })
+  doc = apply(doc, { SwitchFloor: { floor_index: 0 } })
+  const stair = { ...cabinet(3000, 4000), kind: "StairsStraight", asset_id: "", width_mm: 1000, depth_mm: 2800 }
+  const check = preview(doc, stair)
+  expect(check.ok).toBe(false)
+  expect(check.conflict?.floor_index).toBe(1)
+  expect(reject(doc, { PlaceFixture: stair })).toContain(check.conflict!.message)
+  const free = { ...stair, pos: point(1500, 4000) }
+  expect(preview(doc, free).ok).toBe(true)
+  const placed = apply(doc, { PlaceFixture: free })
+  const up = apply(placed, { SwitchFloor: { floor_index: 1 } })
+  reject(up, { PlaceFixture: cabinet(1500, 4000) })
+})

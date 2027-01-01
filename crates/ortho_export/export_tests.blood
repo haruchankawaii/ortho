@@ -205,8 +205,10 @@ test "tropical facade elements (Canopy, StairsL/U, Railing, Roster) and mono-pit
         pos: ortho_core.PtMm.new(1800, 1800), width_mm: 0, depth_mm: 0, rot_deg: 0,
         label: "Kanopi Carport", kind: .CanopyCarport,
     })?
+    // Separate outdoor L stair on the side terrace, clear of the existing stair.
+    doc.lot_width_mm = 9000
     let _ = ortho_geom.apply_command(mut doc, .PlaceFixture {
-        pos: ortho_core.PtMm.new(4500, 4800), width_mm: 0, depth_mm: 0, rot_deg: 0,
+        pos: ortho_core.PtMm.new(7500, 4800), width_mm: 0, depth_mm: 0, rot_deg: 0,
         label: "Tangga L", kind: .StairsL,
     })?
     let _ = ortho_geom.apply_command(mut doc, .PlaceFixture {
@@ -401,7 +403,7 @@ test "M24.1 CustomSolid 3D parametric builder (7 shapes, RGB paint, GLB, OBJ & I
         rot_deg: 0, kind: .Box, material: "concrete", color_rgb: 0x01A86442u32, label: "Kanopi Beton Custom",
     })?
     let _ = ortho_geom.apply_command(mut doc, .PlaceCustomSolid {
-        pos: ortho_core.PtMm.new(1200, 3200), width_mm: 300, depth_mm: 300, height_mm: 2800, z_mm: 0,
+        pos: ortho_core.PtMm.new(900, 3200), width_mm: 300, depth_mm: 300, height_mm: 2800, z_mm: 0,
         rot_deg: 0, kind: .Cylinder, material: "stone", color_rgb: 0u32, label: "Pilar Bulat",
     })?
     let _ = ortho_geom.apply_command(mut doc, .PlaceCustomSolid {
@@ -413,7 +415,7 @@ test "M24.1 CustomSolid 3D parametric builder (7 shapes, RGB paint, GLB, OBJ & I
         rot_deg: 0, kind: .Wedge, material: "wood", color_rgb: 0u32, label: "Atap Aksen Miring",
     })?
     let _ = ortho_geom.apply_command(mut doc, .PlaceCustomSolid {
-        pos: ortho_core.PtMm.new(5800, 5000), width_mm: 1400, depth_mm: 120, height_mm: 2400, z_mm: 300,
+        pos: ortho_core.PtMm.new(5800, 4200), width_mm: 1400, depth_mm: 120, height_mm: 2400, z_mm: 300,
         rot_deg: 90, kind: .Slats, material: "wood", color_rgb: 0u32, label: "Kisi Fasad Jati",
     })?
     let _ = ortho_geom.apply_command(mut doc, .PlaceCustomSolid {

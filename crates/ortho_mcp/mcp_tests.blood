@@ -132,10 +132,12 @@ test "MCP v5.0 tools: plan_renovation and blueprint_pdf / blueprint_svg / glb_xr
 
 test "MCP v5.1 Fase 31: per-room Drop/Cove ceiling, SNI Lux plan_lighting, Parametric Millwork m' RAB & Site Pro" {
     provide { std.sys.MemFs } {
-        let p = handle_tool("plan_preset", r#"{"preset":"tipe45","out_path":"f31.ortho.json"}"#)
-        assert !p.is_error()
-
-        let doc0 = ortho_core.preset_tipe45()
+        let doc0 = ortho_core.PlanDoc.empty("Showroom", 6000, 12000)
+        let _ = ortho_geom.apply_command(mut doc0, .AddWallRect {
+            a: ortho_core.PtMm.new(0, 0), b: ortho_core.PtMm.new(6000, 12000),
+            thickness_mm: 120, height_mm: 3200, kind: .Hebel100
+        })?
+        save_plan("f31.ortho.json", doc0)?
         let rooms0 = ortho_geom.detect_rooms(doc0)
         assert !rooms0.is_empty()
         let rab_before = ortho_rab.estimate(doc0, rooms0.view_of())
@@ -150,6 +152,10 @@ test "MCP v5.1 Fase 31: per-room Drop/Cove ceiling, SNI Lux plan_lighting, Param
         // 2. Place Parametric Millwork (KitchenSet 3.0m + Wardrobe 2.4m + TvBackdrop 2.6m) & Site Pro (Canopy style + SteppingPath)
         let mw1 = handle_tool("plan_apply", r#"{"path":"f31.ortho.json","cmd":{"PlaceMillwork":{"pos":{"x":4200,"y":9600},"length_mm":3000,"depth_mm":600,"height_mm":2400,"rot_deg":0,"kind":"KitchenSet","finish":"HplOak","has_upper":true,"label":"Kitchen Set 3m"}}}"#)
         assert !mw1.is_error()
+        let saved = std.sys.Fs.read_text("f31.ortho.json")?
+        let blocked = handle_tool("plan_apply", r#"{"path":"f31.ortho.json","cmd":{"PlaceFixture":{"pos":{"x":4200,"y":9600},"width_mm":900,"depth_mm":600,"rot_deg":0,"kind":"Wardrobe","label":"Overlap"}}}"#)
+        assert blocked.is_error()
+        assert std.sys.Fs.read_text("f31.ortho.json")? == saved
         let mw2 = handle_tool("plan_apply", r#"{"path":"f31.ortho.json","cmd":{"PlaceMillwork":{"pos":{"x":1600,"y":5600},"length_mm":2400,"depth_mm":600,"height_mm":2800,"rot_deg":90,"kind":"Wardrobe","finish":"DucoWhite","has_upper":false,"label":"Wardrobe Utama"}}}"#)
         assert !mw2.is_error()
         let mw3 = handle_tool("plan_apply", r#"{"path":"f31.ortho.json","cmd":{"PlaceMillwork":{"pos":{"x":4500,"y":5800},"length_mm":2600,"depth_mm":450,"height_mm":2600,"rot_deg":0,"kind":"TvBackdrop","finish":"HplWalnut","has_upper":false,"label":"Backdrop TV"}}}"#)

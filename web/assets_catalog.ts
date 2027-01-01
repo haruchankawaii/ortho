@@ -1,3 +1,4 @@
+import { previewPlacement, type PlacementConflict } from "./wasm_bridge"
 import type { Fixture, PlanDoc, PtMm, RoomFace } from "./wasm_bridge"
 import type { AssetInstance3D } from "./viewer3d"
 
@@ -30,6 +31,8 @@ export interface FootprintBox {
   mount: "floor" | "wall" | "ceiling"
   label: string
   fixtureId?: number
+  fixtureKind?: string
+  assetId?: string
 }
 
 export interface DoorSwingZone {
@@ -41,6 +44,7 @@ export interface DoorSwingZone {
 export interface CollisionCheckResult {
   ok: boolean
   reason: string
+  conflict: PlacementConflict | null
   collidedLabel: string | null
   doorWarning: string | null
   occupied: FootprintBox[]
@@ -419,7 +423,7 @@ export function snapAssetToArchitecture(
   let bestRot = fallbackRotDeg
 
   for (const w of doc.walls) {
-    if (w.kind === "SiteBoundary") continue
+    if (w.kind === "SiteBoundary" || w.phase === "Demolish") continue
     const a = vMap.get(w.a), b = vMap.get(w.b)
     if (!a || !b) continue
     const dx = b.x - a.x, dy = b.y - a.y
@@ -467,7 +471,7 @@ function pointInPoly(pt: PtMm, poly: PtMm[]): boolean {
 }
 
 /** Canonical primary 1:1 asset id for each fixtureKind (prevents Batch 2 variants from hijacking default preset kinds!). */
-const CANONICAL_ASSET_BY_KIND: Record<string, string> = {
+export const CANONICAL_ASSET_BY_KIND: Record<string, string> = {
   BedKing: "bed_king",
   BedQueen: "bed_queen",
   BedSingle: "bed_single",
@@ -610,7 +614,7 @@ const NON_BLOCKING_FIXTURE_KINDS = new Set([
   "BalconyRailing",
   "RosterWall",
   "SlidingGate",
-  "SwimmingPool",
+  "SteppingPath",
 ])
 
 /** Resolve catalog item metadata for a placed fixture (exact asset_id first, then canonical kind; never double-overlay parametric shell fixtures). */
@@ -748,38 +752,27 @@ export function computeDoorSwingZones(doc: PlanDoc): DoorSwingZone[] {
     const sMid = o.offset_mm + o.width_mm * 0.5
     const baseOff = w.thickness_mm * 0.5
 
-    if (isHinged) {
-      const swingOut = Boolean(k.DoorSingle?.swing_out ?? k.DoorDouble?.swing_out ?? k.DoorPivot?.swing_out)
-      const signN = swingOut ? -1 : 1
-      const depth = k.DoorDouble ? Math.round(o.width_mm * 0.56) : Math.round(o.width_mm * 0.94)
-      const cx = pa.x + ux * sMid + nx * signN * (baseOff + depth * 0.5)
-      const cy = pa.y + uy * sMid + ny * signN * (baseOff + depth * 0.5)
-      zones.push({
-        code: o.code || "P",
-        corners: obbCornersMm(cx, cy, o.width_mm, depth, rotDeg, 16),
-        center: { x: Math.round(cx), y: Math.round(cy) },
-      })
-      // Also guard the opposite threshold approach side (550mm clearance so furniture never seals a doorway shut!)
-      const oppDepth = 550
-      const ox = pa.x + ux * sMid - nx * signN * (baseOff + oppDepth * 0.5)
-      const oy = pa.y + uy * sMid - ny * signN * (baseOff + oppDepth * 0.5)
-      zones.push({
-        code: o.code || "P",
-        corners: obbCornersMm(ox, oy, o.width_mm, oppDepth, rotDeg, 20),
-        center: { x: Math.round(ox), y: Math.round(oy) },
-      })
-    } else {
-      // Sliding door, Bi-Fold, or Archway: clear 600mm passage corridor on BOTH sides
-      const passDepth = 600
-      for (const signN of [1, -1]) {
-        const cx = pa.x + ux * sMid + nx * signN * (baseOff + passDepth * 0.5)
-        const cy = pa.y + uy * sMid + ny * signN * (baseOff + passDepth * 0.5)
-        zones.push({
-          code: o.code || "A",
-          corners: obbCornersMm(cx, cy, o.width_mm, passDepth, rotDeg, 20),
-          center: { x: Math.round(cx), y: Math.round(cy) },
-        })
+    if (w.phase === "Demolish" || o.phase === "Demolish") continue
+    const cx = pa.x + ux * sMid, cy = pa.y + uy * sMid
+    zones.push({
+      code: o.code || "P",
+      corners: obbCornersMm(cx, cy, o.width_mm, 2 * (baseOff + 600), rotDeg, 0),
+      center: { x: Math.round(cx), y: Math.round(cy) },
+    })
+    if (!isHinged) continue
+    const sign = (k.DoorSingle ?? k.DoorDouble ?? k.DoorPivot).swing_out ? -1 : 1
+    const radius = k.DoorSingle ? o.width_mm : o.width_mm / 2
+    const leaves = k.DoorPivot ? [1, -1] : k.DoorDouble ? [1, -1] : [k.DoorSingle.swing_left ? -1 : 1]
+    for (const dir of leaves) {
+      const hx = cx - (k.DoorPivot ? 0 : dir * ux * o.width_mm / 2)
+      const hy = cy - (k.DoorPivot ? 0 : dir * uy * o.width_mm / 2)
+      const corners: [number, number][] = [[hx, hy]]
+      for (let i = 0; i <= 18; i++) {
+        const u = Math.cos(i * Math.PI / 36) * radius * dir
+        const v = Math.sin(i * Math.PI / 36) * radius * sign * (k.DoorPivot ? dir : 1)
+        corners.push([hx + ux * u + nx * v, hy + uy * u + ny * v])
       }
+      zones.push({ code: o.code || "P", corners, center: { x: hx, y: hy } })
     }
   }
   return zones
@@ -788,28 +781,17 @@ export function computeDoorSwingZones(doc: PlanDoc): DoorSwingZone[] {
 /** Compute stairwell footprint + entry/exit landing clearance zones across current floor and floor below! */
 export function computeStairExclusionZones(doc: PlanDoc): { label: string; corners: [number, number][] }[] {
   const zones: { label: string; corners: [number, number][] }[] = []
-  const addStair = (fx: Fixture, extraRunMm: number, label: string) => {
-    const w = Math.max(850, fx.width_mm)
-    const d = Math.max(1600, fx.depth_mm) + extraRunMm
-    zones.push({
-      label,
-      corners: obbCornersMm(fx.pos.x, fx.pos.y, w + 80, d, fx.rot_deg || 0, 0),
-    })
+  const addStair = (f: Fixture, label: string) => {
+    if (!["StairsStraight", "StairsL", "StairsU"].includes(f.kind)) return
+    const a = f.rot_deg * Math.PI / 180
+    const dy = doc.active_floor > 0 ? 300 : -300
+    const x = f.pos.x - Math.sin(a) * dy, y = f.pos.y + Math.cos(a) * dy
+    zones.push({ label, corners: obbCornersMm(x, y, f.width_mm, f.depth_mm + 600, f.rot_deg) })
   }
-  // 1. Active floor staircases (+ 700mm entry/exit landing clearance on both ends!)
-  for (const f of doc.fixtures) {
-    if (f.kind === "StairsStraight" || f.kind === "StairsL" || f.kind === "StairsU") {
-      addStair(f, 1300, f.label || "Area Tangga")
-    }
-  }
-  // 2. On upper floors, project lower floor rising staircase stairwell voids + landing clearance!
-  if (doc.active_floor > 0 && doc.floors && doc.floors[doc.active_floor - 1]) {
-    const below = doc.floors[doc.active_floor - 1]
-    for (const f of below.fixtures || []) {
-      if (f.kind === "StairsStraight" || f.kind === "StairsL" || f.kind === "StairsU") {
-        addStair(f, 1200, "Void & Akses Tangga")
-      }
-    }
+  for (const f of doc.fixtures) addStair(f, f.label || "Area Tangga")
+  for (const f of doc.floors?.[doc.active_floor - 1]?.fixtures || []) {
+    if (!doc.fixtures.some(a => a.kind === f.kind && a.pos.x === f.pos.x && a.pos.y === f.pos.y))
+      addStair(f, "Void & Akses Tangga")
   }
   return zones
 }
@@ -914,11 +896,7 @@ export function snapAlignWithFurniture(
   return { pos: { x: outX, y: outY }, guideX, guideY, guideLabelX, guideLabelY }
 }
 
-/**
- * Interior 1:1 Footprint Collision & Clearance Check:
- * Prevents 3D meshes and furniture from overlapping/merging while allowing floors to be changed
- * freely at any time without depending on red/green zones.
- */
+/** Overlay geometry is illustrative. Only the shared kernel decides validity. */
 export function checkInteriorPlacement(
   doc: PlanDoc,
   catalog: AssetCatalogItem[],
@@ -927,150 +905,43 @@ export function checkInteriorPlacement(
 ): CollisionCheckResult {
   const occupied: FootprintBox[] = []
   const doorZones = candidate.mount === "floor" ? computeDoorSwingZones(doc) : []
-  // Strict anti-merge guard: expand candidate & existing furniture boxes by +10mm per side (20mm gap, zero penetration!)
-  const candVerts = obbCornersMm(candidate.x_mm, candidate.y_mm, candidate.width_mm, candidate.depth_mm, candidate.rot_deg, -10)
-
-  let collidedLabel: string | null = null
-  let doorWarning: string | null = null
-
-  // 1. Collect all same-mount existing fixtures on the active floor & check SAT OBB overlap
+  const stairZones = computeStairExclusionZones(doc)
+  const id = ignoreFixtureId ?? candidate.fixtureId ?? 0
+  const existing = id ? doc.fixtures.find(f => f.id === id) : undefined
+  const kind = candidate.fixtureKind ?? existing?.kind
+  const box = {
+    id, pos: { x: Math.round(candidate.x_mm), y: Math.round(candidate.y_mm) },
+    width_mm: Math.round(candidate.width_mm), depth_mm: Math.round(candidate.depth_mm),
+    height_mm: Math.round(candidate.height_mm), z_mm: Math.round(candidate.mount_z_mm),
+    rot_deg: Math.round(candidate.rot_deg),
+  }
+  const fixture = kind ? {
+    id, pos: box.pos, width_mm: box.width_mm, depth_mm: box.depth_mm, rot_deg: box.rot_deg,
+    label: candidate.label, kind, asset_id: candidate.assetId ?? existing?.asset_id ?? "",
+  } : undefined
+  const conflict = previewPlacement(doc, box, fixture)
   for (const f of doc.fixtures) {
-    if (ignoreFixtureId !== undefined && f.id === ignoreFixtureId) continue
-    if (NON_BLOCKING_FIXTURE_KINDS.has(f.kind)) continue
+    if (f.id === id || (!f.asset_id && NON_BLOCKING_FIXTURE_KINDS.has(f.kind))) continue
     const cat = resolveCatalogForFixture(f, catalog)
     if (cat?.nonBlocking) continue
-    const fMount = cat?.mount ?? "floor"
-    if (fMount !== candidate.mount) continue
-    const eff = effectiveFootprintMm(f, cat)
-    const fBox: FootprintBox = {
-      x_mm: f.pos.x,
-      y_mm: f.pos.y,
-      width_mm: eff.width_mm,
-      depth_mm: eff.depth_mm,
-      height_mm: cat?.height_mm || 1000,
-      mount_z_mm: cat?.mount_z_mm || 0,
-      rot_deg: f.rot_deg,
-      mount: fMount,
-      label: f.label || cat?.name || f.kind,
-      fixtureId: f.id,
-    }
-    occupied.push(fBox)
-
-    if (!collidedLabel) {
-      // For wall-mounted items, only collide if vertical heights overlap too
-      if (fMount === "wall") {
-        const zOverlap =
-          candidate.mount_z_mm < fBox.mount_z_mm + fBox.height_mm &&
-          fBox.mount_z_mm < candidate.mount_z_mm + candidate.height_mm
-        if (!zOverlap) continue
-      }
-      const fVerts = obbCornersMm(fBox.x_mm, fBox.y_mm, fBox.width_mm, fBox.depth_mm, fBox.rot_deg, -10)
-      if (polysOverlapSAT(candVerts, fVerts)) {
-        collidedLabel = fBox.label
-      }
-    }
+    const z = cat?.mount_z_mm ?? 0, h = cat?.height_mm ?? 1000
+    if (z >= box.z_mm + box.height_mm || z + h <= box.z_mm) continue
+    occupied.push({
+      ...effectiveFootprintMm(f, cat), x_mm: f.pos.x, y_mm: f.pos.y,
+      height_mm: h, mount_z_mm: z, rot_deg: f.rot_deg, mount: cat?.mount ?? "floor",
+      label: f.label || cat?.name || f.kind, fixtureId: f.id,
+    })
   }
-
-  // 2. Guard against overlapping stairwell/void zones (applies to floor AND ceiling items like PendantLamps!)
-  const stairZones = computeStairExclusionZones(doc)
-  if (!collidedLabel && (candidate.mount === "floor" || candidate.mount === "ceiling")) {
-    const isStairSelf = candidate.label.toLowerCase().includes("tangga")
-    if (!isStairSelf) {
-      const stairCheckVerts = obbCornersMm(candidate.x_mm, candidate.y_mm, candidate.width_mm, candidate.depth_mm, candidate.rot_deg, 15)
-      for (const sz of stairZones) {
-        if (polysOverlapSAT(stairCheckVerts, sz.corners)) {
-          collidedLabel = sz.label
-          break
-        }
-      }
-    }
-  }
-
-  // 2b. For floor-mounted interior furniture, also guard against overlapping structural columns & cutting through walls
-  if (candidate.mount === "floor") {
-    for (const col of doc.columns) {
-      const cBox: FootprintBox = {
-        x_mm: col.pos.x,
-        y_mm: col.pos.y,
-        width_mm: col.width_mm,
-        depth_mm: col.depth_mm,
-        height_mm: col.height_mm,
-        mount_z_mm: 0,
-        rot_deg: 0,
-        mount: "floor",
-        label: `Kolom ${col.kind === "Praktis150" ? "KP" : "K1"}`,
-      }
-      if (!collidedLabel) {
-        const cVerts = obbCornersMm(cBox.x_mm, cBox.y_mm, cBox.width_mm, cBox.depth_mm, 0, 15)
-        if (polysOverlapSAT(candVerts, cVerts)) {
-          collidedLabel = cBox.label
-        }
-      }
-    }
-
-    if (!collidedLabel) {
-      const vMap = new Map(doc.vertices.map(v => [v.id, v.pos]))
-      // Slightly larger 38mm inset against walls so wall-snapped beds/sofas sit flush cleanly without false alarms
-      const candWallVerts = obbCornersMm(candidate.x_mm, candidate.y_mm, candidate.width_mm, candidate.depth_mm, candidate.rot_deg, 38)
-      for (const w of doc.walls) {
-        if (w.kind === "SiteBoundary") continue
-        const pa = vMap.get(w.a), pb = vMap.get(w.b)
-        if (!pa || !pb) continue
-        const dx = pb.x - pa.x, dy = pb.y - pa.y
-        const len = Math.hypot(dx, dy)
-        if (len < 100) continue
-        const cx = (pa.x + pb.x) * 0.5
-        const cy = (pa.y + pb.y) * 0.5
-        const rotDeg = (Math.atan2(dy, dx) * 180) / Math.PI
-        const wVerts = obbCornersMm(cx, cy, len, Math.max(80, w.thickness_mm - 20), rotDeg, 0)
-        if (polysOverlapSAT(candWallVerts, wVerts)) {
-          collidedLabel = `Dinding #${w.id}`
-          break
-        }
-      }
-    }
-  }
-
-  // 3. Check door/archway passage clearance & tall-item window overlap warning
-  if (!collidedLabel && candidate.mount === "floor" && doorZones.length > 0) {
-    const doorCheckVerts = obbCornersMm(candidate.x_mm, candidate.y_mm, candidate.width_mm, candidate.depth_mm, candidate.rot_deg, 25)
-    for (const dz of doorZones) {
-      if (polysOverlapSAT(doorCheckVerts, dz.corners)) {
-        doorWarning = `Menghalangi akses pintu ${dz.code}`
-        break
-      }
-    }
-  }
-  if (!collidedLabel && !doorWarning && (candidate.mount === "wall" || candidate.height_mm > 1050)) {
-    const winZones = computeWindowZones(doc)
-    const winCheckVerts = obbCornersMm(candidate.x_mm, candidate.y_mm, candidate.width_mm, candidate.depth_mm, candidate.rot_deg, 15)
-    for (const wz of winZones) {
-      if (candidate.mount_z_mm + candidate.height_mm > wz.sillMm + 120 && polysOverlapSAT(winCheckVerts, wz.corners)) {
-        doorWarning = `Menutup jendela ${wz.code}`
-        break
-      }
-    }
-  }
-
-  if (collidedLabel) {
-    return {
-      ok: false,
-      reason: `Area Merah: bertabrakan dengan ${collidedLabel}`,
-      collidedLabel,
-      doorWarning,
-      occupied,
-      doorZones,
-      stairZones,
-    }
-  }
+  const suggestion = conflict?.shift_valid
+    ? ` Geser X ${conflict.shift.x} mm, Y ${conflict.shift.y} mm.`
+    : ""
+  const detail = conflict ? `${conflict.message} (${conflict.profile}).${suggestion}` : null
   return {
-    ok: true,
-    reason: doorWarning ? `Area Hijau (${doorWarning})` : "Area Hijau: kosong, siap ditempatkan",
-    collidedLabel: null,
-    doorWarning,
-    occupied,
-    doorZones,
-    stairZones,
+    ok: !conflict, conflict,
+    reason: detail ? `Area Merah: ${detail}` : "Area Hijau: kosong, siap ditempatkan",
+    collidedLabel: conflict?.message ?? null,
+    doorWarning: conflict && ["door", "swing"].includes(conflict.kind) ? conflict.message : null,
+    occupied, doorZones, stairZones,
   }
 }
 
@@ -1320,7 +1191,6 @@ export function autoFurnishRoom(
 
   const q50 = (v: number) => Math.round(v / 50) * 50
   const winZones = computeWindowZones(curDoc)
-  const stairZones = computeStairExclusionZones(curDoc)
   const frontVec = (rotDeg: number): [number, number] => {
     const rad = (rotDeg * Math.PI) / 180
     return [Math.sin(rad), -Math.cos(rad)]
@@ -1460,11 +1330,6 @@ export function autoFurnishRoom(
       if (!boxInsideRoomPoly(cand.pos.x, cand.pos.y, item.width_mm, item.depth_mm, cand.rot_deg, room.polygon, inset)) {
         continue
       }
-      // Strictly reject ceiling lamps or decor inside stairwell void polygons
-      if (stairZones.length > 0) {
-        const cVerts = obbCornersMm(cand.pos.x, cand.pos.y, item.width_mm, item.depth_mm, cand.rot_deg, 10)
-        if (stairZones.some(sz => polysOverlapSAT(cVerts, sz.corners))) continue
-      }
       const chk = checkInteriorPlacement(curDoc, catalog, {
         x_mm: cand.pos.x,
         y_mm: cand.pos.y,
@@ -1474,10 +1339,9 @@ export function autoFurnishRoom(
         mount_z_mm: item.mount_z_mm,
         rot_deg: cand.rot_deg,
         mount: item.mount,
-        label: item.name,
+        label: item.name, fixtureKind: item.fixtureKind, assetId: item.id,
       })
       if (!chk.ok) continue
-      if (chk.doorWarning) continue
 
       const r1 = applyCmd(curDoc, {
         PlaceFixture: {
@@ -1486,17 +1350,11 @@ export function autoFurnishRoom(
           depth_mm: item.depth_mm,
           rot_deg: cand.rot_deg,
           label: item.name,
-          kind: item.fixtureKind,
+          kind: item.fixtureKind, asset_id: item.id,
         },
       })
       if (!r1.ok || !r1.doc) continue
-      let nextDoc = r1.doc
-      const newFix = nextDoc.fixtures[nextDoc.fixtures.length - 1]
-      if (newFix) {
-        const r2 = applyCmd(nextDoc, { SetFixtureAsset: { fixture_id: newFix.id, asset_id: item.id } })
-        if (r2.ok && r2.doc) nextDoc = r2.doc
-      }
-      curDoc = nextDoc
+      curDoc = r1.doc
       existingAssetIds.add(item.id)
       if (role) existingRoles.add(role)
       if (role === "sofa") sofaAnchor = { pos: cand.pos, rot_deg: cand.rot_deg, depth_mm: item.depth_mm }

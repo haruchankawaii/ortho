@@ -107,18 +107,18 @@ priv fn build_storey(mut doc: PlanDoc, g: HouseGrid, beds: u64, first: u64, fini
                 let queen = n == 1 && m - l >= 2800
                 let kind: FixtureKind = if queen { .BedQueen } else { .BedSingle }
                 let (bw, bd) = kind.default_size_mm()
-                let _ = doc.add_fixture_raw(PtMm.new(l + 200 + bw / 2, a + 180 + bd / 2), bw, bd, 0, name, kind)
+                let _ = doc.add_fixture_raw(PtMm.new(l + 300 + bw / 2, a + 180 + bd / 2), bw, bd, 0, name, kind)
             } else {
                 room_services(mut doc, center, "Ruang Kerja", finish, false)
-                let _ = doc.add_fixture_raw(PtMm.new(l + 550, center.y), 1300, 650, 90, "Meja Kerja", .WorkDesk)
+                let _ = doc.add_fixture_raw(PtMm.new(l + 900, center.y), 1300, 1070, 90, "Meja Kerja", .WorkDesk)
             }
         }
     }
     let living = PtMm.new((m + r) / 2, (y0 + y1) / 2)
     room_services(mut doc, living, if upper { "Ruang Santai Lt.2" } else { "Ruang Keluarga & Dapur" }, finish, false)
     if !upper {
-        let _ = doc.add_fixture_raw(PtMm.new(r - 550, y1 - 440), 800, 550, 0, "Sink", .KitchenSink)
-        let _ = doc.add_fixture_raw(PtMm.new(r - 1450, y1 - 440), 750, 550, 0, "Kompor", .KitchenStove)
+        let _ = doc.add_fixture_raw(PtMm.new(r - 550, y1 - 600), 800, 550, 0, "Sink", .KitchenSink)
+        let _ = doc.add_fixture_raw(PtMm.new(r - 1450, y1 - 600), 750, 550, 0, "Kompor", .KitchenStove)
         let _ = doc.add_mep_node_raw(PtMm.new(r - 800, y1 - 900), .LightPoint, "G2")
         let _ = doc.add_note_raw(PtMm.new(m + 700, y0 + 1100), "+/-0.00", .Elevation)
     }

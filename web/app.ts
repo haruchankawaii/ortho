@@ -1015,7 +1015,7 @@ interface CustomBlock {
   id: string
   name: string
   walls: { a: PtMm; b: PtMm; thickness_mm: number; height_mm: number; kind: string; finish?: string }[]
-  fixtures: { pos: PtMm; width_mm: number; depth_mm: number; rot_deg: number; label: string; kind: string }[]
+  fixtures: { pos: PtMm; width_mm: number; depth_mm: number; rot_deg: number; label: string; kind: string; asset_id?: string }[]
   columns: { pos: PtMm; width_mm: number; depth_mm: number; height_mm: number; kind: string }[]
   mep_nodes: { pos: PtMm; kind: string; circuit: string }[]
 }
@@ -2004,13 +2004,12 @@ function stampCustomBlock(block: CustomBlock, origin: PtMm) {
       mount_z_mm: cat?.mount_z_mm || 0,
       rot_deg: f.rot_deg,
       mount: cat?.mount ?? "floor",
-      label: f.label || f.kind,
+      label: f.label || f.kind, fixtureKind: f.kind, assetId: f.asset_id,
     })
     if (!chk.ok) {
-      setFeedback(`AREA MERAH: Modul '${block.name}' dibatalkan karena '${f.label}' bertabrakan dengan ${chk.collidedLabel}.`, true)
+      setFeedback(chk.reason, true)
       return
     }
-    const prevMax = cur.fixtures.reduce((m, x) => Math.max(m, x.id), 0)
     const res = engine.apply(cur, {
       PlaceFixture: {
         pos: fPos,
@@ -2018,20 +2017,13 @@ function stampCustomBlock(block: CustomBlock, origin: PtMm) {
         depth_mm: f.depth_mm,
         rot_deg: f.rot_deg,
         label: f.label,
-        kind: f.kind,
+        kind: f.kind, asset_id: f.asset_id,
       },
     })
     if (res.ok) {
       cur = normalizeDoc(res.doc)
-      if ((f as any).asset_id) {
-        const added = cur.fixtures.find(x => x.id > prevMax)
-        if (added) {
-          const ar = engine.apply(cur, { SetFixtureAsset: { fixture_id: added.id, asset_id: (f as any).asset_id } })
-          if (ar.ok) cur = normalizeDoc(ar.doc)
-        }
-      }
       okAny = true
-    }
+    } else { setFeedback(res.message, true); return }
   }
   for (const c of block.columns) {
     const res = engine.apply(cur, {
@@ -2878,7 +2870,7 @@ function handleDrag3DMove(clientX: number, clientY: number) {
   pushFootprintOverlays3D(cand, check, drag3DState.floorElevMm)
   setFeedback(check.ok
     ? `AREA HIJAU${check.doorWarning ? ` (${check.doorWarning})` : " (Kosong)"}: lepas untuk memindahkan '${drag3DState.label}' (tekan R putar 90°, Shift+R 15°).`
-    : `AREA MERAH: ${check.reason} (geser ke area hijau atau tekan R).`, !check.ok)
+    : `${check.reason} (geser ke area hijau atau tekan R).`, !check.ok)
 }
 
 function handleDrag3DEnd() {
@@ -2894,7 +2886,7 @@ function handleDrag3DEnd() {
   }
   if (!st.check.ok) {
     sync3DSelectedOverlay()
-    setFeedback(`Dibatalkan (Area Merah): '${st.label}' tidak boleh menyatu dengan ${st.check.collidedLabel}.`, true)
+    setFeedback(st.check.reason, true)
     return
   }
   const res = engine.apply(doc, { MoveFixture: { fixture_id: st.fixtureId, to: st.curPos, rot_deg: st.rot_deg } })
@@ -3035,7 +3027,7 @@ function render3DMatBar() {
           fixtureId: f.id,
         }, f.id)
         if (!chk.ok) {
-          setFeedback(`AREA MERAH: Tidak bisa ${lbl}, bertabrakan dengan ${chk.collidedLabel}.`, true)
+          setFeedback(chk.reason, true)
           return null
         }
         const r = engine.apply(cur, { MoveFixture: { fixture_id: f.id, to: nextPos, rot_deg: nRot } })
@@ -3079,7 +3071,7 @@ function render3DMatBar() {
             mount_z_mm: cat?.mount_z_mm || 0,
             rot_deg: f.rot_deg,
             mount: cat?.mount ?? "floor",
-            label: f.label || target.label,
+            label: f.label || target.label, fixtureKind: f.kind, assetId: f.asset_id,
           })
           if (chk.ok) { chosenPos = pt; break }
           if (chk.collidedLabel) lastCol = chk.collidedLabel
@@ -3088,19 +3080,11 @@ function render3DMatBar() {
           setFeedback(`AREA MERAH: Tidak ada ruang kosong di sekitar '${f.label}' untuk duplikasi (terhalang ${lastCol}).`, true)
           return null
         }
-        const prevMax = cur.fixtures.reduce((m, x) => Math.max(m, x.id), 0)
         const r = engine.apply(cur, {
-          PlaceFixture: { pos: chosenPos, width_mm: f.width_mm, depth_mm: f.depth_mm, rot_deg: f.rot_deg, label: f.label, kind: f.kind },
+          PlaceFixture: { pos: chosenPos, width_mm: f.width_mm, depth_mm: f.depth_mm, rot_deg: f.rot_deg, label: f.label, kind: f.kind, asset_id: f.asset_id },
         })
         if (!r.ok) return null
-        let nd = normalizeDoc(r.doc)
-        if (f.asset_id) {
-          const added = nd.fixtures.find(x => x.id > prevMax)
-          if (added) {
-            const ar = engine.apply(nd, { SetFixtureAsset: { fixture_id: added.id, asset_id: f.asset_id } })
-            if (ar.ok) nd = normalizeDoc(ar.doc)
-          }
-        }
+        const nd = normalizeDoc(r.doc)
         return nd
       }, `AREA HIJAU: ${target.label} diduplikasi 1:1 di ruang kosong.`)
     }
@@ -4666,7 +4650,7 @@ function dropCatalogAssetAt(assetId: string, clientX: number, clientY: number, i
   let rawPt: PtMm | null = null
   if (is3D) {
     if (!viewer3d) return
-    const floorY_m = (doc.floor_elevation_mm || 0) * 0.001
+    const floorY_m = ((doc.floor_elevation_mm || 0) + item.mount_z_mm) * 0.001
     const hit = viewer3d.screenToWorldFloor(clientX, clientY, floorY_m)
     if (!hit) {
       setFeedback("Arahkan kursor tepat ke area lantai 3D saat melepas aset.", true)
@@ -4679,6 +4663,7 @@ function dropCatalogAssetAt(assetId: string, clientX: number, clientY: number, i
   }
 
   const placed = snapAssetToArchitecture(doc, rawPt, item, fixtureRotDeg)
+  if (!is3D && !placed.snappedWall) placed.pos = snapAlignWithFurniture(doc, placed.pos).pos
   const cand: FootprintBox = {
     x_mm: placed.pos.x,
     y_mm: placed.pos.y,
@@ -4688,7 +4673,7 @@ function dropCatalogAssetAt(assetId: string, clientX: number, clientY: number, i
     mount_z_mm: item.mount_z_mm,
     rot_deg: placed.rot_deg,
     mount: item.mount,
-    label: item.name,
+    label: item.name, fixtureKind: item.fixtureKind, assetId: item.id,
   }
   const check = checkInteriorPlacement(doc, assetCatalog, cand)
   drag2DAssetPreview = null
@@ -4696,12 +4681,11 @@ function dropCatalogAssetAt(assetId: string, clientX: number, clientY: number, i
   viewer3d?.setFootprintOverlays([])
   viewer3d?.setGhostAsset(null)
   if (!check.ok) {
-    setFeedback(`AREA MERAH: Tidak bisa menaruh '${item.name}', bertabrakan dengan ${check.collidedLabel}. Geser ke area hijau.`, true)
+    setFeedback(check.reason, true)
     if (is2DVisible()) renderCanvas()
     return
   }
 
-  const prevMaxId = doc.fixtures.reduce((m, f) => Math.max(m, f.id), 0)
   const res = engine.apply(doc, {
     PlaceFixture: {
       pos: placed.pos,
@@ -4709,21 +4693,14 @@ function dropCatalogAssetAt(assetId: string, clientX: number, clientY: number, i
       depth_mm: item.depth_mm,
       rot_deg: placed.rot_deg,
       label: item.name,
-      kind: item.fixtureKind,
+      kind: item.fixtureKind, asset_id: item.id,
     },
   })
   if (!res.ok) {
     setFeedback(res.message, true)
     return
   }
-  let nextDoc = normalizeDoc(res.doc)
-  if (item.id) {
-    const added = nextDoc.fixtures.find(f => f.id > prevMaxId)
-    if (added) {
-      const aRes = engine.apply(nextDoc, { SetFixtureAsset: { fixture_id: added.id, asset_id: item.id } })
-      if (aRes.ok) nextDoc = normalizeDoc(aRes.doc)
-    }
-  }
+  const nextDoc = normalizeDoc(res.doc)
   commitDoc(
     nextDoc,
     `AREA HIJAU: ${item.name} (${Math.round(item.width_mm / 10)}x${Math.round(item.depth_mm / 10)} cm) terpasang 1:1${placed.snappedWall ? " (auto-align dinding)" : ""}.`,
@@ -9629,7 +9606,7 @@ function renderGhostPreviews() {
       ctx.setLineDash([4, 3])
       ctx.beginPath()
       ctx.moveTo(pts[0].x, pts[0].y)
-      for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y)
+      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y)
       ctx.closePath()
       ctx.fill()
       ctx.stroke()
@@ -9678,7 +9655,7 @@ function renderGhostPreviews() {
     const cScr = worldToScreen({ x: cand.x_mm, y: cand.y_mm })
     const lbl = check.ok
       ? `AREA HIJAU${check.doorWarning ? ` (${check.doorWarning})` : " (KOSONG)"}: ${cand.label} (${Math.round(cand.width_mm / 10)}x${Math.round(cand.depth_mm / 10)} cm)`
-      : `AREA MERAH: ${check.collidedLabel}`
+      : check.reason
     drawTooltip(cScr.x, cScr.y - (Math.max(cand.width_mm, cand.depth_mm) * zoom) * 0.5 - 14, lbl, !check.ok)
   }
 
@@ -9791,7 +9768,7 @@ function renderGhostPreviews() {
         mount_z_mm: catItem?.mount_z_mm ?? 0,
         rot_deg: placed.rot_deg,
         mount: catItem?.mount ?? "floor",
-        label: catItem?.name ?? fixtureKind,
+        label: catItem?.name ?? fixtureKind, fixtureKind: catItem?.fixtureKind ?? fixtureKind, assetId: catItem?.id,
       }
       const chk = checkInteriorPlacement(doc, assetCatalog, cand)
       drawFootprintZones2D(cand, chk)
@@ -10038,7 +10015,7 @@ function rotateSelectedFixture() {
     fixtureId: f.id,
   }, f.id)
   if (!chk.ok) {
-    setFeedback(`AREA MERAH: Tidak bisa memutar '${f.label}', akan menyatu dengan ${chk.collidedLabel}.`, true)
+    setFeedback(chk.reason, true)
     return
   }
   runCmd({
@@ -10441,7 +10418,7 @@ function openContextMenu2D(clientX: number, clientY: number, wpt: PtMm) {
         mount: cat?.mount ?? "floor", label: f.label || f.kind, fixtureId: f.id,
       }, f.id)
       if (!chk.ok) {
-        setFeedback(`AREA MERAH: Tidak bisa putar, bertabrakan dengan ${chk.collidedLabel}.`, true)
+        setFeedback(chk.reason, true)
         return
       }
       runCmd({ MoveFixture: { fixture_id: f.id, to: f.pos, rot_deg: nRot } })
@@ -10461,22 +10438,14 @@ function openContextMenu2D(clientX: number, clientY: number, wpt: PtMm) {
         const chk = checkInteriorPlacement(doc, assetCatalog, {
           x_mm: cPos.x, y_mm: cPos.y, width_mm: eff.width_mm, depth_mm: eff.depth_mm,
           height_mm: cat?.height_mm || 1000, mount_z_mm: cat?.mount_z_mm || 0, rot_deg: f.rot_deg,
-          mount: cat?.mount ?? "floor", label: f.label || f.kind,
+          mount: cat?.mount ?? "floor", label: f.label || f.kind, fixtureKind: f.kind, assetId: f.asset_id,
         })
         if (chk.ok) { chosen = cPos; break }
       }
       if (!chosen) { setFeedback("AREA MERAH: Tidak ada ruang kosong di sekitar untuk duplikasi.", true); return }
-      const prevMax = doc.fixtures.reduce((m, x) => Math.max(m, x.id), 0)
-      const r = engine.apply(doc, { PlaceFixture: { pos: chosen, width_mm: f.width_mm, depth_mm: f.depth_mm, rot_deg: f.rot_deg, label: f.label, kind: f.kind } })
+      const r = engine.apply(doc, { PlaceFixture: { pos: chosen, width_mm: f.width_mm, depth_mm: f.depth_mm, rot_deg: f.rot_deg, label: f.label, kind: f.kind, asset_id: f.asset_id } })
       if (!r.ok) return
-      let nd = normalizeDoc(r.doc)
-      if (f.asset_id) {
-        const added = nd.fixtures.find(x => x.id > prevMax)
-        if (added) {
-          const ar = engine.apply(nd, { SetFixtureAsset: { fixture_id: added.id, asset_id: f.asset_id } })
-          if (ar.ok) nd = normalizeDoc(ar.doc)
-        }
-      }
+      const nd = normalizeDoc(r.doc)
       commitDoc(nd, `AREA HIJAU: '${f.label || f.kind}' diduplikasi 1:1.`)
     })
     html += item("fx-edit", "info", "Edit Properti Aset", () => selectEntity("fixture", f.id, true))
@@ -11287,13 +11256,12 @@ function bindEvents() {
             mount_z_mm: catItem.mount_z_mm,
             rot_deg: placed.rot_deg,
             mount: catItem.mount,
-            label: catItem.name,
+            label: catItem.name, fixtureKind: catItem.fixtureKind, assetId: catItem.id,
           })
           if (!chk.ok) {
-            setFeedback(`AREA MERAH: Tidak bisa memasang '${catItem.name}' di atas ${chk.collidedLabel}. Pilih area hijau.`, true)
+            setFeedback(chk.reason, true)
             return
           }
-          const prevMaxId = doc.fixtures.reduce((m, f) => Math.max(m, f.id), 0)
           const res = engine.apply(doc, {
             PlaceFixture: {
               pos: placed.pos,
@@ -11301,18 +11269,11 @@ function bindEvents() {
               depth_mm: catItem.depth_mm,
               rot_deg: placed.rot_deg,
               label: catItem.name,
-              kind: catItem.fixtureKind,
+              kind: catItem.fixtureKind, asset_id: catItem.id,
             },
           })
           if (res.ok) {
-            let nextDoc = normalizeDoc(res.doc)
-            if (catItem.id) {
-              const added = nextDoc.fixtures.find(f => f.id > prevMaxId)
-              if (added) {
-                const aRes = engine.apply(nextDoc, { SetFixtureAsset: { fixture_id: added.id, asset_id: catItem.id } })
-                if (aRes.ok) nextDoc = normalizeDoc(aRes.doc)
-              }
-            }
+            const nextDoc = normalizeDoc(res.doc)
             commitDoc(nextDoc, `AREA HIJAU: ${catItem.name} terpasang 1:1${placed.snappedWall ? " (auto-align dinding)" : ""}.`)
           } else {
             setFeedback(res.message, true)
@@ -11328,10 +11289,10 @@ function bindEvents() {
             mount_z_mm: 0,
             rot_deg: fixtureRotDeg,
             mount: "floor",
-            label: fixtureKind,
+            label: fixtureKind, fixtureKind,
           })
           if (!chk.ok) {
-            setFeedback(`AREA MERAH: Tidak bisa memasang '${fixtureKind}', bertabrakan dengan ${chk.collidedLabel}.`, true)
+            setFeedback(chk.reason, true)
             return
           }
           runCmd({ PlaceFixture: { pos: worldPt, width_mm: 0, depth_mm: 0, rot_deg: fixtureRotDeg, label: fixtureKind, kind: fixtureKind } })
@@ -11736,7 +11697,7 @@ function bindEvents() {
         if (dragMoved && previewPos && previewCheck) {
           const f = doc.fixtures.find(x => x.id === fid)
           if (!previewCheck.ok) {
-            setFeedback(`Dibatalkan (Area Merah): '${f?.label || "Objek"}' tidak boleh menyatu dengan ${previewCheck.collidedLabel}.`, true)
+            setFeedback(previewCheck.reason, true)
           } else if (f) {
             const res = engine.apply(doc, { MoveFixture: { fixture_id: f.id, to: previewPos, rot_deg: dragFixtureRotDeg } })
             if (res.ok) {
@@ -13429,7 +13390,7 @@ function bindEvents() {
       fixtureId: f.id,
     }, f.id)
     if (!chk.ok) {
-      setFeedback(`AREA MERAH: Ukuran baru '${f.label}' akan menyatu dengan ${chk.collidedLabel}.`, true)
+      setFeedback(chk.reason, true)
       return
     }
     runCmd({
@@ -13714,7 +13675,7 @@ function bindEvents() {
               mount_z_mm: item.mount_z_mm,
               rot_deg: placed.rot_deg,
               mount: item.mount,
-              label: item.name,
+              label: item.name, fixtureKind: item.fixtureKind, assetId: item.id,
             }
             const check = checkInteriorPlacement(doc, assetCatalog, cand)
             pushFootprintOverlays3D(cand, check, floorElevMm)
@@ -13734,7 +13695,7 @@ function bindEvents() {
             })
             setFeedback(check.ok
               ? `AREA HIJAU (Kosong): lepas untuk memasang '${item.name}'.`
-              : `AREA MERAH: ${check.reason}`, !check.ok)
+              : `${check.reason}`, !check.ok)
           }
         } else if (!is3D) {
           const rect = canvas.getBoundingClientRect()
@@ -13750,7 +13711,7 @@ function bindEvents() {
             mount_z_mm: item.mount_z_mm,
             rot_deg: placed.rot_deg,
             mount: item.mount,
-            label: item.name,
+            label: item.name, fixtureKind: item.fixtureKind, assetId: item.id,
           }
           const check = checkInteriorPlacement(doc, assetCatalog, cand)
           drag2DAssetPreview = { item, pos: aligned.pos, rot_deg: placed.rot_deg, check, guideX: aligned.guideX, guideY: aligned.guideY }

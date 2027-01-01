@@ -1,0 +1,67 @@
+namespace ortho_geom
+
+test "placement distinguishes door access, swing, sliding door and exact wall contact" {
+    let doc = ortho_core.PlanDoc.empty("Access", 6000, 6000)
+    let w = doc.add_wall_raw(ortho_core.PtMm.new(0, 0), ortho_core.PtMm.new(6000, 0), 120, 3000, .Hebel100)
+    let door = doc.add_opening_raw(w, 1200, 900, 2100, "P1", .DoorSingle { swing_left: false, swing_out: false })
+    let b = PlacementBox { pos: ortho_core.PtMm.new(1650, 480), width_mm: 900, depth_mm: 600, height_mm: 900 }
+    let .Some(hit) = placement_conflict(doc, b) else { assert false; return }
+    assert hit.kind == "door" && hit.obstacle_id == door
+    assert hit.actual_mm == 120 && hit.required_mm == 600
+    b.pos = ortho_core.PtMm.new(3000, 340)
+    let .Some(wall) = placement_conflict(doc, b) else { assert false; return }
+    assert wall.kind == "wall" && wall.actual_mm == -20
+    b.pos.y = 360
+    assert placement_conflict(doc, b) is .None
+    b.pos.y -= 1
+    assert placement_conflict(doc, b) is .Some(_)
+    b.pos = ortho_core.PtMm.new(1250, 830)
+    b.width_mm = 60
+    b.depth_mm = 60
+    let .Some(swing) = placement_conflict(doc, b) else { assert false; return }
+    assert swing.kind == "swing" && swing.area.len() == 20
+    b.pos.x = 2050
+    assert placement_conflict(doc, b) is .None
+    doc.openings[0].kind = .DoorSliding
+    b.pos.x = 1250
+    assert placement_conflict(doc, b) is .None
+    b.pos.y = 550
+    assert placement_conflict(doc, b) is .Some(_)
+    b.z_mm = 2100
+    assert placement_conflict(doc, b) is .None
+}
+
+test "placement uses oriented boxes and vertical intervals including real catalog height" {
+    let doc = ortho_core.PlanDoc.empty("Volume", 6000, 6000)
+    let _ = doc.add_fixture_raw(ortho_core.PtMm.new(2000, 2000), 1000, 600, 0, "A", .Wardrobe)
+    let b = PlacementBox { pos: ortho_core.PtMm.new(3000, 2000), width_mm: 1000, depth_mm: 600, height_mm: 200 }
+    assert placement_conflict(doc, b) is .None
+    b.rot_deg = 15
+    assert placement_conflict(doc, b) is .Some(_)
+    b.z_mm = 2200
+    assert placement_conflict(doc, b) is .None
+    b.z_mm = 2199
+    assert placement_conflict(doc, b) is .Some(_)
+    b.z_mm = 0
+    b.pos = ortho_core.PtMm.new(2000, 1120)
+    let .Some(front) = placement_conflict(doc, b) else { assert false; return }
+    assert front.kind == "clearance" && front.required_mm == 450
+}
+
+test "placement respects concave boundary and void over the stairs even without an upper stair symbol" {
+    let doc = ortho_core.PlanDoc.empty("L", 6000, 6000)
+    doc.lot_polygon = [ortho_core.PtMm.new(0, 0), ortho_core.PtMm.new(6000, 0), ortho_core.PtMm.new(6000, 3000),
+        ortho_core.PtMm.new(3000, 3000), ortho_core.PtMm.new(3000, 6000), ortho_core.PtMm.new(0, 6000)]
+    let b = PlacementBox { pos: ortho_core.PtMm.new(3000, 3000), width_mm: 900, depth_mm: 600, height_mm: 900, rot_deg: 15 }
+    assert placement_conflict(doc, b) is .Some(_)
+    b.pos = ortho_core.PtMm.new(1400, 3000)
+    assert placement_conflict(doc, b) is .None
+    let stair = doc.add_fixture_raw(b.pos, 1000, 4000, 0, "A", .StairsStraight)
+    let _ = doc.add_floor("L2", false)
+    assert doc.switch_floor(1)
+    let .Some(hit) = placement_conflict(doc, b) else { assert false; return }
+    assert hit.obstacle_id == stair && hit.floor_index == 1
+    b.pos.y = 5550
+    let .Some(access) = placement_conflict(doc, b) else { assert false; return }
+    assert access.kind == "clearance"
+}

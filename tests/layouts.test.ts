@@ -34,6 +34,7 @@ test("112 briefs preserve required rooms, levels, site and parking or report no 
           expect(res.ok).toBe(true)
           const floor = engine.evaluate(res.doc)
           levels++
+          expect(floor.lint.placement_conflicts).toEqual([])
           expect(floor.lint.diagnostics.filter(d => d.severity === "Error")).toEqual([])
           beds += floor.rooms.filter(r => r.name.startsWith("Kamar Tidur")).length
           rooms += floor.rooms.length

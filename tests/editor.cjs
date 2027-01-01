@@ -66,12 +66,17 @@ async function main() {
     const original = await read()
     await page.mouse.click(405, 395, {button: "right"})
     await page.getByRole("menuitem", { name: /Pasang Pintu Tunggal/ }).click()
+    assert.match(await page.locator("#cmd-feedback").textContent(), /Menghalangi akses pintu P1/)
+    assert.deepEqual(await read(), original)
+    // The same wall, further along, has a clear landing beside the bed.
+    await page.mouse.click(405, 380, {button: "right"})
+    await page.getByRole("menuitem", { name: /Pasang Pintu Tunggal/ }).click()
     const placed = await read()
     assert.equal(placed.openings.length, original.openings.length + 1)
     assert.equal(placed.openings.at(-1).code, "P1")
     await key("Control+z")
     assert.deepEqual(await read(), original)
-    console.log("G05: context menu places an undoable P1 door")
+    console.log("G05/L02: blocked P1 refused, clear P1 placed and undone")
     await page.locator("#zone-select").selectOption("bali")
     const before = await read()
     const moveWall = async () => {

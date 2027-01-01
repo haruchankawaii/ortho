@@ -27,6 +27,7 @@ Package {
             "ortho_wasm_import_dxf",
             "ortho_wasm_import_ifc",
             "ortho_wasm_layout_failure",
+            "ortho_wasm_placement",
             "ortho_wasm_generate",
         ]
     }

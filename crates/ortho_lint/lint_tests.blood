@@ -33,7 +33,7 @@ test "door swing colliding with bed triggers ARCH001" {
     let _ = doc.add_wall_raw(ortho_core.PtMm.new(0, 4000), ortho_core.PtMm.new(0, 0), 150, 3000, .Hebel100)
     let _ = doc.add_opening_raw(w_bottom, 500, 900, 2100, "P1", .DoorSingle { swing_left: false, swing_out: false })
     // Place bed directly inside the door swing arc
-    let _ = doc.add_fixture_raw(ortho_core.PtMm.new(800, 800), 1600, 2000, 0, "Kasur", .BedQueen)
+    let _ = doc.add_fixture_raw(ortho_core.PtMm.new(1000, 1200), 1600, 2000, 0, "Kasur", .BedQueen)
 
     let rooms = ortho_geom.detect_rooms(doc)
     let report = check_plan(doc, rooms.view_of())
@@ -206,7 +206,7 @@ test "structural linter catches floating columns (STR001), long spans (STR002) &
 }
 
 test "ARCH009 flags dangerously steep stairs and SetSiteContour updates road & contour slope" {
-    let doc = ortho_core.preset_tipe45()
+    let doc = ortho_core.PlanDoc.empty("Stair pitch", 6000, 12000)
     let _ = ortho_geom.apply_command(mut doc, .PlaceFixture {
         pos: ortho_core.PtMm.new(3000, 6000)
         width_mm: 900
@@ -252,15 +252,18 @@ test "INT001 catches overlapping interior furniture via SAT OBB while all 8 pres
     }
 
     let doc = ortho_core.preset_tipe45()
-    // Deliberately place a wardrobe overlapping existing Kasur Queen at (1100, 4900)
-    let _ = ortho_geom.apply_command(mut doc, .PlaceFixture {
+    let before = doc.clone()
+    let result = ortho_geom.apply_command(mut doc, .PlaceFixture {
         pos: ortho_core.PtMm.new(1200, 5000)
         width_mm: 1600
         depth_mm: 600
         rot_deg: 0
         label: "Lemari Tumpang Tindih"
         kind: .Wardrobe
-    })?
+    }) catch { _ => "rejected" }
+    assert result == "rejected" && doc == before
+    // Legacy imports may already contain the same collision.
+    let _ = doc.add_fixture_raw(ortho_core.PtMm.new(1200, 5000), 1600, 600, 0, "Lemari Tumpang Tindih", .Wardrobe)
     let rep = check_plan(doc, ortho_geom.detect_rooms(doc).view_of())
     let saw_int001 = false
     for dg in rep.diagnostics {

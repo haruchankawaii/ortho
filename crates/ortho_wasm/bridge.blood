@@ -262,6 +262,22 @@ pub fn wasm_evaluate(mut out: [u8], doc_bytes: [u8]) -> u32 {
     write_str(mut out, std.json.encode<EvalSnapshot>(snap))
 }
 
+@derive(std.Json)
+priv struct PlacementReq {
+    pub doc: ortho_core.PlanDoc
+    pub candidate: ortho_geom.PlacementBox
+    pub fixture: Option<ortho_core.Fixture> = .None
+}
+
+@export("ortho_wasm_placement")
+pub fn wasm_placement(mut out: [u8], req_bytes: [u8]) -> u32 {
+    let src = std.text.from_utf8_lossy(req_bytes)
+    let req = std.json.decode<PlacementReq>(src) catch { _ => return 0u32 }
+    let b = if req.fixture is .Some(f) { ortho_geom.asset_bounds(f) } else { req.candidate }
+    let issue = ortho_geom.placement_conflict(req.doc, b)
+    write_str(mut out, std.json.encode<Option<ortho_geom.PlacementConflict>>(issue))
+}
+
 @export("ortho_wasm_apply")
 pub fn wasm_apply(mut out: [u8], req_bytes: [u8]) -> u32 {
     let src = std.text.from_utf8_lossy(req_bytes)

@@ -254,10 +254,20 @@ pub fn apply_command(
     // Stage the entire command once, including ids, revisions and child walls.
     let edits_host = cmd is .AddWall { .. } | .AddWallRect { .. } | .TrimWallAt { .. } | .AddArcWall { .. } | .TransformSelection { .. } |
         .MoveVertex { .. } | .MoveWall { .. } | .UpdateWall { .. } | .SetWallArc { .. } | .FilletWalls { .. } | .FilletWallsRadius { .. }
-    if (cmd is .PlaceRoomModule { .. } | .PlaceOpening { .. } | .UpdateOpening { .. }) || (edits_host && !doc.openings.is_empty()) {
+    let edits_items = cmd is .PlaceFixture { .. } | .PlaceAsset { .. } | .UpdateFixture { .. } | .MoveFixture { .. } |
+        .SetFixtureAsset { .. } | .PlaceMillwork { .. } | .TransformSelection { .. } | .PlaceRoomModule { .. }
+    let edits_obstacle = edits_host || (cmd is .PlaceColumn { .. } | .AutoPlaceColumns { .. } |
+        .PlaceCustomSolid { .. } | .UpdateCustomSolid { .. } | .SetLotSize { .. } | .SetLotPolygon { .. } |
+        .PlaceOpening { .. } | .UpdateOpening { .. } | .PlaceRoomModule { .. })
+    if edits_items || (cmd is .PlaceOpening { .. } | .UpdateOpening { .. }) ||
+        (edits_host && !doc.openings.is_empty()) ||
+        (edits_obstacle && (!doc.fixtures.is_empty() || !doc.millworks.is_empty())) {
         let staged = doc.clone()
         let msg = apply_in_place(mut staged, cmd)?
-        check_opening_edits(doc, staged)?
+        if edits_host || (cmd is .PlaceOpening { .. } | .UpdateOpening { .. } | .PlaceRoomModule { .. }) {
+            check_opening_edits(doc, staged)?
+        }
+        check_placement_edits(doc, staged, edits_obstacle)?
         doc = move staged
         return msg
     }
@@ -553,34 +563,10 @@ priv fn apply_in_place(
             doc.rev += 1
             "Deleted opening #${opening_id}"
         }
-        .PlaceFixture { pos, width_mm, depth_mm, rot_deg, label, kind } => {
-            let (dw, dd) = kind.default_size_mm()
-            let w = if width_mm > 0 { width_mm } else { dw }
-            let d = if depth_mm > 0 { depth_mm } else { dd }
-            let fid = doc.add_fixture_raw(pos, w, d, rot_deg, label.clone(), kind)
-            // Parametric Auto-Void: placing stairs on a lower floor registers a void opening hint on the floor above
-            if kind is .StairsStraight | .StairsL | .StairsU {
-                let up_idx = doc.active_floor + 1
-                if doc.floors.len() > up_idx {
-                    let already = false
-                    for rm in doc.floors[up_idx].room_metas {
-                        if rm.floor_sku == "floor_void" && dist_mm(rm.anchor, pos) <= 1500 {
-                            already = true
-                            break
-                        }
-                    }
-                    if !already {
-                        doc.floors[up_idx].room_metas.push(ortho_core.RoomMeta {
-                            anchor: pos
-                            name: "Void Tangga"
-                            floor_sku: "floor_void"
-                        })
-                    }
-                }
-                return "Placed stairs #${fid} (SNI 16 step, optrede 18.8cm, antrede 28cm)"
-            }
-            "Placed fixture #${fid}"
-        }
+        .PlaceFixture { pos, width_mm, depth_mm, rot_deg, label, kind } =>
+            place_fixture(mut doc, pos, width_mm, depth_mm, rot_deg, label, kind, "")
+        .PlaceAsset { pos, width_mm, depth_mm, rot_deg, label, kind, asset_id } =>
+            place_fixture(mut doc, pos, width_mm, depth_mm, rot_deg, label, kind, asset_id)
         .UpdateFixture { fixture_id, pos, width_mm, depth_mm, rot_deg, label, kind } => {
             let .Some(fi) = doc.find_fixture_idx(fixture_id) else {
                 fail .NotFound { what: "fixture", id: fixture_id }
@@ -1407,23 +1393,23 @@ priv fn apply_in_place(
             if module == "kitchen_25x20" {
                 if wb > 0 { let _ = doc.add_opening_raw(wb, 300, 1200, 2200, "A1", .Archway) }
                 if wt > 0 { let _ = doc.add_opening_raw(wt, 750, 1000, 1100, "J3", .Window { sill_mm: 1100 }) }
-                let _ = doc.add_fixture_raw(ortho_core.PtMm.new(x0 + 650, y1 - 450), 750, 550, 0, "Kompor", .KitchenStove)
-                let _ = doc.add_fixture_raw(ortho_core.PtMm.new(x1 - 650, y1 - 450), 800, 550, 0, "Sink", .KitchenSink)
+                let _ = doc.add_fixture_raw(ortho_core.PtMm.new(x0 + 650, y1 - 600), 750, 550, 0, "Kompor", .KitchenStove)
+                let _ = doc.add_fixture_raw(ortho_core.PtMm.new(x1 - 650, y1 - 600), 800, 550, 0, "Sink", .KitchenSink)
                 let _ = doc.add_mep_node_raw(ortho_core.PtMm.new(cx, cy), .LightPoint, "G2")
                 let _ = doc.add_mep_node_raw(ortho_core.PtMm.new(x0 + 300, y1 - 300), .Outlet, "P2")
                 let _ = doc.add_mep_node_raw(ortho_core.PtMm.new(x1 - 550, y1 - 250), .WaterTap, "AB")
             } else if module == "bedroom_30x30" {
                 if wb > 0 { let _ = doc.add_opening_raw(wb, 300, 800, 2100, "P2", .DoorSingle { swing_left: false, swing_out: false }) }
                 if wt > 0 { let _ = doc.add_opening_raw(wt, 900, 1200, 1400, "J1", .Window { sill_mm: 800 }) }
-                let _ = doc.add_fixture_raw(ortho_core.PtMm.new(x1 - 1050, y1 - 1200), 1600, 2000, 0, "Kasur Queen", .BedQueen)
+                let _ = doc.add_fixture_raw(ortho_core.PtMm.new(x1 - 1050, y1 - 1300), 1600, 2000, 0, "Kasur Queen", .BedQueen)
                 let _ = doc.add_mep_node_raw(ortho_core.PtMm.new(cx, cy), .LightPoint, "G1")
                 let _ = doc.add_mep_node_raw(ortho_core.PtMm.new(x1 - 250, cy), .Outlet, "P1")
                 let _ = doc.add_mep_node_raw(ortho_core.PtMm.new(x0 + 1250, y0 + 200), .SwitchSingle, "G1")
             } else {
                 if wb > 0 { let _ = doc.add_opening_raw(wb, 250, 700, 2000, "P3", .DoorSingle { swing_left: false, swing_out: false }) }
                 if wt > 0 { let _ = doc.add_opening_raw(wt, 450, 600, 400, "BV1", .Vent { sill_mm: 2100 }) }
-                let _ = doc.add_fixture_raw(ortho_core.PtMm.new(x0 + 420, y1 - 550), 450, 700, 0, "Kloset", .ToiletSeated)
-                let _ = doc.add_fixture_raw(ortho_core.PtMm.new(x1 - 480, y1 - 500), 800, 800, 0, "Shower", .ShowerTray)
+                let _ = doc.add_fixture_raw(ortho_core.PtMm.new(x0 + 290, y1 - 550), 450, 700, 0, "Kloset", .ToiletSeated)
+                let _ = doc.add_fixture_raw(ortho_core.PtMm.new(x1 - 520, y1 - 550), 900, 900, 0, "Shower", .ShowerTray)
                 let _ = doc.add_note_raw(ortho_core.PtMm.new(cx, cy - 250), "-0.05", .Elevation)
                 let _ = doc.add_mep_node_raw(ortho_core.PtMm.new(cx, cy), .LightPoint, "G1")
                 let _ = doc.add_mep_node_raw(ortho_core.PtMm.new(x1 - 350, y1 - 350), .FloorDrain, "AK")
@@ -1758,6 +1744,8 @@ priv fn apply_in_place(
                     }
                     for f in src_fix {
                         let _ = doc.add_fixture_raw(ortho_core.PtMm.new(f.pos.x + ox, f.pos.y + oy), f.width_mm, f.depth_mm, f.rot_deg, f.label.clone(), f.kind)
+                        let fi = doc.fixtures.len() - 1
+                        doc.fixtures[fi].asset_id = f.asset_id.clone()
                     }
                     for c in src_col {
                         let _ = doc.add_column_raw(ortho_core.PtMm.new(c.pos.x + ox, c.pos.y + oy), c.width_mm, c.depth_mm, c.height_mm, c.kind)
@@ -1936,4 +1924,38 @@ pub fn detect_rooms(doc: ortho_core.PlanDoc) -> Vec<ortho_core.RoomFace> {
         rooms[i].id = i + 1
     }
     rooms
+}
+
+priv fn place_fixture(
+    mut doc: ortho_core.PlanDoc, pos: ortho_core.PtMm, width_mm: i64, depth_mm: i64,
+    rot_deg: i32, label: str, kind: ortho_core.FixtureKind, asset_id: str,
+) -> str {
+    let (dw, dd) = kind.default_size_mm()
+    let w = if width_mm > 0 { width_mm } else { dw }
+    let d = if depth_mm > 0 { depth_mm } else { dd }
+    let fid = doc.add_fixture_raw(pos, w, d, rot_deg, label.clone(), kind)
+    let fi = doc.fixtures.len() - 1
+    doc.fixtures[fi].asset_id = asset_id.clone()
+    // Parametric Auto-Void: placing stairs on a lower floor registers a void opening hint on the floor above
+    if kind is .StairsStraight | .StairsL | .StairsU {
+        let up_idx = doc.active_floor + 1
+        if doc.floors.len() > up_idx {
+            let already = false
+            for rm in doc.floors[up_idx].room_metas {
+                if rm.floor_sku == "floor_void" && dist_mm(rm.anchor, pos) <= 1500 {
+                    already = true
+                    break
+                }
+            }
+            if !already {
+                doc.floors[up_idx].room_metas.push(ortho_core.RoomMeta {
+                    anchor: pos
+                    name: "Void Tangga"
+                    floor_sku: "floor_void"
+                })
+            }
+        }
+        return "Placed stairs #${fid} (SNI 16 step, optrede 18.8cm, antrede 28cm)"
+    }
+    "Placed fixture #${fid}"
 }

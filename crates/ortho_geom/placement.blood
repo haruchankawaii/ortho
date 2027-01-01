@@ -1,0 +1,429 @@
+namespace ortho_geom
+
+// Residential placement profile (mm), independent of geometric rounding.
+pub const ACCESS_MM: i64 = 600
+pub const WINDOW_MM: i64 = 200
+
+@derive(Copy, Eq, Show, std.Json)
+pub struct PlacementBox {
+    pub id: u64 = 0
+    pub pos: ortho_core.PtMm
+    pub width_mm: i64
+    pub depth_mm: i64
+    pub height_mm: i64
+    pub z_mm: i64 = 0
+    pub rot_deg: i32 = 0
+    pub front_mm: i64 = 0
+    pub stair: bool = false
+    pub shell: bool = false
+}
+
+@derive(Eq, Show, std.Json)
+pub struct PlacementConflict {
+    pub floor_index: u64
+    pub object_id: u64
+    pub obstacle_id: u64
+    pub kind: str
+    pub message: str
+    pub profile: str = "Hunian 600 mm"
+    pub area: Vec<ortho_core.PtMm>
+    pub actual_mm: i64
+    pub required_mm: i64
+    pub shift: ortho_core.PtMm
+    pub shift_valid: bool = false
+}
+
+// Transient projection axes only. All persisted points and recommendations use PtMm.
+@derive(Copy)
+priv struct Footprint {
+    x: f64
+    y: f64
+    ux: f64
+    uy: f64
+    hx: f64
+    hy: f64
+}
+
+priv fn footprint(b: PlacementBox) -> Footprint {
+    let a = b.rot_deg.to_f64() * std.f64.PI / 180.0
+    Footprint { x: b.pos.x.to_f64(), y: b.pos.y.to_f64(), ux: std.f64.cos(a), uy: std.f64.sin(a),
+        hx: b.width_mm.to_f64() / 2.0, hy: b.depth_mm.to_f64() / 2.0 }
+}
+
+priv fn segment_box(a: ortho_core.PtMm, b: ortho_core.PtMm, depth: i64) -> Footprint {
+    let dx = (b.x - a.x).to_f64()
+    let dy = (b.y - a.y).to_f64()
+    let len = std.num.max<f64>(1.0, std.f64.sqrt(dx * dx + dy * dy))
+    Footprint { x: (a.x + b.x).to_f64() / 2.0, y: (a.y + b.y).to_f64() / 2.0,
+        ux: dx / len, uy: dy / len, hx: len / 2.0, hy: depth.to_f64() / 2.0 }
+}
+
+priv fn mm_point(x: f64, y: f64) -> ortho_core.PtMm {
+    ortho_core.PtMm.new(std.f64.round(x).to_i64(), std.f64.round(y).to_i64())
+}
+
+priv fn outline(r: Footprint) -> Vec<ortho_core.PtMm> {
+    let pts: Vec<ortho_core.PtMm> = []
+    for (x, y) in [(-r.hx, -r.hy), (r.hx, -r.hy), (r.hx, r.hy), (-r.hx, r.hy)] {
+        pts.push(mm_point(r.x + r.ux * x - r.uy * y, r.y + r.uy * x + r.ux * y))
+    }
+    pts
+}
+
+priv fn projection(r: Footprint, x: f64, y: f64) -> f64 {
+    (r.ux * x + r.uy * y).abs() * r.hx + (r.uy * x - r.ux * y).abs() * r.hy
+}
+
+@derive(Copy)
+priv struct Separation {
+    distance: f64
+    shift: ortho_core.PtMm
+}
+
+// Separating axis test against both orientations. Flush faces are allowed.
+// The epsilon handles floating-point rotation noise, never whole millimeters.
+priv fn overlap(a: Footprint, b: Footprint) -> Option<Separation> {
+    let least = 1e15
+    let sx = 0.0
+    let sy = 0.0
+    for (x, y) in [(a.ux, a.uy), (-a.uy, a.ux), (b.ux, b.uy), (-b.uy, b.ux)] {
+        let delta = (a.x - b.x) * x + (a.y - b.y) * y
+        let depth = projection(a, x, y) + projection(b, x, y) - delta.abs()
+        if depth <= 1e-6 { return .None }
+        if depth < least {
+            least = depth
+            let dir = if delta < 0.0 { -1.0 } else { 1.0 }
+            sx = dir * x
+            sy = dir * y
+        }
+    }
+    let shift = mm_point(sx * (least + 1.0), sy * (least + 1.0))
+    .Some(Separation { distance: least, shift })
+}
+
+priv fn conflict(
+    floor: u64, b: PlacementBox, id: u64, kind: str, message: str,
+    obstacle: Footprint, hit: Separation, required: i64,
+) -> PlacementConflict {
+    PlacementConflict { floor_index: floor, object_id: b.id, obstacle_id: id,
+        kind: kind.clone(), message: message.clone(), area: outline(obstacle), shift: hit.shift,
+        actual_mm: required - std.f64.ceil(hit.distance).to_i64(), required_mm: required }
+}
+
+// Clip the object's edges to the swept quadrant, then measure the closest
+// retained point to the hinge. A quarter circle is not its bounding square.
+priv fn sector_distance(a: Footprint, door: Footprint, hinge: f64, along: f64, side: f64) -> f64 {
+    let dx = a.x - door.x - door.ux * hinge
+    let dy = a.y - door.y - door.uy * hinge
+    if (dx * a.ux + dy * a.uy).abs() < a.hx && (dy * a.ux - dx * a.uy).abs() < a.hy { return 0.0 }
+    let best: f64 = 1e15
+    let edges: Vec<(f64, f64, f64, f64)> = [(-a.hx, -a.hy, 2.0 * a.hx, 0.0), (a.hx, -a.hy, 0.0, 2.0 * a.hy),
+            (a.hx, a.hy, -2.0 * a.hx, 0.0), (-a.hx, a.hy, 0.0, -2.0 * a.hy)]
+    for (x, y, ex, ey) in edges {
+        let px = dx + x * a.ux - y * a.uy
+        let py = dy + x * a.uy + y * a.ux
+        let vx = ex * a.ux - ey * a.uy
+        let vy = ex * a.uy + ey * a.ux
+        let lo: f64 = 0.0
+        let hi: f64 = 1.0
+        for (p, v) in [((px * door.ux + py * door.uy) * along, (vx * door.ux + vy * door.uy) * along),
+                ((py * door.ux - px * door.uy) * side, (vy * door.ux - vx * door.uy) * side)] {
+            if v.abs() < 1e-6 {
+                if p <= 1e-6 { hi = -1.0 }
+            } else if v > 0.0 { lo = std.num.max<f64>(lo, -p / v) }
+            else { hi = std.num.min<f64>(hi, -p / v) }
+        }
+        if hi <= lo { continue }
+        let t = std.num.max<f64>(lo, std.num.min<f64>(hi, -(px * vx + py * vy) / (vx * vx + vy * vy)))
+        let xx = px + vx * t
+        let yy = py + vy * t
+        best = std.num.min<f64>(best, std.f64.sqrt(xx * xx + yy * yy))
+    }
+    best
+}
+
+priv fn swing_conflict(floor: u64, b: PlacementBox, r: OpeningRender, a: Footprint, door: Footprint) -> Option<PlacementConflict> {
+    let side: f64 = 1.0
+    let radius = door.hx * 2.0
+    let leaves: Vec<(f64, f64, f64)> = []
+    match r.kind {
+        .DoorSingle { swing_left, swing_out } => {
+            if swing_out { side = -1.0 }
+            if swing_left { leaves.push((door.hx, -1.0, side)) }
+            else { leaves.push((-door.hx, 1.0, side)) }
+        }
+        .DoorDouble { swing_out } => {
+            if swing_out { side = -1.0 }
+            radius = door.hx
+            leaves.push((-door.hx, 1.0, side))
+            leaves.push((door.hx, -1.0, side))
+        }
+        .DoorPivot { swing_out } => {
+            if swing_out { side = -1.0 }
+            radius = door.hx
+            leaves.push((0.0, 1.0, side))
+            leaves.push((0.0, -1.0, -side))
+        }
+        _ => return .None
+    }
+    for (hinge, along, normal) in leaves {
+        let distance = sector_distance(a, door, hinge, along, normal)
+        if distance >= radius - 1e-6 { continue }
+        let x = door.x + hinge * door.ux
+        let y = door.y + hinge * door.uy
+        let area: Vec<ortho_core.PtMm> = [mm_point(x, y)]
+        for i in 0u64..19 {
+            let t = i.to_f64() * std.f64.PI / 36.0
+            let u = std.f64.cos(t) * radius * along
+            let v = std.f64.sin(t) * radius * normal
+            area.push(mm_point(x + u * door.ux - v * door.uy, y + u * door.uy + v * door.ux))
+        }
+        let gap = ((a.y - y) * door.ux - (a.x - x) * door.uy) * normal - projection(a, -door.uy, door.ux)
+        let offset = (radius - gap + 1.0) * normal
+        return .Some(PlacementConflict { floor_index: floor, object_id: b.id, obstacle_id: r.opening_id,
+            kind: "swing", message: "Menghalangi ayunan pintu ${r.code}", area: move area,
+            shift: mm_point(-door.uy * offset, door.ux * offset),
+            actual_mm: std.f64.floor(distance).to_i64(), required_mm: std.f64.round(radius).to_i64() })
+    }
+    .None
+}
+
+pub fn millwork_bounds(m: ortho_core.Millwork) -> PlacementBox {
+    PlacementBox { id: m.id, pos: m.pos, width_mm: m.length_mm, depth_mm: m.depth_mm, height_mm: m.height_mm,
+        rot_deg: m.rot_deg, front_mm: if m.kind is .TvBackdrop { 0 } else { 450 } }
+}
+
+priv fn solid_bounds(s: ortho_core.CustomSolid) -> PlacementBox {
+    PlacementBox { id: s.id, pos: s.pos, width_mm: s.width_mm, depth_mm: s.depth_mm, height_mm: s.height_mm,
+        rot_deg: s.rot_deg, z_mm: s.z_mm }
+}
+
+priv fn reserved(b: PlacementBox, floor: u64) -> Footprint {
+    let r = footprint(b)
+    // The stair mesh ascends from local -Y to +Y. Reserve the approach
+    // on the departure level and the exit on the arrival level.
+    if b.stair {
+        let extra = ACCESS_MM.to_f64() / 2.0
+        let offset = if floor == 0 { -extra } else { extra }
+        r.hy += extra
+        r.x -= r.uy * offset
+        r.y += r.ux * offset
+    }
+    if b.front_mm > 0 {
+        let extra = b.front_mm.to_f64() / 2.0
+        r.hy += extra
+        r.x += r.uy * extra
+        r.y -= r.ux * extra
+    }
+    r
+}
+
+priv fn pair_conflict(floor: u64, b: PlacementBox, other: PlacementBox, label: str) -> Option<PlacementConflict> {
+    if other.shell || (b.id != 0 && b.id == other.id) { return .None }
+    if b.z_mm >= other.z_mm + other.height_mm || other.z_mm >= b.z_mm + b.height_mm { return .None }
+    let a = footprint(b)
+    let r = footprint(other)
+    if overlap(a, r) is .Some(hit) {
+        return .Some(conflict(floor, b, other.id, "volume", "Bertabrakan dengan ${label} #${other.id}", r, hit, 0))
+    }
+    if (other.stair || other.front_mm > 0) && b.z_mm < 2000 {
+        let area = reserved(other, floor)
+        if overlap(a, area) is .Some(hit) {
+            return .Some(conflict(floor, b, other.id, "clearance", "Menghalangi akses ${label} #${other.id}",
+                area, hit, if other.stair { ACCESS_MM } else { other.front_mm }))
+        }
+    }
+    if (b.stair || b.front_mm > 0) && other.z_mm < 2000 {
+        if overlap(reserved(b, floor), r) is .Some(hit) {
+            return .Some(conflict(floor, b, other.id, "clearance", "Ruang gerak terhalang ${label} #${other.id}",
+                r, hit, if b.stair { ACCESS_MM } else { b.front_mm }))
+        }
+    }
+    .None
+}
+
+priv fn outside_lot(doc: ortho_core.PlanDoc, a: Footprint) -> Option<PlacementConflict> {
+    let pts = outline(a)
+    let poly = doc.lot_polygon.view_of()
+    let shift = ortho_core.PtMm.new(0, 0)
+    let outside = false
+    for i in 0..pts.len() {
+        let p = pts[i]
+        if poly.len() < 3 {
+            if p.x < 0 { shift.x = -p.x }
+            if p.y < 0 { shift.y = -p.y }
+            if p.x > doc.lot_width_mm { shift.x = doc.lot_width_mm - p.x }
+            if p.y > doc.lot_depth_mm { shift.y = doc.lot_depth_mm - p.y }
+        } else {
+            let inside = point_in_polygon(p, poly)
+            for j in 0..poly.len() {
+                let u = poly[j]
+                let v = poly[(j + 1) % poly.len()]
+                if p == u || point_strictly_on_seg(p, u, v, 0) { inside = true }
+                let next = pts[(i + 1) % pts.len()]
+                if seg_proper_intersect(p, next, u, v) is .Some(at) {
+                    if at != p && at != next { outside = true }
+                }
+            }
+            if !inside { outside = true }
+        }
+    }
+    if !outside && shift.x == 0 && shift.y == 0 { return .None }
+    .Some(PlacementConflict { floor_index: doc.active_floor, object_id: 0, obstacle_id: 0, kind: "lot",
+        message: "Objek melewati batas lahan", area: move pts, actual_mm: -std.num.max<i64>(shift.x.abs(), shift.y.abs()),
+        required_mm: 0, shift })
+}
+
+priv fn walls_conflict(doc: ortho_core.PlanDoc, b: PlacementBox, a: Footprint) -> Option<PlacementConflict> {
+    for w in doc.walls {
+        if w.phase is .Demolish || w.kind is .SiteBoundary || b.z_mm >= w.height_mm { continue }
+        let .Some((p, q)) = wall_endpoints(doc, w) else { continue }
+        if w.arc_bulge_mm.abs() < 10 {
+            let wall = segment_box(p, q, w.thickness_mm)
+            if overlap(a, wall) is .Some(hit) {
+                return .Some(conflict(doc.active_floor, b, w.id, "wall", "Menembus dinding #${w.id}", wall, hit, 0))
+            }
+        } else {
+            let points = wall_arc_samples(p, q, w.arc_bulge_mm, 64)
+            for i in 1..points.len() {
+                let (x, y, _, _) = points[i - 1]
+                let (xx, yy, _, _) = points[i]
+                let wall = segment_box(mm_point(x, y), mm_point(xx, yy), w.thickness_mm)
+                if overlap(a, wall) is .Some(hit) {
+                    return .Some(conflict(doc.active_floor, b, w.id, "wall", "Menembus dinding lengkung #${w.id}", wall, hit, 0))
+                }
+            }
+        }
+    }
+    .None
+}
+
+priv fn openings_conflict(doc: ortho_core.PlanDoc, b: PlacementBox, a: Footprint) -> Option<PlacementConflict> {
+    for r in build_opening_renders(doc) {
+        let .Some(oi) = doc.find_opening_idx(r.opening_id) else { continue }
+        let o = doc.openings[oi]
+        let .Some(wi) = doc.find_wall_idx(o.wall_id) else { continue }
+        if o.phase is .Demolish || doc.walls[wi].phase is .Demolish { continue }
+        let sill = o.kind.sill_mm()
+        if b.z_mm >= sill + o.height_mm || b.z_mm + b.height_mm <= sill { continue }
+        let passable = o.kind.is_passable()
+        let clearance = if passable { ACCESS_MM } else { WINDOW_MM }
+        let zone = segment_box(r.p_start, r.p_end, r.thickness_mm + clearance * 2)
+        if overlap(a, zone) is .Some(hit) {
+            let message = if passable { "Menghalangi akses pintu ${o.code}" } else { "Menutup bukaan ${o.code}" }
+            let kind = if passable { "door" } else { "window" }
+            return .Some(conflict(doc.active_floor, b, o.id, kind, message, zone, hit, clearance))
+        }
+        if passable && swing_conflict(doc.active_floor, b, r, a, zone) is .Some(issue) { return .Some(issue) }
+    }
+    .None
+}
+
+priv fn same_stair(a: PlacementBox, b: PlacementBox) -> bool {
+    a.stair && b.stair && a.pos == b.pos && a.width_mm == b.width_mm && a.depth_mm == b.depth_mm && a.rot_deg == b.rot_deg
+}
+
+priv fn floor_conflict(doc: ortho_core.PlanDoc, b: PlacementBox, projected: bool) -> Option<PlacementConflict> {
+    if b.shell { return .None }
+    let a = footprint(b)
+    if b.width_mm <= 0 || b.depth_mm <= 0 || b.height_mm <= 0 || b.z_mm < 0 {
+        return .Some(PlacementConflict { floor_index: doc.active_floor, object_id: b.id, obstacle_id: 0,
+            kind: "size", message: "Dimensi objek tidak valid", area: [], actual_mm: 0, required_mm: 1, shift: ortho_core.PtMm.new(0, 0) })
+    }
+    if outside_lot(doc, reserved(b, doc.active_floor)) is .Some(issue) {
+        issue.object_id = b.id
+        return .Some(issue)
+    }
+    if walls_conflict(doc, b, reserved(b, doc.active_floor)) is .Some(issue) { return .Some(issue) }
+    if openings_conflict(doc, b, a) is .Some(issue) { return .Some(issue) }
+    for c in doc.columns {
+        let col = PlacementBox { id: c.id, pos: c.pos, width_mm: c.width_mm, depth_mm: c.depth_mm, height_mm: c.height_mm }
+        if pair_conflict(doc.active_floor, b, col, "kolom") is .Some(issue) { return .Some(issue) }
+    }
+    for s in doc.custom_solids {
+        // A skylight cuts the roof, it is not a solid obstruction below it.
+        if s.phase is .Demolish || s.kind is .Skylight { continue }
+        if pair_conflict(doc.active_floor, b, solid_bounds(s), s.label) is .Some(issue) { return .Some(issue) }
+    }
+    for m in doc.millworks {
+        if m.phase is .Demolish { continue }
+        if pair_conflict(doc.active_floor, b, millwork_bounds(m), m.label) is .Some(issue) { return .Some(issue) }
+    }
+    for f in doc.fixtures {
+        let other = asset_bounds(f)
+        if projected && same_stair(b, other) { continue }
+        if pair_conflict(doc.active_floor, b, other, f.label) is .Some(issue) { return .Some(issue) }
+    }
+    if doc.active_floor > 0 && doc.active_floor <= doc.floors.len() {
+        for f in doc.floors[doc.active_floor - 1].fixtures {
+            let lower = asset_bounds(f)
+            if !lower.stair { continue }
+            if same_stair(b, lower) { continue }
+            if pair_conflict(doc.active_floor, b, lower, "void tangga") is .Some(issue) { return .Some(issue) }
+        }
+    }
+    .None
+}
+
+priv fn first_conflict(doc: ortho_core.PlanDoc, b: PlacementBox) -> Option<PlacementConflict> {
+    if floor_conflict(doc, b, false) is .Some(issue) { return .Some(issue) }
+    let up = doc.active_floor + 1
+    if b.stair && up < doc.floors.len() {
+        let upper = doc.doc_for_layer(doc.floors[up])
+        upper.active_floor = up
+        upper.lot_polygon = doc.lot_polygon.clone()
+        return floor_conflict(upper, b, true)
+    }
+    .None
+}
+
+pub fn placement_conflict(doc: ortho_core.PlanDoc, b: PlacementBox) -> Option<PlacementConflict> {
+    let .Some(issue) = first_conflict(doc, b) else { return .None }
+    // Clearing the threshold alone can still leave the object in the swing.
+    // Offer a translation only after testing the resulting position as well.
+    let probe = b
+    let delta = issue.shift
+    for _ in 0..4u64 {
+        if delta.x == 0 && delta.y == 0 { break }
+        probe.pos.x += delta.x
+        probe.pos.y += delta.y
+        if first_conflict(doc, probe) is .Some(next) {
+            delta = next.shift
+        } else {
+            issue.shift = ortho_core.PtMm.new(probe.pos.x - b.pos.x, probe.pos.y - b.pos.y)
+            issue.shift_valid = true
+            break
+        }
+    }
+    if !issue.shift_valid { issue.shift = ortho_core.PtMm.new(0, 0) }
+    .Some(issue)
+}
+
+// Imported plans can contain legacy clashes. A staged edit may fix one of
+// them without having to repair every other object on the same floor.
+priv fn check_change(old: ortho_core.PlanDoc, next: ortho_core.PlanDoc, b: PlacementBox, unchanged: bool) fails { GeomError } {
+    if first_conflict(next, b) is .Some(issue) {
+        if unchanged && first_conflict(old, b) is .Some(previous) {
+            if issue.obstacle_id == previous.obstacle_id && issue.kind == previous.kind &&
+                issue.actual_mm >= previous.actual_mm { return }
+        }
+        fail .InvalidParam { message: "Objek #${b.id}. ${issue.message} (${issue.profile})." }
+    }
+}
+
+priv fn check_placement_edits(old: ortho_core.PlanDoc, next: ortho_core.PlanDoc, obstacles_changed: bool) fails { GeomError } {
+    for f in next.fixtures {
+        let b = asset_bounds(f)
+        let same = false
+        if old.find_fixture_idx(f.id) is .Some(i) { same = asset_bounds(old.fixtures[i]) == b }
+        if same && !obstacles_changed { continue }
+        check_change(old, next, b, same)?
+    }
+    for m in next.millworks {
+        if m.phase is .Demolish { continue }
+        let same = false
+        if old.find_millwork_idx(m.id) is .Some(i) { same = old.millworks[i] == m }
+        if same && !obstacles_changed { continue }
+        check_change(old, next, millwork_bounds(m), same)?
+    }
+}

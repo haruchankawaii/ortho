@@ -593,6 +593,7 @@ export interface EvalSnapshot {
   lint: {
     error_count: number
     warning_count: number
+    placement_conflicts: PlacementConflict[]
     diagnostics: { code: string; severity: string; message: string; at: PtMm; related_id: number }[]
   }
   pbg: PbgReport
@@ -712,6 +713,7 @@ interface OrthoExports {
   ortho_wasm_import_dxf: WasmFn
   ortho_wasm_import_ifc: WasmFn
   ortho_wasm_layout_failure: WasmFn
+  ortho_wasm_placement: WasmFn
   ortho_wasm_generate: WasmFn
 }
 
@@ -724,6 +726,41 @@ export class EngineError extends Error {
   constructor(readonly code: "capacity" | "invalid" | "trap", message: string, options?: ErrorOptions) {
     super(message, options)
   }
+}
+
+export interface PlacementBox {
+  id?: number
+  pos: PtMm
+  width_mm: number
+  depth_mm: number
+  height_mm: number
+  z_mm?: number
+  rot_deg?: number
+  front_mm?: number
+  stair?: boolean
+  shell?: boolean
+}
+
+export interface PlacementConflict {
+  floor_index: number
+  object_id: number
+  obstacle_id: number
+  kind: string
+  message: string
+  profile: string
+  area: PtMm[]
+  actual_mm: number
+  required_mm: number
+  shift: PtMm
+  shift_valid: boolean
+}
+
+// The editor loads one engine. Preview and apply must use the same compiled
+// module, including after the wrapper recovers a retired WASM instance.
+let placementEngine: OrthoEngine | undefined
+export function previewPlacement(doc: PlanDoc, candidate: PlacementBox, fixture?: Fixture) {
+  if (!placementEngine) throw new Error("Mesin penempatan belum siap")
+  return placementEngine.checkPlacement(doc, candidate, fixture)
 }
 
 export class OrthoEngine {
@@ -764,7 +801,8 @@ export class OrthoEngine {
     const bytes = await resp.arrayBuffer()
     const mod = await WebAssembly.compile(bytes)
     const instance = await WebAssembly.instantiate(mod, {})
-    return new OrthoEngine(mod, instance)
+    placementEngine = new OrthoEngine(mod, instance)
+    return placementEngine
   }
 
   private callRaw(fn: WasmFn, payload: string): Uint8Array {
@@ -809,7 +847,14 @@ export class OrthoEngine {
     return this.callJson<EvalSnapshot>(this.api.ortho_wasm_evaluate, JSON.stringify(doc))
   }
 
+  checkPlacement(doc: PlanDoc, candidate: PlacementBox, fixture?: Fixture): PlacementConflict | null {
+    return this.callJson(this.api.ortho_wasm_placement, JSON.stringify({ doc, candidate, fixture }))
+  }
+
   apply(doc: PlanDoc, cmd: any): { ok: boolean; message: string; doc: PlanDoc } {
+    // Keep old callers and saved command histories compatible. Attaching
+    // the model separately would validate a different volume first.
+    if (cmd.PlaceFixture?.asset_id) cmd = { PlaceAsset: cmd.PlaceFixture }
     return this.callJson(this.api.ortho_wasm_apply, JSON.stringify({ doc, cmd }))
   }
 

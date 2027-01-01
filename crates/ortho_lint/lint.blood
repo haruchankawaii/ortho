@@ -21,61 +21,7 @@ pub struct LintReport {
     pub error_count: u64
     pub warning_count: u64
     pub diagnostics: Vec<LintDiag>
-}
-
-priv fn is_non_blocking_fixture(k: ortho_core.FixtureKind) -> bool {
-    match k {
-        .CanopyCarport | .BalconyRailing | .RosterWall | .SlidingGate | .SwimmingPool | .SteppingPath | .AcSplit | .PendantLamp => true
-        _ => false
-    }
-}
-
-priv fn obb_corners_f64(f: ortho_core.Fixture) -> [(f64, f64); 4] {
-    let hw = std.num.max<f64>(40.0, f.width_mm.to_f64() * 0.5 - 12.0)
-    let hd = std.num.max<f64>(40.0, f.depth_mm.to_f64() * 0.5 - 12.0)
-    let rad = (f.rot_deg.to_f64() * std.f64.PI) / 180.0
-    let c = std.f64.cos(rad)
-    let s = std.f64.sin(rad)
-    let cx = f.pos.x.to_f64()
-    let cy = f.pos.y.to_f64()
-    [
-        (cx + (-hw * c + hd * s), cy + (-hw * s - hd * c)),
-        (cx + ( hw * c + hd * s), cy + ( hw * s - hd * c)),
-        (cx + ( hw * c - hd * s), cy + ( hw * s + hd * c)),
-        (cx + (-hw * c - hd * s), cy + (-hw * s + hd * c)),
-    ]
-}
-
-priv fn sat_separated_on_poly(a: [(f64, f64); 4], b: [(f64, f64); 4]) -> bool {
-    for i in 0..4u64 {
-        let j = if i + 1 < 4 { i + 1 } else { 0 }
-        let ex = a[j].0 - a[i].0
-        let ey = a[j].1 - a[i].1
-        let len = std.f64.sqrt(ex * ex + ey * ey)
-        if len < 1e-6 { continue }
-        let ax = -ey / len
-        let ay = ex / len
-        let a_lo = a[0].0 * ax + a[0].1 * ay; let a_hi = a_lo
-        for k in 1..4u64 {
-            let p = a[k].0 * ax + a[k].1 * ay
-            if p < a_lo { a_lo = p }; if p > a_hi { a_hi = p }
-        }
-        let b_lo = b[0].0 * ax + b[0].1 * ay; let b_hi = b_lo
-        for k in 1..4u64 {
-            let p = b[k].0 * ax + b[k].1 * ay
-            if p < b_lo { b_lo = p }; if p > b_hi { b_hi = p }
-        }
-        if a_hi <= b_lo || b_hi <= a_lo { return true }
-    }
-    false
-}
-
-priv fn fixtures_overlap_sat(a: ortho_core.Fixture, b: ortho_core.Fixture) -> bool {
-    let pa = obb_corners_f64(a)
-    let pb = obb_corners_f64(b)
-    if sat_separated_on_poly(pa, pb) { return false }
-    if sat_separated_on_poly(pb, pa) { return false }
-    true
+    pub placement_conflicts: Vec<ortho_geom.PlacementConflict>
 }
 
 priv fn ascii_lower(s: str) -> str {
@@ -98,20 +44,6 @@ priv fn door_sweep_mid(o: ortho_geom.OpeningRender) -> ortho_core.PtMm {
     let mx = (mid_closed_x + o.leaf_tip.x.to_f64()) * 0.5
     let my = (mid_closed_y + o.leaf_tip.y.to_f64()) * 0.5
     ortho_core.PtMm.new(std.f64.round(mx).to_i64(), std.f64.round(my).to_i64())
-}
-
-/// Check if point `p` falls within a fixture's rotated bounding box (conservative margin).
-priv fn fixture_contains(f: ortho_core.Fixture, p: ortho_core.PtMm, pad_mm: i64) -> bool {
-    let rad = -(f.rot_deg.to_f64() * std.f64.PI / 180.0)
-    let c = std.f64.cos(rad)
-    let s = std.f64.sin(rad)
-    let dx = (p.x - f.pos.x).to_f64()
-    let dy = (p.y - f.pos.y).to_f64()
-    let lx = dx * c - dy * s
-    let ly = dx * s + dy * c
-    let hw = (f.width_mm / 2 + pad_mm).to_f64()
-    let hd = (f.depth_mm / 2 + pad_mm).to_f64()
-    lx.abs() < hw && ly.abs() < hd
 }
 
 priv fn room_has_wall(r: ortho_core.RoomFace, wall_id: u64) -> bool {
@@ -192,19 +124,6 @@ pub fn check_plan(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> Lint
             }
         }
 
-        // Check door leaf tip & sweep mid against fixtures (skip cars, overhead canopies & exterior pools/gates)
-        for f in doc.fixtures {
-            if f.kind is .CarportCar | .CanopyCarport | .BalconyRailing | .SwimmingPool | .SlidingGate | .SteppingPath | .AcSplit | .PendantLamp { continue }
-            if fixture_contains(f, a.leaf_tip, 0) || fixture_contains(f, mid_a, 0) {
-                diags.push(LintDiag {
-                    code: "ARCH001"
-                    severity: .Error
-                    message: "Ayunan pintu ${a.code} menabrak furnitur '${f.label}'."
-                    at: a.leaf_tip
-                    related_id: a.opening_id
-                })
-            }
-        }
     }
 
     // 3. ARCH002: Room accessibility via pkg/graph UnGraph (exterior node 0 -> every room)
@@ -413,24 +332,26 @@ pub fn check_plan(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> Lint
         }
     }
 
-    // 10. INT001: Pure-Blood 2D SAT OBB Interior Furniture Anti-Overlap Guard (#066)
-    let flen = doc.fixtures.len()
-    for i in 0..flen {
-        let fa = doc.fixtures[i]
-        if is_non_blocking_fixture(fa.kind) { continue }
-        for j in (i + 1)..flen {
-            let fb = doc.fixtures[j]
-            if is_non_blocking_fixture(fb.kind) { continue }
-            if fixtures_overlap_sat(fa, fb) {
-                diags.push(LintDiag {
-                    code: "INT001"
-                    severity: .Error
-                    message: "Furnitur '${fa.label}' bertabrakan/menyatu dengan '${fb.label}' (geser ke area hijau)."
-                    at: ortho_core.PtMm.new((fa.pos.x + fb.pos.x) / 2, (fa.pos.y + fb.pos.y) / 2)
-                    related_id: fb.id
-                })
-            }
-        }
+    // Keep imported geometry inspectable even when a new edit would be refused.
+    let issues: Vec<ortho_geom.PlacementConflict> = []
+    for f in doc.fixtures {
+        if ortho_geom.placement_conflict(doc, ortho_geom.asset_bounds(f)) is .Some(issue) { issues.push(move issue) }
+    }
+    for m in doc.millworks {
+        if m.phase is .Demolish { continue }
+        if ortho_geom.placement_conflict(doc, ortho_geom.millwork_bounds(m)) is .Some(issue) { issues.push(move issue) }
+    }
+    for issue in issues {
+        let door = issue.kind == "swing" || issue.kind == "door"
+        let at = ortho_core.PtMm.new(0, 0)
+        if doc.find_fixture_idx(issue.object_id) is .Some(i) { at = doc.fixtures[i].pos }
+        if doc.find_millwork_idx(issue.object_id) is .Some(i) { at = doc.millworks[i].pos }
+        diags.push(LintDiag {
+            code: if door { "ARCH001" } else { "INT001" }
+            severity: .Error
+            message: "Objek #${issue.object_id}. ${issue.message} (${issue.profile})."
+            at, related_id: issue.object_id
+        })
     }
 
     // 11. LUX001: SNI 03-6575 Illuminance advisory when lights exist in a room but fall short of target Lux (#106)
@@ -460,5 +381,5 @@ pub fn check_plan(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> Lint
             .Info => ()
         }
     }
-    LintReport { error_count: errors, warning_count: warnings, diagnostics: move diags }
+    LintReport { error_count: errors, warning_count: warnings, diagnostics: move diags, placement_conflicts: move issues }
 }
