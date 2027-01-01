@@ -776,7 +776,7 @@ test "M30.3 Curved walls (SetWallArc) & FilletWallsRadius compute exact arc leng
     assert glb.len() > 20_000
 }
 
-test "M30.5 Blueprint DED #091 complete: BP-02 vector hidden-line, BP-03 SNI section hatch, BP-07 1:20 rebar details & custom margin" {
+test "M30.5 Blueprint DED #091 complete: BP-02 vector hidden-line, BP-03 SNI section hatch, BP-07 schematic rebar details & custom margin" {
     let doc = ortho_core.preset_tipe70_2lt()
     let svg_iso = export_blueprint_svg(doc, "iso3d", "cyanotype")
     assert svg_iso.contains("stroke-dasharray=\"5 3\"")
@@ -787,7 +787,9 @@ test "M30.5 Blueprint DED #091 complete: BP-02 vector hidden-line, BP-03 SNI sec
     assert svg_det.contains("FOOTPLAT")
     assert svg_det.contains("SLOOF")
     assert svg_det.contains("RING BALOK")
-    assert svg_det.contains("1:20")
+    assert svg_det.contains("NTS")
+    assert !svg_det.contains("1:20")
+    assert !svg_det.contains("SKALA GRAFIS")
 
     let pdf_det = export_blueprint_pdf(doc, "plan,iso3d,elevations,structure,mep,renovation,details,margin_wide", "cyanotype", .A4Landscape)
     assert pdf_det.len() > 10_000
@@ -920,6 +922,33 @@ test "Fase 34: RAB exterior/interior paint split, skylight roof/ceiling deductio
             assert !prooms.is_empty()
             assert prab.total_idr > 0
             assert plint.error_count == 0
+        }
+    }
+}
+
+test "blueprint plan prints physical scale and reports an automatic fallback when needed" {
+    let doc = ortho_core.preset_tipe45()
+    let papers: Vec<PaperSize> = [.A3Landscape, .A4Landscape]
+    let scales: Vec<u32> = [50, 100, 200]
+    for paper in papers {
+        for scale in scales {
+            doc.scale_denom = scale
+            let bytes = export_blueprint_pdf(doc, "plan", "mono", paper)
+            let parsed = pdf.parse_doc(bytes.view_of())?
+            let summary = pdf.check_doc(bytes.view_of(), mut parsed)?
+            assert summary.pages == 1
+            let pages = pdf.collect_pages(bytes.view_of(), mut parsed)?
+            let buf = std.bytes.Bytes.new()
+            pdf.extract_all_text(bytes.view_of(), mut parsed, pages.view_of(), mut buf)?
+            let txt = buf.to_str()?
+            assert txt.contains("SKALA GRAFIS")
+            if scale == 50 {
+                assert txt.contains("AUTO")
+                assert !txt.contains("1:50")
+            } else {
+                assert txt.contains("1:$scale")
+                assert !txt.contains("AUTO")
+            }
         }
     }
 }

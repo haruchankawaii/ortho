@@ -192,7 +192,7 @@ const BP_SHEET_LABELS: Record<string, string> = {
   structure: "BP-04 Fondasi & Atap",
   mep: "BP-05 Instalasi MEP",
   renovation: "BP-06 Denah Renovasi",
-  details: "BP-07 Detail Struktur 1:20",
+  details: "BP-07 Detail Struktur NTS",
 }
 
 function getSelectedBpSheets(): string[] {

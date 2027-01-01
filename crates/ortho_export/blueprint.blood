@@ -146,6 +146,7 @@ priv fn bp_draw_frame_and_kop(
     sheet_code: str,
     sheet_title: str,
     note_line: str,
+    viewport: Option<BpXform>,
 ) {
     // 1. ISO 5457 Outer Border (extra-wide 2.2pt) + Inner Technical Drawing Frame (0.9pt)
     sh.rect(14.0, 14.0, 1160.0, 812.0, 0u8, 1u8, 2.2, false)
@@ -223,7 +224,11 @@ priv fn bp_draw_frame_and_kop(
     let lot_d = ortho_rab.format_x100(doc.lot_depth_mm / 10)
     let fl_m2 = ortho_rab.format_x100(rab.total_floor_m2_x100)
     sh.text(sx + 12.0, 254.0, 7.5, 0u8, 3u8, true, "SKALA")
-    sh.text(sx + 12.0, 269.0, 10.5, 0u8, 1u8, true, "1:${doc.scale_denom}")
+    let scale_label = match viewport {
+        .Some(xf) => if xf.denom == 0 { "GRAFIS" } else if xf.denom != doc.scale_denom { "1:${xf.denom} (AUTO)" } else { "1:${xf.denom}" }
+        .None => "NTS"
+    }
+    sh.text(sx + 12.0, 269.0, 10.5, 0u8, 1u8, true, scale_label)
     sh.text(sx + 122.0, 254.0, 7.5, 0u8, 3u8, true, "JUMLAH LANTAI")
     sh.text(sx + 122.0, 269.0, 10.5, 0u8, 1u8, true, "${rab.floor_count} Lantai")
 
@@ -233,20 +238,22 @@ priv fn bp_draw_frame_and_kop(
     sh.text(sx + 122.0, 303.0, 9.5, 0u8, 1u8, false, "${fl_m2} m2")
     sh.line(sx, 314.0, 1160.0, 314.0, 0.8, 2u8, false)
 
-    // Graphical Scale Bar (0 - 1 - 2 - 5m) + DED Revision & Sign-Off Block at bottom of sidebar (`y=624..812`)
+    // Each division represents an integer number of metres on this viewport.
     sh.line(sx, 624.0, 1160.0, 624.0, 0.9, 1u8, false)
-    sh.text(sx + 12.0, 639.0, 7.5, 0u8, 3u8, true, "SKALA GRAFIS (METER)")
-    let sbx = sx + 12.0
-    let sby = 646.0
-    sh.rect(sbx, sby, 24.0, 6.0, 1u8, 1u8, 0.8, false)
-    sh.rect(sbx + 24.0, sby, 24.0, 6.0, 0u8, 1u8, 0.8, false)
-    sh.rect(sbx + 48.0, sby, 48.0, 6.0, 1u8, 1u8, 0.8, false)
-    sh.rect(sbx + 96.0, sby, 72.0, 6.0, 0u8, 1u8, 0.8, false)
-    sh.text(sbx, sby + 16.0, 7.0, 0u8, 2u8, false, "0")
-    sh.text(sbx + 24.0, sby + 16.0, 7.0, 1u8, 2u8, false, "1")
-    sh.text(sbx + 48.0, sby + 16.0, 7.0, 1u8, 2u8, false, "2")
-    sh.text(sbx + 96.0, sby + 16.0, 7.0, 1u8, 2u8, false, "4")
-    sh.text(sbx + 168.0, sby + 16.0, 7.0, 1u8, 2u8, false, "7m")
+    if viewport is .Some(xf) {
+        let metres: i64 = 1
+        while xf.sc * 1000.0 * metres.to_f64() < 22.0 { metres *= 2 }
+        let step = xf.sc * 1000.0 * metres.to_f64()
+        let divisions: i64 = if step * 4.0 <= sw - 32.0 { 4 } else if step * 2.0 <= sw - 32.0 { 2 } else { 1 }
+        let sbx = sx + 12.0
+        sh.text(sbx, 642.0, 7.5, 0u8, 3u8, true, "SKALA GRAFIS (METER)")
+        sh.text(sbx, 663.0, 7.0, 0u8, 2u8, false, "0")
+        for i in 0..divisions {
+            let x = sbx + i.to_f64() * step
+            sh.rect(x, 647.0, step, 6.0, if i % 2 == 0 { 1u8 } else { 0u8 }, 1u8, 0.8, false)
+            sh.text(x + step, 663.0, 7.0, 1u8, 2u8, false, "${(i + 1) * metres}")
+        }
+    }
 
     // Revision & Sign-Off Grid (DED Standard: Digambar / Diperiksa / Disetujui)
     sh.line(sx, 670.0, 1160.0, 670.0, 0.8, 2u8, false)
@@ -288,15 +295,30 @@ priv struct BpXform {
     priv min_y: f64
     priv span_y: f64
     priv sc: f64
+    priv denom: u32
 }
 
-priv fn BpXform.fit(min_x: f64, min_y: f64, max_x: f64, max_y: f64, vx0: f64, vy0: f64, vw: f64, vh: f64) -> BpXform {
+priv fn BpXform.fit(min_x: f64, min_y: f64, max_x: f64, max_y: f64, vx0: f64, vy0: f64, vw: f64, vh: f64, requested: u32, pt_per_unit: f64) -> BpXform {
     let sx = std.num.max<f64>(1000.0, max_x - min_x)
     let sy = std.num.max<f64>(1000.0, max_y - min_y)
     let sc = std.num.min<f64>(vw / sx, vh / sy)
+    // SVG has no fixed paper size. Its scale is expressed by the graphic bar.
+    let denom: u32 = 0
+    if pt_per_unit > 0.0 {
+        let scales: Vec<u32> = [requested, 50, 75, 100, 125, 150, 200, 250, 300, 400, 500, 750, 1000, 2000, 5000]
+        for candidate in scales {
+            if candidate == 0 || candidate < requested { continue }
+            let target = MM_TO_PT / (candidate.to_f64() * pt_per_unit)
+            if target <= sc {
+                denom = candidate
+                sc = target
+                break
+            }
+        }
+    }
     let ox = vx0 + (vw - sx * sc) * 0.5
     let oy = vy0 + (vh - sy * sc) * 0.5
-    BpXform { ox, oy, min_x, min_y, span_y: sy, sc }
+    BpXform { ox, oy, min_x, min_y, span_y: sy, sc, denom }
 }
 
 priv fn BpXform.x(xf: BpXform, wx: f64) -> f64 {
@@ -1364,19 +1386,19 @@ priv fn bp_draw_elev_box(
     }
 }
 
-/// Build Sheet BP-07: Detail Penulangan Struktur SNI Skala 1:20 (Footplat, Sloof, Kolom K1/KP, Ring Balok & Dak) (#104).
+/// Build Sheet BP-07: Detail Penulangan Struktur SNI Skala NTS (Footplat, Sloof, Kolom K1/KP, Ring Balok & Dak) (#104).
 priv fn build_blueprint_details_sheet(doc: ortho_core.PlanDoc, rab: ortho_rab.RabReport) -> BpSheet {
-    let sh = BpSheet.new("BP-07", "DETAIL STRUKTUR 1:20")
-    bp_draw_frame_and_kop(mut sh, doc, rab, "BP-07", "DETAIL PENULANGAN 1:20", "Detail Footplat, Sloof, Kolom, Ring Balok (SNI)")
+    let sh = BpSheet.new("BP-07", "DETAIL STRUKTUR NTS")
+    bp_draw_frame_and_kop(mut sh, doc, rab, "BP-07", "DETAIL PENULANGAN NTS", "Detail Footplat, Sloof, Kolom, Ring Balok (SNI)", .None)
     let bbs = ortho_rab.build_bbs(doc, rab)
 
     // 2x2 Engineering Detail Boxes (`36..904` x `36..800`)
     let bw = 428.0; let bh = 376.0
 
-    // --- BOX 1 (Top-Left): DETAIL FOOTPLAT 80x80x25 cm (SKALA 1:20) ---
+    // --- BOX 1 (Top-Left): DETAIL FOOTPLAT 80x80x25 cm (NTS) ---
     let x1 = 36.0; let y1 = 36.0
     sh.rect(x1, y1, bw, bh, 0u8, 2u8, 0.9, false)
-    sh.text(x1 + 12.0, y1 + 20.0, 9.5, 0u8, 3u8, true, "01. DETAIL FONDASI FOOTPLAT 80x80x25 (SKALA 1:20)")
+    sh.text(x1 + 12.0, y1 + 20.0, 9.5, 0u8, 3u8, true, "01. DETAIL FONDASI FOOTPLAT 80x80x25 (NTS)")
     let cx1 = x1 + 200.0; let cy1 = y1 + 225.0
     // Sand bed (10cm) + Lean concrete (5cm) + Footplat base (25cm) + Pedestal column
     sh.rect(cx1 - 115.0, cy1 + 52.0, 230.0, 22.0, 0u8, 2u8, 0.8, true)
@@ -1403,10 +1425,10 @@ priv fn build_blueprint_details_sheet(doc: ortho_core.PlanDoc, rab: ortho_rab.Ra
     sh.text(x1 + 16.0, y1 + 332.0, 7.8, 0u8, 1u8, true, "Tul. Footplat: D12-150 (2 arah) | Selimut Beton: 40mm")
     sh.text(x1 + 16.0, y1 + 348.0, 7.5, 0u8, 2u8, false, "Beton Mutu K-250 (fc' 21.7 MPa) | Sengkang Pedestal D8-150")
 
-    // --- BOX 2 (Top-Right): DETAIL SLOOF 15x25 + BATU KALI (SKALA 1:20) ---
+    // --- BOX 2 (Top-Right): DETAIL SLOOF 15x25 + BATU KALI (NTS) ---
     let x2 = 476.0; let y2 = 36.0
     sh.rect(x2, y2, bw, bh, 0u8, 2u8, 0.9, false)
-    sh.text(x2 + 12.0, y2 + 20.0, 9.5, 0u8, 3u8, true, "02. DETAIL SLOOF 15x25 & BATU KALI (SKALA 1:20)")
+    sh.text(x2 + 12.0, y2 + 20.0, 9.5, 0u8, 3u8, true, "02. DETAIL SLOOF 15x25 & BATU KALI (NTS)")
     let cx2 = x2 + 180.0; let cy2 = y2 + 140.0
     // Sloof 15x25 cross-section
     sh.rect(cx2 - 42.0, cy2 - 58.0, 84.0, 124.0, 5u8, 1u8, 1.6, false)
@@ -1432,7 +1454,7 @@ priv fn build_blueprint_details_sheet(doc: ortho_core.PlanDoc, rab: ortho_rab.Ra
     // --- BOX 3 (Bottom-Left): DETAIL KOLOM K1 (15x30) & KP (15x15) ---
     let x3 = 36.0; let y3 = 424.0
     sh.rect(x3, y3, bw, bh, 0u8, 2u8, 0.9, false)
-    sh.text(x3 + 12.0, y3 + 20.0, 9.5, 0u8, 3u8, true, "03. DETAIL KOLOM STRUKTUR K1 & PRAKTIS KP (1:20)")
+    sh.text(x3 + 12.0, y3 + 20.0, 9.5, 0u8, 3u8, true, "03. DETAIL KOLOM STRUKTUR K1 & PRAKTIS KP (NTS)")
     // K1 (15x30) left
     let kx1 = x3 + 120.0; let ky1 = y3 + 175.0
     sh.rect(kx1 - 45.0, ky1 - 90.0, 90.0, 180.0, 5u8, 1u8, 1.6, false)
@@ -1461,7 +1483,7 @@ priv fn build_blueprint_details_sheet(doc: ortho_core.PlanDoc, rab: ortho_rab.Ra
     // --- BOX 4 (Bottom-Right): DETAIL RING BALOK 15x20 & PLAT DAK 12cm ---
     let x4 = 476.0; let y4 = 424.0
     sh.rect(x4, y4, bw, bh, 0u8, 2u8, 0.9, false)
-    sh.text(x4 + 12.0, y4 + 20.0, 9.5, 0u8, 3u8, true, "04. DETAIL RING BALOK 15x20 & PLAT DAK t=12cm (1:20)")
+    sh.text(x4 + 12.0, y4 + 20.0, 9.5, 0u8, 3u8, true, "04. DETAIL RING BALOK 15x20 & PLAT DAK t=12cm (NTS)")
     let rx4 = x4 + 90.0; let ry4 = y4 + 130.0
     // Ring Balok 15x20 + Slab 12cm extending right
     sh.rect(rx4, ry4, 86.0, 120.0, 5u8, 1u8, 1.6, false)
@@ -1501,6 +1523,7 @@ priv fn build_blueprint_plan_sheet(
     floor_rab: ortho_rab.RabReport,
     sheet_code: str,
     sheet_title: str,
+    pt_per_unit: f64,
 ) -> BpSheet {
     let bounds = ortho_geom.doc_bounds(floor_doc)
     let pad = 2200.0
@@ -1509,10 +1532,10 @@ priv fn build_blueprint_plan_sheet(
         bounds.min_y.to_f64() - pad,
         bounds.max_x.to_f64() + pad,
         bounds.max_y.to_f64() + pad,
-        36.0, 36.0, 868.0, 768.0,
+        36.0, 36.0, 868.0, 768.0, root_doc.scale_denom, pt_per_unit,
     )
     let sh = BpSheet.new(sheet_code, sheet_title)
-    bp_draw_frame_and_kop(mut sh, root_doc, root_rab, sheet_code, sheet_title, "Denah struktur, potongan, overstek & dimensi 3-lapis")
+    bp_draw_frame_and_kop(mut sh, root_doc, root_rab, sheet_code, sheet_title, "Denah struktur, potongan, overstek & dimensi 3-lapis", .Some(xf_main))
     bp_draw_2d_architecture(mut sh, floor_doc, floor_rooms, xf_main, false, false)
 
     // Sidebar Opening Schedule (per floor) + Line Weight Legend
@@ -1546,6 +1569,7 @@ priv fn build_blueprint_sheet(
     rooms: [ortho_core.RoomFace],
     rab: ortho_rab.RabReport,
     sheet_kind: str,
+    pt_per_unit: f64,
 ) -> BpSheet {
     let bounds = ortho_geom.doc_bounds(doc)
     let pad = 2200.0
@@ -1554,7 +1578,7 @@ priv fn build_blueprint_sheet(
         bounds.min_y.to_f64() - pad,
         bounds.max_x.to_f64() + pad,
         bounds.max_y.to_f64() + pad,
-        40.0, 40.0, 862.0, 760.0,
+        40.0, 40.0, 862.0, 760.0, doc.scale_denom, pt_per_unit,
     )
 
     if sheet_kind == "details" {
@@ -1563,7 +1587,7 @@ priv fn build_blueprint_sheet(
 
     if sheet_kind == "iso3d" {
         let sh = BpSheet.new("BP-02", "AKSONOMETRI 3D & BEDAH STRUKTUR")
-        bp_draw_frame_and_kop(mut sh, doc, rab, "BP-02", "AKSONOMETRI 3D & STRUKTUR", "ISO 5456 tembus struktur & bedah 4-lapis")
+        bp_draw_frame_and_kop(mut sh, doc, rab, "BP-02", "AKSONOMETRI 3D & STRUKTUR", "ISO 5456 tembus struktur & bedah 4-lapis", .None)
         bp_draw_iso3d_view(mut sh, doc, -38.0, 26.0, 36.0, 36.0, 428.0, 764.0, "AKSONOMETRI TEMBUS PANDANG (ARSITEKTUR + STRUKTUR)", false)
         bp_draw_iso3d_view(mut sh, doc, -38.0, 24.0, 474.0, 36.0, 430.0, 764.0, "EXPLODED AXONOMETRIC (BEDAH 4 LAPIS STRUKTUR & MEP)", true)
 
@@ -1589,7 +1613,7 @@ priv fn build_blueprint_sheet(
 
     if sheet_kind == "elevations" {
         let sh = BpSheet.new("BP-03", "TAMPAK & POTONGAN")
-        bp_draw_frame_and_kop(mut sh, doc, rab, "BP-03", "TAMPAK & POTONGAN", "4 Tampak luar + Potongan A-A & B-B")
+        bp_draw_frame_and_kop(mut sh, doc, rab, "BP-03", "TAMPAK & POTONGAN", "4 Tampak luar + Potongan A-A & B-B", .None)
         let ep = build_elevations(doc)
         let bw = 428.0
         let bh = 248.0
@@ -1612,16 +1636,19 @@ priv fn build_blueprint_sheet(
 
     if sheet_kind == "structure" {
         let sh = BpSheet.new("BP-04", "FONDASI & RENCANA ATAP")
-        bp_draw_frame_and_kop(mut sh, doc, rab, "BP-04", "FONDASI & RENCANA ATAP", "Batu Kali, Footplat, Sloof & C75")
         let fnd = build_foundation_plan(doc)
         let rp = build_roof_plan(doc)
 
         // Left half: Foundation Plan
+        // Use one scale for both adjacent viewports and their shared legend.
         let xf_l = BpXform.fit(
-            bounds.min_x.to_f64() - pad, bounds.min_y.to_f64() - pad,
-            bounds.max_x.to_f64() + pad, bounds.max_y.to_f64() + pad,
-            38.0, 56.0, 424.0, 740.0,
+            std.num.min<f64>(bounds.min_x.to_f64() - pad, rp.eave_min_x.to_f64() - 900.0),
+            std.num.min<f64>(bounds.min_y.to_f64() - pad, rp.eave_min_y.to_f64() - 900.0),
+            std.num.max<f64>(bounds.max_x.to_f64() + pad, rp.eave_max_x.to_f64() + 900.0),
+            std.num.max<f64>(bounds.max_y.to_f64() + pad, rp.eave_max_y.to_f64() + 900.0),
+            38.0, 56.0, 424.0, 740.0, doc.scale_denom, pt_per_unit,
         )
+        bp_draw_frame_and_kop(mut sh, doc, rab, "BP-04", "FONDASI & RENCANA ATAP", "Batu Kali, Footplat, Sloof & C75", .Some(xf_l))
         sh.rect(36.0, 36.0, 428.0, 764.0, 0u8, 2u8, 0.9, false)
         sh.text(48.0, 54.0, 10.0, 0u8, 3u8, true, "DENAH FONDASI, SLOOF & GRID AS")
         for ax in fnd.x_axes {
@@ -1650,11 +1677,7 @@ priv fn build_blueprint_sheet(
         }
 
         // Right half: Roof Plan
-        let xf_r = BpXform.fit(
-            rp.eave_min_x.to_f64() - 900.0, rp.eave_min_y.to_f64() - 900.0,
-            rp.eave_max_x.to_f64() + 900.0, rp.eave_max_y.to_f64() + 900.0,
-            478.0, 56.0, 424.0, 740.0,
-        )
+        let xf_r = BpXform { ox: xf_l.ox + 440.0, ..xf_l }
         sh.rect(476.0, 36.0, 428.0, 764.0, 0u8, 2u8, 0.9, false)
         sh.text(488.0, 54.0, 10.0, 0u8, 3u8, true, "RENCANA ATAP & KUDA-KUDA BAJA RINGAN C75")
         for rl in rp.lines {
@@ -1721,7 +1744,7 @@ priv fn build_blueprint_sheet(
 
     if sheet_kind == "mep" {
         let sh = BpSheet.new("BP-05", "INSTALASI MEP (LISTRIK & AIR)")
-        bp_draw_frame_and_kop(mut sh, doc, rab, "BP-05", "INSTALASI MEP", "Kelistrikan, MCB & Plumbing tanpa furnitur")
+        bp_draw_frame_and_kop(mut sh, doc, rab, "BP-05", "INSTALASI MEP", "Kelistrikan, MCB & Plumbing tanpa furnitur", .Some(xf_main))
         bp_draw_2d_architecture(mut sh, doc, rooms, xf_main, false, true)
 
         for mr in doc.mep_runs {
@@ -1792,7 +1815,7 @@ priv fn build_blueprint_sheet(
 
     if sheet_kind == "renovation" {
         let sh = BpSheet.new("BP-06", "BONGKAR-PASANG RENOVASI")
-        bp_draw_frame_and_kop(mut sh, doc, rab, "BP-06", "RENOVASI BONGKAR-PASANG", "Legenda Eksisting, Bongkar & Baru")
+        bp_draw_frame_and_kop(mut sh, doc, rab, "BP-06", "RENOVASI BONGKAR-PASANG", "Legenda Eksisting, Bongkar & Baru", .Some(xf_main))
         bp_draw_2d_architecture(mut sh, doc, rooms, xf_main, true, false)
 
         let n_new: u64 = 0; let n_ex: u64 = 0; let n_demo: u64 = 0
@@ -1827,7 +1850,7 @@ priv fn build_blueprint_sheet(
 
     // Default: "plan" - Denah Arsitektur Murni Tanpa Perabotan (ISO 128 / DED)
     let plan_title = if doc.floors.len() > 1 { "DENAH (${doc.floor_name})" } else { "DENAH ARSITEKTUR" }
-    build_blueprint_plan_sheet(doc, doc, rooms, rab, rab, "BP-01", plan_title)
+    build_blueprint_plan_sheet(doc, doc, rooms, rab, rab, "BP-01", plan_title, pt_per_unit)
 }
 
 /// Render a `BpSheet` to standalone vector SVG 1.1 (`1188 x 840`) in Cyanotype Blue or Mono Plotter style.
@@ -1890,14 +1913,15 @@ priv fn render_bp_sheet_svg(sh: BpSheet, is_cyan: bool) -> str {
     out.to_str() ?? ""
 }
 
-/// Render a `BpSheet` into a compressed-ready PDF 1.7 vector content stream (`pw x ph` pt) with custom margin (`margin_pt`).
-priv fn render_bp_sheet_pdf_stream(sh: BpSheet, is_cyan: bool, pw: f64, ph: f64, margin_pt: f64) -> Vec<u8> {
+priv fn bp_pt_per_unit(pw: f64, ph: f64, margin_pt: f64) -> f64 {
+    std.num.min<f64>((pw - 2.0 * margin_pt) / 1188.0, (ph - 2.0 * margin_pt) / 840.0)
+}
+
+/// Use exactly the same number of points per sheet unit on both axes.
+priv fn render_bp_sheet_pdf_stream(sh: BpSheet, is_cyan: bool, pw: f64, ph: f64, sf: f64) -> Vec<u8> {
     let s = std.bytes.Bytes.with_capacity(32_768)
-    let eff_w = std.num.max<f64>(100.0, pw - 2.0 * margin_pt)
-    let eff_h = std.num.max<f64>(100.0, ph - 2.0 * margin_pt)
-    let sx = eff_w / 1188.0
-    let sy = eff_h / 840.0
-    let sf = std.num.min<f64>(sx, sy)
+    let mx = (pw - 1188.0 * sf) * 0.5
+    let my = (ph - 840.0 * sf) * 0.5
 
     // Full-bleed blueprint sheet paper background
     s.push_str(bp_pdf_rgb(9u8, is_cyan))
@@ -1919,8 +1943,8 @@ priv fn render_bp_sheet_pdf_stream(sh: BpSheet, is_cyan: bool, pw: f64, ph: f64,
         }
         s.push_byte('\n')
         for i in 0..poly.xs.len() {
-            pdf_pt(mut s, margin_pt + poly.xs[i] * sx); s.push_byte(' ')
-            pdf_pt(mut s, ph - margin_pt - poly.ys[i] * sy)
+            pdf_pt(mut s, mx + poly.xs[i] * sf); s.push_byte(' ')
+            pdf_pt(mut s, ph - my - poly.ys[i] * sf)
             if i == 0 { s.push_str(" m ") } else { s.push_str(" l ") }
         }
         if has_fill && has_stroke { s.push_str("h B\n") }
@@ -1933,16 +1957,16 @@ priv fn render_bp_sheet_pdf_stream(sh: BpSheet, is_cyan: bool, pw: f64, ph: f64,
         s.push_str(bp_pdf_rgb(ln.role, is_cyan)); s.push_str(" RG ")
         pdf_pt(mut s, ln.width * sf); s.push_str(" w ")
         if ln.dashed { s.push_str("[4 2.5] 0 d\n") } else { s.push_str("[] 0 d\n") }
-        pdf_line(mut s, margin_pt + ln.x0 * sx, ph - margin_pt - ln.y0 * sy, margin_pt + ln.x1 * sx, ph - margin_pt - ln.y1 * sy)
+        pdf_line(mut s, mx + ln.x0 * sf, ph - my - ln.y0 * sf, mx + ln.x1 * sf, ph - my - ln.y1 * sf)
     }
 
     s.push_str("[] 0 d\n")
     for tx in sh.texts {
         let f_sz = tx.size * sf
         let est_w = tx.text.len().to_f64() * f_sz * 0.54
-        let px = margin_pt + tx.x * sx
+        let px = mx + tx.x * sf
         let adj_x = if tx.align == 1u8 { px - est_w * 0.5 } else if tx.align == 2u8 { px - est_w } else { px }
-        let py = ph - margin_pt - tx.y * sy
+        let py = ph - my - tx.y * sf
         s.push_str(bp_pdf_rgb(tx.role, is_cyan)); s.push_str(" rg\n")
         pdf_text(mut s, if tx.bold { "F2" } else { "F1" }, f_sz, adj_x, py, tx.text)
     }
@@ -1981,7 +2005,7 @@ priv fn bp_replace_str(src: str, pat: str, rep: str) -> str {
 
 /// Translate Blueprint DED title block, sheet titles, legends & MEP/Structural summaries to English (#121).
 priv fn bp_translate_sheet_en(mut sh: BpSheet) {
-    let pairs: [(str, str); 46] = [
+    let pairs: [(str, str); 48] = [
         ("JUDUL LEMBAR GAMBAR", "DRAWING SHEET TITLE"),
         ("PROYEK / PEKERJAAN", "PROJECT / SCOPE"),
         ("PEMBERI TUGAS", "CLIENT / OWNER"),
@@ -1992,6 +2016,8 @@ priv fn bp_translate_sheet_en(mut sh: BpSheet) {
         (" Lantai", " Stories"),
         ("KAVLING LAHAN", "LOT DIMENSIONS"),
         ("LUAS BANGUNAN", "FLOOR AREA"),
+        ("SKALA GRAFIS (METER)", "GRAPHIC SCALE (METRES)"),
+        ("GRAFIS", "GRAPHIC"),
         ("SKALA", "SCALE"),
         ("CATATAN TEKNIS", "TECHNICAL NOTES"),
         ("TABEL REVISI & PERSETUJUAN", "REVISION & APPROVAL LOG"),
@@ -2005,7 +2031,7 @@ priv fn bp_translate_sheet_en(mut sh: BpSheet) {
         ("INSTALASI MEP (LISTRIK & AIR)", "MEP INSTALLATION (POWER & WATER)"),
         ("INSTALASI MEP", "MEP INSTALLATION"),
         ("RENOVASI BONGKAR-PASANG", "RENOVATION & DEMOLITION"),
-        ("DETAIL PENULANGAN 1:20", "REBAR DETAILS 1:20"),
+        ("DETAIL PENULANGAN NTS", "REBAR DETAILS NTS"),
         ("RINGKASAN STRUKTUR", "STRUCTURAL SUMMARY"),
         ("RINGKASAN ATAP", "ROOF SUMMARY"),
         ("LEGENDA & DAYA PLN", "LEGEND & POWER LOAD"),
@@ -2044,7 +2070,7 @@ priv fn bp_translate_sheet_en(mut sh: BpSheet) {
 pub fn export_blueprint_svg(doc: ortho_core.PlanDoc, sheet_kind: str, style: str) -> str {
     let rooms = ortho_geom.detect_rooms(doc)
     let rab = ortho_rab.estimate(doc, rooms.view_of())
-    let sh = build_blueprint_sheet(doc, rooms.view_of(), rab, sheet_kind)
+    let sh = build_blueprint_sheet(doc, rooms.view_of(), rab, sheet_kind, 0.0)
     if style.contains("_en") { bp_translate_sheet_en(mut sh) }
     let is_cyan = !style.starts_with("mono")
     render_bp_sheet_svg(sh, is_cyan)
@@ -2082,6 +2108,7 @@ pub fn export_blueprint_pdf(
     let rab = ortho_rab.estimate(doc, rooms.view_of())
     let chosen = parse_blueprint_sheets(sheets_csv)
 
+    let pt_per_unit = bp_pt_per_unit(pw, ph, margin_pt)
     let all_floors = sheets_csv.contains("all_floors") && doc.floors.len() > 1
     let suffixes: [str; 8] = ["A", "B", "C", "D", "E", "F", "G", "H"]
     let streams: Vec<Vec<u8>> = []
@@ -2090,24 +2117,24 @@ pub fn export_blueprint_pdf(
             for fi in 0..doc.floors.len() {
                 let code = if fi < 8 { "BP-01${suffixes[fi]}" } else { "BP-01-${fi + 1}" }
                 if fi == doc.active_floor {
-                    let sh = build_blueprint_plan_sheet(doc, doc, rooms.view_of(), rab, rab, code, if is_en { "FLOOR PLAN (${doc.floor_name})" } else { "DENAH (${doc.floor_name})" })
+                    let sh = build_blueprint_plan_sheet(doc, doc, rooms.view_of(), rab, rab, code, if is_en { "FLOOR PLAN (${doc.floor_name})" } else { "DENAH (${doc.floor_name})" }, pt_per_unit)
                     if is_en { bp_translate_sheet_en(mut sh) }
-                    let raw = render_bp_sheet_pdf_stream(sh, is_cyan, pw, ph, margin_pt)
+                    let raw = render_bp_sheet_pdf_stream(sh, is_cyan, pw, ph, pt_per_unit)
                     streams.push(std.compress.deflate.deflate_zlib_level(raw.view_of(), 6u8))
                 } else {
                     let f_doc = doc.doc_for_layer(doc.floors[fi])
                     let f_rooms = ortho_geom.detect_rooms(f_doc)
                     let f_rab = ortho_rab.estimate(f_doc, f_rooms.view_of())
-                    let sh = build_blueprint_plan_sheet(doc, f_doc, f_rooms.view_of(), rab, f_rab, code, if is_en { "FLOOR PLAN (${f_doc.floor_name})" } else { "DENAH (${f_doc.floor_name})" })
+                    let sh = build_blueprint_plan_sheet(doc, f_doc, f_rooms.view_of(), rab, f_rab, code, if is_en { "FLOOR PLAN (${f_doc.floor_name})" } else { "DENAH (${f_doc.floor_name})" }, pt_per_unit)
                     if is_en { bp_translate_sheet_en(mut sh) }
-                    let raw = render_bp_sheet_pdf_stream(sh, is_cyan, pw, ph, margin_pt)
+                    let raw = render_bp_sheet_pdf_stream(sh, is_cyan, pw, ph, pt_per_unit)
                     streams.push(std.compress.deflate.deflate_zlib_level(raw.view_of(), 6u8))
                 }
             }
         } else {
-            let sh = build_blueprint_sheet(doc, rooms.view_of(), rab, sk)
+            let sh = build_blueprint_sheet(doc, rooms.view_of(), rab, sk, pt_per_unit)
             if is_en { bp_translate_sheet_en(mut sh) }
-            let raw = render_bp_sheet_pdf_stream(sh, is_cyan, pw, ph, margin_pt)
+            let raw = render_bp_sheet_pdf_stream(sh, is_cyan, pw, ph, pt_per_unit)
             let z = std.compress.deflate.deflate_zlib_level(raw.view_of(), 6u8)
             streams.push(move z)
         }
@@ -2166,4 +2193,24 @@ pub fn export_blueprint_pdf(
     }
     out.push_str("trailer\n<< /Size ${offsets.len()} /Root 1 0 R >>\nstartxref\n${xref_pos}\n%%EOF\n")
     std.bytes.Bytes.into_vec(move out)
+}
+
+test "blueprint spans in both axes agree with printed millimetres on A3 and A4" {
+    let papers: Vec<PaperSize> = [.A3Landscape, .A4Landscape]
+    let scales: Vec<u32> = [50, 100, 200]
+    let margins: Vec<f64> = [6.0, 14.0, 28.0]
+    for paper in papers {
+        let (width, height) = paper_mm(paper)
+        for margin in margins {
+            let sf = bp_pt_per_unit(width * MM_TO_PT, height * MM_TO_PT, margin)
+            for scale in scales {
+                let xf = BpXform.fit(-2200.0, -2200.0, 6200.0, 5200.0, 36.0, 36.0, 868.0, 768.0, scale, sf)
+                assert xf.denom == scale
+                let dx = (xf.x(4000.0) - xf.x(0.0)) * sf / MM_TO_PT
+                let dy = (xf.y(0.0) - xf.y(3000.0)) * sf / MM_TO_PT
+                assert (dx - 4000.0 / scale.to_f64()).abs() < 0.2
+                assert (dy - 3000.0 / scale.to_f64()).abs() < 0.2
+            }
+        }
+    }
 }
