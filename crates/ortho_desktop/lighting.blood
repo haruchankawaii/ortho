@@ -1,0 +1,180 @@
+namespace ortho_desktop
+
+/// One orthographic light pass per document/cut, reused for every orbit.
+priv struct SunMap {
+    camera: Camera
+    side: u64
+    depth: Vec<f32>
+}
+
+priv fn shadows(s: Editor, side: u64) -> SunMap {
+    let k = camera(s,side,side)
+    k.cs = 0.6
+    k.sn = -0.8
+    k.up = 0.8
+    k.front = 0.6
+    k.cx = side.to_f32()*0.5
+    k.cy = k.cx
+    k.scale = k.cx/std.num.max<f32>(2.0,k.x-k.z+k.y+3.5)
+    let out = Buffer { w: side, h: side, pixels: [], depth: Vec.filled<f32>(side*side,-100000.0) }
+    paint_geometry(s,k,mut out)
+    SunMap { camera: k, side: side, depth: move out.depth }
+}
+
+priv fn finish_id(name: str) -> u8 {
+    match name {
+        "Roof" | "ShingleRoof" => 1
+        "Lawn" | "Soil" | "PottingSoil" | "DarkSoil" => 2
+        "Foliage" | "Leaves" => 3
+        "Glass" | "CarSmokedGlass" => 4
+        "Wood" => 5
+        "Slabs" | "StoneWall" | "WallConcrete" | "Ceramic" => 6
+        "Water" | "KoiWater" => 7
+        "Asphalt" => 8
+        "BrickWall" => 9
+        "Lamp" | "WarmLED" | "WarmBulb" | "WarmLampBulb" => 12
+        _ => {
+            let s = std.text.ascii_lower_str(name)
+            if s.contains("glass") || s.contains("screen") || s.contains("mirror") { return 4 }
+            if s.contains("teak") || s.contains("oak") || s.contains("walnut") || s.contains("wood") || s.contains("rattan") { return 5 }
+            if s.contains("fabric") || s.contains("linen") || s.contains("pillow") || s.contains("duvet") || s.contains("woven") || s.contains("upholstery") { return 10 }
+            if s.contains("steel") || s.contains("metal") || s.contains("chrome") || s.contains("brass") || s.contains("alloy") || s.contains("paint") { return 11 }
+            if s.contains("leaf") || s.contains("frond") || s.contains("foliage") { return 3 }
+            if s.contains("stone") || s.contains("slate") || s.contains("marble") { return 6 }
+            0
+        }
+    }
+}
+
+priv fn fract(v: f32) -> f32 {
+    let d = v-v.to_i64().to_f32()
+    if d < 0.0 { d+1.0 } else { d }
+}
+
+/// A small deterministic texture hash indexed in metres, never screen pixels.
+priv fn noise(u: f32, v: f32) -> f32 {
+    let a = ((u+4096.0).to_i64().abs().to_u64()%65536)*198491317
+    let b = ((v+4096.0).to_i64().abs().to_u64()%65536)*6542989
+    let h = ((a+b) ^ ((a+b) >> 11u64))%1048576
+    ((h*(h+137631))%1021).to_f32()/1021.0-0.5
+}
+
+priv fn pattern(kind: u8, u: f32, v: f32, mpp: f32) -> f32 {
+    let speck = noise(u*83.0,v*83.0)
+    match kind {
+        1 => {
+            // Raised standing seams and an alternating highlight on the return.
+            let q = fract(v*2.5)
+            let width = clamp(mpp*2.5,0.021,0.084)
+            if q < width { return 0.75 }
+            if q < width*1.94 { return 1.20 }
+            let band = fract(u/1.7)
+            if band < 0.006 { return 0.82 }
+            0.99+speck*0.041+noise(v*2.5,0.0)*0.07+q*0.055
+        }
+        2 => 1.0+speck*0.12+noise(u*8.0,v*8.0)*0.039+noise(u*1.9,v*1.9)*0.030
+        3 => 0.98+speck*0.23+noise(u*17.0,v*17.0)*0.14
+        4 => {
+            let sky = fract((u+v*0.7)*0.47)
+            0.91+sky*0.14+(if sky > 0.76 && sky < 0.86 { 0.033 } else { 0.0 })
+        }
+        5 => {
+            let board = fract(v/0.155)
+            let joint = fract(u*0.75+noise(1.0,v/0.155))
+            if board < clamp(mpp*3.0,0.013,0.06) || joint < 0.004 { return 0.77 }
+            0.98+speck*0.038+noise(u*1.2,v*138.0)*0.065+noise(1.0,v/0.155)*0.11
+        }
+        6 => {
+            let grout = clamp(mpp*0.62,0.006,0.026)
+            if fract(u/0.6) < grout || fract(v/0.6) < grout { return 0.80 }
+            1.0+noise(u/0.6,v/0.6)*0.04+speck*0.042
+        }
+        7 => {
+            let ripple = fract(v*6.5+u*0.4+speck*0.12)
+            0.93+speck*0.12+0.12*ripple+(if ripple > 0.93 { 0.17 } else { 0.0 })
+        }
+        8 => 0.96+speck*0.12
+        9 => {
+            let row = v/0.085
+            let offset: f32 = if row.to_i64()%2 == 0 { 0.0 } else { 0.5 }
+            if fract(u/0.215+offset) < 0.045 || fract(row) < 0.09 { return 1.28 }
+            0.93+noise(u/0.215+offset,row)*0.16+speck*0.06
+        }
+        10 => 0.98+noise(u*191.0,v*191.0)*0.069
+        11 => 0.93+fract(v*1.1)*0.12
+        _ => 1.0+speck*0.013
+    }
+}
+
+priv fn occluded(map: SunMap, i: u64, limit: f32) -> f32 {
+    if map.depth[i] > limit { 1.0 } else { 0.0 }
+}
+
+priv fn shade_at(map: SunMap, x: f32, y: f32, z: f32, fine: bool, wall: bool) -> f32 {
+    let sun = map.camera
+    let ahead = x*sun.sn+z*sun.cs
+    let u = sun.cx+(x*sun.cs-z*sun.sn)*sun.scale
+    let v = sun.cy+(sun.up*ahead-sun.front*y)*sun.scale
+    let w = map.side
+    if u < 2.0 || u >= w.to_f32()-2.0 || v < 2.0 || v >= w.to_f32()-2.0 { return 0.0 }
+    let i = v.to_u64()*w+u.to_u64()
+    let z0 = ahead*sun.front+sun.up*y
+    if !fine { return occluded(map,i,z0+1.25/sun.scale) }
+    let limit = z0+(if wall { 4.2 } else { 1.65 })/sun.scale
+    let mid = occluded(map,i,limit)
+    let outer = occluded(map,i-1,limit)+occluded(map,i+1,limit)+occluded(map,i-w,limit)+occluded(map,i+w,limit)
+    (mid*2.0+outer)/6.0
+}
+
+priv fn cavity(z: f32, a: f32, b: f32, limit: f32) -> f32 {
+    let delta = a+b-2.0*z
+    if delta <= limit || a < z-0.3 || b < z-0.3 { return 0.0 }
+    clamp((delta-limit)*6.0,0.0,1.0)
+}
+
+priv fn finish_frame(mut out: Buffer, k: Camera, light: SunMap, fine: bool) {
+    let inv = 1.0/k.scale
+    let width = out.w
+    let reach = clamp(k.scale*0.085,2.0,14.0).to_u64()
+    let stride = reach*width
+    for j in 0..out.h {
+        let v = (j.to_f32()+0.5-k.cy)*inv
+        for i in 0..width {
+            let index = j*width+i
+            let z0 = out.depth[index]
+            if z0 < -90000.0 { continue }
+            let u = (i.to_f32()+0.5-k.cx)*inv
+            let along = k.up*v+k.front*z0
+            let x = k.cs*u+k.sn*along
+            let y = -k.front*v+k.up*z0
+            let z = -k.sn*u+k.cs*along
+            let at = index*4
+            let flags = out.pixels[at+3]
+            out.pixels[at+3] = 255
+            let kind = flags%32
+            if kind == 12 { continue }
+            let shadow = shade_at(light,x,y,z,fine,flags >= 32)
+            let ao: f32 = 0.0
+            let surface: f32 = 1.0
+            if fine {
+                if i >= reach && j >= reach && i+reach < width && j+reach < out.h {
+                    ao = (cavity(z0,out.depth[index-reach],out.depth[index+reach],0.029)+
+                          cavity(z0,out.depth[index-stride],out.depth[index+stride],0.029))*0.075
+                    ao += (cavity(z0,out.depth[index-1],out.depth[index+1],0.014)+
+                           cavity(z0,out.depth[index-width],out.depth[index+width],0.014))*0.12
+                }
+                let a = if flags >= 32 && flags < 64 { z+k.z } else { x+k.x }
+                let b = if flags < 32 { z+k.z } else { y+k.y }
+                surface = pattern(kind,a,b,inv)
+            }
+            let shine: f32 = if kind == 4 { 9.0+16.0*k.up } else if kind == 11 { 7.0 } else { 0.0 }
+            let base = surface*(1.0-ao)
+            let r = out.pixels[at].to_f32()
+            let g = out.pixels[at+1].to_f32()
+            let b = out.pixels[at+2].to_f32()
+            out.pixels[at] = clamp(r*base*(1.026-0.36*shadow)+shine,0.0,255.0).to_u8()
+            out.pixels[at+1] = clamp(g*base*(1.005-0.31*shadow)+shine,0.0,255.0).to_u8()
+            out.pixels[at+2] = clamp(b*base*(0.966-0.21*shadow)+shine,0.0,255.0).to_u8()
+        }
+    }
+}

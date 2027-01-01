@@ -4,8 +4,9 @@ import os
 import sys
 from mathutils import Vector
 
-MODELS_DIR = r"C:\Users\Fara Daud Ibra\Desktop\ortho\web\assets\models"
-THUMBS_DIR = r"C:\Users\Fara Daud Ibra\Desktop\ortho\web\assets\thumbs"
+ASSETS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web", "assets")
+MODELS_DIR = os.getenv("ORTHO_MODEL_DIR", os.path.join(ASSETS,"models"))
+THUMBS_DIR = os.getenv("ORTHO_THUMB_DIR", os.path.join(ASSETS,"thumbs"))
 os.makedirs(THUMBS_DIR, exist_ok=True)
 
 

@@ -1,8 +1,8 @@
 Package {
     name: "ortho_desktop"
     entry: "ortho_desktop.main"
-    caps: [.Fs, .Stdio, .Env]
-    test_caps: [.Fs, .Stdio, .Env]
+    caps: [.Fs, .Stdio, .Env, .Clock]
+    test_caps: [.Fs, .Stdio, .Env, .Clock]
     deps: [
         Dep { name: "ortho_core" }
         Dep { name: "ortho_geom" }

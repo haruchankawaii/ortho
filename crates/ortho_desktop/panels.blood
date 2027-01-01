@@ -82,6 +82,7 @@ priv fn project_rows(s: Editor) -> Vec<Item> {
         rows.push(item("section","Potongan 1,35 m",if s.scene.mode == "section" { "●" } else { "" }))
         rows.push(item("xray","Struktur & MEP",if s.scene.mode == "xray" { "●" } else { "" }))
         rows.push(item("top","Tampak atas"))
+        rows.push(item("lighting","Cahaya & tekstur",yes(s.scene.detailed)))
         rows.push(item("style","Material","→"))
         rows.push(item("floor","Lantai","→"))
         rows.push(item("write","Ekspor GLB","↗",8))

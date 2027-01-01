@@ -71,6 +71,7 @@ priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
             s.scene.invalid = true
             s.model = true
         }
+        "lighting" => { s.scene.detailed = !s.scene.detailed; s.scene.invalid = true }
         "top" => { s.yaw = 0.0; s.pitch = 1.57079632679; s.scene.invalid = true }
         "grid" => s.grid_visible = !s.grid_visible
         "snap" => s.snap = !s.snap

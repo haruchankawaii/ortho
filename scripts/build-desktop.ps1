@@ -11,7 +11,7 @@ try {
     $raw = Join-Path $Root 'target\OrthoStudio.raw.exe'
     $app = Join-Path $Root 'dist\OrthoStudio.exe'
     if (!$SkipBuild) {
-        blood --frozen build ortho_desktop.main -o $raw
+        blood --frozen build ortho_desktop.main --release -o $raw
         if ($LASTEXITCODE) { throw "Blood desktop build failed" }
     }
     # The Windows UI runtime provides its own native event loop.

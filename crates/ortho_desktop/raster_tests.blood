@@ -35,3 +35,33 @@ test "3D orbit, cut and X-ray project the shared meshes without mutating the pla
     assert raster(s,120,96) != c
     assert before == s.history.current.to_json()
 }
+
+test "sun map keeps the camera independent, returns opaque pixels and preserves material detail" {
+    let s = editor(ortho_core.preset_tipe45())
+    s.scene.parts = ortho_export.viewport_meshes(s.history.current,false)
+    let base = raster(s,180,148)
+    s.scene.sun = .Some(shadows(s,224))
+    let lit = raster(s,180,148)
+    assert lit != base
+    for i in 0..(lit.len()/4) { assert lit[i*4+3] == 255 }
+    s.scene.detailed = false
+    assert raster(s,180,148) == base
+    s.scene.detailed = true
+    s.yaw += 1.3
+    assert raster(s,180,148) != lit
+    assert finish_id("NaturalOak") == 5 && finish_id("ChairLinen") == 10
+}
+
+test "catalogue reader rejects truncated buffers, sticks to compiled ids and mirrors handedness" {
+    let bytes: Vec<u8> = [1,2,3]
+    assert decode_asset(bytes.view_of()).is_empty()
+    let f = ortho_core.Fixture { id: 1, pos: ortho_core.PtMm.new(3000,4000), width_mm: 1800,
+        depth_mm: 2000, rot_deg: 0, label: "Bed", kind: .BedKing, asset_id: "../fake", mirrored_x: true }
+    let .Some(asset) = canonical(f) else { assert false; return }
+    assert asset.id == "bed_king"
+    let dir = ortho_export.Vec3 { x: 1.0, y: 0.0, z: 0.0 }
+    let part = ortho_export.MeshPart { name: "Test", custom_rgb: 0, positions: [dir], normals: [dir], indices: [] }
+    instance(mut part,f,asset,3200)
+    assert part.positions[0].x == 2.0 && part.positions[0].y == 3.2 && part.positions[0].z == -4.0
+    assert part.normals[0].x == -1.0
+}

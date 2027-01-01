@@ -15,7 +15,7 @@ priv struct Mesh { primitives: Vec<Primitive> }
 @derive(std.Json)
 priv struct Pbr { baseColorFactor: Vec<f64> }
 @derive(std.Json)
-priv struct Material { pbrMetallicRoughness: Pbr }
+priv struct Material { name: str = "Asset", pbrMetallicRoughness: Pbr }
 @derive(std.Json)
 priv struct Gltf {
     bufferViews: Vec<Segment>
@@ -77,7 +77,7 @@ priv fn decode_asset(bytes: [u8]) -> Vec<ortho_export.MeshPart> {
             let color = g.materials[p.material].pbrMetallicRoughness.baseColorFactor
             if color.len() < 3 { return [] }
             let rgb = 0x1000000u32 + srgb_channel(color[0])*65536 + srgb_channel(color[1])*256 + srgb_channel(color[2])
-            let part = ortho_export.MeshPart { name: "Asset", custom_rgb: rgb, positions: [], normals: [], indices: [] }
+            let part = ortho_export.MeshPart { name: g.materials[p.material].name.clone(), custom_rgb: rgb, positions: [], normals: [], indices: [] }
             for j in 0..n {
                 part.positions.push(coord(bytes,start+pos+j*12))
                 part.normals.push(coord(bytes,start+norm+j*12))
@@ -152,6 +152,8 @@ priv fn assemble_scene(doc: ortho_core.PlanDoc, xray: bool) -> Vec<ortho_export.
         for p in parts { catalogue.push(p.clone()) }
     }
     let parts = ortho_export.viewport_meshes(doc,false,ids.view_of())
+    let leaves = leaf_mesh(parts.view_of())
+    if !leaves.indices.is_empty() { parts.push(move leaves) }
     for p in catalogue { parts.push(p.clone()) }
     move parts
 }

@@ -1,0 +1,42 @@
+namespace ortho_desktop
+
+/// Add small sprays on the existing tree crowns at rest. Reuse their positions
+/// as attachment points so the site, tree trunks and paths stay aligned.
+priv fn leaf_mesh(parts: [ortho_export.MeshPart]) -> ortho_export.MeshPart {
+    let result = ortho_export.MeshPart { name: "Leaves", custom_rgb: 0x648148, positions: [], normals: [], indices: [] }
+    for part in parts {
+        if part.name != "Foliage" { continue }
+        for i in 0..part.positions.len() {
+            let p = part.positions[i]
+            let normal = part.normals[i]
+            if p.y < 1.35 || normal.y < -0.64 { continue }
+            let seed = i.to_f64()*2.3999632297+p.x*0.9
+            for j in 0..5u64 {
+                let ang = seed+j.to_f64()*2.3999632297
+                let r = 0.125+0.086*std.f64.sin(ang*6.3)
+                let u = std.f64.cos(ang)
+                let v = std.f64.sin(ang)
+                let dx = u*r+normal.x*0.105
+                let dz = v*r+normal.z*0.105
+                let dy = 0.022+0.080*std.f64.sin(ang*4.8)+normal.y*0.078
+                let center = ortho_export.Vec3 { x: p.x+dx*0.54, y: p.y+dy*0.56, z: p.z+dz*0.54 }
+                let nx = 0.042*v
+                let nz = -0.042*u
+                let base = result.positions.len().to_u32()
+                result.positions.push(p)
+                result.positions.push(ortho_export.Vec3 { x: center.x+nx, y: center.y-0.012, z: center.z+nz })
+                result.positions.push(ortho_export.Vec3 { x: p.x+dx, y: p.y+dy, z: p.z+dz })
+                result.positions.push(ortho_export.Vec3 { x: center.x-nx, y: center.y+0.009, z: center.z-nz })
+                let light = ortho_export.Vec3 { x: 0.55*u, y: 0.33+0.60*std.f64.sin(ang*2.7), z: 0.55*v }
+                for _k in 0..4u64 { result.normals.push(light) }
+                result.indices.push(base)
+                result.indices.push(base+1)
+                result.indices.push(base+2)
+                result.indices.push(base+2)
+                result.indices.push(base+3)
+                result.indices.push(base)
+            }
+        }
+    }
+    move result
+}

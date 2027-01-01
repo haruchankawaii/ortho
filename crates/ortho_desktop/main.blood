@@ -35,7 +35,7 @@ priv fn update(mut s: Editor, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std
     if s.exiting { cmds.quit() }
 }
 
-pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs } {
+pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
     let args = std.os.args()
     if !args.is_empty() && args[0] == "--check-assets" {
         for i in 0..ASSETS {
@@ -45,6 +45,11 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs } {
         return 0u8
     }
     let state = editor(ortho_core.preset_villa_tropis())
+    if !args.is_empty() && args[0] == "--benchmark" {
+        if args.len() >= 2 { open_path(mut state,args[1]); if state.error { return 1u8 } }
+        profile_scene(mut state)
+        return 0u8
+    }
     if !args.is_empty() { open_path(mut state,args[0]) }
     provide { ui.WindowHost, ui.desktop.DesktopSys } {
         provide { ui.desktop.Host.Live } {

@@ -5,6 +5,8 @@ namespace ortho_desktop
 pub struct Scene {
     parts: Vec<ortho_export.MeshPart> = []
     mode: str = "full"
+    sun: Option<SunMap> = .None
+    detailed: bool = true
     picture: Option<ui.ImageId> = .None
     invalid: bool = true
     width: f32 = 640.0
@@ -26,6 +28,7 @@ priv struct Buffer {
     h: u64
     pixels: Vec<u8>
     depth: Vec<f32>
+    material: u8 = 0
 }
 
 priv fn camera(s: Editor, w: u64, h: u64) -> Camera {
@@ -59,19 +62,19 @@ priv fn pigment(m: ortho_export.MeshPart, d: ortho_core.PlanDoc) -> u32 {
     match m.name {
         "Walls" => 0xF5F3EB
         "Columns" => 0xC8C7C0
-        "Slabs" => 0xD7D4CB
-        "Glass" => 0x93AEBD
+        "Slabs" => 0xC8C4BA
+        "Glass" => 0x70909A
         "Roof" => if d.roof_finish == "charcoal" { 0x40454A } else if d.roof_finish == "slate" { 0x696E76 } else { 0xB95C3D }
-        "Wood" => 0xC6905E
+        "Wood" => 0xC5A27B
         "Frames" => if d.frame_color == "white" { 0xECEDE8 } else if d.frame_color == "teak" { 0x945C35 } else { 0x343738 }
         "Fabric" => 0x9DA6AB
         "Ceramic" => 0xFAFAF7
         "BrickWall" => 0xB6684F
         "StoneWall" => 0x8E8C84
-        "Lawn" => 0x8FA478
-        "Foliage" => 0x4E7D53
-        "Asphalt" => 0x7A7E7D
-        "Water" => 0x5DAEBD
+        "Lawn" => 0x869363
+        "Foliage" => 0x526B43
+        "Asphalt" => 0x777776
+        "Water" => 0x60A8AA
         "Lamp" => 0xFAE4B2
         "Gable" => 0xDED9C9
         "WallCream" => 0xF4E8D1
@@ -102,6 +105,7 @@ priv fn triangle(mut out: Buffer, a: PixelVertex, b: PixelVertex, c: PixelVertex
     let y0 = clamp(std.num.min<f32>(a.y,std.num.min<f32>(b.y,c.y)),0.0,h).to_u64()
     let y1 = clamp(std.num.max<f32>(a.y,std.num.max<f32>(b.y,c.y))+1.0,0.0,h).to_u64()
     if x1 <= x0 || y1 <= y0 { return }
+    let shadows = out.pixels.is_empty()
     let r = channel(rgb,16,shade)
     let g = channel(rgb,8,shade)
     let blue = channel(rgb,0,shade)
@@ -119,10 +123,13 @@ priv fn triangle(mut out: Buffer, a: PixelVertex, b: PixelVertex, c: PixelVertex
                 let depth = a.z+(b.z-a.z)*u+(c.z-a.z)*v
                 if depth >= out.depth[index] && a.height+(b.height-a.height)*u+(c.height-a.height)*v <= cut {
                     out.depth[index] = depth
-                    let off = index*4
-                    out.pixels[off] = r
-                    out.pixels[off+1] = g
-                    out.pixels[off+2] = blue
+                    if !shadows {
+                        let off = index*4
+                        out.pixels[off] = r
+                        out.pixels[off+1] = g
+                        out.pixels[off+2] = blue
+                        out.pixels[off+3] = out.material
+                    }
                 }
             }
             u += du
@@ -131,17 +138,13 @@ priv fn triangle(mut out: Buffer, a: PixelVertex, b: PixelVertex, c: PixelVertex
     }
 }
 
-priv fn raster(s: Editor, w: u64, h: u64) -> Vec<u8> {
-    let k = camera(s,w,h)
+priv fn paint_geometry(s: Editor, k: Camera, mut out: Buffer) {
     let cut: f32 = if s.scene.mode == "section" { s.history.current.floor_elevation_mm.to_f32()*0.001+1.35 } else { 100000.0 }
-    let out = Buffer { w: w, h: h, pixels: Vec.filled<u8>(w*h*4,255), depth: Vec.filled<f32>(w*h,-100000.0) }
-    for i in 0..w*h {
-        out.pixels[i*4] = 248
-        out.pixels[i*4+1] = 249
-        out.pixels[i*4+2] = 247
-    }
     for m in s.scene.parts {
+        if m.name == "Leaves" && (s.drag != "" || !s.scene.detailed) { continue }
         let color = pigment(m,s.history.current)
+        let id = finish_id(m.name)
+        if out.pixels.is_empty() && id == 4 { continue }
         let points = Vec.with_capacity<PixelVertex>(m.positions.len())
         for p in m.positions { points.push(project_point(k,p)) }
         for i in 0..(m.indices.len()/3) {
@@ -150,9 +153,27 @@ priv fn raster(s: Editor, w: u64, h: u64) -> Vec<u8> {
             let c = m.indices[i*3+2].to_u64()
             let n = m.normals[a]
             let key = -n.x.to_f32()*0.48+n.y.to_f32()*0.79+n.z.to_f32()*0.36
-            let shade = 0.68+0.4*std.num.max<f32>(0.0,key)+0.06*n.y.to_f32()
+            let side: u8 = if n.y.abs() > 0.58 { 0 } else if n.x.abs() > n.z.abs() { 32 } else { 64 }
+            out.material = side+id
+            let shade = if id == 12 { 1.06 } else { 0.72+0.365*std.num.max<f32>(0.0,key)+0.035*n.y.to_f32() }
             triangle(mut out,points[a],points[b],points[c],color,shade,cut)
         }
+    }
+}
+
+priv fn raster(s: Editor, w: u64, h: u64) -> Vec<u8> {
+    let k = camera(s,w,h)
+    let out = Buffer { w: w, h: h, pixels: Vec.filled<u8>(w*h*4,255), depth: Vec.filled<f32>(w*h,-100000.0) }
+    for i in 0..w*h {
+        out.pixels[i*4] = 248
+        out.pixels[i*4+1] = 249
+        out.pixels[i*4+2] = 247
+    }
+    paint_geometry(s,k,mut out)
+    if s.scene.sun is .Some(light) && s.scene.detailed && s.scene.mode != "xray" {
+        finish_frame(mut out,k,light,s.drag != "orbit" && s.drag != "pan")
+    } else {
+        for i in 0..w*h { out.pixels[i*4+3] = 255 }
     }
     move out.pixels
 }
@@ -161,9 +182,14 @@ priv fn render_if_needed(mut s: Editor, mut runner: ui.app.Runner<u64,Msg>) need
     if !s.model || !s.scene.invalid || s.exiting { return }
     if s.scene.parts.is_empty() {
         s.scene.parts = assemble_scene(s.history.current,s.scene.mode == "xray")
+        s.scene.sun = .None
     }
-    let resolution: f32 = if s.drag == "orbit" || s.drag == "pan" { 0.70 } else { 1.65 }
-    let density = std.num.min<f32>(resolution,1800.0/std.num.max<f32>(s.scene.width,s.scene.height))
+    if s.scene.sun is .None && s.scene.detailed && s.scene.mode != "xray" {
+        s.scene.sun = .Some(shadows(s,1024))
+    }
+    let resolution: f32 = if s.drag == "orbit" || s.drag == "pan" { 0.69 } else { 1.65 }
+    let cap: f32 = if s.drag == "orbit" || s.drag == "pan" { 520.0 } else { 1600.0 }
+    let density = std.num.min<f32>(resolution,cap/std.num.max<f32>(s.scene.width,s.scene.height))
     let w = std.num.max<u64>(1,(s.scene.width*density).to_u64())
     let h = std.num.max<u64>(1,(s.scene.height*density).to_u64())
     let pixels = raster(s,w,h)
@@ -182,5 +208,31 @@ priv fn model_picture(mut v: ui.View<Msg>, s: Editor, f: Frame) {
         v.row("image-box",ui.Box { h: .Fill, pad: ui.Insets { left: f.left, top: f.top } }) { mut v =>
             v.image("model",ui.Size { w: f.right-f.left, h: f.bottom-f.top },id)
         }
+    }
+}
+
+/// Repeatable CPU benchmark with the camera turning and a warm light cache.
+/// Pixel upload, OS present and file dialogs are deliberately excluded.
+priv fn profile_scene(mut s: Editor) needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio } {
+    let timer = std.time.Timer.start()
+    s.scene.parts = assemble_scene(s.history.current,false)
+    let assembly = timer.elapsed_ms()
+    s.scene.sun = .Some(shadows(s,1024))
+    let lighting = timer.elapsed_ms()-assembly
+    let _ = try std.sys.Stdio.write_out("GLB + geometry ${assembly} ms, sun map ${lighting} ms\n")
+    for i in 0..3u64 {
+        s.drag = if i == 1 { "orbit" } else { "" }
+        s.scene.detailed = i > 0
+        let w: u64 = if i == 1 { 480 } else { 1100 }
+        let h: u64 = if i == 1 { 360 } else { 840 }
+        let start = timer.elapsed_ns()
+        let sum: u64 = 0
+        for j in 0..5u64 {
+            s.yaw = 0.48+j.to_f64()*0.06
+            let frame = raster(s,w,h)
+            sum += frame[w*h*2+w*2].to_u64()
+        }
+        let ms = (timer.elapsed_ns()-start)/500000
+        let _ = try std.sys.Stdio.write_out("Mode ${i}  ${w}x${h}  mean ${ms/10}.${ms%10} ms  sample ${sum}\n")
     }
 }
