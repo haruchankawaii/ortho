@@ -5,6 +5,7 @@ export interface CopilotPlanResult {
   summary: string
   steps: string[]
   previewDoc: PlanDoc | null
+  replacesProject?: boolean
   beforeSnap: EvalSnapshot
   afterSnap: EvalSnapshot | null
   deltaRabIdr: number
@@ -70,6 +71,7 @@ export function simulateCopilotPrompt(
   }
 
   // 1. Preset load or Parametric Full House Generation
+  let replacesProject = false
   const genMatch = low.match(/(?:buat|desain|generate)\s+(?:rumah|denah)\s+(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)/)
   if (genMatch) {
     const lwM = Math.max(5, Math.min(14, Number(genMatch[1].replace(",", ".")) || 7))
@@ -94,6 +96,7 @@ export function simulateCopilotPrompt(
       roof_style: low.includes("miring") ? "miring" : low.includes("limasan") ? "limasan" : low.includes("datar") ? "datar" : "pelana",
     })
     if (vars.length > 0) {
+      replacesProject = true
       cur = normalizeDoc(vars[0].doc)
       steps.push(`Generate denah parametrik ${lwM}x${ldM}m, ${beds} kamar tidur, ${floors} lantai (${zone})`)
     }
@@ -104,6 +107,7 @@ export function simulateCopilotPrompt(
     ]
     for (const [kw, key] of pMap) {
       if (low.includes(kw)) {
+        replacesProject = true
         cur = normalizeDoc(engine.preset(key))
         steps.push(`Muat preset '${key}'`)
         break
@@ -318,6 +322,7 @@ export function simulateCopilotPrompt(
     summary: `${steps.length} aksi disimulasikan, RAB ${fmtSignedIdr(deltaRabIdr)}`,
     steps,
     previewDoc: cur,
+    replacesProject,
     beforeSnap,
     afterSnap,
     deltaRabIdr,

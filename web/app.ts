@@ -81,8 +81,6 @@ const FIXTURE_DEFAULTS: Record<string, [number, number]> = {
 let engine: OrthoEngine
 let doc: PlanDoc
 let snap: EvalSnapshot
-const undoStack: PlanDoc[] = []
-const redoStack: PlanDoc[] = []
 
 // Camera: screenX = camX + worldX * zoom, screenY = camY - worldY * zoom (+Y up)
 let camX = 160
@@ -609,7 +607,7 @@ function scheduleAutoRecoverySave() {
   autoRecoveryTimer = window.setTimeout(() => {
     autoRecoveryTimer = null
     try {
-      const docJson = JSON.stringify(doc)
+      const docJson = JSON.stringify(dragInitialDoc ?? doc)
       void saveAutoRecovery({
         savedAt: Date.now(),
         title: doc.title || "Ortho Plan",
@@ -639,11 +637,13 @@ function renderHistoryTimeline() {
   list.querySelectorAll<HTMLButtonElement>("[data-hist-idx]").forEach(btn => {
     btn.onclick = () => {
       const idx = Number(btn.dataset.histIdx)
+      finishDrag()
       const target = visualHistory.jumpTo(idx)
       if (!target) return
       try {
         doc = normalizeDoc(JSON.parse(target.docJson) as PlanDoc)
         recomputeAndRender()
+        scheduleAutoRecoverySave()
         renderHistoryTimeline()
         setFeedback(bi(`Lompat ke riwayat #${idx + 1}: ${target.label}.`, `Jumped to history #${idx + 1}: ${target.label}.`))
       } catch {}
@@ -1654,42 +1654,82 @@ function screenToWorld(sx: number, sy: number): PtMm {
   return { x: Math.round((sx - camX) / zoom), y: Math.round((camY - sy) / zoom) }
 }
 
-let activeFileHandle: any = null
-let activeFileName = ""
+// A save operation owns the session it started in, even while a picker is pending.
+function fileSession(handle: FileSystemFileHandle | null = null) {
+  return { handle, saving: false, savedJson: "" }
+}
+let activeFile = fileSession()
+
+function replaceProject(next: PlanDoc, message: string, handle: FileSystemFileHandle | null = null): boolean {
+  if (readOnlyShareMode) {
+    setFeedback("Duplikat & Edit terlebih dahulu untuk mengganti proyek.", true)
+    return false
+  }
+  // Reject bad input before changing either the current document or its write target.
+  if (![next.walls, next.vertices, next.openings, next.fixtures].every(Array.isArray)) {
+    throw new Error("Dokumen Ortho tidak lengkap")
+  }
+  engine.evaluate(next)
+  finishDrag()
+  if (activeFile.savedJson && activeFile.savedJson !== JSON.stringify(doc) &&
+      !window.confirm(bi("Perubahan belum disimpan. Tetap buka proyek lain?", "Unsaved changes. Open another project anyway?"))) return false
+  clearSelection()
+  activeFile = fileSession(handle)
+  doc = next
+  const json = JSON.stringify(doc)
+  activeFile.savedJson = json
+  visualHistory.reset(message, json, doc.rev)
+  renderHistoryTimeline()
+  scheduleAutoRecoverySave()
+  recomputeAndRender()
+  setFeedback(message)
+  return true
+}
 
 async function saveProjectToDisk(forceSaveAs = false) {
+  finishDrag()
+  const session = activeFile
+  if (session.saving) return
+  const snapshot = JSON.stringify(doc)
   const json = JSON.stringify(doc, null, 2)
+  const slug = (doc.title || "proyek").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "proyek"
   const wAny = window as any
+  session.saving = true
   try {
-    if (activeFileHandle && !forceSaveAs) {
-      const writable = await activeFileHandle.createWritable()
-      await writable.write(json)
-      await writable.close()
-      setFeedback(`Tersimpan langsung ke disk: ${activeFileName || activeFileHandle.name}`)
-      return
-    }
-    if (typeof wAny.showSaveFilePicker === "function") {
-      const slug = (doc.title || "proyek").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "proyek"
-      const handle = await wAny.showSaveFilePicker({
+    let handle = forceSaveAs ? null : session.handle
+    if (!handle && typeof wAny.showSaveFilePicker === "function") {
+      handle = await wAny.showSaveFilePicker({
         suggestedName: `${slug}.ortho.json`,
         types: [{ description: "Ortho Floor Plan (.ortho.json)", accept: { "application/json": [".ortho.json", ".json"] } }],
       })
+    }
+    if (session !== activeFile) return
+    if (handle) {
       const writable = await handle.createWritable()
-      await writable.write(json)
-      await writable.close()
-      activeFileHandle = handle
-      activeFileName = handle.name || `${slug}.ortho.json`
-      setFeedback(`Tersimpan langsung ke disk: ${activeFileName} (tekan Ctrl+S untuk timpa langsung).`)
+      try {
+        if (session !== activeFile) { await writable.abort(); return }
+        await writable.write(json)
+        await writable.close()
+      } catch (err) {
+        await writable.abort().catch(() => {})
+        throw err
+      }
+      session.handle = handle
+      session.savedJson = snapshot
+      if (session === activeFile) setFeedback(`Tersimpan langsung ke disk: ${handle.name}`)
       return
     }
   } catch (err: any) {
-    if (err && err.name === "AbortError") return
+    if (err?.name === "AbortError" || session !== activeFile) return
+    setFeedback("Gagal menyimpan ke disk. Unduh salinan proyek.", true)
+  } finally {
+    session.saving = false
   }
-  downloadBlob(json, activeFileName || "proyek.ortho.json", "application/json")
-  setFeedback(`Diunduh ke ${activeFileName || "proyek.ortho.json"}`)
+  downloadBlob(json, `${slug}.ortho.json`, "application/json")
 }
 
 async function openProjectFromDisk() {
+  const session = activeFile
   const wAny = window as any
   if (typeof wAny.showOpenFilePicker === "function") {
     try {
@@ -1702,19 +1742,16 @@ async function openProjectFromDisk() {
       })
       const file: File = await handle.getFile()
       const txt = await file.text()
+      if (activeFile !== session) return
       if (file.name.toLowerCase().endsWith(".dxf")) {
-        activeFileHandle = null
-        activeFileName = ""
         const imported = normalizeDoc(engine.importDxf(txt))
         clearSelection()
-        commitDoc(imported, `Impor DXF '${file.name}' berhasil (${imported.walls.length} dinding).`)
+        replaceProject(imported, `Impor DXF '${file.name}' berhasil (${imported.walls.length} dinding).`)
         fitToView()
       } else {
         const parsed = normalizeDoc(JSON.parse(txt) as PlanDoc)
-        activeFileHandle = handle
-        activeFileName = file.name
         clearSelection()
-        commitDoc(parsed, `Membuka ${file.name} (Ctrl+S aktif untuk simpan langsung ke file ini).`)
+        replaceProject(parsed, `Membuka ${file.name} (Ctrl+S aktif untuk simpan langsung ke file ini).`, handle)
         fitToView()
       }
       return
@@ -1731,10 +1768,23 @@ function setFeedback(msg: string, isErr = false) {
   el.style.color = isErr ? "#E63312" : "#5C5C57"
 }
 
-function pushUndoSnapshot(prev: PlanDoc) {
-  undoStack.push(prev)
-  if (undoStack.length > 60) undoStack.shift()
-  redoStack.length = 0
+// A drag can have many live previews. Only its final document enters the timeline.
+function finishDrag(message?: string) {
+  if (!dragInitialDoc) return
+  const original = dragInitialDoc
+  const next = doc
+  const moved = dragMoved
+  dragInitialDoc = null
+  dragMoved = false
+  draggingSectionCut = draggingLotVertexIdx = draggingCustomSolidId = null
+  draggingVertexId = draggingFixtureId = draggingWallId = draggingOpeningId = null
+  draggingOpeningHandle = null
+  dragFixturePreviewPos = dragFixtureCheck = null
+  dragFixtureGuides = { x: null, y: null }
+  if (!moved) return
+  doc = original
+  if (message && !readOnlyShareMode) commitDoc(next, message)
+  else recomputeAndRender()
 }
 
 function commitDoc(next: PlanDoc, message?: string, actionLabel?: string) {
@@ -1742,7 +1792,6 @@ function commitDoc(next: PlanDoc, message?: string, actionLabel?: string) {
     setFeedback("Mode Pratinjau Klien (Read-Only): klik 'Duplikat & Edit' untuk mengubah denah.", true)
     return
   }
-  pushUndoSnapshot(structuredClone(doc))
   doc = next
   visualHistory.push(actionLabel || message || bi("Ubah Denah", "Edit Plan"), JSON.stringify(doc), doc.rev)
   renderHistoryTimeline()
@@ -2146,6 +2195,7 @@ function runMultiAlignDistribute(mode: "left" | "centerX" | "right" | "top" | "c
 }
 
 function setTool(next: Tool) {
+  finishDrag()
   if (next !== "select") lastUsedDrawTool = next
   tool = next
   wallAnchor = null
@@ -10061,43 +10111,24 @@ function handleCommandLine(raw: string) {
   }
 }
 
-function doUndo() {
-  if (visualHistory.canUndo()) {
-    const target = visualHistory.stepUndo()
-    if (target) {
-      if (undoStack.length > 0) { redoStack.push(structuredClone(doc)); undoStack.pop() }
-      doc = normalizeDoc(JSON.parse(target.docJson) as PlanDoc)
-      renderHistoryTimeline()
-      scheduleAutoRecoverySave()
-      recomputeAndRender()
-      return setFeedback(bi(`Undo: kembali ke '${target.label}'.`, `Undo: restored '${target.label}'.`))
-    }
+function navigateHistory(direction: "undo" | "redo") {
+  finishDrag()
+  const target = direction === "undo" ? visualHistory.stepUndo() : visualHistory.stepRedo()
+  if (!target) {
+    setFeedback(direction === "undo" ? bi("Tidak ada riwayat Undo.", "Nothing to undo.") : bi("Tidak ada riwayat Redo.", "Nothing to redo."))
+    return
   }
-  if (undoStack.length === 0) return setFeedback(bi("Tidak ada riwayat Undo.", "Nothing to undo."))
-  redoStack.push(structuredClone(doc))
-  doc = undoStack.pop()!
+  doc = normalizeDoc(JSON.parse(target.docJson) as PlanDoc)
+  renderHistoryTimeline()
+  scheduleAutoRecoverySave()
   recomputeAndRender()
-  setFeedback(bi("Undo berhasil.", "Undo applied."))
+  setFeedback(direction === "undo"
+    ? bi(`Undo: kembali ke '${target.label}'.`, `Undo: restored '${target.label}'.`)
+    : bi(`Redo: maju ke '${target.label}'.`, `Redo: restored '${target.label}'.`))
 }
 
-function doRedo() {
-  if (visualHistory.canRedo()) {
-    const target = visualHistory.stepRedo()
-    if (target) {
-      if (redoStack.length > 0) { undoStack.push(structuredClone(doc)); redoStack.pop() }
-      doc = normalizeDoc(JSON.parse(target.docJson) as PlanDoc)
-      renderHistoryTimeline()
-      scheduleAutoRecoverySave()
-      recomputeAndRender()
-      return setFeedback(bi(`Redo: maju ke '${target.label}'.`, `Redo: restored '${target.label}'.`))
-    }
-  }
-  if (redoStack.length === 0) return setFeedback(bi("Tidak ada riwayat Redo.", "Nothing to redo."))
-  undoStack.push(structuredClone(doc))
-  doc = redoStack.pop()!
-  recomputeAndRender()
-  setFeedback(bi("Redo berhasil.", "Redo applied."))
-}
+function doUndo() { navigateHistory("undo") }
+function doRedo() { navigateHistory("redo") }
 
 function triggerExportPdf(paper: "A4" | "A3") {
   const isEn = getLang() === "en"
@@ -10698,6 +10729,7 @@ function bindEvents() {
   })
 
   canvas.addEventListener("pointercancel", () => {
+    finishDrag()
     if (panning) endCanvasPan()
   })
 
@@ -11459,7 +11491,7 @@ function bindEvents() {
         updatePanels()
         setFeedback(`Sudut kavling K${draggingLotVertexIdx + 1}: (${(nextPts[draggingLotVertexIdx].x / 1000).toFixed(2)}m, ${(nextPts[draggingLotVertexIdx].y / 1000).toFixed(2)}m) | Luas ${(snap.pbg.lot_area_m2_x100 / 100).toFixed(2)} m2`)
       }
-    } else if (draggingVertexId != null) {
+    } else if (draggingVertexId != null && !readOnlyShareMode) {
       const res = engine.apply(doc, { MoveVertex: { vertex_id: draggingVertexId, to: currentSnap.pos } })
       if (res.ok) {
         doc = res.doc
@@ -11639,47 +11671,16 @@ function bindEvents() {
       renderCanvas()
     }
     if (draggingSectionCut != null) {
-      if (dragMoved && dragInitialDoc) {
-        undoStack.push(dragInitialDoc)
-        if (undoStack.length > 60) undoStack.shift()
-        redoStack.length = 0
-        try { localStorage.setItem("ortho_autosave_v1", JSON.stringify(doc)) } catch {}
-        setFeedback(`Garis potongan ${draggingSectionCut === "aa" ? "A-A" : "B-B"} disimpan (bisa di-Undo Ctrl+Z).`)
-      }
-      draggingSectionCut = null
-      dragInitialDoc = null
-      dragMoved = false
+      finishDrag(`Garis potongan ${draggingSectionCut === "aa" ? "A-A" : "B-B"} disimpan (bisa di-Undo Ctrl+Z).`)
+      return
     }
     if (draggingLotVertexIdx != null) {
-      draggingLotVertexIdx = null
-      if (dragMoved && dragInitialDoc) {
-        pushUndoSnapshot(dragInitialDoc)
-        if (!readOnlyShareMode) {
-          try { localStorage.setItem("ortho_autosave_v1", JSON.stringify(doc)) } catch {}
-        }
-        if (is3DVisible()) ensureViewer3dSynced(false)
-        setFeedback("Batas poligon kavling diperbarui (PBG & 3D sinkron, bisa Undo Ctrl+Z).")
-      }
-      dragInitialDoc = null
-      dragMoved = false
-      renderCanvas()
+      finishDrag("Batas poligon kavling diperbarui (PBG & 3D sinkron, bisa Undo Ctrl+Z).")
       return
     }
     if (draggingVertexId != null || draggingFixtureId != null || draggingCustomSolidId != null || draggingWallId != null || draggingOpeningId != null) {
       if (draggingCustomSolidId != null) {
-        draggingCustomSolidId = null
-        if (dragMoved && dragInitialDoc) {
-          pushUndoSnapshot(dragInitialDoc)
-          if (!readOnlyShareMode) {
-            try { localStorage.setItem("ortho_autosave_v1", JSON.stringify(doc)) } catch {}
-          }
-          syncEntityEditors()
-          if (is3DVisible()) ensureViewer3dSynced(false)
-          setFeedback("Posisi objek custom 3D diperbarui (bisa Undo Ctrl+Z).")
-        }
-        dragInitialDoc = null
-        dragMoved = false
-        renderCanvas()
+        finishDrag("Posisi objek custom 3D diperbarui (bisa Undo Ctrl+Z).")
         return
       }
       if (draggingFixtureId != null) {
@@ -11711,25 +11712,16 @@ function bindEvents() {
         : draggingWallId != null
         ? "Dinding digeser langsung (bisa di-Undo dengan Ctrl+Z)."
         : "Posisi/lebar bukaan diperbarui langsung (bisa di-Undo dengan Ctrl+Z)."
-      draggingVertexId = null
-  draggingLotVertexIdx = null
-      draggingWallId = null
-      draggingOpeningId = null
-      draggingOpeningHandle = null
-      if (dragMoved && dragInitialDoc) {
-        pushUndoSnapshot(dragInitialDoc)
-        if (!readOnlyShareMode) {
-          try { localStorage.setItem("ortho_autosave_v1", JSON.stringify(doc)) } catch {}
-        }
-        syncEntityEditors()
-        setFeedback(msg)
-      }
-      dragInitialDoc = null
-      dragMoved = false
+      finishDrag(msg)
     }
   })
 
   window.addEventListener("keydown", e => {
+    if (dragInitialDoc && e.key === "Escape") {
+      e.preventDefault()
+      finishDrag()
+      return
+    }
     if (e.code === "Space" && document.activeElement?.tagName !== "INPUT") {
       spaceHeld = true
       canvas.style.cursor = "grab"
@@ -11991,6 +11983,7 @@ function bindEvents() {
   })
 
   window.addEventListener("blur", () => {
+    finishDrag()
     if (panning || isoOrbiting || spaceHeld) {
       endCanvasPan()
       isoOrbiting = false
@@ -12208,12 +12201,17 @@ function bindEvents() {
   document.getElementById("layer-solo-mep")?.addEventListener("click", () => applySoloLayer("mep"))
   document.getElementById("layer-solo-arch")?.addEventListener("click", () => applySoloLayer("arch"))
 
-  $<HTMLSelectElement>("preset-select").onchange = e => {
-    const name = (e.target as HTMLSelectElement).value
-    clearSelection()
+  const presetSelect = $<HTMLSelectElement>("preset-select")
+  let previousPreset = presetSelect.value
+  presetSelect.onchange = () => {
+    const name = presetSelect.value
+    if (!replaceProject(engine.preset(name), `Memuat preset '${name}'.`)) {
+      presetSelect.value = previousPreset
+      return
+    }
+    previousPreset = name
     active3DCamPreset = "exterior"
     viewer3d?.markCameraNeedsFrame()
-    commitDoc(engine.preset(name), `Memuat preset '${name}'.`)
     fitToView()
   }
 
@@ -12322,7 +12320,7 @@ function bindEvents() {
       if (!cachedAutoRecovery) return
       try {
         const parsed = normalizeDoc(JSON.parse(cachedAutoRecovery.docJson) as PlanDoc)
-        commitDoc(parsed, bi(`Proyek dipulihkan dari Auto-Save IndexedDB (${cachedAutoRecovery.title}).`, `Project restored from IndexedDB Auto-Save (${cachedAutoRecovery.title}).`), bi("Pulihkan Auto-Save", "Restore Auto-Save"))
+        replaceProject(parsed, bi(`Proyek dipulihkan dari Auto-Save IndexedDB (${cachedAutoRecovery.title}).`, `Project restored from IndexedDB Auto-Save (${cachedAutoRecovery.title}).`))
         fitToView()
       } catch {
         setFeedback(bi("Gagal memulihkan data Auto-Save.", "Failed to restore Auto-Save snapshot."), true)
@@ -12818,7 +12816,7 @@ function bindEvents() {
         const v = lastGeneratedVariants[Number(btn.dataset.genIdx)]
         if (!v) return
         clearSelection()
-        commitDoc(normalizeDoc(structuredClone(v.doc)), `Menerapkan ${v.doc.title} (${v.rab_total_formatted}).`)
+        replaceProject(normalizeDoc(structuredClone(v.doc)), `Menerapkan ${v.doc.title} (${v.rab_total_formatted}).`)
         closeGenModal()
         fitToView()
       }
@@ -12869,7 +12867,7 @@ function bindEvents() {
         <div class="micro-label mono">RENCANA AKSI (${res.steps.length} PERUBAHAN ATOMIK)</div>
         <ul class="copilot-steps">${res.steps.map(st => `<li>${st}</li>`).join("")}</ul>
         <div class="prop-row-2">
-          <button id="btn-copilot-apply" type="button" class="btn-vermilion mono">Terapkan Perubahan (1 Undo)</button>
+          <button id="btn-copilot-apply" type="button" class="btn-vermilion mono">${res.replacesProject ? "Buka sebagai proyek baru" : "Terapkan Perubahan (1 Undo)"}</button>
           <button id="btn-copilot-discard" type="button" class="btn-outline mono">Batal</button>
         </div>
       </div>
@@ -12879,7 +12877,12 @@ function bindEvents() {
       bApp.onclick = () => {
         if (!lastCopilotPlan?.previewDoc) return
         clearSelection()
-        commitDoc(lastCopilotPlan.previewDoc, `Copilot diterapkan: ${lastCopilotPlan.summary}`)
+        if (lastCopilotPlan.beforeSnap !== snap) {
+          setFeedback("Proyek sudah berubah. Simulasikan ulang.", true)
+          return
+        }
+        const applyPlan = lastCopilotPlan.replacesProject ? replaceProject : commitDoc
+        applyPlan(lastCopilotPlan.previewDoc, `Copilot diterapkan: ${lastCopilotPlan.summary}`)
         fitToView()
         closeCopilotModal()
       }
@@ -12950,7 +12953,7 @@ function bindEvents() {
           const item = loadSavedProjects().find(x => x.id === b.dataset.pid)
           if (!item) return
           clearSelection()
-          commitDoc(normalizeDoc(structuredClone(item.doc)), `Membuka proyek '${item.name}'.`)
+          replaceProject(normalizeDoc(structuredClone(item.doc)), `Membuka proyek '${item.name}'.`)
           closeProjectsModal()
           fitToView()
         }
@@ -13006,7 +13009,7 @@ function bindEvents() {
           const item = loadRevisions().find(x => x.id === b.dataset.rid)
           if (!item) return
           clearSelection()
-          commitDoc(normalizeDoc(structuredClone(item.doc)), `Memulihkan snapshot '${item.label}'.`)
+          replaceProject(normalizeDoc(structuredClone(item.doc)), `Memulihkan snapshot '${item.label}'.`)
           closeProjectsModal()
           fitToView()
         }
@@ -13083,15 +13086,18 @@ function bindEvents() {
   $<HTMLInputElement>("file-open-input").onchange = async e => {
     const file = (e.target as HTMLInputElement).files?.[0]
     if (!file) return
+    const session = activeFile
     try {
       const lowName = file.name.toLowerCase()
       if (lowName.endsWith(".zip")) {
         const bytes = new Uint8Array(await file.arrayBuffer())
         const files = unpackOrthoZip(bytes)
         const dec = new TextDecoder("utf-8")
+        if (session !== activeFile) return
         const projBytes = files.get("project.ortho.json")
         if (!projBytes) throw new Error("project.ortho.json tidak ditemukan dalam bundel ZIP.")
         const parsed = normalizeDoc(JSON.parse(dec.decode(projBytes)) as PlanDoc)
+        if (!replaceProject(parsed, `Bundel '${file.name}' dibuka.`)) return
         const snapBytes = files.get("snapshots.json")
         if (snapBytes) {
           try {
@@ -13117,24 +13123,25 @@ function bindEvents() {
           } catch {}
         }
         clearSelection()
-        commitDoc(parsed, `Bundel '${file.name}' dibuka (${parsed.walls.length} dinding${restoredGlbs > 0 ? `, ${restoredGlbs} aset GLB` : ""}).`)
+        setFeedback(`Bundel '${file.name}' dibuka (${parsed.walls.length} dinding${restoredGlbs > 0 ? `, ${restoredGlbs} aset GLB` : ""}).`)
         fitToView()
       } else {
         const txt = await file.text()
+        if (session !== activeFile) return
         if (lowName.endsWith(".dxf")) {
           const imported = normalizeDoc(engine.importDxf(txt))
           clearSelection()
-          commitDoc(imported, `Impor DXF '${file.name}' berhasil (${imported.walls.length} dinding).`)
+          replaceProject(imported, `Impor DXF '${file.name}' berhasil (${imported.walls.length} dinding).`)
           fitToView()
         } else if (lowName.endsWith(".ifc")) {
           const imported = normalizeDoc(engine.importIfc(txt))
           clearSelection()
-          commitDoc(imported, `Impor Open-BIM IFC4 '${file.name}' berhasil (${imported.walls.length} dinding, ${imported.columns.length} kolom).`)
+          replaceProject(imported, `Impor Open-BIM IFC4 '${file.name}' berhasil (${imported.walls.length} dinding, ${imported.columns.length} kolom).`)
           fitToView()
         } else {
           const parsed = normalizeDoc(JSON.parse(txt) as PlanDoc)
           clearSelection()
-          commitDoc(parsed, `Membuka ${file.name}`)
+          replaceProject(parsed, `Membuka ${file.name}`)
           fitToView()
         }
       }
@@ -14080,7 +14087,7 @@ function renderSnapshotsModalList() {
       if (!s) return
       setVisualDiffSnapshot(null)
       clearSelection()
-      commitDoc(normalizeDoc(JSON.parse(JSON.stringify(s.doc)) as PlanDoc), `Revisi '${s.name}' dipulihkan.`)
+      replaceProject(normalizeDoc(JSON.parse(JSON.stringify(s.doc)) as PlanDoc), `Revisi '${s.name}' dipulihkan.`)
       document.getElementById("snapshots-modal")?.classList.add("hidden")
       fitToView()
     }
@@ -14382,6 +14389,7 @@ async function boot() {
     bindEvents()
     syncStatusChips()
     renderToolOptions()
+    activeFile.savedJson = JSON.stringify(doc)
     visualHistory.reset(bi(`Buka: ${doc.title}`, `Open: ${doc.title}`), JSON.stringify(doc), doc.rev)
     renderHistoryTimeline()
     void loadAutoRecovery().then(rec => {
