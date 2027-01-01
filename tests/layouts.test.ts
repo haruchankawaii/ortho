@@ -35,6 +35,13 @@ test("112 briefs preserve required rooms, levels, site and parking or report no 
           const floor = engine.evaluate(res.doc)
           levels++
           expect(floor.lint.placement_conflicts).toEqual([])
+          expect(floor.lint.diagnostics.filter(d => d.code === "ARCH004")).toEqual([])
+          for (const room of floor.rooms.filter(r => r.name.startsWith("Kamar Tidur"))) {
+            const exteriorWindows = res.doc.openings.filter(o =>
+              typeof o.kind === "object" && "Window" in o.kind && room.wall_ids.includes(o.wall_id) &&
+              floor.rooms.filter(r => r.wall_ids.includes(o.wall_id)).length === 1)
+            expect(exteriorWindows.reduce((sum, o) => sum + o.width_mm * o.height_mm, 0) * 10).toBeGreaterThanOrEqual(room.area_mm2)
+          }
           expect(floor.lint.diagnostics.filter(d => d.severity === "Error")).toEqual([])
           beds += floor.rooms.filter(r => r.name.startsWith("Kamar Tidur")).length
           rooms += floor.rooms.length

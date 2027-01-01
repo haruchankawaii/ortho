@@ -48,6 +48,21 @@ priv struct HouseGrid {
     priv two_storey: bool
 }
 
+// Match the ARCH004 daylight target using integer mm. Round up to 50 mm
+// modules, splitting wide spans into two windows with a masonry pier.
+priv fn bedroom_windows(mut doc: PlanDoc, wall: u64, width: i64, depth: i64) {
+    let height: i64 = 1400
+    let target = (width * depth + 10 * height - 1) / (10 * height)
+    let count: i64 = if target > 1500 { 2 } else { 1 }
+    let module = count * 50
+    let size = std.num.max<i64>(1200, (target + module - 1) / module * 50)
+    let gap: i64 = 300
+    let start = (depth - size * count - gap * (count - 1)) / 2
+    for i in 0..count {
+        let _ = doc.add_opening_raw(wall, start + i * (size + gap), size, height, "JK${size / 10}", .Window { sill_mm: 800 })
+    }
+}
+
 /// One continuous common room connects the entrance, each private room,
 /// stairs and kitchen. All party walls are split at the same junctions.
 priv fn build_storey(mut doc: PlanDoc, g: HouseGrid, beds: u64, first: u64, finish: str, upper: bool) {
@@ -97,7 +112,7 @@ priv fn build_storey(mut doc: PlanDoc, g: HouseGrid, beds: u64, first: u64, fini
             let _ = doc.add_fixture_raw(PtMm.new(l + 600, b - 600), 900, 900, 0, "Shower", .ShowerTray)
             let _ = doc.add_note_raw(center, "-0.05", .Elevation)
         } else {
-            let _ = doc.add_opening_raw(side, (b - a - 1200) / 2, 1200, 1400, "J1", .Window { sill_mm: 800 })
+            bedroom_windows(mut doc, side, m - l, b - a)
             let _ = doc.add_opening_raw(inside, b - a - 1000, 800, 2100, "P2", .DoorSingle { swing_left: true, swing_out: false })
             if beds > 0 {
                 let n = first + i
