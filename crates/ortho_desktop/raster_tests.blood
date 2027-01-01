@@ -1,0 +1,37 @@
+namespace ortho_desktop
+
+test "native z-buffer keeps the nearest face and the cut plane removes upper surfaces" {
+    let out = Buffer { w: 8, h: 8, pixels: Vec.filled<u8>(256,255), depth: Vec.filled<f32>(64,-1000.0) }
+    let a = PixelVertex { x: 0.0, y: 0.0, z: 2.0, height: 1.0 }
+    let b = PixelVertex { x: 7.0, y: 0.0, z: 2.0, height: 1.0 }
+    let c = PixelVertex { x: 0.0, y: 7.0, z: 2.0, height: 1.0 }
+    triangle(mut out,a,b,c,0xFF0000,1.0,2.0)
+    assert out.pixels[36] == 255 && out.pixels[37] == 0
+    a.z = 1.0; b.z = 1.0; c.z = 1.0
+    triangle(mut out,c,b,a,0x00FF00,1.0,2.0)
+    assert out.depth[9] == 2.0 && out.pixels[37] == 0
+    a.z = 3.0; b.z = 3.0; c.z = 3.0
+    triangle(mut out,c,b,a,0x00FF00,1.0,0.8)
+    assert out.depth[9] == 2.0
+    triangle(mut out,c,b,a,0x00FF00,1.0,1.2)
+    assert out.depth[9] == 3.0 && out.pixels[37] == 255
+}
+
+test "3D orbit, cut and X-ray project the shared meshes without mutating the plan" {
+    let s = editor(ortho_core.preset_tipe45())
+    let before = s.history.current.to_json()
+    s.scene.parts = ortho_export.viewport_meshes(s.history.current,false)
+    assert !s.scene.parts.is_empty()
+    let a = raster(s,120,96)
+    assert a.len() == 120*96*4
+    s.yaw += 0.8
+    let b = raster(s,120,96)
+    assert b != a
+    s.scene.mode = "section"
+    let c = raster(s,120,96)
+    assert c != b
+    s.scene.parts = ortho_export.viewport_meshes(s.history.current,true)
+    s.scene.mode = "xray"
+    assert raster(s,120,96) != c
+    assert before == s.history.current.to_json()
+}

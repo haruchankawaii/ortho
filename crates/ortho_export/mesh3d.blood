@@ -1,18 +1,18 @@
 namespace ortho_export
 
 @derive(Copy, Eq)
-priv struct Vec3 {
-    priv x: f64
-    priv y: f64
-    priv z: f64
+pub struct Vec3 {
+    pub x: f64
+    pub y: f64
+    pub z: f64
 }
 
-priv struct MeshPart {
-    priv name: str
-    priv custom_rgb: u32
-    priv positions: Vec<Vec3>
-    priv normals: Vec<Vec3>
-    priv indices: Vec<u32>
+pub struct MeshPart {
+    pub name: str
+    pub custom_rgb: u32
+    pub positions: Vec<Vec3>
+    pub normals: Vec<Vec3>
+    pub indices: Vec<u32>
 }
 
 // Geometry is emitted into shared material buffers. Reflect only the vertices
@@ -1954,7 +1954,7 @@ priv fn build_scene_meshes(doc: ortho_core.PlanDoc) -> Vec<MeshPart> {
     build_scene_meshes_opt(doc, false)
 }
 
-priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: bool) -> Vec<MeshPart> {
+priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: bool, replacements: [(u64,i64)] = []) -> Vec<MeshPart> {
     let m_walls = MeshPart.new("Walls")
     let m_cols = MeshPart.new("Columns")
     let m_slabs = MeshPart.new("Slabs")
@@ -2781,6 +2781,11 @@ priv fn build_scene_meshes_opt(doc: ortho_core.PlanDoc, skip_catalog_fixtures: b
             if (f.kind is .AcSplit) && b_has[fi] {
                 push_ac_outdoor_3d(mut m_ceramic, mut m_frames, b_x0[fi], b_x1[fi], b_y0[fi], b_y1[fi], f.pos.x.to_f64(), f.pos.y.to_f64(), z0)
             }
+            let replaced = false
+            for (id,level) in replacements {
+                if f.id == id && level == st.z0 { replaced = true; break }
+            }
+            if replaced { continue }
             if skip_catalog_fixtures && (f.kind.has_curated_glb() || !f.asset_id.is_empty()) { continue }
             // Never extrude rising stairs into a closed top-story ceiling/roof, and never extrude downward landing markers ("Tangga Turun")!
             if (f.kind is .StairsStraight | .StairsL | .StairsU) && (is_top_story || is_downward_stair_label(f.label)) { continue }
@@ -3976,4 +3981,19 @@ test "reflected 3D triangles preserve normals, winding and earlier objects" {
     assert mesh.positions[0].x == 1.0 && mesh.positions[3].x == 3.0
     assert mesh.normals[0].x == 1.0 && mesh.normals[3].x == -1.0
     assert mesh.indices[1] == 1 && mesh.indices[4] == 5 && mesh.indices[5] == 4
+}
+
+/// The native viewport consumes the same indexed, metre-space geometry as GLB.
+/// Keep all rasterisation and window handling outside the export kernel.
+pub fn viewport_meshes(doc: ortho_core.PlanDoc, xray: bool, replacements: [(u64,i64)] = []) -> Vec<MeshPart> {
+    if xray { build_xray_meshes(doc) } else { build_scene_meshes_opt(doc, false, replacements) }
+}
+
+/// Each floor uses the same elevation as the architectural mesh builder.
+pub fn viewport_fixtures(doc: ortho_core.PlanDoc) -> Vec<(ortho_core.Fixture,i64)> {
+    let out: Vec<(ortho_core.Fixture,i64)> = []
+    for story in collect_stories(doc) {
+        for f in story.doc.fixtures { out.push((f.clone(),story.z0)) }
+    }
+    move out
 }

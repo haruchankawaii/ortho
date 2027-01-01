@@ -16,6 +16,7 @@ priv fn draw(_id: u64, s: Editor, mut v: ui.View<Msg>) {
     v.stack("studio", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.from_rgb(WHITE,1.0)) }) }) { mut v =>
         chrome(mut v,s,f)
         if !s.prompt.is_empty() { command_line(mut v,s,f) }
+        if s.model { model_picture(mut v,s,f) }
         let plot = Plot {}
         canvas(mut plot,s,f)
         display(mut v,plot,f)
@@ -36,6 +37,13 @@ priv fn update(mut s: Editor, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs } {
     let args = std.os.args()
+    if !args.is_empty() && args[0] == "--check-assets" {
+        for i in 0..ASSETS {
+            let parts = asset_model(asset_at(i))
+            if parts.is_empty() { return (i+10).to_u8() }
+        }
+        return 0u8
+    }
     let state = editor(ortho_core.preset_villa_tropis())
     if !args.is_empty() { open_path(mut state,args[0]) }
     provide { ui.WindowHost, ui.desktop.DesktopSys } {
@@ -50,6 +58,7 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs } {
                 if !initialized {
                     initialized = runner.with_window(1) { mut w => let _ = w.set_min_size(760.0,532.0) }
                 }
+                render_if_needed(mut state,mut runner)
                 if state.clip != "" {
                     let _ = runner.with_window(1) { mut w =>
                         if state.clip == "paste" {

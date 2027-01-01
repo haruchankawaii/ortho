@@ -65,6 +65,13 @@ priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
             choose(mut s,"floor")
         }
         "switch" => { if i != s.history.current.active_floor { let _ = edit(mut s,.SwitchFloor { floor_index: i }) } }
+        "full" | "section" | "xray" => {
+            s.scene.mode = key.clone()
+            s.scene.parts.clear()
+            s.scene.invalid = true
+            s.model = true
+        }
+        "top" => { s.yaw = 0.0; s.pitch = 1.57079632679; s.scene.invalid = true }
         "grid" => s.grid_visible = !s.grid_visible
         "snap" => s.snap = !s.snap
         "ortho" => s.ortho = !s.ortho
@@ -197,6 +204,20 @@ priv fn keyboard(mut s: Editor, key: ui.KeyIn, ctrl: bool, shift: bool) needs { 
 
 priv fn handle(mut s: Editor, e: ui.InputEvent) needs { std.sys.Fs, ui.desktop.Host } {
     let f = frame(s,e.rect.w,e.rect.h)
+    if e.rect.w >= 500.0 && e.rect.h >= 360.0 {
+        let w = f.right-f.left
+        let h = f.bottom-f.top
+        if s.scene.width != w || s.scene.height != h { s.scene.invalid = true }
+        s.scene.width = w
+        s.scene.height = h
+    }
+    let was_model = s.model
+    let old_zoom = s.zoom
+    let old_yaw = s.yaw
+    let old_pitch = s.pitch
+    let old_x = s.pan_x
+    let old_y = s.pan_y
+    let dragging = s.drag == "orbit" || s.drag == "pan"
     let x = e.x
     let y = e.y
     let raw = f.world(x,y)
@@ -226,7 +247,12 @@ priv fn handle(mut s: Editor, e: ui.InputEvent) needs { std.sys.Fs, ui.desktop.H
         .Down { button, .. } => {
             s.drag_x = x
             s.drag_y = y
-            if !f.inside(x,y) { click_ui(mut s,f,x,y); return }
+            if !f.inside(x,y) {
+                click_ui(mut s,f,x,y)
+                if was_model != s.model || s.model { s.scene.invalid = true }
+                if s.model && !was_model { choose(mut s,"project"); notice(mut s,"Seret untuk orbit. Roda untuk zoom. Tombol tengah untuk geser") }
+                return
+            }
             s.prompt = ""
             if button == .Middle || s.tool == "pan" { s.drag = "pan" }
             else if s.model { s.drag = "orbit" }
@@ -261,4 +287,6 @@ priv fn handle(mut s: Editor, e: ui.InputEvent) needs { std.sys.Fs, ui.desktop.H
         .Leave | .Cancel | .Blur => { if s.drag == "move" { s.anchor = .None }; s.drag = ""; s.mouse_x = -1.0; s.mouse_y = -1.0 }
         _ => {}
     }
+    if s.model && (!was_model || s.zoom != old_zoom || s.yaw != old_yaw || s.pitch != old_pitch ||
+        s.pan_x != old_x || s.pan_y != old_y || (dragging && s.drag.is_empty())) { s.scene.invalid = true }
 }

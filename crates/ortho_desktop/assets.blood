@@ -1,0 +1,157 @@
+namespace ortho_desktop
+
+// Loader for the catalogue's uncompressed, indexed, Y-up GLB subset.
+// File names always come from the compiled catalogue, never from project input.
+@derive(std.Json)
+priv struct Segment { byteOffset: u64 = 0, byteLength: u64, byteStride: u64 = 0 }
+@derive(std.Json)
+priv struct Accessor { bufferView: u64, byteOffset: u64 = 0, componentType: u64, count: u64 }
+@derive(std.Json)
+priv struct Attributes { POSITION: u64, NORMAL: u64 }
+@derive(std.Json)
+priv struct Primitive { attributes: Attributes, indices: u64, material: u64 }
+@derive(std.Json)
+priv struct Mesh { primitives: Vec<Primitive> }
+@derive(std.Json)
+priv struct Pbr { baseColorFactor: Vec<f64> }
+@derive(std.Json)
+priv struct Material { pbrMetallicRoughness: Pbr }
+@derive(std.Json)
+priv struct Gltf {
+    bufferViews: Vec<Segment>
+    accessors: Vec<Accessor>
+    meshes: Vec<Mesh>
+    materials: Vec<Material>
+}
+
+priv fn u16_at(b: [u8], i: u64) -> u32 {
+    b[i].to_u32() + (b[i+1].to_u32() << 8u32)
+}
+priv fn word_at(b: [u8], i: u64) -> u32 {
+    u16_at(b,i) | (u16_at(b,i+2) << 16u32)
+}
+priv fn component(b: [u8], i: u64) -> f64 {
+    let value = std.f32.from_bits(word_at(b,i))
+    if value > -10000.0 && value < 10000.0 { value.to_f64() } else { 0.0 }
+}
+
+priv fn span(g: Gltf, ix: u64, available: u64, bytes: u64, ty: u64) -> Option<(u64,u64)> {
+    if ix >= g.accessors.len() { return .None }
+    let a = g.accessors[ix]
+    if a.bufferView >= g.bufferViews.len() || a.componentType != ty { return .None }
+    let v = g.bufferViews[a.bufferView]
+    if v.byteStride != 0 || v.byteOffset > available || v.byteLength > available-v.byteOffset { return .None }
+    if a.byteOffset > v.byteLength || a.count > (v.byteLength-a.byteOffset)/bytes { return .None }
+    .Some((v.byteOffset+a.byteOffset,a.count))
+}
+
+priv fn coord(b: [u8], i: u64) -> ortho_export.Vec3 {
+    ortho_export.Vec3 { x: component(b,i), y: component(b,i+4), z: component(b,i+8) }
+}
+
+priv fn srgb_channel(n: f64) -> u32 {
+    (std.f64.sqrt(clamp(n.to_f32(),0.0,1.0).to_f64())*255.0).to_u32()
+}
+
+priv fn decode_asset(bytes: [u8]) -> Vec<ortho_export.MeshPart> {
+    let len = bytes.len()
+    if len < 32 || word_at(bytes,0) != 0x46546C67 || word_at(bytes,4) != 2 || word_at(bytes,16) != 0x4E4F534A { return [] }
+    let end = word_at(bytes,12).to_u64()+20
+    if end+8 > len || word_at(bytes,end+4) != 0x004E4942 { return [] }
+    let json = std.bytes.Bytes.with_capacity(end-20)
+    for i in 20..end { json.push_byte(bytes[i]) }
+    let manifest = json.to_str() ?? ""
+    let g = std.json.decode<Gltf>(manifest) catch { _ => { return [] } }
+    let start = end+8
+    let size = word_at(bytes,end).to_u64()
+    if size > len-start { return [] }
+    let parts: Vec<ortho_export.MeshPart> = []
+    let total: u64 = 0
+    for mesh in g.meshes {
+        for p in mesh.primitives {
+            let .Some((pos,n)) = span(g,p.attributes.POSITION,size,12,5126) else { return [] }
+            let .Some((norm,m)) = span(g,p.attributes.NORMAL,size,12,5126) else { return [] }
+            let .Some((ix,count)) = span(g,p.indices,size,2,5123) else { return [] }
+            total += n+count
+            if total > 2000000 || n != m || count%3 != 0 || p.material >= g.materials.len() { return [] }
+            let color = g.materials[p.material].pbrMetallicRoughness.baseColorFactor
+            if color.len() < 3 { return [] }
+            let rgb = 0x1000000u32 + srgb_channel(color[0])*65536 + srgb_channel(color[1])*256 + srgb_channel(color[2])
+            let part = ortho_export.MeshPart { name: "Asset", custom_rgb: rgb, positions: [], normals: [], indices: [] }
+            for j in 0..n {
+                part.positions.push(coord(bytes,start+pos+j*12))
+                part.normals.push(coord(bytes,start+norm+j*12))
+            }
+            for j in 0..count {
+                let index = u16_at(bytes,start+ix+j*2)
+                if index.to_u64() >= n { return [] }
+                part.indices.push(index)
+            }
+            parts.push(move part)
+        }
+    }
+    move parts
+}
+
+priv fn canonical(f: ortho_core.Fixture) -> Option<Asset> {
+    if !f.asset_id.is_empty() {
+        for i in 0..ASSETS { let a = asset_at(i); if a.id == f.asset_id { return .Some(move a) } }
+    }
+    if !f.kind.has_curated_glb() { return .None }
+    let ix: u64 = match f.kind {
+        .DiningTable4 => 10
+        .IndoorPlant => 12
+        .AcSplit => 24
+        .CarportCar => 29
+        _ => {
+            for i in 0..ASSETS { let a = asset_at(i); if a.kind == f.kind { return .Some(move a) } }
+            return .None
+        }
+    }
+    .Some(asset_at(ix))
+}
+
+priv fn asset_model(a: Asset) -> Vec<ortho_export.MeshPart> needs { std.sys.Fs } {
+    let path = "assets/models/${a.id}.glb"
+    let data = std.sys.Fs.read(path) catch { _ => std.sys.Fs.read("web/${path}") ?? [] }
+    decode_asset(data.view_of())
+}
+
+priv fn instance(mut part: ortho_export.MeshPart, f: ortho_core.Fixture, a: Asset, z: i64) {
+    let spin = f.rot_deg.to_f64()*std.f64.PI/180.0
+    let cs = std.f64.cos(spin)
+    let sn = std.f64.sin(spin)
+    let sx = f.width_mm.to_f64()/a.width.to_f64()*(if f.mirrored_x { -1.0 } else { 1.0 })
+    let sz = f.depth_mm.to_f64()/a.depth.to_f64()
+    for i in 0..part.positions.len() {
+        let p = part.positions[i]
+        let n = part.normals[i]
+        part.positions[i] = ortho_export.Vec3 {
+            x: f.pos.x.to_f64()*0.001+p.x*cs*sx+p.z*sn*sz
+            y: (z+a.mount).to_f64()*0.001+p.y
+            z: -f.pos.y.to_f64()*0.001-p.x*sn*sx+p.z*cs*sz
+        }
+        let nx = n.x/sx
+        let nz = n.z/sz
+        let length = std.num.max<f64>(0.000001,std.f64.sqrt(nx*nx+n.y*n.y+nz*nz))
+        part.normals[i] = ortho_export.Vec3 { x: (nx*cs+nz*sn)/length, y: n.y/length, z: (nz*cs-nx*sn)/length }
+    }
+}
+
+priv fn assemble_scene(doc: ortho_core.PlanDoc, xray: bool) -> Vec<ortho_export.MeshPart> needs { std.sys.Fs } {
+    if xray { return ortho_export.viewport_meshes(doc,true) }
+    let catalogue: Vec<ortho_export.MeshPart> = []
+    let ids: Vec<(u64,i64)> = []
+    for (f,z) in ortho_export.viewport_fixtures(doc) {
+        let .Some(asset) = canonical(f) else { continue }
+        if f.width_mm <= 0 || f.depth_mm <= 0 { continue }
+        let parts = asset_model(asset)
+        if parts.is_empty() { continue }
+        ids.push((f.id,z))
+        for j in 0..parts.len() { instance(mut parts[j],f,asset,z) }
+        for p in parts { catalogue.push(p.clone()) }
+    }
+    let parts = ortho_export.viewport_meshes(doc,false,ids.view_of())
+    for p in catalogue { parts.push(p.clone()) }
+    move parts
+}

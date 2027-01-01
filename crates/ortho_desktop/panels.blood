@@ -60,6 +60,7 @@ priv fn heading(s: Editor) -> str {
         "style" => "Material"
         "confirm" => "Simpan dulu?"
         "delete_floor" => "Hapus lantai?"
+        _ if s.model => "Model 3D"
         _ => match s.selected.kind {
             "room" => "Ruang"
             "fixture" => "Furnitur"
@@ -76,6 +77,16 @@ priv fn heading(s: Editor) -> str {
 priv fn project_rows(s: Editor) -> Vec<Item> {
     let d = s.history.current
     let rows: Vec<Item> = []
+    if s.model {
+        rows.push(item("full","Bangunan",if s.scene.mode == "full" { "●" } else { "" }))
+        rows.push(item("section","Potongan 1,35 m",if s.scene.mode == "section" { "●" } else { "" }))
+        rows.push(item("xray","Struktur & MEP",if s.scene.mode == "xray" { "●" } else { "" }))
+        rows.push(item("top","Tampak atas"))
+        rows.push(item("style","Material","→"))
+        rows.push(item("floor","Lantai","→"))
+        rows.push(item("write","Ekspor GLB","↗",8))
+        return move rows
+    }
     let sel = s.selected
     if sel.kind == "room" {
         for r in s.data.rooms {

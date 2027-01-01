@@ -55,6 +55,7 @@ pub struct Editor {
     services: bool = true
     dimension: bool = true
     model: bool = false
+    scene: Scene = Scene {}
     yaw: f64 = 0.6
     pitch: f64 = 0.73
     thickness: i64 = 150
@@ -99,6 +100,8 @@ priv fn sync(mut s: Editor) {
     s.data = drawing(s.history.current)
     s.dirty = true
     s.changes += 1
+    s.scene.parts.clear()
+    s.scene.invalid = true
     s.selected = Pick {}
     s.anchor = .None
     s.drag = ""
