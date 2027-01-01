@@ -212,6 +212,39 @@ priv fn add_ortho_mep_run(mut doc: ortho_core.PlanDoc, a: ortho_core.PtMm, b: or
     }
 }
 
+pub fn opening_fits(doc: ortho_core.PlanDoc, w: ortho_core.Wall, o: ortho_core.Opening) -> bool {
+    let sill = o.kind.sill_mm()
+    if !w.kind.is_structural() || o.wall_id != w.id || o.height_mm <= 0 || sill < 0 || sill > w.height_mm { return false }
+    if o.height_mm > w.height_mm - sill || o.width_mm <= 0 || o.offset_mm < 0 { return false }
+    let length = wall_length_mm(doc, w)
+    o.width_mm <= length && o.offset_mm <= length - o.width_mm
+}
+
+// Existing invalid imports can be repaired one host at a time. Only recheck
+// changed openings and hosts, including neighbours of a moved vertex.
+priv fn check_opening_edits(old: ortho_core.PlanDoc, next: ortho_core.PlanDoc) fails { GeomError } {
+    for op in next.openings {
+        let .Some(idx) = next.find_wall_idx(op.wall_id) else {
+            if old.find_wall_idx(op.wall_id) is .None && old.find_opening_idx(op.id) is .Some(_) { continue }
+            fail .NotFound { what: "wall", id: op.wall_id }
+        }
+        let w = next.walls[idx]
+        if old.find_opening_idx(op.id) is .Some(oi) {
+            if old.openings[oi] == op && old.find_wall_idx(w.id) is .Some(wi) {
+                if old.walls[wi] == w && wall_endpoints(old, w) == wall_endpoints(next, w) { continue }
+            }
+        }
+        if !opening_fits(next, w, op) {
+            fail .InvalidParam { message: "Periksa panjang dinding, tinggi bukaan dan ambang pada dinding #${w.id}." }
+        }
+        for other in next.openings {
+            if other.id != op.id && other.wall_id == w.id && op.offset_mm < other.offset_mm + other.width_mm && other.offset_mm < op.offset_mm + op.width_mm {
+                fail .OpeningOverlap { wall_id: w.id }
+            }
+        }
+    }
+}
+
 /// Apply any `ortho_core.EditCmd` deterministically to `doc`.
 pub fn apply_command(
     mut doc: ortho_core.PlanDoc,
@@ -219,9 +252,12 @@ pub fn apply_command(
 ) -> str fails { GeomError } {
     // A later cut can fail after earlier edges have already been added.
     // Stage the entire command once, including ids, revisions and child walls.
-    if !doc.openings.is_empty() && (cmd is .AddWall { .. } | .AddWallRect { .. } | .TrimWallAt { .. } | .PlaceRoomModule { .. } | .AddArcWall { .. } | .TransformSelection { .. }) {
+    let edits_host = cmd is .AddWall { .. } | .AddWallRect { .. } | .TrimWallAt { .. } | .AddArcWall { .. } | .TransformSelection { .. } |
+        .MoveVertex { .. } | .MoveWall { .. } | .UpdateWall { .. } | .SetWallArc { .. } | .FilletWalls { .. } | .FilletWallsRadius { .. }
+    if (cmd is .PlaceRoomModule { .. } | .PlaceOpening { .. } | .UpdateOpening { .. }) || (edits_host && !doc.openings.is_empty()) {
         let staged = doc.clone()
         let msg = apply_in_place(mut staged, cmd)?
+        check_opening_edits(doc, staged)?
         doc = move staged
         return msg
     }
@@ -386,17 +422,6 @@ priv fn apply_in_place(
                 fail .NotFound { what: "vertex", id: vertex_id }
             }
             doc.vertices[vi].pos = to
-            // Clamp hosted openings on adjacent walls so none exceed updated length
-            for i in 0..doc.openings.len() {
-                let wid = doc.openings[i].wall_id
-                if doc.find_wall_idx(wid) is .Some(wi) {
-                    let wlen = wall_length_mm(doc, doc.walls[wi])
-                    if doc.openings[i].offset_mm + doc.openings[i].width_mm > wlen {
-                        let clamped = wlen - doc.openings[i].width_mm
-                        doc.openings[i].offset_mm = if clamped < 0 { 0 } else { clamped }
-                    }
-                }
-            }
             doc.rev += 1
             "Moved vertex #${vertex_id}"
         }
@@ -501,24 +526,6 @@ priv fn apply_in_place(
             "Updated wall #${wall_id}"
         }
         .PlaceOpening { wall_id, offset_mm, width_mm, height_mm, code, kind } => {
-            let .Some(wi) = doc.find_wall_idx(wall_id) else {
-                fail .NotFound { what: "wall", id: wall_id }
-            }
-            let wlen = wall_length_mm(doc, doc.walls[wi])
-            if width_mm <= 0 || offset_mm < 0 || offset_mm + width_mm > wlen {
-                fail .OpeningOutOfBounds { wall_id, offset_mm, width_mm, wall_len_mm: wlen }
-            }
-            for o in doc.openings {
-                if o.wall_id == wall_id {
-                    let s0 = o.offset_mm
-                    let e0 = o.offset_mm + o.width_mm
-                    let s1 = offset_mm
-                    let e1 = offset_mm + width_mm
-                    if s1 < e0 && e1 > s0 {
-                        fail .OpeningOverlap { wall_id }
-                    }
-                }
-            }
             let oid = doc.add_opening_raw(wall_id, offset_mm, width_mm, height_mm, code.clone(), kind)
             "Placed opening #${oid}"
         }
@@ -526,24 +533,9 @@ priv fn apply_in_place(
             let .Some(oi) = doc.find_opening_idx(opening_id) else {
                 fail .NotFound { what: "opening", id: opening_id }
             }
-            let wall_id = doc.openings[oi].wall_id
-            let .Some(wi) = doc.find_wall_idx(wall_id) else {
-                fail .NotFound { what: "wall", id: wall_id }
-            }
-            let wlen = wall_length_mm(doc, doc.walls[wi])
-            if width_mm <= 0 || offset_mm < 0 || offset_mm + width_mm > wlen {
-                fail .OpeningOutOfBounds { wall_id, offset_mm, width_mm, wall_len_mm: wlen }
-            }
-            for o in doc.openings {
-                if o.id != opening_id && o.wall_id == wall_id {
-                    if offset_mm < o.offset_mm + o.width_mm && o.offset_mm < offset_mm + width_mm {
-                        fail .OpeningOverlap { wall_id }
-                    }
-                }
-            }
             doc.openings[oi].offset_mm = offset_mm
             doc.openings[oi].width_mm = width_mm
-            doc.openings[oi].height_mm = if height_mm > 0 { height_mm } else { 2100 }
+            doc.openings[oi].height_mm = height_mm
             doc.openings[oi].code = code.clone()
             doc.openings[oi].kind = kind
             doc.rev += 1

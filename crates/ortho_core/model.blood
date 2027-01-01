@@ -126,6 +126,13 @@ pub enum OpeningKind {
     Archway
 }
 
+pub fn OpeningKind.sill_mm(k: OpeningKind) -> i64 {
+    match k {
+        .Window { sill_mm } | .WindowCorner { sill_mm } | .Vent { sill_mm } | .LouverVent { sill_mm } => sill_mm
+        _ => 0
+    }
+}
+
 pub fn OpeningKind.is_passable(k: OpeningKind) -> bool {
     match k {
         .DoorSingle { .. } | .DoorDouble { .. } | .DoorSliding | .DoorBifold | .DoorPivot { .. } | .Archway => true
@@ -943,15 +950,22 @@ pub fn PlanDoc.prune_orphan_vertices(mut doc: PlanDoc) {
     doc.vertices = move kept
 }
 
-/// Snapshot active top-level geometry into a `FloorLayer`, deriving exact story height from structural walls.
-pub fn PlanDoc.snapshot_active_layer(doc: PlanDoc) -> FloorLayer {
+pub fn PlanDoc.story_height_mm(doc: PlanDoc) -> i64 {
     let story_h: i64 = 0
     for w in doc.walls {
         if w.kind.is_structural() && w.height_mm > story_h {
             story_h = w.height_mm
         }
     }
-    let eff_h = if story_h >= 2400 { story_h } else { 3200 }
+    if story_h >= 2400 { story_h }
+    else if doc.active_floor < doc.floors.len() && doc.floors[doc.active_floor].floor_height_mm > 0 {
+        doc.floors[doc.active_floor].floor_height_mm
+    } else { 3200 }
+}
+
+/// Snapshot active top-level geometry into a FloorLayer.
+pub fn PlanDoc.snapshot_active_layer(doc: PlanDoc) -> FloorLayer {
+    let eff_h = doc.story_height_mm()
     FloorLayer {
         name: doc.floor_name.clone()
         elevation_mm: doc.floor_elevation_mm

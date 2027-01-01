@@ -1,6 +1,6 @@
 // Reproduce the audit grid against the built Blood module, including inactive floors.
 import { expect, test } from "bun:test"
-import { OrthoEngine } from "../web/wasm_bridge"
+import { openingCommand, type OpeningKind, OrthoEngine } from "../web/wasm_bridge"
 import { simulateCopilotPrompt } from "../web/copilot"
 
 const url = URL.createObjectURL(new Blob([await Bun.file("web/public/ortho.wasm").arrayBuffer()]))
@@ -65,4 +65,48 @@ test("no silent resizing or fallback to an unrelated plan", () => {
   expect(engine.generate(brief)).toEqual(engine.generate(brief))
   expect(engine.generate(brief)).toHaveLength(3)
   expect(engine.generate({ ...brief, floors: 1 })).toHaveLength(0)
+})
+
+test("every opening command is decodable, and invalid changes leave the host intact", () => {
+  const a = {x: 0, y: 0}, b = {x: 3000, y: 0}
+  const base = engine.apply(engine.preset("empty"), { AddWall: {a,b,thickness_mm:120,height_mm:3000,kind:"Hebel100"} }).doc
+  const wall = base.walls[0]
+  const kinds: OpeningKind[] = [
+    { DoorSingle: { swing_left:false, swing_out:false } }, { DoorDouble: { swing_out:false } },
+    { DoorPivot: { swing_out:false } }, "DoorSliding", "DoorBifold", "Archway",
+    { Window: { sill_mm:800 } }, { WindowCorner: { sill_mm:800 } },
+    { Vent: { sill_mm:1800 } }, { LouverVent: { sill_mm:1400 } }
+  ]
+  for (const kind of kinds) {
+    const result = engine.apply(base, openingCommand(wall.id, 400, 900, 1100, kind))
+    expect(result.ok).toBe(true)
+    expect(result.doc.openings[0].kind).toEqual(kind)
+    expect(result.doc.openings[0].code.length).toBeGreaterThan(0)
+  }
+  const doc = engine.apply(base, openingCommand(wall.id, 400, 900, 2100, kinds[0])).doc
+  for (const cmd of [
+    openingCommand(wall.id, 0, 4800, 2100, kinds[0]),
+    openingCommand(wall.id, 1500, 900, 0, kinds[0]),
+    openingCommand(wall.id, 1500, 900, 1200, { Window: {sill_mm:1900} }),
+    openingCommand(wall.id, 1500, 900, 1200, { Window: {sill_mm:-1} }),
+    { MoveVertex: {vertex_id:wall.b, to:{x:600,y:0}} },
+    { UpdateWall: {wall_id:wall.id,thickness_mm:120,height_mm:2000,kind:"Hebel100"} },
+    { UpdateWall: {wall_id:wall.id,thickness_mm:120,height_mm:3000,kind:"SiteBoundary"} },
+  ]) {
+    const r = engine.apply(doc, cmd)
+    expect(r.ok).toBe(false)
+    expect(r.doc).toEqual(doc)
+  }
+})
+
+test("active and inactive ISO layers use the same story heights", () => {
+  const doc = engine.preset("tipe70")
+  for (const layer of [doc, ...doc.floors]) for (const w of layer.walls) {
+    if (w.kind !== "SiteBoundary") w.height_mm = 3400
+  }
+  for (const layer of doc.floors) layer.floor_height_mm = 3400
+  for (const floor_index of [1,0]) {
+    const next = engine.apply(doc, { SwitchFloor: { floor_index } }).doc
+    expect(engine.evaluate(next).floors_iso.map(fl => fl.floor_height_mm)).toEqual([3400,3400])
+  }
 })

@@ -1,4 +1,4 @@
-import type { EvalSnapshot, OrthoEngine, PlanDoc } from "./wasm_bridge"
+import { openingCommand, type EvalSnapshot, type OrthoEngine, type PlanDoc } from "./wasm_bridge"
 
 export interface CopilotPlanResult {
   ok: boolean
@@ -509,7 +509,7 @@ export function simulateCopilotAutoFix(
     if (bestWall) {
       const off = Math.max(200, Math.round((bestLen - 1200) * 0.5))
       apply(
-        { PlaceOpening: { wall_id: bestWall.id, offset_mm: off, width_mm: 1200, height_mm: 1400, code: "J1", kind: { Window: { sill_mm: 850 } } } },
+        openingCommand(bestWall.id, off, 1200, 1400, { Window: { sill_mm: 850 } }),
         `Iklim WFR: Tambah jendela J1 120x140cm pada '${cr.room_name}' (WFR >= 10% SNI)`,
       )
     }

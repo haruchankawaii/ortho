@@ -140,16 +140,15 @@ pub fn check_plan(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> Lint
             continue
         }
         let w = doc.walls[wi]
-        let wlen = ortho_geom.wall_length_mm(doc, w)
         let pos = match ortho_geom.wall_endpoints(doc, w) {
             .Some((pa, pb)) => ortho_core.PtMm.new((pa.x + pb.x) / 2, (pa.y + pb.y) / 2)
             .None => ortho_core.PtMm.new(0, 0)
         }
-        if o.offset_mm < 0 || o.width_mm <= 0 || o.offset_mm + o.width_mm > wlen {
+        if !ortho_geom.opening_fits(doc, w, o) {
             diags.push(LintDiag {
                 code: "ARCH003"
                 severity: .Error
-                message: "Bukaan ${o.code} (${o.width_mm}mm) keluar batas dinding #${w.id} (${wlen}mm)."
+                message: "Bukaan ${o.code} (${o.width_mm}mm) tidak sesuai panjang, tinggi, atau jenis dinding #${w.id}."
                 at: pos
                 related_id: o.id
             })
@@ -390,7 +389,7 @@ pub fn check_plan(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> Lint
     }
 
     // 9. ARCH009: SNI Stair Steepness & Ergonomic Optrade/Antrade Check (#051)
-    let story_rise_mm: i64 = 3200
+    let story_rise_mm = doc.story_height_mm()
     for f in doc.fixtures {
         let is_stair = f.kind is .StairsStraight | .StairsL | .StairsU
         if !is_stair { continue }

@@ -24,6 +24,24 @@ export interface Wall {
   phase?: BuildPhase
   arc_bulge_mm?: number
 }
+export type OpeningKind =
+  | { DoorSingle: { swing_left: boolean; swing_out: boolean } }
+  | { DoorDouble: { swing_out: boolean } }
+  | { DoorPivot: { swing_out: boolean } }
+  | "DoorSliding" | "DoorBifold" | "Archway"
+  | { Window: { sill_mm: number } } | { WindowCorner: { sill_mm: number } }
+  | { Vent: { sill_mm: number } } | { LouverVent: { sill_mm: number } }
+
+export function openingCommand(wall_id: number, offset_mm: number, width_mm: number, height_mm: number, kind: OpeningKind) {
+  const code = typeof kind === "string"
+    ? { DoorSliding: "PS1", DoorBifold: "PL1", Archway: "A1" }[kind]
+    : "DoorSingle" in kind ? (width_mm >= 900 ? "P1" : width_mm <= 700 ? "P3" : "P2")
+    : "DoorDouble" in kind ? "PG1" : "DoorPivot" in kind ? "PP1"
+    : "Window" in kind ? "J1" : "WindowCorner" in kind ? "JS1"
+    : "LouverVent" in kind ? "JL1" : "BV1"
+  return { PlaceOpening: { wall_id, offset_mm, width_mm, height_mm, code, kind } }
+}
+
 export interface Opening {
   id: number
   wall_id: number

@@ -1,4 +1,4 @@
-import { OrthoEngine, PlanDoc, EvalSnapshot, PtMm, SnapResult, GeneratedVariantOut, CustomSolid, CustomSolidKind, Millwork, MillworkKind, MillworkFinish } from "./wasm_bridge"
+import { openingCommand, type OpeningKind, OrthoEngine, PlanDoc, EvalSnapshot, PtMm, SnapResult, GeneratedVariantOut, CustomSolid, CustomSolidKind, Millwork, MillworkKind, MillworkFinish } from "./wasm_bridge"
 import { OrthoViewer3D, FootprintOverlay3D, FlyTourWaypoint, InteractiveDoor3D, StairRamp3D, WalkWallCollider3D } from "./viewer3d"
 import { CopilotPlanResult, formatCopilotDelta, simulateCopilotAutoFix, simulateCopilotPrompt } from "./copilot"
 import { ico, hydrateIcons, categoryIcon } from "./icons"
@@ -3428,7 +3428,7 @@ function render3DMatBar() {
         )
       }
     })
-    const addOpening3D = (kind: any, widthMm: number, heightMm: number, lbl: string, makeArch = false) => {
+    const addOpening3D = (kind: OpeningKind, widthMm: number, heightMm: number, lbl: string, makeArch = false) => {
       const off = findFreeWallOffset(widthMm)
       if (off === null) {
         setFeedback(`Dinding #${target.wallId} terlalu sempit untuk memasang ${lbl} (${Math.round(widthMm / 10)} cm).`, true)
@@ -3441,11 +3441,9 @@ function render3DMatBar() {
         if (sw1.ok) cur = normalizeDoc(sw1.doc)
       }
       const prevMaxId = cur.openings.reduce((m, o) => Math.max(m, o.id), 0)
-      const res = engine.apply(cur, {
-        PlaceOpening: { wall_id: target.wallId, offset_mm: off, width_mm: widthMm, height_mm: heightMm, kind },
-      })
+      const res = engine.apply(cur, openingCommand(target.wallId, off, widthMm, heightMm, kind))
       if (!res.ok) {
-        setFeedback(res.error || `Gagal memasang ${lbl} di Dinding #${target.wallId}.`, true)
+        setFeedback(res.message || `Gagal memasang ${lbl} di Dinding #${target.wallId}.`, true)
         return
       }
       cur = normalizeDoc(res.doc)
@@ -10391,7 +10389,7 @@ function openContextMenu2D(clientX: number, clientY: number, wpt: PtMm) {
         if (k.DoorSingle) nextKind = { DoorSingle: { swing_left: !k.DoorSingle.swing_left, swing_out: !k.DoorSingle.swing_out } }
         else if (k.DoorDouble) nextKind = { DoorDouble: { swing_out: !k.DoorDouble.swing_out } }
         else if (k.DoorPivot) nextKind = { DoorPivot: { swing_out: !k.DoorPivot.swing_out } }
-        runCmd({ UpdateOpening: { opening_id: op.id, offset_mm: op.offset_mm, width_mm: op.width_mm, height_mm: op.height_mm, kind: nextKind } })
+        runCmd({ UpdateOpening: { opening_id: op.id, offset_mm: op.offset_mm, width_mm: op.width_mm, height_mm: op.height_mm, code: op.code, kind: nextKind } })
       }, "R")
     }
     html += item("op-arch", "window", op.arch_top ? "Nonaktifkan Arch Top" : "Aktifkan Arch Top (Lengkung)", () => {
@@ -10495,7 +10493,7 @@ function openContextMenu2D(clientX: number, clientY: number, wpt: PtMm) {
     const va = doc.vertices.find(v => v.id === w.a)
     const vb = doc.vertices.find(v => v.id === w.b)
     const wLen = va && vb ? Math.hypot(vb.pos.x - va.pos.x, vb.pos.y - va.pos.y) : 1000
-    const placeOnWall = (widthMm: number, heightMm: number, kindObj: any) => {
+    const placeOnWall = (widthMm: number, heightMm: number, kindObj: OpeningKind) => {
       if (!va || !vb || wLen < widthMm + 120) {
         setFeedback(`Dinding terlalu pendek (${Math.round(wLen / 10)} cm) untuk bukaan ${Math.round(widthMm / 10)} cm.`, true)
         return
@@ -10504,7 +10502,7 @@ function openContextMenu2D(clientX: number, clientY: number, wpt: PtMm) {
       const t = Math.max(0, Math.min(1, ((wpt.x - va.pos.x) * dx + (wpt.y - va.pos.y) * dy) / (wLen * wLen)))
       const rawOff = Math.round(t * wLen - widthMm * 0.5)
       const offsetMm = Math.max(80, Math.min(Math.round(wLen - widthMm - 80), Math.round(rawOff / 50) * 50))
-      runCmd({ PlaceOpening: { wall_id: w.id, offset_mm: offsetMm, width_mm: widthMm, height_mm: heightMm, kind: kindObj } })
+      runCmd(openingCommand(w.id, offsetMm, widthMm, heightMm, kindObj))
     }
     html += `<div class="ctx-head mono">DINDING #${w.id} · ${(wLen / 1000).toFixed(2)} m</div>`
     html += item("w-len", "layerDim", "Ubah Panjang Presisi (cm)", () => {
@@ -11251,10 +11249,7 @@ function bindEvents() {
       const vb = w && doc.vertices.find(v => v.id === w.b)
       const wLen = va && vb ? Math.round(Math.hypot(vb.pos.x - va.pos.x, vb.pos.y - va.pos.y)) : 3000
       const offset = Math.max(0, Math.min(wLen - width, currentSnap.offset_on_wall_mm - Math.round(width / 2)))
-      const code = tool === "door"
-        ? (doorType === "double" ? "PG1" : doorType === "sliding" ? "PS1" : doorType === "bifold" ? "PL1" : doorType === "pivot" ? "PP1" : doorType === "archway" ? "A1" : width >= 900 ? "P1" : width <= 700 ? "P3" : "P2")
-        : tool === "window" ? (winType === "corner" ? "JS1" : "J1") : (ventType === "louver" ? "JL1" : "BV1")
-      const kind = tool === "door"
+      const kind: OpeningKind = tool === "door"
         ? (doorType === "double"
           ? { DoorDouble: { swing_out: doorSwingOut } }
           : doorType === "sliding"
@@ -11269,7 +11264,7 @@ function bindEvents() {
         : tool === "window"
         ? (winType === "corner" ? { WindowCorner: { sill_mm: 450 } } : { Window: { sill_mm: 850 } })
         : (ventType === "louver" ? { LouverVent: { sill_mm: 1400 } } : { Vent: { sill_mm: 2100 } })
-      runCmd({ PlaceOpening: { wall_id: currentSnap.wall_id, offset_mm: offset, width_mm: width, height_mm: height, code, kind } })
+      runCmd(openingCommand(currentSnap.wall_id, offset, width, height, kind))
       return
     }
 

@@ -190,7 +190,7 @@ pub fn wasm_evaluate(mut out: [u8], doc_bytes: [u8]) -> u32 {
         floors_iso.push(FloorIsoData {
             name: doc.floor_name.clone()
             elevation_mm: doc.floor_elevation_mm
-            floor_height_mm: 3200
+            floor_height_mm: doc.story_height_mm()
             is_active: true
             wall_polys: wall_polys.clone()
             opening_renders: opening_renders.clone()
@@ -203,7 +203,7 @@ pub fn wasm_evaluate(mut out: [u8], doc_bytes: [u8]) -> u32 {
                 floors_iso.push(FloorIsoData {
                     name: doc.floor_name.clone()
                     elevation_mm: doc.floor_elevation_mm
-                    floor_height_mm: 3200
+                    floor_height_mm: doc.story_height_mm()
                     is_active: true
                     wall_polys: wall_polys.clone()
                     opening_renders: opening_renders.clone()
