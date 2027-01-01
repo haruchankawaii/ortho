@@ -1913,8 +1913,14 @@ priv fn render_bp_sheet_svg(sh: BpSheet, is_cyan: bool) -> str {
     out.to_str() ?? ""
 }
 
-priv fn bp_pt_per_unit(pw: f64, ph: f64, margin_pt: f64) -> f64 {
-    std.num.min<f64>((pw - 2.0 * margin_pt) / 1188.0, (ph - 2.0 * margin_pt) / 840.0)
+priv fn bp_pt_per_unit(pw: f64, ph: f64, sheets_csv: str) -> f64 {
+    let margin_mm = if sheets_csv.contains("margin_wide") { 18.0 }
+        else if sheets_csv.contains("margin_tight") { 5.0 }
+        else { 10.0 }
+    // Measure the minimum paper margin to the centre of the outer frame.
+    // The 1188 x 840 drawing includes a 14-unit inset on all four sides.
+    let inset = 2.0 * margin_mm * MM_TO_PT
+    std.num.min<f64>((pw - inset) / 1160.0, (ph - inset) / 812.0)
 }
 
 /// Use exactly the same number of points per sheet unit on both axes.
@@ -2099,16 +2105,13 @@ pub fn export_blueprint_pdf(
     let (w_mm, h_mm) = paper_mm(paper)
     let pw = w_mm * MM_TO_PT
     let ph = h_mm * MM_TO_PT
-    let margin_pt: f64 = if sheets_csv.contains("margin_wide") { 28.0 }
-        else if sheets_csv.contains("margin_tight") { 6.0 }
-        else { 14.0 }
     let is_cyan = !style.starts_with("mono")
     let is_en = style.contains("_en") || sheets_csv.contains("lang_en")
     let rooms = ortho_geom.detect_rooms(doc)
     let rab = ortho_rab.estimate(doc, rooms.view_of())
     let chosen = parse_blueprint_sheets(sheets_csv)
 
-    let pt_per_unit = bp_pt_per_unit(pw, ph, margin_pt)
+    let pt_per_unit = bp_pt_per_unit(pw, ph, sheets_csv)
     let all_floors = sheets_csv.contains("all_floors") && doc.floors.len() > 1
     let suffixes: [str; 8] = ["A", "B", "C", "D", "E", "F", "G", "H"]
     let streams: Vec<Vec<u8>> = []
@@ -2198,11 +2201,14 @@ pub fn export_blueprint_pdf(
 test "blueprint spans in both axes agree with printed millimetres on A3 and A4" {
     let papers: Vec<PaperSize> = [.A3Landscape, .A4Landscape]
     let scales: Vec<u32> = [50, 100, 200]
-    let margins: Vec<f64> = [6.0, 14.0, 28.0]
+    let margins: Vec<(str, f64)> = [("plan,margin_tight", 5.0), ("plan", 10.0), ("plan,margin_wide", 18.0)]
     for paper in papers {
         let (width, height) = paper_mm(paper)
         for margin in margins {
-            let sf = bp_pt_per_unit(width * MM_TO_PT, height * MM_TO_PT, margin)
+            let sf = bp_pt_per_unit(width * MM_TO_PT, height * MM_TO_PT, margin.0)
+            let gap_x = (width - 1160.0 * sf / MM_TO_PT) * 0.5
+            let gap_y = (height - 812.0 * sf / MM_TO_PT) * 0.5
+            assert (std.num.min<f64>(gap_x, gap_y) - margin.1).abs() < 0.01
             for scale in scales {
                 let xf = BpXform.fit(-2200.0, -2200.0, 6200.0, 5200.0, 36.0, 36.0, 868.0, 768.0, scale, sf)
                 assert xf.denom == scale
