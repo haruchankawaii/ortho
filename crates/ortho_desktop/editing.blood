@@ -4,6 +4,7 @@ priv fn nearest(doc: ortho_core.PlanDoc, p: ortho_core.PtMm, r: i64) -> Option<(
     let best = r
     let hit: Option<(u64, i64)> = .None
     for w in doc.walls {
+        if !phase_visible(doc,w.phase) { continue }
         let .Some((a, b)) = ortho_geom.wall_endpoints(doc,w) else { continue }
         let q = ortho_geom.project_point_on_seg(p, a, b)
         if q.dist_mm <= best {
@@ -44,7 +45,9 @@ priv fn hit_test(s: Editor, p: ortho_core.PtMm, radius: i64) -> Pick {
         }
     }
     for a in d.vertices {
-        if ortho_geom.dist_mm(a.pos,p) <= radius { return Pick { kind: "vertex", id: a.id } }
+        if ortho_geom.dist_mm(a.pos,p) <= radius {
+            for w in d.walls { if (a.id == w.a || a.id == w.b) && phase_visible(d,w.phase) { return Pick { kind: "vertex", id: a.id } } }
+        }
     }
     for poly in s.data.walls {
         if ortho_geom.point_in_polygon(p,poly.corners.view_of()) { return Pick { kind: "wall", id: poly.wall_id } }
@@ -54,9 +57,11 @@ priv fn hit_test(s: Editor, p: ortho_core.PtMm, radius: i64) -> Pick {
             if inside(p,f.pos,f.width_mm,f.depth_mm,f.rot_deg) { return Pick { kind: "fixture", id: f.id } }
         }
         for m in d.millworks {
+            if !phase_visible(d,m.phase) { continue }
             if inside(p,m.pos,m.length_mm,m.depth_mm,m.rot_deg) { return Pick { kind: "millwork", id: m.id } }
         }
         for b in d.custom_solids {
+            if !phase_visible(d,b.phase) { continue }
             if inside(p,b.pos,b.width_mm,b.depth_mm,b.rot_deg) { return Pick { kind: "solid", id: b.id } }
         }
     }

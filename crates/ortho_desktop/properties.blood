@@ -24,6 +24,8 @@ priv fn property_value(s: Editor, a: Item) -> str {
         "zone" => d.zone.clone()
         "scale" => "${d.scale_denom}"
         "roomname" | "fixname" => a.label.clone()
+        "pitch" => "${d.roof_pitch_deg}"
+        "gable_color" => "EFECE6"
         "paint" => "E1DBD0"
         "price" => "${s.data.rab.lines[a.index].unit_price_idr}"
         "assetprice" => ""
@@ -180,6 +182,12 @@ priv fn submit(mut s: Editor) needs { std.sys.Fs, ui.desktop.Host } {
     let k = s.prompt.clone()
     let t = s.input.trim().clone()
     s.prompt = ""
+    if k == "pitch" || k == "overhang" { configure_roof(mut s,k,std.num.parse_i64(t) ?? -1); return }
+    if k == "gable_color" {
+        if hex_color(t) is .None { notice(mut s,"Gunakan enam digit heksadesimal",true); return }
+        if edit(mut s,.SetArchStyle { gable_style: "custom", gable_color_hex: "#${t}", frame_color: "", ceiling_style: "" }) { choose(mut s,"style") }
+        return
+    }
     if k == "circuit" { s.systems.circuit = t.clone(); return }
     if k == "slope" {
         let value = std.num.parse_i64(t) ?? 100001

@@ -88,6 +88,8 @@ priv fn marquee(mut s: Editor, a: ortho_core.PtMm, b: ortho_core.PtMm, extend: b
     let members: Vec<Pick> = if extend { active_items(s) } else { [] }
     let d = s.history.current
     for e in targets(d,s.furniture,s.services) {
+        if e.target.kind == "wall" && d.find_wall_idx(e.target.id) is .Some(ix) && !phase_visible(d,d.walls[ix].phase) { continue }
+        if e.target.kind == "solid" && d.find_custom_solid_idx(e.target.id) is .Some(ix) && !phase_visible(d,d.custom_solids[ix].phase) { continue }
         if (e.target.kind == "column" && !s.systems.columns) || (e.target.kind == "note" && !s.systems.notes) { continue }
         let select = if b.x < a.x { crossed(d,e,box) }
             else { box.lo.x <= e.lo.x && box.lo.y <= e.lo.y && box.hi.x >= e.hi.x && box.hi.y >= e.hi.y }

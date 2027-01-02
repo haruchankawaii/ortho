@@ -104,7 +104,8 @@ priv fn plan(mut c: Plot, s: Editor, f: Frame) {
     for wall in s.data.walls {
         let a = wall.corners
         if a.len() < 4 { continue }
-        let ink = if id == wall.wall_id { RED } else if wall.kind == .SiteBoundary { GREY } else { INK }
+        let phase = if d.find_wall_idx(wall.wall_id) is .Some(i) { d.walls[i].phase } else { ortho_core.BuildPhase.New }
+        let ink = if id == wall.wall_id { RED } else if wall.kind == .SiteBoundary { GREY } else { phase_ink(d,phase,INK) }
         quad(mut c,f.point(a[0]),f.point(a[1]),f.point(a[2]),f.point(a[3]),ink)
         if s.systems.hatch {
             let count = std.num.min<i64>(150,ortho_geom.dist_mm(a[0],a[1])/200)
@@ -115,7 +116,10 @@ priv fn plan(mut c: Plot, s: Editor, f: Frame) {
             }
         }
     }
-    for o in s.data.openings { opening_symbol(mut c,f,o,if o.opening_id == id { RED } else { 0x434748 }) }
+    for o in s.data.openings {
+        let phase = if d.find_opening_idx(o.opening_id) is .Some(i) { d.openings[i].phase } else { ortho_core.BuildPhase.New }
+        opening_symbol(mut c,f,o,if o.opening_id == id { RED } else { phase_ink(d,phase,0x434748) })
+    }
     if s.furniture {
         for a in d.fixtures {
             let ink = if a.id == id { RED } else { 0x53595A }
@@ -124,10 +128,11 @@ priv fn plan(mut c: Plot, s: Editor, f: Frame) {
             if id == a.id || segs.is_empty() { object_box(mut c,f,a.pos,a.width_mm,a.depth_mm,a.rot_deg,ink,false) }
         }
         for m in d.millworks {
+            if !phase_visible(d,m.phase) { continue }
             let segs = ortho_export.millwork_symbol_lines(m)
             symbol(mut c,f,segs.view_of(),if m.id == id { RED } else { GREY })
         }
-        for b in d.custom_solids { object_box(mut c,f,b.pos,b.width_mm,b.depth_mm,b.rot_deg,if id == b.id { RED } else { GREY },false) }
+        for b in d.custom_solids { if !phase_visible(d,b.phase) { continue }; object_box(mut c,f,b.pos,b.width_mm,b.depth_mm,b.rot_deg,if id == b.id { RED } else { phase_ink(d,b.phase,GREY) },false) }
     }
     if s.systems.columns { for a in d.columns { object_box(mut c,f,a.pos,a.width_mm,a.depth_mm,0,if a.id == id { RED } else { 0x343737 },true) } }
     if s.services { service_symbols(mut c,s,f) }

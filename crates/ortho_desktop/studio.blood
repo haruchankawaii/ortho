@@ -128,6 +128,14 @@ priv fn inspector(mut v: ui.View<Msg>, s: Editor, f: Frame) {
         let over = !a.key.is_empty() && s.mouse_x >= x && s.mouse_y >= y && s.mouse_y < y+31.0
         if over { rect(mut v,x+1.0,y,width-1.0,31.0,PALE) }
         rect(mut v,t,y,w,1.0,RULE)
+        if a.key == "material_value" {
+            let color = if s.material_key == "gable" { gable_hex(a.index) } else { "#${a.detail}" }
+            if hex_color(color[1..color.len()]) is .Some(rgb) {
+                rect(mut v,t+w-17.0,y+7.0,16.0,16.0,rgb & 0xFFFFFFu32)
+                txt(mut v,t,y+6.0,w-26.0,a.label,12.0,if over { RED } else { INK })
+                continue
+            }
+        }
         let detail = fit_text(mut v,a.detail,w*0.61,11.5,2)
         let len = if detail.is_empty() { 0.0 } else { v.measure_text(detail,ui.Font.sized(11.5,2))+11.0 }
         let label = fit_text(mut v,a.label,w-len,12.0,0)

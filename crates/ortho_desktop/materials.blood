@@ -1,0 +1,177 @@
+namespace ortho_desktop
+
+priv fn finish_at(i: u64) -> ortho_core.WallFinish {
+    match i { 1 => .WarmCream, 2 => .ExposedConcrete, 3 => .TerracottaBrick, 4 => .WoodSlats, 5 => .AndesiteStone, 6 => .FlutedPanel, _ => .PlasterWhite }
+}
+
+priv fn phase_at(i: u64) -> ortho_core.BuildPhase {
+    match i { 1 => .Existing, 2 => .Demolish, _ => .New }
+}
+
+priv fn phase_label(p: ortho_core.BuildPhase) -> str {
+    match p { .New => "Baru", .Existing => "Eksisting", .Demolish => "Bongkar" }
+}
+
+priv fn phase_visible(d: ortho_core.PlanDoc, p: ortho_core.BuildPhase) -> bool {
+    match d.reno_view { "all" => true, "before" => p != .New, _ => p != .Demolish }
+}
+
+priv fn phase_ink(d: ortho_core.PlanDoc, p: ortho_core.BuildPhase, normal: u32) -> u32 {
+    if d.reno_view != "all" { return normal }
+    match p { .Existing => 0x81898C, .New => 0x167756, .Demolish => 0xC34229 }
+}
+
+priv fn visible_drawing(d: ortho_core.PlanDoc) -> ortho_core.PlanDoc {
+    let copy = d.clone()
+    copy.walls.clear()
+    copy.openings.clear()
+    for w in d.walls { if phase_visible(d,w.phase) { copy.walls.push(w) } }
+    for o in d.openings {
+        if phase_visible(d,o.phase) && copy.find_wall_idx(o.wall_id) is .Some(_) { copy.openings.push(o.clone()) }
+    }
+    move copy
+}
+
+priv fn material_rows(s: Editor) -> Vec<Item> {
+    let d = s.history.current
+    let rows: Vec<Item> = []
+    if s.panel == "rooms" {
+        for r in s.data.rooms { rows.push(item("room_id",r.name,"${ortho_rab.format_x100(r.area_mm2/10000)} m²",r.id)) }
+        if rows.is_empty() { rows.push(item("","Belum ada ruang tertutup")) }
+        return move rows
+    }
+    if s.panel == "reno" {
+        rows.push(item("before","Kondisi lama",if d.reno_view == "before" { "●" } else { "" }))
+        rows.push(item("after","Hasil renovasi",if d.reno_view == "after" { "●" } else { "" }))
+        rows.push(item("all","Semua fase",if d.reno_view == "all" { "●" } else { "" }))
+        rows.push(item("","Hijau","Baru"))
+        rows.push(item("","Abu-abu","Eksisting"))
+        rows.push(item("","Merah","Bongkar"))
+        rows.push(item("phase_all","Lantai ini eksisting","",1))
+        rows.push(item("phase_all","Lantai ini baru","",0))
+        return move rows
+    }
+    let key = s.material_key
+    let list: Vec<(str,str)> = match key {
+        "wall_finish" | "room_finish" => [("Putih plester","EFECE6"),("Krem hangat","E8D9C2"),("Beton ekspos","8F9499"),
+            ("Bata ekspos","994F38"),("Kisi kayu","804F2E"),("Batu andesit","575C63"),("Panel beralur","BE9771")]
+        "color" | "room_color" => [("Putih tulang","EFECE6"),("Pasir","E8D9C2"),("Abu muda","D3D8D7"),("Arang","3D4045"),("Sage","879887"),("Terakota","AF684D"),("Biru kelabu","536D81")]
+        "phase" => [("Baru","new"),("Eksisting","existing"),("Bongkar","demolish")]
+        "room_floor" => [("Granit 60 × 60","floor_granit_60"),("Parket kayu oak","floor_parket_oak"),("Vinil SPC","floor_vinyl_spc"),("Teraso","floor_terrazzo"),
+            ("Travertin","floor_travertine"),("Keramik 40 × 40","floor_keramik_40"),("Keramik antiselip","floor_keramik_km_30"),("Batu teras","floor_teras_batu"),
+            ("Paving","floor_paving"),("Rumput","floor_rumput"),("Void tanpa pelat","floor_void")]
+        "roof_pick" => [("Pelana","pelana"),("Limasan","limasan"),("Miring","miring"),("Datar","datar")]
+        "cover_pick" => [("Terakota","terracotta"),("Arang","charcoal"),("Batu sabak","slate")]
+        "gable" => [("Putih","white"),("Krem","cream"),("Beton","concrete"),("Arang","charcoal"),("Bata","brick"),("Kayu","wood"),("Andesit","stone")]
+        "frame_pick" => [("Arang","charcoal"),("Putih","white"),("Jati","teak"),("Perunggu","bronze")]
+        "fence" => [("Kisi kayu","wood_slats"),("Batu alam","stone"),("Roster","roster"),("Tanpa pagar","none")]
+        "drive" => [("Andesit","stone"),("Paving","paving"),("Beton","concrete"),("Rumput","grass")]
+        "stair_pick" => [("Beton","concrete"),("Melayang","floating"),("Industrial","industrial")]
+        "canopy_pick" => [("Baja dan kaca","hollow_glass"),("Alderon","alderon"),("Pergola kayu","pergola_wood")]
+        _ => [("Plafon LED tersembunyi","drop_cove"),("Bertingkat","coffered"),("Kisi kayu","wood"),("Gipsum rata","flat")]
+    }
+    for i in 0..list.len() { rows.push(item("material_value",list[i].0,list[i].1,i)) }
+    if key == "color" { rows.push(item("paint","Warna khusus","RGB")) }
+    if key == "room_floor" { rows.push(item("finish","Kode lain")) }
+    if key == "room_ceiling" { rows.push(item("material_value","Ikuti proyek","")) }
+    if key == "gable" { rows.push(item("gable_color","Warna khusus","RGB")) }
+    rows.push(item(if is_local_material(key) { "project" } else { "style" },"Kembali","←"))
+    move rows
+}
+
+priv fn is_local_material(k: str) -> bool {
+    k.starts_with("room_") || k == "phase" || k == "wall_finish" || k == "color"
+}
+
+priv fn gable_hex(i: u64) -> str {
+    match i { 1 => "#E8D9C2", 2 => "#8F9499", 3 => "#3D4045", 4 => "#994F38", 5 => "#804F2E", 6 => "#575C63", _ => "#EFECE6" }
+}
+
+priv fn room_action(mut s: Editor, key: str, value: str, index: u64) {
+    let current = s.selected.clone()
+    if current.kind != "room" { return }
+    for room in s.data.rooms {
+        if room.id != current.id { continue }
+        let r = room.clone()
+        if key == "room_finish" || key == "accent" || key == "room_color" {
+            let next = s.history.current.clone()
+            let longest: u64 = 0
+            let max_len: i64 = 0
+            for id in r.wall_ids {
+                if next.find_wall_idx(id) is .Some(i) {
+                    let length = ortho_geom.wall_length_mm(next,next.walls[i])
+                    if length > max_len { max_len = length; longest = id }
+                }
+            }
+            if longest == 0 { notice(mut s,"Dinding ruang tidak ditemukan",true); return }
+            for id in r.wall_ids {
+                if key == "accent" && id != longest { continue }
+                let cmd: ortho_core.EditCmd = if key == "room_color" { .SetWallPaint { wall_id: id, paint_rgb: hex_color(value) ?? 0 } }
+                    else { .SetWallFinish { wall_id: id, finish: finish_at(index) } }
+                let _ = ortho_geom.apply_command(mut next,cmd) catch { e => { notice(mut s,issue(e),true); return } }
+            }
+            record_edit(mut s,move next,"Material dinding ruang")
+            notice(mut s,"Material diperbarui pada dinding bersama")
+        } else if key == "skylight" {
+            let mut_size = std.num.min<i64>(1800,std.f64.sqrt(r.area_mm2.to_f64()).to_i64()/2)
+            let ok = false
+            while mut_size >= 400 {
+                let fit = true
+                for x in [-1i64,1i64] {
+                    for y in [-1i64,1i64] {
+                        if !ortho_geom.point_in_polygon(translated(r.centroid,x*mut_size/2,y*mut_size/3),r.polygon.view_of()) { fit = false }
+                    }
+                }
+                if fit { ok = true; break }
+                mut_size -= 100
+            }
+            if !ok { notice(mut s,"Tidak ada ruang untuk skylight",true); return }
+            if !edit(mut s,.PlaceCustomSolid { pos: r.centroid, width_mm: mut_size, depth_mm: mut_size*2/3, height_mm: 80,
+                z_mm: s.history.current.story_height_mm(), rot_deg: 0, kind: .Skylight, material: "glass", color_rgb: 0xA4C3CA, label: "Skylight" }) { return }
+        } else if key == "room_ceiling" {
+            if !edit(mut s,.SetRoomCeiling { anchor: r.centroid, ceiling_style: value.clone() }) { return }
+        } else {
+            if !edit(mut s,.SetRoomMeta { anchor: r.centroid, name: r.name.clone(), floor_sku: value.clone() }) { return }
+        }
+        s.selected = move current
+        choose(mut s,"project")
+        return
+    }
+}
+
+priv fn apply_material(mut s: Editor, a: Item) {
+    let key = s.material_key.clone()
+    let value = a.detail
+    let i = a.index
+    if key.starts_with("room_") { room_action(mut s,key,value,i); return }
+    let sel = s.selected.clone()
+    let cmd: ortho_core.EditCmd = match key {
+        "phase" => .SetEntityPhase { target_kind: if sel.kind == "solid" { "custom_solid" } else { sel.kind.clone() }, entity_id: sel.id, phase: phase_at(i) }
+        "wall_finish" => .SetWallFinish { wall_id: sel.id, finish: finish_at(i) }
+        "color" => .SetWallPaint { wall_id: sel.id, paint_rgb: hex_color(value) ?? 0 }
+        "roof_pick" => .SetRoofStyle { style: value.clone() }
+        "cover_pick" => .SetRoofFinish { finish: value.clone() }
+        "stair_pick" => .SetStairStyle { style: value.clone() }
+        "canopy_pick" => .SetCanopyStyle { style: value.clone() }
+        "fence" => .SetExteriorStyle { fence_style: value.clone(), driveway_style: "" }
+        "drive" => .SetExteriorStyle { fence_style: "", driveway_style: value.clone() }
+        "gable" => .SetArchStyle { gable_style: value.clone(), gable_color_hex: gable_hex(i), frame_color: "", ceiling_style: "" }
+        "frame_pick" => .SetArchStyle { gable_style: "", gable_color_hex: "", frame_color: value.clone(), ceiling_style: "" }
+        _ => .SetArchStyle { gable_style: "", gable_color_hex: "", frame_color: "", ceiling_style: value.clone() }
+    }
+    if edit(mut s,cmd) {
+        if is_local_material(key) { s.selected = move sel; choose(mut s,"project") }
+        else { choose(mut s,"style") }
+    }
+}
+
+priv fn configure_roof(mut s: Editor, key: str, value: i64) {
+    let d = s.history.current
+    let pitch = if key == "pitch" { value } else { d.roof_pitch_deg }
+    let overhang = if key == "overhang" { value } else { d.roof_overhang_mm }
+    if (pitch != 0 && (pitch < 12 || pitch > 40)) || (overhang != 0 && (overhang < 300 || overhang > 1500)) {
+        notice(mut s,"Gunakan 12–40°, 300–1500 mm, atau nol untuk otomatis",true)
+        return
+    }
+    let _ = edit(mut s,.SetRoofConfig { pitch_deg: pitch, overhang_mm: overhang, courtyard_cut: if key == "courtyard" { !d.roof_courtyard_cut } else { d.roof_courtyard_cut } })
+}

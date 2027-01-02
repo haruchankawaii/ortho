@@ -70,7 +70,7 @@ priv fn pigment(m: ortho_export.MeshPart, d: ortho_core.PlanDoc) -> u32 {
         "Glass" => 0x70909A
         "Roof" => if d.roof_finish == "charcoal" { 0x40454A } else if d.roof_finish == "slate" { 0x696E76 } else { 0xB95C3D }
         "Wood" => 0xC5A27B
-        "Frames" => if d.frame_color == "white" { 0xECEDE8 } else if d.frame_color == "teak" { 0x945C35 } else { 0x343738 }
+        "Frames" => if d.frame_color == "white" { 0xECEDE8 } else if d.frame_color == "teak" { 0x945C35 } else if d.frame_color == "bronze" { 0x574135 } else { 0x343738 }
         "Fabric" => 0x9DA6AB
         "Ceramic" => 0xFAFAF7
         "BrickWall" => 0xB6684F
@@ -80,7 +80,7 @@ priv fn pigment(m: ortho_export.MeshPart, d: ortho_core.PlanDoc) -> u32 {
         "Asphalt" => 0x777776
         "Water" => 0x60A8AA
         "Lamp" => 0xFAE4B2
-        "Gable" => 0xDED9C9
+        "Gable" => if d.gable_color_hex.len() == 7 && d.gable_color_hex.starts_with("#") { (hex_color(d.gable_color_hex[1..7]) ?? 0xDED9C9) & 0xFFFFFFu32 } else { 0xDED9C9 }
         "WallCream" => 0xF4E8D1
         "WallConcrete" => 0xA49F98
         "TreeBark" => 0x785540

@@ -63,6 +63,19 @@ priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
         "paper" => s.a3 = !s.a3
         "mono" => s.mono = !s.mono
         "new" | "layers" | "layout" | "project" | "style" | "cost" | "assets" | "lint" | "more" | "floor" | "export" | "delete_floor" => choose(mut s,key)
+        "rooms" | "reno" => choose(mut s,key)
+        "room_id" => { pick_tool(mut s,"select"); s.selected = Pick { kind: "room", id: i } }
+        "wall_finish" | "color" | "room_floor" | "room_finish" | "room_color" | "room_ceiling" | "phase" |
+        "roof_pick" | "cover_pick" | "stair_pick" | "canopy_pick" | "frame_pick" | "ceiling_pick" | "gable" | "fence" | "drive" => {
+            s.material_key = key.clone()
+            s.material_title = a.label.clone()
+            choose(mut s,"material")
+        }
+        "skylight" | "accent" => room_action(mut s,key,"",i)
+        "material_value" => apply_material(mut s,a)
+        "phase_all" => { let _ = edit(mut s,.SetEntityPhase { target_kind: "all_existing", entity_id: 0, phase: phase_at(i) }) }
+        "before" | "all" | "after" => { let _ = edit(mut s,.SetRenoView { mode: key.clone() }) }
+        "courtyard" => configure_roof(mut s,key,0)
         "site" | "columns" | "networks" | "elements" => choose(mut s,key)
         "shape" | "road" | "corners" | "column_id" | "mep_line" | "mep_node" | "element" |
         "show_columns" | "show_notes" | "show_site" | "underlay" | "axes" | "show_audit" | "hatch" |

@@ -70,3 +70,61 @@ test "all nine parametric architecture elements reach the drawing through the pl
         assert s.history.current.fixtures.is_empty()
     }
 }
+
+test "room materials, skylight, facade and roof controls are validated and undoable" {
+    provide { std.sys.MemFs, ui.desktop.Host.Memory } {
+        let s = editor(ortho_core.PlanDoc {})
+        command(mut s,"REC")
+        draw_to(mut s,ortho_core.PtMm.new(500,500))
+        draw_to(mut s,ortho_core.PtMm.new(5000,7000))
+        activate(mut s,item("room_id","","",s.data.rooms[0].id))
+        let before = s.history.current.to_json()
+        activate(mut s,item("room_finish","Finishing"))
+        activate(mut s,panel_rows(s)[4])
+        for w in s.history.current.walls { assert w.finish == .WoodSlats }
+        history_step(mut s,false)
+        assert s.history.current.to_json() == before
+        activate(mut s,item("room_id","","",s.data.rooms[0].id))
+        activate(mut s,item("room_floor","Lantai"))
+        activate(mut s,panel_rows(s)[10])
+        assert s.data.rooms[0].floor_sku == "floor_void"
+        activate(mut s,item("room_floor","Lantai"))
+        activate(mut s,panel_rows(s)[1])
+        assert s.data.rooms[0].floor_sku == "floor_parket_oak"
+        activate(mut s,item("skylight",""))
+        assert s.history.current.custom_solids.len() == 1 && s.history.current.custom_solids[0].kind == .Skylight
+        configure_roof(mut s,"pitch",80)
+        assert s.error && s.history.current.roof_pitch_deg == 0
+        configure_roof(mut s,"pitch",27)
+        configure_roof(mut s,"overhang",750)
+        activate(mut s,item("courtyard",""))
+        assert s.history.current.roof_pitch_deg == 27 && s.history.current.roof_overhang_mm == 750 && s.history.current.roof_courtyard_cut
+        activate(mut s,item("gable","Gunungan"))
+        activate(mut s,panel_rows(s)[4])
+        assert s.history.current.gable_color_hex == "#994F38" && s.history.current.gable_style == "brick"
+    }
+}
+
+test "renovation views filter demolished walls, hosted doors and selection together" {
+    provide { std.sys.MemFs, ui.desktop.Host.Memory } {
+        let s = editor(ortho_core.PlanDoc {})
+        command(mut s,"W 0,100 500,100")
+        let wall = s.history.current.walls[0].id
+        pick_tool(mut s,"door")
+        let p = ortho_core.PtMm.new(2400,1000)
+        place_opening(mut s,p,50)
+        activate(mut s,item("phase_all","","",1))
+        s.selected = Pick { kind: "wall", id: wall }
+        activate(mut s,item("phase","Fase"))
+        activate(mut s,panel_rows(s)[2])
+        assert s.history.current.openings[0].phase == .Demolish
+        assert s.data.openings.is_empty() && s.data.walls.is_empty()
+        assert hit_test(s,p,50).kind.is_empty()
+        activate(mut s,item("before",""))
+        assert !s.data.walls.is_empty() && hit_test(s,p,50).kind == "opening"
+        activate(mut s,item("all",""))
+        assert phase_ink(s.history.current,.Demolish,INK) != INK
+        activate(mut s,item("phase_all",""))
+        assert s.history.current.walls[0].phase == .New
+    }
+}

@@ -15,7 +15,8 @@ priv fn drawing(doc: ortho_core.PlanDoc) -> Drawing {
     let rab = ortho_rab.estimate(doc, rooms.view_of())
     let lint = ortho_lint.check_plan(doc, rooms.view_of())
     let pbg = ortho_lint.check_pbg(doc,rooms.view_of())
-    Drawing { pbg: move pbg, rooms: move rooms, walls: ortho_geom.build_wall_polygons(doc), openings: ortho_geom.build_opening_renders(doc), rab: move rab, lint: move lint }
+    let visible = visible_drawing(doc)
+    Drawing { pbg: move pbg, rooms: move rooms, walls: ortho_geom.build_wall_polygons(visible), openings: ortho_geom.build_opening_renders(visible), rab: move rab, lint: move lint }
 }
 
 @derive(Eq)
@@ -60,6 +61,8 @@ pub struct Editor {
     pan_x: f32 = 0.0
     pan_y: f32 = 0.0
     grid: i64 = 100
+    material_key: str = ""
+    material_title: str = ""
     systems: Systems = Systems {}
     draft: Draft = Draft {}
     ortho: bool = false

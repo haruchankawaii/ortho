@@ -58,6 +58,9 @@ priv fn heading(s: Editor) -> str {
         "diff" => "Bandingkan 2D"
         "zones" => "Wilayah harga"
         "scales" => "Skala cetak"
+        "material" => s.material_title.clone()
+        "rooms" => "Semua ruang"
+        "reno" => "Renovasi"
         "site" => "Lahan dan jalan"
         "columns" => "Kolom struktur"
         "networks" => "Instalasi"
@@ -135,14 +138,22 @@ priv fn project_rows(s: Editor) -> Vec<Item> {
                 rows.push(item("","Luas","${ortho_rab.format_x100(r.area_mm2/10000)} m²"))
                 rows.push(item("","Keliling","${r.perimeter_mm} mm"))
                 rows.push(item("elevation","Elevasi","${r.elevation_mm} mm"))
-                rows.push(item("finish","Lantai",r.floor_sku))
-                rows.push(item("ceiling","Plafon",r.ceiling_style))
+                rows.push(item("room_floor","Lantai",r.floor_sku))
+                rows.push(item("room_ceiling","Plafon",r.ceiling_style))
+                rows.push(item("room_finish","Finishing ruang","→"))
+                rows.push(item("room_color","Cat seluruh sisi","→"))
+                rows.push(item("accent","Aksen kisi kayu","",4))
+                rows.push(item("accent","Aksen panel alur","",6))
+                rows.push(item("skylight","Pasang skylight","+"))
             }
         }
         return move rows
     }
     if !sel.kind.is_empty() {
         rows.push(item("","ID elemen","#${sel.id}"))
+        if sel.kind == "wall" && d.find_wall_idx(sel.id) is .Some(ix) { rows.push(item("phase","Fase",phase_label(d.walls[ix].phase))) }
+        if sel.kind == "opening" && d.find_opening_idx(sel.id) is .Some(ix) { rows.push(item("phase","Fase",phase_label(d.openings[ix].phase))) }
+        if sel.kind == "solid" && d.find_custom_solid_idx(sel.id) is .Some(ix) { rows.push(item("phase","Fase",phase_label(d.custom_solids[ix].phase))) }
         if sel.kind == "wall" && d.find_wall_idx(sel.id) is .Some(i) {
             let w = d.walls[i]
             rows.push(item("wall_length","Panjang","${ortho_geom.wall_length_mm(d,w)} mm"))
@@ -151,7 +162,8 @@ priv fn project_rows(s: Editor) -> Vec<Item> {
             rows.push(item("wallsize","Tebal","${w.thickness_mm} mm"))
             rows.push(item("wallheight","Tinggi","${w.height_mm} mm"))
             rows.push(item("bulge","Lengkung","${w.arc_bulge_mm} mm"))
-            rows.push(item("paint","Warna dinding","RGB"))
+            rows.push(item("wall_finish","Pelapis dinding","→"))
+            rows.push(item("color","Warna dinding","RGB"))
             rows.push(item("trim","Potong dinding","TR"))
         }
         if sel.kind == "fixture" && d.find_fixture_idx(sel.id) is .Some(i) {
@@ -208,7 +220,7 @@ priv fn project_rows(s: Editor) -> Vec<Item> {
     rows.push(item("site","Batas dan akses","→"))
     rows.push(item("","Luas lantai","${ortho_rab.format_x100(s.data.rab.total_floor_m2_x100)} m²"))
     rows.push(item("floor","Lantai","${s.data.rab.floor_count}"))
-    rows.push(item("","Ruang aktif","${s.data.rooms.len()}"))
+    rows.push(item("rooms","Ruang aktif","${s.data.rooms.len()}"))
     rows.push(item("","Dinding","${d.walls.len()}"))
     rows.push(item("","Bukaan","${d.openings.len()}"))
     rows.push(item("assets","Furnitur","${d.fixtures.len()}"))
@@ -288,6 +300,7 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
             }
             if rows.is_empty() { rows.push(item("","Tidak ada temuan")) }
         }
+        "material" | "rooms" | "reno" => { return material_rows(s) }
         "site" | "columns" | "networks" | "elements" => { return services_rows(s) }
         "arrange" => { return group_rows(s) }
         "blocks" => {
@@ -349,6 +362,7 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
         }
         "more" => {
             rows.push(item("blocks","Blok dan modul","→"))
+            rows.push(item("reno","Renovasi","→"))
             rows.push(item("elements","Tangga dan eksterior","→"))
             rows.push(item("networks","Listrik dan sanitasi","→"))
             rows.push(item("site","Lahan dan jalan","→"))
@@ -373,14 +387,24 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
             for i in 0..15u64 { let (label,fmt) = output_format(i); rows.push(item("write",label,fmt,i)) }
         }
         "style" => {
+            rows.push(item("reno","Renovasi","→"))
+            rows.push(item("rooms","Material ruang","→"))
             rows.push(item("tropis_bali","Tropis Bali"))
             rows.push(item("japandi","Japandi"))
             rows.push(item("industrial","Industrial"))
             rows.push(item("scandi","Skandinavia"))
-            rows.push(item("roof","Bentuk atap",d.roof_style))
-            rows.push(item("roof_finish","Penutup atap",d.roof_finish))
-            rows.push(item("stair","Tangga",d.stair_style))
-            rows.push(item("canopy","Kanopi",d.canopy_style))
+            rows.push(item("roof_pick","Bentuk atap",d.roof_style))
+            rows.push(item("cover_pick","Penutup atap",d.roof_finish))
+            rows.push(item("stair_pick","Tangga",d.stair_style))
+            rows.push(item("canopy_pick","Kanopi",d.canopy_style))
+            rows.push(item("pitch","Sudut atap","${d.roof_pitch_deg}°"))
+            rows.push(item("overhang","Teritis","${d.roof_overhang_mm} mm"))
+            rows.push(item("courtyard","Bukaan atap",yes(d.roof_courtyard_cut)))
+            rows.push(item("gable","Gunungan",d.gable_style))
+            rows.push(item("frame_pick","Kusen",d.frame_color))
+            rows.push(item("ceiling_pick","Plafon umum",d.ceiling_style))
+            rows.push(item("fence","Pagar",d.fence_style))
+            rows.push(item("drive","Carport",d.driveway_style))
         }
         "confirm" => {
             rows.push(item("save_next","Simpan dan lanjut"))
