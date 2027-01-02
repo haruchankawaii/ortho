@@ -77,6 +77,7 @@ priv fn hit_test(s: Editor, p: ortho_core.PtMm, radius: i64) -> Pick {
 }
 
 priv fn delete_pick(mut s: Editor) {
+    if !s.group.is_empty() { move_group(mut s,"delete",0,0); return }
     let id = s.selected.id
     let cmd: ortho_core.EditCmd = match s.selected.kind {
         "wall" => .DeleteWall { wall_id: id }
@@ -95,6 +96,10 @@ priv fn delete_pick(mut s: Editor) {
 }
 
 priv fn transform(mut s: Editor, dx: i64, dy: i64, angle: i32, copy: bool) {
+    if !s.group.is_empty() || s.selected.kind == "solid" || (s.selected.kind == "wall" && copy && s.tool != "offset") {
+        move_group(mut s,if copy { "copy" } else if angle != 0 { "rotate" } else { "move" },dx,dy)
+        return
+    }
     let id = s.selected.id
     let kind = s.selected.kind.clone()
     let cmd: ortho_core.EditCmd = match kind {
@@ -173,6 +178,8 @@ priv fn click_plan(mut s: Editor, raw: ortho_core.PtMm, radius: i64) {
         }
         "wall" | "rect" | "dim" | "measure" => { draw_to(mut s,p); return }
         "door" | "window" | "vent" => { place_opening(mut s,raw,radius*2); return }
+        "paste" => { place_copied(mut s,p); return }
+        "module" => .PlaceRoomModule { origin: p, module: module_key(s.room_module) }
         "offset" => { offset_click(mut s,p,radius*2); return }
         "arc" => .AddArcWall { center: p, radius_mm: s.draft.radius, start_deg: s.draft.start, end_deg: s.draft.start+s.draft.sweep,
             segments: if s.draft.sweep == 90 { 8 } else { 16 }, thickness_mm: s.thickness, height_mm: 3000, kind: s.draft.wall }

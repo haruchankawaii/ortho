@@ -1,0 +1,267 @@
+namespace ortho_desktop
+
+priv struct Extent {
+    target: Pick
+    lo: ortho_core.PtMm
+    hi: ortho_core.PtMm
+}
+
+priv fn bounds(target: Pick, a: ortho_core.PtMm, b: ortho_core.PtMm) -> Extent {
+    Extent { target: target.clone(),
+        lo: ortho_core.PtMm.new(std.num.min<i64>(a.x,b.x),std.num.min<i64>(a.y,b.y)),
+        hi: ortho_core.PtMm.new(std.num.max<i64>(a.x,b.x),std.num.max<i64>(a.y,b.y)) }
+}
+
+priv fn translated(p: ortho_core.PtMm, dx: i64, dy: i64) -> ortho_core.PtMm {
+    ortho_core.PtMm.new(p.x+dx,p.y+dy)
+}
+
+priv fn footprint(key: str, id: u64, p: ortho_core.PtMm, w: i64, h: i64, rot: i32 = 0) -> Extent {
+    let angle = rot.to_f64()*std.f64.PI/180.0
+    let sn = std.f64.sin(angle).abs()
+    let cs = std.f64.cos(angle).abs()
+    let x = std.f64.round((w.to_f64()*cs+h.to_f64()*sn)*0.5).to_i64()
+    let y = std.f64.round((h.to_f64()*cs+w.to_f64()*sn)*0.5).to_i64()
+    bounds(Pick { kind: key.clone(), id },translated(p,-x,-y),translated(p,x,y))
+}
+
+priv fn targets(d: ortho_core.PlanDoc, furniture: bool, services: bool) -> Vec<Extent> {
+    let items: Vec<Extent> = []
+    for w in d.walls {
+        if ortho_geom.wall_endpoints(d,w) is .Some((a,b)) { items.push(bounds(Pick { kind: "wall", id: w.id },a,b)) }
+    }
+    if furniture {
+        for a in d.fixtures { items.push(footprint("fixture",a.id,a.pos,a.width_mm,a.depth_mm,a.rot_deg)) }
+        for a in d.custom_solids { items.push(footprint("solid",a.id,a.pos,a.width_mm,a.depth_mm,a.rot_deg)) }
+    }
+    for a in d.columns { items.push(footprint("column",a.id,a.pos,a.width_mm,a.depth_mm)) }
+    for n in d.notes { items.push(footprint("note",n.id,n.pos,0,0)) }
+    if services { for n in d.mep_nodes { items.push(footprint("mep",n.id,n.pos,0,0)) } }
+    move items
+}
+
+priv fn can_group(p: Pick) -> bool {
+    p.kind == "fixture" || p.kind == "column" || p.kind == "wall" || p.kind == "note" || p.kind == "mep" || p.kind == "solid"
+}
+
+priv fn in_group(group: Vec<Pick>, p: Pick) -> bool {
+    for a in group { if a == p { return true } }
+    false
+}
+
+priv fn active_items(s: Editor) -> Vec<Pick> {
+    if !s.group.is_empty() { return s.group.clone() }
+    if can_group(s.selected) { return [s.selected.clone()] }
+    []
+}
+
+priv fn set_group(mut s: Editor, move members: Vec<Pick>) {
+    s.selected = if members.len() == 1 { members[0].clone() } else { Pick {} }
+    if members.len() < 2 { members.clear() }
+    s.group = move members
+    choose(mut s,"project")
+}
+
+priv fn toggle_pick(mut s: Editor, p: Pick) {
+    if !can_group(p) { notice(mut s,"Pilih dinding, furnitur, balok, kolom, titik MEP atau catatan"); return }
+    let old = active_items(s)
+    let next: Vec<Pick> = []
+    for a in old { if a != p { next.push(a.clone()) } }
+    if !in_group(old,p) { next.push(p.clone()) }
+    set_group(mut s,move next)
+}
+
+priv fn crossed(d: ortho_core.PlanDoc, e: Extent, box: Extent) -> bool {
+    if box.lo.x > e.hi.x || box.lo.y > e.hi.y || box.hi.x < e.lo.x || box.hi.y < e.lo.y { return false }
+    if e.target.kind != "wall" { return true }
+    let .Some(i) = d.find_wall_idx(e.target.id) else { return false }
+    let .Some((a,b)) = ortho_geom.wall_endpoints(d,d.walls[i]) else { return false }
+    if a.x >= box.lo.x && a.y >= box.lo.y && a.x <= box.hi.x && a.y <= box.hi.y { return true }
+    let c = ortho_core.PtMm.new(box.lo.x,box.hi.y)
+    let u = ortho_core.PtMm.new(box.hi.x,box.lo.y)
+    ortho_geom.seg_proper_intersect(a,b,box.lo,c) is .Some(_) || ortho_geom.seg_proper_intersect(a,b,c,box.hi) is .Some(_) ||
+        ortho_geom.seg_proper_intersect(a,b,box.hi,u) is .Some(_) || ortho_geom.seg_proper_intersect(a,b,u,box.lo) is .Some(_)
+}
+
+priv fn marquee(mut s: Editor, a: ortho_core.PtMm, b: ortho_core.PtMm, extend: bool) {
+    let box = bounds(Pick {},a,b)
+    let members: Vec<Pick> = if extend { active_items(s) } else { [] }
+    let d = s.history.current
+    for e in targets(d,s.furniture,s.services) {
+        let select = if b.x < a.x { crossed(d,e,box) }
+            else { box.lo.x <= e.lo.x && box.lo.y <= e.lo.y && box.hi.x >= e.hi.x && box.hi.y >= e.hi.y }
+        if select && !in_group(members,e.target) { members.push(e.target.clone()) }
+    }
+    notice(mut s,"${members.len()} elemen dipilih")
+    set_group(mut s,move members)
+}
+
+priv fn start_selection(mut s: Editor, p: ortho_core.PtMm, radius: i64, shift: bool) {
+    let hit = hit_test(s,p,radius)
+    if hit.kind.is_empty() || hit.kind == "room" {
+        if !shift { s.group.clear(); s.selected = hit.clone() }
+        s.drag = if shift { "extend" } else { "marquee" }
+        choose(mut s,"project")
+    } else if shift { toggle_pick(mut s,hit) }
+    else if in_group(s.group,hit) {
+        s.drag = "move"
+        s.anchor = .Some(ortho_geom.snap_to_grid(p,s.grid))
+    } else {
+        s.group.clear()
+        click_plan(mut s,p,radius)
+    }
+}
+
+priv fn selection_overlay(mut c: Plot, s: Editor, f: Frame) {
+    if s.drag == "marquee" || s.drag == "extend" {
+        let x = std.num.min<f32>(s.drag_x,s.mouse_x)
+        let y = std.num.min<f32>(s.drag_y,s.mouse_y)
+        let rgb: u32 = if s.mouse_x < s.drag_x { 0x00865C } else { RED }
+        outline(mut c,x,y,(s.drag_x-s.mouse_x).abs(),(s.drag_y-s.mouse_y).abs(),rgb,1.4)
+    }
+    if s.group.is_empty() && s.drag != "move" { return }
+    let delta = ortho_core.PtMm.new(0,0)
+    if s.drag == "move" && s.anchor is .Some(a) { delta = translated(s.cursor,-a.x,-a.y) }
+    let d = s.history.current
+    for e in targets(d,s.furniture,s.services) {
+        if !in_group(s.group,e.target) && e.target != s.selected { continue }
+        let a = f.point(translated(e.lo,delta.x,delta.y))
+        let b = f.point(translated(e.hi,delta.x,delta.y))
+        if e.target.kind == "wall" && d.find_wall_idx(e.target.id) is .Some(i) && ortho_geom.wall_endpoints(d,d.walls[i]) is .Some((p,q)) {
+            c.line(f.point(translated(p,delta.x,delta.y)),f.point(translated(q,delta.x,delta.y)),stroke(RED,2.5))
+        } else { outline(mut c,a.x-3.0,b.y-3.0,b.x-a.x+6.0,a.y-b.y+6.0,RED,1.4) }
+    }
+}
+
+priv fn group_rows(s: Editor) -> Vec<Item> {
+    let out: Vec<Item> = [
+        item("group_move","Geser ΔX ΔY","mm"),item("group_copy","Salin ΔX ΔY","mm"),
+        item("group_rotate","Putar 90°","R"),item("group_array","Deret tiga salinan","mm"),
+        item("arrange","Ratakan dan sebar","→"),item("copy_cad","Salin pilihan","Ctrl+C"),
+        item("block_save","Simpan blok","+"),item("remove","Hapus pilihan","Del"),item("select","Lepas seleksi","Esc")
+    ]
+    if s.panel == "arrange" {
+        out = [item("align_left","Rata kiri"),item("align_x","Pusat X"),item("align_right","Rata kanan"),
+            item("align_y","Pusat Y"),item("space_x","Sebar merata X"),item("space_y","Sebar merata Y"),item("project","Kembali","←")]
+    }
+    move out
+}
+
+priv fn selected_ids(items: Vec<Pick>, kind: str) -> Vec<u64> {
+    let ids: Vec<u64> = []
+    for a in items { if a.kind == kind { ids.push(a.id) } }
+    move ids
+}
+
+priv fn selected_command(items: Vec<Pick>, op: str, dx: i64, dy: i64) -> ortho_core.EditCmd {
+    .TransformSelection { mode: op.clone(), dx, dy, rot_deg: 90, count: 3,
+        wall_ids: selected_ids(items,"wall"), fixture_ids: selected_ids(items,"fixture"),
+        column_ids: selected_ids(items,"column"), note_ids: selected_ids(items,"note"), mep_node_ids: selected_ids(items,"mep") }
+}
+
+// Solids are absent from TransformSelection. For a mixed set use a common
+// pivot for every object, then validate the complete arrangement once.
+priv fn grouped_point(p: ortho_core.PtMm, pivot: ortho_core.PtMm, rotate: bool, dx: i64, dy: i64) -> ortho_core.PtMm {
+    if rotate { translated(pivot,pivot.y-p.y,p.x-pivot.x) } else { translated(p,dx,dy) }
+}
+
+priv fn move_mixed(mut next: ortho_core.PlanDoc, subset: ortho_core.PlanDoc, rotate: bool, dx: i64, dy: i64) {
+    let pivot = block_center(subset)
+    for v in subset.vertices {
+        if next.find_vertex_idx(v.id) is .Some(i) { next.vertices[i].pos = grouped_point(v.pos,pivot,rotate,dx,dy) }
+    }
+    for v in subset.fixtures {
+        if next.find_fixture_idx(v.id) is .Some(i) {
+            next.fixtures[i].pos = grouped_point(v.pos,pivot,rotate,dx,dy)
+            if rotate { next.fixtures[i].rot_deg = (v.rot_deg+90)%360 }
+        }
+    }
+    for v in subset.columns {
+        if next.find_column_idx(v.id) is .Some(i) { next.columns[i].pos = grouped_point(v.pos,pivot,rotate,dx,dy) }
+    }
+    for v in subset.notes {
+        if next.find_note_idx(v.id) is .Some(i) { next.notes[i].pos = grouped_point(v.pos,pivot,rotate,dx,dy) }
+    }
+    for v in subset.mep_nodes {
+        if next.find_mep_node_idx(v.id) is .Some(i) { next.mep_nodes[i].pos = grouped_point(v.pos,pivot,rotate,dx,dy) }
+    }
+    for v in subset.custom_solids {
+        if next.find_custom_solid_idx(v.id) is .Some(i) {
+            next.custom_solids[i].pos = grouped_point(v.pos,pivot,rotate,dx,dy)
+            if rotate { next.custom_solids[i].rot_deg = (v.rot_deg+90)%360 }
+        }
+    }
+    next.rev += 1
+}
+
+priv fn move_group(mut s: Editor, op: str, dx: i64, dy: i64) {
+    let members = active_items(s)
+    if members.is_empty() { return }
+    if op == "copy" || op == "array" {
+        if dx == 0 && dy == 0 { notice(mut s,"Perpindahan tidak boleh nol",true); return }
+        let fragment = capture_block(s,members)
+        paste_block(mut s,fragment,dx,dy,if op == "copy" { 1 } else { 3 })
+        return
+    }
+    let solids = selected_ids(members,"solid")
+    let next = s.history.current.clone()
+    try {
+        if !solids.is_empty() && op != "delete" {
+            move_mixed(mut next,capture_block(s,members),op == "rotate",dx,dy)
+        } else {
+            if solids.len() < members.len() { let _ = ortho_geom.apply_command(mut next,selected_command(members,op,dx,dy))? }
+            for id in solids { let _ = ortho_geom.apply_command(mut next,.DeleteCustomSolid { solid_id: id })? }
+        }
+        ortho_geom.validate_group(s.history.current,next)?
+        record_edit(mut s,move next,if op == "delete" { "Hapus pilihan" } else if op == "rotate" { "Putar pilihan" } else { "Geser pilihan" })
+        notice(mut s,"${members.len()} elemen diperbarui")
+        if op != "delete" { set_group(mut s,move members) }
+    } catch { e => notice(mut s,issue(e),true) }
+}
+
+priv fn arrange(mut s: Editor, mode: str) {
+    let group = active_items(s)
+    let vertical = mode == "align_y" || mode == "space_y"
+    let distribute = mode == "space_x" || mode == "space_y"
+    let points: Vec<(i64,Pick)> = []
+    for e in targets(s.history.current,true,true) {
+        if !in_group(group,e.target) { continue }
+        if e.target.kind == "wall" { notice(mut s,"Lepas dinding yang terhubung sebelum meratakan",true); return }
+        let pos = if vertical { (e.lo.y+e.hi.y)/2 } else if mode == "align_left" { e.lo.x }
+            else if mode == "align_right" { e.hi.x } else { (e.lo.x+e.hi.x)/2 }
+        let j = points.len()
+        points.push((pos,e.target.clone()))
+        while j > 0 && points[j-1].0 > pos { points.swap(j-1,j); j -= 1 }
+    }
+    if points.len() < 2 || (distribute && points.len() < 3) { notice(mut s,"Gunakan tiga elemen atau lebih untuk sebar merata",true); return }
+    let last = points.len()-1
+    let lo = points[0].0
+    let hi = points[last].0
+    let next = s.history.current.clone()
+    for i in 0..points.len() {
+        let target = if distribute { lo+(hi-lo)*i.to_i64()/last.to_i64() } else if mode == "align_left" { lo }
+            else if mode == "align_right" { hi } else { (lo+hi)/2 }
+        let delta = target-points[i].0
+        let dx = if vertical { 0 } else { delta }
+        let dy = if vertical { delta } else { 0 }
+        let p = points[i].1
+        if p.kind == "solid" && next.find_custom_solid_idx(p.id) is .Some(ix) {
+            next.custom_solids[ix].pos = translated(next.custom_solids[ix].pos,dx,dy)
+        } else if p.kind == "fixture" && next.find_fixture_idx(p.id) is .Some(ix) {
+            next.fixtures[ix].pos = translated(next.fixtures[ix].pos,dx,dy)
+        } else if p.kind == "column" && next.find_column_idx(p.id) is .Some(ix) {
+            next.columns[ix].pos = translated(next.columns[ix].pos,dx,dy)
+        } else if p.kind == "note" && next.find_note_idx(p.id) is .Some(ix) {
+            next.notes[ix].pos = translated(next.notes[ix].pos,dx,dy)
+        } else if p.kind == "mep" && next.find_mep_node_idx(p.id) is .Some(ix) {
+            next.mep_nodes[ix].pos = translated(next.mep_nodes[ix].pos,dx,dy)
+        }
+    }
+    try {
+        ortho_geom.validate_group(s.history.current,next)?
+        next.rev += 1
+        record_edit(mut s,move next,"Ratakan dan sebar")
+        set_group(mut s,move group)
+        notice(mut s,"Posisi diperbarui")
+    } catch { e => notice(mut s,issue(e),true) }
+}

@@ -63,6 +63,19 @@ priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
         "paper" => s.a3 = !s.a3
         "mono" => s.mono = !s.mono
         "new" | "layers" | "layout" | "project" | "style" | "cost" | "assets" | "lint" | "more" | "floor" | "export" | "delete_floor" => choose(mut s,key)
+        "arrange" => choose(mut s,key)
+        "group_rotate" => move_group(mut s,"rotate",0,0)
+        "group_move" | "group_copy" | "group_array" => ask(mut s,key,"ΔX ΔY dalam mm","1500 0")
+        "align_left" | "align_x" | "align_right" | "align_y" | "space_x" | "space_y" => arrange(mut s,key)
+        "copy_cad" => copy_selection(mut s)
+        "paste_cad" => {
+            if s.copied is .None { notice(mut s,"Papan salin kosong",true) }
+            else { pick_tool(mut s,"paste") }
+        }
+        "block_save" => ask(mut s,key,"Nama blok","Blok baru")
+        "blocks" => read_blocks(mut s)
+        "block_place" => open_block(mut s,i)
+        "module" => { pick_tool(mut s,key); s.room_module = i }
         "wall_types" => choose(mut s,key)
         "wall_type" => wall_choice(mut s,i)
         "rulers" => s.draft.rulers = !s.draft.rulers
@@ -87,7 +100,7 @@ priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
             notice(mut s,"${a1.name}   /   ${a1.width} × ${a1.depth} mm   /   R untuk memutar")
         }
         "rotate" => {
-            if s.selected.kind == "fixture" { transform(mut s,0,0,90,false) }
+            if !s.group.is_empty() || s.selected.kind == "fixture" || s.selected.kind == "solid" { transform(mut s,0,0,90,false) }
             else { s.rot = (s.rot+90)%360; notice(mut s,"Rotasi ${s.rot}°") }
         }
         "duplicate" => transform(mut s,1200,0,0,true)
@@ -224,6 +237,8 @@ priv fn keyboard(mut s: Editor, key: ui.KeyIn, ctrl: bool, shift: bool) needs { 
             if !ctrl && code >= 48 && code <= 57 && s.anchor is .Some(_) && (s.tool == "wall" || s.tool == "rect") { return }
             if ctrl {
                 match code {
+                    67 => copy_selection(mut s)
+                    86 => activate(mut s,item("paste_cad",""))
                     90 => history_step(mut s,shift)
                     89 => history_step(mut s,true)
                     83 => { let _ = save_dialog(mut s,shift) }
@@ -309,6 +324,7 @@ priv fn handle(mut s: Editor, e: ui.InputEvent) needs { std.sys.Fs, ui.desktop.H
             else if length_label(s,f) is .Some((lx,ly,len)) && (x-lx).abs() < 34.0 && (y-ly).abs() < 9.0 {
                 ask(mut s,"wall_length","Panjang dalam mm","${len}")
             }
+            else if s.tool == "select" { start_selection(mut s,raw,radius,e.mods.shift) }
             else { click_plan(mut s,raw,radius) }
         }
         .Wheel { dy, .. } => {
@@ -329,6 +345,10 @@ priv fn handle(mut s: Editor, e: ui.InputEvent) needs { std.sys.Fs, ui.desktop.H
             }
         }
         .Up { .. } => {
+            if (s.drag == "marquee" || s.drag == "extend") && f.inside(x,y) && (x-s.drag_x).abs()+(y-s.drag_y).abs() >= 4.0 {
+                let start = f.world(s.drag_x,s.drag_y)
+                marquee(mut s,start,raw,s.drag == "extend")
+            }
             if s.drag == "move" && s.anchor is .Some(p) {
                 let dx = s.cursor.x-p.x
                 let dy = s.cursor.y-p.y

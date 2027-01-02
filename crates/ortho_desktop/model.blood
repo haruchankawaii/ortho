@@ -42,6 +42,10 @@ pub struct Editor {
     tool: str = "select"
     panel: str = "project"
     page: u64 = 0
+    group: Vec<Pick> = []
+    copied: Option<ortho_core.PlanDoc> = .None
+    blocks: Vec<BlockFile> = []
+    room_module: u64 = 0
     selected: Pick = Pick {}
     anchor: Option<ortho_core.PtMm> = .None
     cursor: ortho_core.PtMm = ortho_core.PtMm { x: 0, y: 0 }
@@ -128,6 +132,7 @@ priv fn sync(mut s: Editor) {
     s.scene.parts.clear()
     s.scene.fixtures.clear()
     s.scene.invalid = true
+    s.group.clear()
     s.selected = Pick {}
     s.anchor = .None
     s.drag = ""
@@ -166,6 +171,7 @@ priv fn edit(mut s: Editor, cmd: ortho_core.EditCmd) -> bool {
 priv fn pick_tool(mut s: Editor, tool: str) {
     s.diff = Comparison {}
     s.tool = tool.clone()
+    s.group.clear()
     s.selected = Pick {}
     s.anchor = .None
     s.drag = ""
@@ -187,7 +193,8 @@ priv fn pick_tool(mut s: Editor, tool: str) {
         "offset" => "Pilih dinding, lalu klik sisi tujuan"
         "fillet" => "Pilih dua dinding"
         "asset" => "Pilih aset, klik untuk meletakkan. R untuk memutar"
-        "select" => "Pilih elemen atau seret untuk memindahkan"
+        "paste" => "Klik titik pusat untuk menempelkan pilihan"
+        "select" => "Shift+klik untuk grup. Seret kanan untuk kurung atau kiri untuk potong"
         "pan" => "Seret untuk menggeser denah"
         _ => "Klik pada denah. Esc untuk selesai"
     })

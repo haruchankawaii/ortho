@@ -1,0 +1,161 @@
+namespace ortho_desktop
+
+// Copy only selected geometry and attached openings. Do not persist unrelated
+// floors, client names, price overrides or other project metadata in a block.
+priv fn capture_block(s: Editor, members: Vec<Pick>) -> ortho_core.PlanDoc {
+    let out = ortho_core.PlanDoc.empty("Blok",s.history.current.lot_width_mm,s.history.current.lot_depth_mm)
+    let d = s.history.current
+    for p in members {
+        let id = p.id
+        if p.kind == "wall" && d.find_wall_idx(id) is .Some(i) {
+            let w = d.walls[i]
+            out.walls.push(w)
+            for v in d.vertices {
+                if (v.id == w.a || v.id == w.b) && out.find_vertex_idx(v.id) is .None { out.vertices.push(v) }
+            }
+            for op in d.openings { if op.wall_id == id { out.openings.push(op.clone()) } }
+        } else if p.kind == "fixture" && d.find_fixture_idx(id) is .Some(i) { out.fixtures.push(d.fixtures[i].clone()) }
+        else if p.kind == "column" && d.find_column_idx(id) is .Some(i) { out.columns.push(d.columns[i]) }
+        else if p.kind == "solid" && d.find_custom_solid_idx(id) is .Some(i) { out.custom_solids.push(d.custom_solids[i].clone()) }
+        else if p.kind == "note" && d.find_note_idx(id) is .Some(i) { out.notes.push(d.notes[i].clone()) }
+        else if p.kind == "mep" && d.find_mep_node_idx(id) is .Some(i) { out.mep_nodes.push(d.mep_nodes[i].clone()) }
+    }
+    out.next_id = d.next_id
+    move out
+}
+
+priv fn block_center(block: ortho_core.PlanDoc) -> ortho_core.PtMm {
+    let x0: i64 = 100000000
+    let x1: i64 = -100000000
+    let y0: i64 = 100000000
+    let y1: i64 = -100000000
+    for a in targets(block,true,true) {
+        x0 = std.num.min<i64>(x0,a.lo.x)
+        y0 = std.num.min<i64>(y0,a.lo.y)
+        x1 = std.num.max<i64>(x1,a.hi.x)
+        y1 = std.num.max<i64>(y1,a.hi.y)
+    }
+    ortho_core.PtMm.new((x0+x1)/2,(y0+y1)/2)
+}
+
+priv fn stamp(mut doc: ortho_core.PlanDoc, src: ortho_core.PlanDoc, dx: i64, dy: i64) fails { ortho_geom.GeomError } {
+    for wall in src.walls {
+        let .Some((a,b)) = ortho_geom.wall_endpoints(src,wall) else { fail .NotFound { what: "Simpul", id: wall.id } }
+        let p = translated(a,dx,dy)
+        let q = translated(b,dx,dy)
+        let first = doc.next_id
+        let _ = ortho_geom.apply_command(mut doc,.AddWall { a: p, b: q, thickness_mm: wall.thickness_mm, height_mm: wall.height_mm, kind: wall.kind })?
+        let id: u64 = 0
+        for i in 0..doc.walls.len() {
+            let w = doc.walls[i]
+            if w.id >= first && ortho_geom.wall_endpoints(doc,w) == .Some((p,q)) {
+                doc.walls[i].finish = wall.finish
+                doc.walls[i].paint_rgb = wall.paint_rgb
+                doc.walls[i].arc_bulge_mm = wall.arc_bulge_mm
+                doc.walls[i].phase = wall.phase
+                id = w.id
+                break
+            }
+        }
+        if id == 0 { fail .InvalidParam { message: "Dinding blok terpotong atau bertumpuk" } }
+        for o in src.openings {
+            if o.wall_id != wall.id { continue }
+            let _ = ortho_geom.apply_command(mut doc,.PlaceOpening { wall_id: id, offset_mm: o.offset_mm, width_mm: o.width_mm,
+                height_mm: o.height_mm, code: o.code.clone(), kind: o.kind })?
+            let i = doc.openings.len()-1
+            doc.openings[i].arch_top = o.arch_top
+            doc.openings[i].phase = o.phase
+        }
+    }
+    for a in src.columns {
+        let _ = ortho_geom.apply_command(mut doc,.PlaceColumn { pos: translated(a.pos,dx,dy), width_mm: a.width_mm, depth_mm: a.depth_mm,
+            height_mm: a.height_mm, kind: a.kind })?
+    }
+    for a in src.custom_solids {
+        let _ = ortho_geom.apply_command(mut doc,.PlaceCustomSolid { pos: translated(a.pos,dx,dy), width_mm: a.width_mm, depth_mm: a.depth_mm,
+            height_mm: a.height_mm, z_mm: a.z_mm, rot_deg: a.rot_deg, kind: a.kind, material: a.material.clone(), color_rgb: a.color_rgb, label: a.label.clone() })?
+        let i = doc.custom_solids.len()-1
+        doc.custom_solids[i].phase = a.phase
+    }
+    for a in src.fixtures {
+        let _ = ortho_geom.apply_command(mut doc,.PlaceAsset { pos: translated(a.pos,dx,dy), width_mm: a.width_mm, depth_mm: a.depth_mm,
+            rot_deg: a.rot_deg, label: a.label.clone(), kind: a.kind, asset_id: a.asset_id.clone(), mirrored_x: a.mirrored_x })?
+    }
+    for n in src.notes { let _ = ortho_geom.apply_command(mut doc,.AddNote { pos: translated(n.pos,dx,dy), text: n.text.clone(), kind: n.kind })? }
+    for n in src.mep_nodes { let _ = ortho_geom.apply_command(mut doc,.PlaceMepNode { pos: translated(n.pos,dx,dy), kind: n.kind, circuit: n.circuit.clone() })? }
+}
+
+priv fn paste_block(mut s: Editor, src: ortho_core.PlanDoc, dx: i64, dy: i64, count: u64) {
+    let next = s.history.current.clone()
+    try {
+        for k in 1..=count { stamp(mut next,src,dx*k.to_i64(),dy*k.to_i64())? }
+        ortho_geom.validate_group(s.history.current,next)?
+        record_edit(mut s,move next,"Tempel pilihan")
+        pick_tool(mut s,"select")
+        notice(mut s,"Pilihan ditempatkan. Ctrl+Z untuk membatalkan")
+    } catch { e => notice(mut s,issue(e),true) }
+}
+
+priv fn copy_selection(mut s: Editor) {
+    let items = active_items(s)
+    if items.is_empty() { notice(mut s,"Pilih objek terlebih dahulu",true); return }
+    s.copied = .Some(capture_block(s,items))
+    notice(mut s,"${items.len()} elemen disalin. Tekan Ctrl+V lalu klik posisi")
+}
+
+priv fn place_copied(mut s: Editor, p: ortho_core.PtMm) {
+    let .Some(block) = s.copied.clone() else { return }
+    let center = block_center(block)
+    paste_block(mut s,block,p.x-center.x,p.y-center.y,1)
+}
+
+priv fn preview_block(mut c: Plot, s: Editor, f: Frame) {
+    let .Some(b) = s.copied else { return }
+    let a = block_center(b)
+    let x = s.cursor.x-a.x
+    let y = s.cursor.y-a.y
+    for w in b.walls {
+        if ortho_geom.wall_endpoints(b,w) is .Some((p,q)) { c.line(f.point(translated(p,x,y)),f.point(translated(q,x,y)),stroke(RED,2.0)) }
+    }
+    for v in b.fixtures { object_box(mut c,f,translated(v.pos,x,y),v.width_mm,v.depth_mm,v.rot_deg,RED,false) }
+    for v in b.custom_solids { object_box(mut c,f,translated(v.pos,x,y),v.width_mm,v.depth_mm,v.rot_deg,RED,false) }
+    for v in b.columns { object_box(mut c,f,translated(v.pos,x,y),v.width_mm,v.depth_mm,0,RED,false) }
+}
+
+pub struct BlockFile { name: str, path: str, crc: u32 }
+
+priv fn read_blocks(mut s: Editor) needs { std.sys.Fs } {
+    s.blocks.clear()
+    choose(mut s,"blocks")
+    if s.store.dir.is_empty() { return }
+    let files = std.sys.Fs.list(s.store.dir) catch { _ => { notice(mut s,"Pustaka tidak tersedia",true); return } }
+    for file in files {
+        if !file.name.starts_with("block-") || !file.name.ends_with(".ortho.zip") { continue }
+        let path = std.path.join(s.store.dir,file.name)
+        if load_project(path) is .Some((obj,stamp,_)) { s.blocks.push(BlockFile { name: obj.doc.title.clone(), path: move path, crc: stamp }) }
+    }
+}
+
+priv fn save_block(mut s: Editor, name: str) needs { std.sys.Fs } {
+    let members = active_items(s)
+    if name.is_empty() || members.is_empty() || s.store.dir.is_empty() { notice(mut s,"Isi nama blok dan pilih elemen",true); return }
+    let doc = capture_block(s,members)
+    doc.title = name.clone()
+    let dest = available_path(s.store.dir,"block")
+    let block = editor(move doc)
+    if dest.is_empty() || !write_verified(dest,project_bytes(block,true)) { notice(mut s,"Blok gagal disimpan",true); return }
+    read_blocks(mut s)
+    notice(mut s,"Blok disimpan di pustaka lokal")
+}
+
+priv fn open_block(mut s: Editor, i: u64) needs { std.sys.Fs } {
+    if i >= s.blocks.len() { return }
+    let .Some((obj,stamp,_)) = load_project(s.blocks[i].path) else { notice(mut s,"Blok tidak dapat dibaca",true); return }
+    if stamp != s.blocks[i].crc { notice(mut s,"Blok berubah. Segarkan daftar",true); return }
+    s.copied = .Some(move obj.doc)
+    pick_tool(mut s,"paste")
+}
+
+priv fn module_key(i: u64) -> str {
+    match i { 1 => "kitchen_25x20", 2 => "bedroom_30x30", _ => "bathroom_15x20" }
+}

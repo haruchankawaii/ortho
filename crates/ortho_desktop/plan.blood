@@ -151,7 +151,9 @@ priv fn plan(mut c: Plot, s: Editor, f: Frame) {
             line(mut c,at.x,at.y+14.0,at.x+5.0,at.y+8.0,INK)
         }
     }
+    selection_overlay(mut c,s,f)
     if !f.inside(s.mouse_x,s.mouse_y) { return }
+    if s.tool == "paste" { preview_block(mut c,s,f) }
     precision_preview(mut c,s,f)
     let p = f.point(s.cursor)
     if s.anchor is .Some(start) {

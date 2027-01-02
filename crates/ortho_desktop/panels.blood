@@ -58,6 +58,8 @@ priv fn heading(s: Editor) -> str {
         "diff" => "Bandingkan 2D"
         "zones" => "Wilayah harga"
         "scales" => "Skala cetak"
+        "blocks" => "Blok dan modul"
+        "arrange" => "Ratakan dan sebar"
         "wall_types" => "Jenis dinding"
         "layers" => "Lapisan"
         "assets" => "Katalog"
@@ -76,6 +78,7 @@ priv fn heading(s: Editor) -> str {
         "confirm" => "Simpan dulu?"
         "delete_floor" => "Hapus lantai?"
         _ if s.model => "Model 3D"
+        _ if !s.group.is_empty() => "${s.group.len()} elemen"
         _ => match s.selected.kind {
             "room" => "Ruang"
             "fixture" => "Furnitur"
@@ -103,6 +106,7 @@ priv fn project_rows(s: Editor) -> Vec<Item> {
         rows.push(item("write","Ekspor GLB","↗",8))
         return move rows
     }
+    if !s.group.is_empty() { return group_rows(s) }
     let sel = s.selected
     if s.tool == "offset" || s.tool == "fillet" {
         if s.tool == "fillet" {
@@ -164,6 +168,10 @@ priv fn project_rows(s: Editor) -> Vec<Item> {
         }
         if sel.kind == "wall" || sel.kind == "fixture" || sel.kind == "column" || sel.kind == "note" || sel.kind == "mep" {
             rows.push(item("duplicate","Duplikat","Ctrl+D"))
+        }
+        if can_group(sel) {
+            rows.push(item("copy_cad","Salin pilihan","Ctrl+C"))
+            rows.push(item("block_save","Simpan blok","+"))
         }
         if sel.kind != "vertex" { rows.push(item("remove","Hapus elemen","Del")) }
         rows.push(item("select","Lepas seleksi","Esc"))
@@ -256,6 +264,14 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
             }
             if rows.is_empty() { rows.push(item("","Tidak ada temuan")) }
         }
+        "arrange" => { return group_rows(s) }
+        "blocks" => {
+            rows.push(item("module","Kamar mandi","1,5 × 2 m"))
+            rows.push(item("module","Dapur","2,5 × 2 m",1))
+            rows.push(item("module","Kamar tidur","3 × 3 m",2))
+            rows.push(item("paste_cad","Tempel pilihan","Ctrl+V"))
+            for i in 0..s.blocks.len() { rows.push(item("block_place",s.blocks[i].name,"Pasang",i)) }
+        }
         "wall_types" => {
             for i in 0..5u64 {
                 let kind = wall_type(i)
@@ -294,6 +310,7 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
             }
         }
         "more" => {
+            rows.push(item("blocks","Blok dan modul","→"))
             rows.push(item("vent","Ventilasi"))
             rows.push(item("cabinet","Kitchen set"))
             rows.push(item("solid","Balok 3D"))

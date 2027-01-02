@@ -179,6 +179,16 @@ priv fn submit(mut s: Editor) needs { std.sys.Fs, ui.desktop.Host } {
     let k = s.prompt.clone()
     let t = s.input.trim().clone()
     s.prompt = ""
+    if k == "block_save" { save_block(mut s,t); return }
+    if k == "group_move" || k == "group_copy" || k == "group_array" {
+        let parts = t.split(" ")
+        if parts.len() != 2 { notice(mut s,"Masukkan ΔX ΔY dalam mm",true); return }
+        let dx = std.num.parse_i64(parts[0]) ?? 10000001
+        let dy = std.num.parse_i64(parts[1]) ?? 10000001
+        if dx < -10000000 || dx > 10000000 || dy < -10000000 || dy > 10000000 { notice(mut s,"Perpindahan tidak valid",true); return }
+        move_group(mut s,if k == "group_move" { "move" } else if k == "group_copy" { "copy" } else { "array" },dx,dy)
+        return
+    }
     if k == "direct" { direct_input(mut s,t); return }
     if k == "new_rev" { capture_revision(mut s,t); return }
     if k == "command" { command(mut s,t); return }
