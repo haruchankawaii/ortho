@@ -36,6 +36,12 @@ priv fn update(mut s: Editor, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std
 }
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
+    provide { Resources, ui.WindowHost, ui.desktop.DesktopSys } {
+        launch()
+    }
+}
+
+priv fn launch() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Stdio, Resources, ui.WindowHost, ui.desktop.DesktopSys } {
     let args = std.os.args()
     if !args.is_empty() && args[0] == "--check-assets" {
         for i in 0..ASSETS {
@@ -51,30 +57,28 @@ pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Stdi
         return 0u8
     }
     if !args.is_empty() { open_path(mut state,args[0]) }
-    provide { ui.WindowHost, ui.desktop.DesktopSys } {
-        provide { ui.desktop.Host.Live } {
-            let runner = ui.app.Runner.open<u64,Msg>()
-            defer runner.close()
-            runner.set_quit_policy(.Ask)
-            let initialized = false
-            while !state.exiting {
-                let live = runner.next(mut state,shell,draw) { mut s, move msg, mut cmds => update(mut s,move msg,mut cmds) }
-                if !live { break }
-                if !initialized {
-                    initialized = runner.with_window(1) { mut w => let _ = w.set_min_size(760.0,532.0) }
-                }
-                render_if_needed(mut state,mut runner)
-                if state.clip != "" {
-                    let _ = runner.with_window(1) { mut w =>
-                        if state.clip == "paste" {
-                            if w.clipboard_read() is .Some(text) { insert_text(mut state,text) }
-                        } else { let _ = w.clipboard_write(state.input) }
-                    }
-                    state.clip = ""
-                    runner.invalidate(1)
-                }
+    provide { ui.desktop.Host.Live } {
+        let runner = ui.app.Runner.open<u64,Msg>()
+        defer runner.close()
+        runner.set_quit_policy(.Ask)
+        let initialized = false
+        while !state.exiting {
+            let live = runner.next(mut state,shell,draw) { mut s, move msg, mut cmds => update(mut s,move msg,mut cmds) }
+            if !live { break }
+            if !initialized {
+                initialized = runner.with_window(1) { mut w => let _ = w.set_min_size(760.0,532.0) }
             }
-            0u8
+            render_if_needed(mut state,mut runner)
+            if state.clip != "" {
+                let _ = runner.with_window(1) { mut w =>
+                    if state.clip == "paste" {
+                        if w.clipboard_read() is .Some(text) { insert_text(mut state,text) }
+                    } else { let _ = w.clipboard_write(state.input) }
+                }
+                state.clip = ""
+                runner.invalidate(1)
+            }
         }
+        0u8
     }
 }

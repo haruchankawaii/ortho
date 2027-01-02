@@ -1,0 +1,26 @@
+namespace ortho_desktop
+
+/// RT_RCDATA resources are owned by this executable for its whole lifetime.
+/// The UI package is the only layer allowed to talk to the Windows loader.
+priv extern service Resources {
+    fn find(module: u64, name: u64, kind: u64) -> u64 = "FindResourceW"
+    fn size(module: u64, resource: u64) -> u32 = "SizeofResource"
+    fn load(module: u64, resource: u64) -> u64 = "LoadResource"
+    fn address(handle: u64) -> u64 = "LockResource"
+    fn copy(@ptr mut out: [u8], source: u64, size: u64) -> u64 = "memcpy"
+}
+
+priv fn embedded_asset(index: u64) -> Vec<u8> needs { Resources } {
+    if index >= ASSETS { return [] }
+    let entry = Resources.find(0,1000+index,10)
+    if entry == 0 { return [] }
+    let length = Resources.size(0,entry).to_u64()
+    if length < 32 || length > 16777216 { return [] }
+    let handle = Resources.load(0,entry)
+    if handle == 0 { return [] }
+    let address = Resources.address(handle)
+    if address == 0 { return [] }
+    let data = Vec.filled<u8>(length,0)
+    let _ = Resources.copy(mut data.items.slice_mut(0,length),address,length)
+    move data
+}

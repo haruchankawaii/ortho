@@ -178,7 +178,7 @@ priv fn raster(s: Editor, w: u64, h: u64) -> Vec<u8> {
     move out.pixels
 }
 
-priv fn render_if_needed(mut s: Editor, mut runner: ui.app.Runner<u64,Msg>) needs { ui.WindowHost, std.sys.Fs } {
+priv fn render_if_needed(mut s: Editor, mut runner: ui.app.Runner<u64,Msg>) needs { ui.WindowHost, std.sys.Fs, Resources } {
     if !s.model || !s.scene.invalid || s.exiting { return }
     if s.scene.parts.is_empty() {
         s.scene.parts = assemble_scene(s.history.current,s.scene.mode == "xray")
@@ -213,7 +213,7 @@ priv fn model_picture(mut v: ui.View<Msg>, s: Editor, f: Frame) {
 
 /// Repeatable CPU benchmark with the camera turning and a warm light cache.
 /// Pixel upload, OS present and file dialogs are deliberately excluded.
-priv fn profile_scene(mut s: Editor) needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio } {
+priv fn profile_scene(mut s: Editor) needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio, Resources } {
     let timer = std.time.Timer.start()
     s.scene.parts = assemble_scene(s.history.current,false)
     let assembly = timer.elapsed_ms()

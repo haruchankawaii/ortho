@@ -3,6 +3,10 @@ Package {
     entry: "ortho_desktop.main"
     caps: [.Fs, .Stdio, .Env, .Clock]
     test_caps: [.Fs, .Stdio, .Env, .Clock]
+    ffi: Ffi {
+        symbols: ["FindResourceW","SizeofResource","LoadResource","LockResource","memcpy"]
+        windows: Link { libs: ["kernel32"] }
+    }
     deps: [
         Dep { name: "ortho_core" }
         Dep { name: "ortho_geom" }

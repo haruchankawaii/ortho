@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Launch Ortho Studio as a standalone native desktop app window on Windows (borderless --app mode).
+  Launch the legacy Web Studio in a browser app window on Windows.
 .DESCRIPTION
   Ensures the local Ortho Wasm server is running on port 4173 and opens Microsoft Edge or Chrome
   in standalone application window mode (100% offline-first, zero browser chrome).

@@ -111,7 +111,14 @@ priv fn canonical(f: ortho_core.Fixture) -> Option<Asset> {
     .Some(asset_at(ix))
 }
 
-priv fn asset_model(a: Asset) -> Vec<ortho_export.MeshPart> needs { std.sys.Fs } {
+priv fn asset_model(a: Asset) -> Vec<ortho_export.MeshPart> needs { std.sys.Fs, Resources } {
+    for i in 0..ASSETS {
+        if asset_at(i).id == a.id {
+            let embedded = embedded_asset(i)
+            if !embedded.is_empty() { return decode_asset(embedded.view_of()) }
+            break
+        }
+    }
     let path = "assets/models/${a.id}.glb"
     let data = std.sys.Fs.read(path) catch { _ => std.sys.Fs.read("web/${path}") ?? [] }
     decode_asset(data.view_of())
@@ -138,7 +145,7 @@ priv fn instance(mut part: ortho_export.MeshPart, f: ortho_core.Fixture, a: Asse
     }
 }
 
-priv fn assemble_scene(doc: ortho_core.PlanDoc, xray: bool) -> Vec<ortho_export.MeshPart> needs { std.sys.Fs } {
+priv fn assemble_scene(doc: ortho_core.PlanDoc, xray: bool) -> Vec<ortho_export.MeshPart> needs { std.sys.Fs, Resources } {
     if xray { return ortho_export.viewport_meshes(doc,true) }
     let catalogue: Vec<ortho_export.MeshPart> = []
     let ids: Vec<(u64,i64)> = []

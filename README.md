@@ -4,10 +4,10 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Kernel-Blood_0.0.30-111111?style=flat-square" alt="Blood 0.0.30" />
-  <img src="https://img.shields.io/badge/Tests-94%2F94_Passing-1B6B44?style=flat-square" alt="94/94 Blood Tests Passing" />
-  <img src="https://img.shields.io/badge/Runtime-WebAssembly_%2B_WebGL2-0A3678?style=flat-square" alt="WebAssembly + WebGL2" />
+  <img src="https://img.shields.io/badge/Desktop-Windows_x64-E43A21?style=flat-square" alt="Windows x64 native" />
+  <img src="https://img.shields.io/badge/Web_Studio-WASM_%2B_WebGL2-0A3678?style=flat-square" alt="Web Studio WASM + WebGL2" />
   <img src="https://img.shields.io/badge/Assets-50_GLB_1%3A1-111111?style=flat-square" alt="50 1:1 GLB Assets" />
-  <img src="https://img.shields.io/badge/UI-Bilingual_ID_%2F_EN-111111?style=flat-square" alt="Bilingual Indonesian and English" />
+  <img src="https://img.shields.io/badge/Web_UI-ID_%2F_EN-111111?style=flat-square" alt="Web Studio Indonesian and English" />
   <img src="https://img.shields.io/badge/AI_Copilot-MCP_v5.3_(20_Tools)-E63312?style=flat-square" alt="MCP v5.3 20 Tools" />
 </p>
 
@@ -22,9 +22,11 @@
 
 ---
 
-**Ortho** adalah studio drafting arsitektur 2D, 2.5D, dan 3D PBR yang berjalan penuh di komputer lokal (*local-first*, tanpa server backend dan tanpa langganan). Seluruh kernel geometri, kalkulator RAB SNI, auditor bangunan, dan eksportir dokumen ditulis dalam bahasa pemrograman **Blood (`v0.0.30`)**, lalu dikompilasi menjadi WebAssembly (`ortho.wasm`) untuk aplikasi studio browser/desktop serta biner asli (`ortho.exe`) untuk CLI dan server AI MCP.
+**Ortho** adalah studio drafting arsitektur, estimasi biaya dan pemeriksaan denah lokal. Di Windows, `Ortho.bat` membuka **OrthoStudio.exe**, aplikasi desktop Blood 0.0.30 dengan UI native serta katalog 3D tertanam. [Panduan desktop](docs/desktop.md) menjelaskan kontrol dan cakupan fitur. [Inventaris 50 aset](docs/native-assets.md) mencatat hasil pemeriksaan Blender.
 
-Setiap perubahan pada denah langsung memperbarui model 3D WebGL2, estimasi biaya material dan upah tukang, hasil audit PBG/struktur/iklim, serta lembar gambar kerja DED secara bersamaan dari satu grafik dinding (*planar wall-graph*).
+Web Studio tetap tersedia melalui `Ortho-Web.bat` dengan WebAssembly, WebGL dan Bun. Bagian fitur Web Studio di bawah mencakup alat yang belum seluruhnya tersedia di desktop. CLI dan server MCP tetap menggunakan `ortho.exe`.
+
+Desktop dan Web Studio menggunakan grafik dinding yang sama untuk menghasilkan model 3D, estimasi biaya, pemeriksaan denah dan gambar kerja.
 
 > [!NOTE]
 > **Disclaimer Pengembangan Aktif:** Ortho akan terus menerima pembaruan secara sangat dinamis. Bahasa pemrograman **Blood** (`v0.0.30`) saat ini masih berstatus eksperimental dan belum mencapai rilis stabil sepenuhnya, sehingga struktur kernel, API internal, format berkas proyek, dan fungsionalitas Ortho dapat berubah cepat mengikuti perkembangan kompiler serta ekosistem Blood.
@@ -136,12 +138,14 @@ flowchart LR
     end
 
     subgraph Targets["Runtime & Distribution"]
+        DESK["ortho_desktop\n(Blood UI, dist/OrthoStudio.exe, 50 GLB)"]
         WASM["ortho_wasm\n(wasm32 cdylib -> web/public/ortho.wasm)"]
         WEB["web/ Studio\n(2D Canvas + WebGL2 PBR/Blueprint + 50 GLB)"]
         CLI["ortho_cli\n(dist/ortho.exe native CLI)"]
         MCP["ortho_mcp\n(MCP v5.3 stdio server, 20 tools)"]
     end
 
+    EXP --> DESK
     EXP --> WASM
     WASM --> WEB
     EXP --> CLI
@@ -165,16 +169,23 @@ flowchart LR
 ### Prasyarat
 
 - **Blood Toolchain `v0.0.30`** (untuk build kernel, CLI, dan menjalankan unit test)
-- **Bun** (untuk bundling TypeScript sisi klien dan server lokal pengembangan)
-- Browser modern dengan dukungan **WebGL2** dan **WebAssembly** (Microsoft Edge / Chrome disarankan untuk mode aplikasi desktop `Ortho.bat`)
+- **LLVM** dengan `llvm-objcopy` di PATH untuk membangun executable Windows. Paket desktop siap pakai cukup dijalankan langsung.
+- **Bun** untuk bundling TypeScript dan server pengembangan Web Studio
+- Browser modern dengan dukungan **WebGL2** dan **WebAssembly** untuk Web Studio (`Ortho-Web.bat`)
 
 ### 1. Menjalankan Studio Lokal
 
 ```powershell
-# Opsi A: Jalankan sebagai aplikasi desktop Windows mandiri (tanpa toolbar browser)
+# Bangun versi desktop Windows dari source
+.\scripts\build-desktop.ps1
+
+# Jalankan aplikasi desktop
 .\Ortho.bat
 
-# Opsi B: Jalankan server pengembangan lokal (otomatis bundle web/app.ts -> web/public/app.js)
+# Atau buka Web Studio
+.\Ortho-Web.bat
+
+# Server pengembangan Web Studio
 bun web\server.ts
 # Buka http://localhost:4173
 ```
@@ -279,11 +290,12 @@ ortho/
 │   ├── ortho_lint/      # Auditor ARCH, STR SNI 2847, PBG, Iklim Tropis WFR, PLN/MCB, INT001
 │   ├── ortho_export/    # Eksportir PDF 1.7 (12 lembar), Blueprint DED (7 lembar), XLSX, IFC, DXF, GLB/OBJ
 │   ├── ortho_wasm/      # Bridge wasm32 (caps: []) ke browser studio
+│   ├── ortho_desktop/   # Studio Windows native, viewport, dialog dan I/O
 │   ├── ortho_cli/       # Biner command-line native Windows
 │   └── ortho_mcp/       # Server Model Context Protocol v5.0 (15 tools via stdio)
 ├── web/                 # Studio UI Swiss (Canvas 2D, WebGL2 PBR/Blueprint, 50 aset GLB, PWA)
 ├── docs/                # Banner identitas vektor & tangkapan layar dokumentasi
-├── scripts/             # Peluncur desktop Windows (Ortho-Desktop.ps1) & skrip utilitas
+├── scripts/             # Build desktop Windows, pemrosesan Blender dan utilitas
 ├── Ortho.bat            # Peluncur 1-klik aplikasi desktop Windows
 ├── MCP.md               # Referensi integrasi AI Copilot & daftar 15 tool MCP v5.0
 └── ISSUES.md            # Riwayat milestone (Fase 1 sampai Fase 30) & pelacakan backlog

@@ -90,6 +90,19 @@ public static class OrthoIconWriter {
             if (![OrthoIconWriter]::UpdateResource($handle,[IntPtr]3,[IntPtr]$images.Count,0,$data,$data.Length)) { throw 'Writing RT_ICON failed' }
         }
         foreach ($bytes in $images) { $a.Write($bytes) }
+        # Store the exact, reviewed GLBs in the executable, in Blood catalogue order.
+        $catalog = Get-Content -Raw -LiteralPath "web/assets/catalog.json" | ConvertFrom-Json
+        $manifest = Get-Content -Raw -LiteralPath "crates/ortho_desktop/catalog.blood"
+        $ids = [regex]::Matches($manifest, 'Asset \{ id: "([a-z0-9_]+)"')
+        if ($catalog.Count -ne $ids.Count -or $ids.Count -ne 50) { throw 'Incomplete native asset catalogue' }
+        for ($i=0; $i -lt $ids.Count; $i++) {
+            $key = $ids[$i].Groups[1].Value
+            if ($catalog[$i].id -ne $key) { throw "Asset order mismatch at $key" }
+            $bytes = [IO.File]::ReadAllBytes((Join-Path $Root "web/assets/models/$key.glb"))
+            if (![OrthoIconWriter]::UpdateResource($handle,[IntPtr]10,[IntPtr](1000+$i),0,$bytes,$bytes.Length)) {
+                throw "Cannot embed $key"
+            }
+        }
         [IO.File]::WriteAllBytes((Join-Path $Root 'dist\Ortho.ico'),$ico.ToArray())
         if (![OrthoIconWriter]::UpdateResource($handle,[IntPtr]14,[IntPtr]1,0,$group.ToArray(),$group.Length)) { throw 'Writing RT_GROUP_ICON failed' }
         $discard = $false

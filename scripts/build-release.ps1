@@ -28,6 +28,9 @@ New-Item -ItemType Directory -Force -Path "dist" | Out-Null
 blood build ortho_cli.main -o dist\ortho.exe
 if ($LASTEXITCODE -ne 0) { throw "blood build ortho_cli failed" }
 
+& (Join-Path $PSScriptRoot "build-desktop.ps1")
+if ($LASTEXITCODE) { throw "Native desktop build failed" }
+
 Write-Host "==> [4/6] Building Blood WebAssembly kernel (web\public\ortho.wasm) & Web Studio JS" -ForegroundColor Cyan
 New-Item -ItemType Directory -Force -Path "web\public" | Out-Null
 blood build ortho_wasm --target wasm32 --emit cdylib -o web\public\ortho.wasm
@@ -68,6 +71,11 @@ New-Item -ItemType Directory -Force -Path (Join-Path $StageRoot "scripts") | Out
 
 Copy-Item "dist\ortho.exe" (Join-Path $StageRoot "ortho.exe")
 Copy-Item "Ortho.bat" (Join-Path $StageRoot "Ortho.bat")
+Copy-Item "Ortho-Web.bat" (Join-Path $StageRoot "Ortho-Web.bat")
+Copy-Item "dist\OrthoStudio.exe" (Join-Path $StageRoot "OrthoStudio.exe")
+Copy-Item "dist\Ortho.ico" (Join-Path $StageRoot "Ortho.ico")
+New-Item -ItemType Directory -Force -Path (Join-Path $StageRoot "docs") | Out-Null
+Copy-Item "docs\desktop.md","docs\native-assets.md" (Join-Path $StageRoot "docs")
 Copy-Item "scripts\Ortho-Desktop.ps1" (Join-Path $StageRoot "scripts\Ortho-Desktop.ps1")
 Copy-Item "README.md" (Join-Path $StageRoot "README.md")
 Copy-Item "MCP.md" (Join-Path $StageRoot "MCP.md")
