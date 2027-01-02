@@ -158,3 +158,68 @@ test "recovery ignores corrupt archives, retains unsaved data on write failure a
         assert std.sys.Fs.exists("/studio/auto-bad.ortho.zip") ?? false
     }
 }
+
+test "native named revisions survive ZIP round trips, compare an active floor and restore with undo" {
+    provide { std.sys.MemFs, ui.desktop.Host.Memory } {
+        let s = editor(ortho_core.PlanDoc.empty("Teras",10000,12000))
+        assert save_path(mut s,"/house.json")
+        activate(mut s,item("revisions",""))
+        activate(mut s,panel_rows(s)[0])
+        insert_text(mut s,"Usulan awal")
+        submit(mut s)
+        assert s.dirty && s.path == "" && s.revisions.len() == 1
+        pick_tool(mut s,"rect")
+        draw_to(mut s,ortho_core.PtMm.new(500,500))
+        draw_to(mut s,ortho_core.PtMm.new(8000,9000))
+        let after = s.history.current.to_json()
+        assert save_path(mut s,"/house.ortho.zip")
+        open_path(mut s,"/house.ortho.zip")
+        activate(mut s,item("revisions",""))
+        assert s.revisions.len() == 1 && s.revisions[0].name == "Usulan awal"
+        activate(mut s,item("revision",""))
+        activate(mut s,item("compare_rev",""))
+        assert s.diff.added.len() == 4 && s.diff.removed.is_empty() && s.diff.cost.starts_with("+Rp ")
+        assert !s.dirty && s.history.current.to_json() == after
+        activate(mut s,item("restore_rev",""))
+        assert s.dirty && s.history.current.walls.is_empty()
+        history_step(mut s,false)
+        assert s.history.current.to_json() == after
+        activate(mut s,item("remove_rev",""))
+        assert s.revisions.is_empty() && s.dirty
+        assert save_dialog(mut s,false)
+        open_path(mut s,"/house.ortho.zip")
+        load_revisions(mut s)
+        assert s.revisions.is_empty() && s.history.current.to_json() == after
+    }
+}
+
+test "history jumps across edits, truncates future actions and retains bounded depth" {
+    let s = editor(ortho_core.PlanDoc {})
+    s.history.max_depth = 4
+    for i in 0..7u64 { assert edit(mut s,.SetStudioBadge { badge: "Studio ${i}" }) }
+    assert s.actions.len() == 5 && s.history.undo_len() == 4
+    jump_history(mut s,0)
+    assert s.history.current.studio_badge == "Studio 2" && s.history.redo_len() == 4
+    jump_history(mut s,3)
+    assert s.history.current.studio_badge == "Studio 5"
+    jump_history(mut s,1)
+    assert edit(mut s,.SetStudioBadge { badge: "New" })
+    assert s.actions.len() == 3 && !s.history.can_redo()
+    assert ortho_rab.format_delta_idr(123,1123) == "-Rp 1.000"
+}
+
+test "region and print scale pickers persist studio identity and recompute live price" {
+    provide { std.sys.MemFs, ui.desktop.Host.Memory } {
+        let s = editor(ortho_core.preset_tipe45())
+        let price = s.data.rab.total_idr
+        activate(mut s,item("zones",""))
+        activate(mut s,panel_rows(s)[1])
+        assert s.history.current.zone == "jateng" && s.data.rab.total_idr < price
+        activate(mut s,item("scales",""))
+        activate(mut s,panel_rows(s)[0])
+        assert s.history.current.scale_denom == 50
+        ask(mut s,"badge","Identitas studio","Atelier 02")
+        submit(mut s)
+        assert s.history.current.studio_badge == "Atelier 02"
+    }
+}

@@ -136,6 +136,10 @@ priv fn plan(mut c: Plot, s: Editor, f: Frame) {
         }
     }
     if s.selected.kind == "vertex" && d.find_vertex_pos(id) is .Some(v) { c.arc(f.point(v),5.0,0.0,6.283185,stroke(RED,2.0)) }
+    if s.panel == "diff" {
+        for pair in s.diff.removed { c.line(f.point(pair.0),f.point(pair.1),stroke(RED,4.5)) }
+        for pair in s.diff.added { c.line(f.point(pair.0),f.point(pair.1),stroke(0x00865C,3.2)) }
+    }
     if !f.inside(s.mouse_x,s.mouse_y) { return }
     let p = f.point(s.cursor)
     if s.anchor is .Some(start) {

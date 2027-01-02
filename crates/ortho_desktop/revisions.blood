@@ -1,0 +1,189 @@
+namespace ortho_desktop
+
+// Keys match RevisionSnapshot in web/app.ts. Keep the original attachment bytes
+// until an explicit addition or deletion, so ordinary saves are lossless.
+@derive(std.Json)
+pub struct Revision {
+    id: str
+    name: str
+    savedAt: str
+    floorM2: f64
+    rabIdr: i64
+    lintErrors: u64
+    wallCount: u64
+    doc: ortho_core.PlanDoc
+}
+
+pub struct Action {
+    label: str
+    time: str = ""
+}
+
+pub struct Comparison {
+    label: str = ""
+    cost: str = ""
+    added: Vec<(ortho_core.PtMm,ortho_core.PtMm)> = []
+    removed: Vec<(ortho_core.PtMm,ortho_core.PtMm)> = []
+}
+
+priv fn record_edit(mut s: Editor, move next: ortho_core.PlanDoc, label: str) {
+    let at = s.history.undo_len()
+    let start = if at >= s.history.max_depth { 1u64 } else { 0u64 }
+    let trail: Vec<Action> = []
+    for i in start..(at+1) { trail.push(s.actions[i].clone()) }
+    let time = std.time.format_rfc3339(std.time.Timestamp { ns: s.store.now })
+    trail.push(Action { label: label.clone(), time: time[11..19].clone() })
+    s.actions = move trail
+    s.history.commit(move next)
+    sync(mut s)
+}
+
+priv fn jump_history(mut s: Editor, target: u64) {
+    if target >= s.actions.len() || s.history.undo_len() == target { return }
+    while s.history.undo_len() > target { if !s.history.undo() { break } }
+    while s.history.undo_len() < target { if !s.history.redo() { break } }
+    sync(mut s)
+    notice(mut s,"Langkah ${target+1}  /  ${s.actions[target].label}")
+}
+
+priv fn load_revisions(mut s: Editor) {
+    s.revisions.clear()
+    for a in s.extras {
+        if a.name != "snapshots.json" { continue }
+        let text = std.text.from_utf8(a.bytes) ?? ""
+        let versions = std.json.decode<Vec<Revision>>(text) catch { _ => {
+            notice(mut s,"Riwayat tidak terbaca. Lampiran asli tetap disimpan",true)
+            return
+        } }
+        for v in versions {
+            if !valid_project(v.doc) || v.rabIdr < 0 || v.name.is_empty() {
+                notice(mut s,"Isi revisi tidak valid. Lampiran asli dipertahankan",true)
+                return
+            }
+        }
+        s.revisions = move versions
+    }
+    s.diff = Comparison {}
+    choose(mut s,"revisions")
+}
+
+priv fn write_revisions(mut s: Editor, move versions: Vec<Revision>) {
+    let json = std.json.encode<Vec<Revision>>(versions)
+    let total = json.len()+s.history.current.to_json().len()+256
+    let found = s.extras.len()
+    for i in 0..s.extras.len() {
+        if s.extras[i].name == "snapshots.json" { found = i }
+        else { total += s.extras[i].bytes.len()+2*s.extras[i].name.len()+80 }
+    }
+    if total > MAX_PROJECT || found >= 511 {
+        notice(mut s,"Revisi melebihi kapasitas bundel",true)
+        return
+    }
+    if found == s.extras.len() { s.extras.push(Attachment { name: "snapshots.json", bytes: copy_bytes(json) }) }
+    else { s.extras[found].bytes = copy_bytes(json) }
+    s.revisions = move versions
+    s.diff = Comparison {}
+    s.dirty = true
+    s.changes += 1
+    if !std.text.ascii_lower_str(s.path).ends_with(".zip") { s.path = "" }
+    choose(mut s,"revisions")
+    notice(mut s,"Riwayat diperbarui. Simpan sebagai .ortho.zip atau proyek lokal")
+}
+
+priv fn capture_revision(mut s: Editor, name: str) {
+    if name.is_empty() { notice(mut s,"Masukkan nama revisi",true); return }
+    if s.revisions.len() >= 20 { notice(mut s,"Batas 20 revisi. Hapus salah satu untuk melanjutkan",true); return }
+    let rev = Revision {
+        id: "rev_${s.store.now}_${s.changes}", name: name.clone(),
+        savedAt: std.time.format_rfc3339(std.time.Timestamp { ns: s.store.now }),
+        floorM2: s.data.rab.total_floor_m2_x100.to_f64()/100.0, rabIdr: s.data.rab.total_idr,
+        lintErrors: s.data.lint.error_count, wallCount: s.history.current.walls.len(), doc: s.history.current.clone()
+    }
+    let versions: Vec<Revision> = [move rev]
+    for v in s.revisions { versions.push(v.clone()) }
+    write_revisions(mut s,move versions)
+}
+
+priv fn wall_changes(a: ortho_core.PlanDoc, b: ortho_core.PlanDoc) -> Vec<(ortho_core.PtMm,ortho_core.PtMm)> {
+    let changed: Vec<(ortho_core.PtMm,ortho_core.PtMm)> = []
+    for wall in a.walls {
+        let .Some((p,q)) = ortho_geom.wall_endpoints(a,wall) else { continue }
+        if b.find_wall_idx(wall.id) is .Some(ix) {
+            let other = b.walls[ix]
+            if wall == other && b.find_vertex_pos(other.a) == .Some(p) && b.find_vertex_pos(other.b) == .Some(q) { continue }
+        }
+        changed.push((p,q))
+    }
+    move changed
+}
+
+priv fn revision_action(mut s: Editor, op: str) {
+    let index = s.version_ix
+    if index >= s.revisions.len() { return }
+    if op == "remove_rev" {
+        let next: Vec<Revision> = []
+        for i in 0..s.revisions.len() { if i != index { next.push(s.revisions[i].clone()) } }
+        write_revisions(mut s,move next)
+        return
+    }
+    if op == "restore_rev" {
+        let doc = s.revisions[index].doc.clone()
+        record_edit(mut s,move doc,"Pulihkan revisi")
+        pick_tool(mut s,"select")
+        fit(mut s)
+        notice(mut s,"Revisi dipulihkan. Ctrl+Z untuk kembali")
+        return
+    }
+    let v = s.revisions[index]
+    let d = s.history.current
+    let old = v.doc.clone()
+    if old.active_floor != d.active_floor && !old.switch_floor(d.active_floor) { old = ortho_core.PlanDoc {} }
+    let delta = ortho_rab.format_delta_idr(s.data.rab.total_idr,v.rabIdr)
+    s.diff = Comparison { label: v.name.clone(), cost: move delta, added: wall_changes(d,old), removed: wall_changes(old,d) }
+    s.model = false
+    choose(mut s,"diff")
+    notice(mut s,"Hijau  /  dinding baru      Merah  /  dinding dihapus")
+}
+
+priv fn revision_rows(s: Editor) -> Vec<Item> {
+    let out: Vec<Item> = []
+    if s.panel == "timeline" {
+        let active = s.history.undo_len()
+        for j in 0..s.actions.len() {
+            let i = s.actions.len()-1-j
+            let a = s.actions[i]
+            out.push(item("jump","${i+1}   ${a.label}",if active == i { "Aktif" } else if i > active { "Ulangi" } else { a.time.clone() },i))
+        }
+        out.push(item("revisions","Revisi tersimpan","→"))
+    } else if s.panel == "diff" {
+        out.push(item("",s.diff.label))
+        out.push(item("","Baru  /  hijau","${s.diff.added.len()}"))
+        out.push(item("","Dihapus  /  merah","${s.diff.removed.len()}"))
+        out.push(item("","Selisih RAB",s.diff.cost))
+        out.push(item("end_diff","Selesai","Esc"))
+    } else if (s.panel == "revision" || s.panel == "delete_rev") && s.version_ix < s.revisions.len() {
+        let v = s.revisions[s.version_ix]
+        out.push(item("",v.name))
+        if s.panel == "delete_rev" {
+            out.push(item("remove_rev","Hapus permanen"))
+            out.push(item("revisions","Batal"))
+        } else {
+            out.push(item("compare_rev","Bandingkan denah","2D"))
+            out.push(item("restore_rev","Pulihkan revisi","↶"))
+            out.push(item("","Disimpan",v.savedAt))
+            out.push(item("","Luas","${v.floorM2} m²"))
+            out.push(item("","RAB",ortho_rab.format_idr(v.rabIdr)))
+            out.push(item("","Dinding","${v.wallCount}"))
+            out.push(item("","Kesalahan","${v.lintErrors}"))
+            out.push(item("delete_rev","Hapus revisi"))
+            out.push(item("revisions","Kembali","←"))
+        }
+    } else {
+        out.push(item("new_rev","Tandai revisi","+"))
+        out.push(item("timeline","Riwayat tindakan","→"))
+        for i in 0..s.revisions.len() { out.push(item("revision",s.revisions[i].name,"→",i)) }
+        out.push(item("saveas","Simpan sebagai","ZIP"))
+        out.push(item("project","Kembali","←"))
+    }
+    move out
+}

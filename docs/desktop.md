@@ -22,6 +22,7 @@ Aplikasi membuka contoh vila tropis. Tekan **2** untuk melihat bangunan, lalu pi
 | Putar, duplikasi, hapus pilihan | R, Ctrl+D, Delete |
 | Snap objek, mode ortogonal, batal | F3, F8, Esc |
 | Urungkan, ulangi | Ctrl+Z, Ctrl+Y |
+| Lompat ke tindakan terdahulu | Ctrl+H, lalu pilih baris |
 | Perintah CAD | Ctrl+K atau Enter, ketik perintah, Enter |
 | Baru, buka, simpan, simpan sebagai, ekspor | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+E |
 | Denah, model, orbit | 1, 2, seret kiri dalam model |
@@ -30,7 +31,20 @@ Baris perintah menerima `W`, `REC`, `D 90` untuk pintu 90 cm, `OPEN` atau `SAVE`
 
 ## Berkas dan keluaran
 
-Buka proyek `.ortho.json` melalui **Buka**, seret berkas ke ikon aplikasi di Explorer, atau berikan lokasi berkas sebagai argumen pertama. Impor DXF dan IFC menghasilkan proyek baru yang perlu disimpan sebagai JSON. Tanda bintang di judul menandai perubahan yang belum disimpan.
+Buka proyek `.ortho.json` atau `.ortho.zip` melalui **Buka**, seret berkas ke ikon aplikasi di Explorer, atau berikan lokasi berkas sebagai argumen pertama. Impor DXF dan IFC menghasilkan proyek baru. Tanda bintang di judul menandai perubahan yang belum disimpan. Jika isi berkas asal telah berubah di luar Ortho, gunakan **Simpan sebagai** dengan nama lain.
+
+### Pemulihan dan pustaka
+
+Ortho menjadwalkan salinan otomatis sekitar setengah detik setelah perubahan pertama dan menyertakan perubahan berikutnya sampai waktu penulisan. Setelah aplikasi berhenti mendadak, buka kembali tanpa argumen berkas. Pilih judul di **Pemulihan**, pilih **Pulihkan salinan**, lalu simpan dengan nama baru. **Baru → Pemulihan** juga membuka daftar tersebut. Menutup panel tidak menghapus salinan. Simpan, atau pilih **Lanjut tanpa simpan** untuk meninggalkan perubahan.
+
+**Baru → Proyek lokal → Simpan proyek baru** membuat berkas di `%LOCALAPPDATA%\Ortho\Studio` dan mengarahkan penyimpanan berikutnya ke sana. Klik judul untuk membuka rincian, menduplikasi, atau menghapus salinan yang tidak aktif. Tanggal pustaka menggunakan UTC. Simpan juga salinan di luar perangkat untuk cadangan.
+
+### Revisi dan pertukaran proyek
+
+- **Baru → Revisi proyek → Tandai revisi** menyimpan keadaan denah di riwayat proyek. Beri nama dan tekan Enter. Maksimum 20 revisi baru per bundel. **Bandingkan denah** menandai dinding baru dengan hijau, dinding yang hilang dengan merah, serta menampilkan perubahan RAB bangunan. Perbandingan mengikuti lantai aktif. **Pulihkan revisi** dapat diurungkan.
+- Riwayat tindakan **Ctrl+H** berlaku selama sesi. Klik langkah untuk kembali ke sana. Mengedit setelah kembali akan menghapus cabang pengulangan.
+- Simpan revisi sebagai proyek lokal atau ZIP. **Ekspor → Proyek portabel** membuat salinan tanpa mengganti tujuan simpan. Format yang didukung mengikuti ZIP STORE versi web, tanpa kompresi, hingga 128 MiB dan 512 entri. Lampiran seperti tekstur atau GLB pribadi ikut disimpan. Tampilan model belum memakai semua jenis lampiran.
+- Di **Properti** pilih wilayah harga, atur skala cetak dan isi identitas studio untuk PDF. Gunakan panah halaman di bawah panel bila pilihan tidak terlihat.
 
 Menu **Ekspor** mencakup PDF A4/A3, gambar kerja, SVG, PNG, DXF, IFC, XLSX, CSV, GLB, OBJ dan laporan JSON. GLB dan OBJ bangunan memakai geometri parametrik ekspor. Pencahayaan dan detail permukaan yang terlihat di viewport tidak ikut diekspor.
 

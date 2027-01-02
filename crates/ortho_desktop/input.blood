@@ -37,6 +37,20 @@ priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
             choose(mut s,"project")
             proceed(mut s,op)
         }
+        "revisions" => load_revisions(mut s)
+        "new_rev" => ask(mut s,"new_rev","Nama revisi","Revisi ${s.revisions.len()+1}")
+        "timeline" | "delete_rev" | "zones" | "scales" => choose(mut s,key)
+        "revision" => { s.version_ix = i; choose(mut s,key) }
+        "jump" => jump_history(mut s,i)
+        "compare_rev" | "restore_rev" | "remove_rev" => revision_action(mut s,key)
+        "end_diff" => { choose(mut s,"revisions"); notice(mut s,"Perbandingan selesai") }
+        "zone_value" | "scale_value" => {
+            let field = if key == "zone_value" { "zone" } else { "scale" }
+            let value = if field == "zone" { zone_key(i) } else { "${i}" }
+            ask(mut s,field,a.label,value)
+            submit(mut s)
+            if !s.error { choose(mut s,"project") }
+        }
         "library" | "recovery" => scan_projects(mut s,key == "recovery")
         "save_local" => save_local(mut s)
         "stored" => { s.store.index = i; choose(mut s,key) }
@@ -201,6 +215,7 @@ priv fn keyboard(mut s: Editor, key: ui.KeyIn, ctrl: bool, shift: bool) needs { 
                     78 => choose(mut s,"new")
                     69 => choose(mut s,"export")
                     68 => transform(mut s,1200,0,0,true)
+                    72 => choose(mut s,"timeline")
                     75 => ask(mut s,"command","Perintah atau EditCmd JSON")
                     _ => {}
                 }

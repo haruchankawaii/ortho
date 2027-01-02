@@ -42,6 +42,15 @@ pub struct RabReport {
     pub schedule: Vec<OpeningScheduleRow>
 }
 
+/// Signed change between two nonnegative estimates. Never route prices through a float.
+pub fn format_delta_idr(current: i64, previous: i64) -> str {
+    if current < 0 || previous < 0 { return "—" }
+    let terms: Vec<decimal.Decimal> = [decimal.Decimal.from_i64(current),decimal.Decimal.from_i64(-previous)]
+    let delta = decimal.Decimal.sum(terms.view_of()) catch { _ => { return "—" } }
+    let n = delta.to_i64_trunc() catch { _ => { return "—" } }
+    if n > 0 { "+${format_idr(n)}" } else { format_idr(n) }
+}
+
 /// Format an integer Rupiah amount with Indonesian dot thousand separators (e.g., `Rp 62.850.000`).
 pub fn format_idr(amount: i64) -> str {
     let neg = amount < 0

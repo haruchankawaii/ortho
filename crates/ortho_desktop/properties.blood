@@ -69,6 +69,7 @@ priv fn property_cmd(s: Editor, key: str, text: str, n: i64) -> Option<ortho_cor
             scale_denom: if key == "scale" { n.to_u32() } else { d.scale_denom }
             zone: if key == "zone" { text.clone() } else { d.zone.clone() }
         }
+        "badge" => .SetStudioBadge { badge: text.clone() }
         "roof" => .SetRoofStyle { style: text.clone() }
         "roof_finish" => .SetRoofFinish { finish: text.clone() }
         "canopy" => .SetCanopyStyle { style: text.clone() }
@@ -173,6 +174,7 @@ priv fn submit(mut s: Editor) needs { std.sys.Fs, ui.desktop.Host } {
     let k = s.prompt.clone()
     let t = s.input.trim().clone()
     s.prompt = ""
+    if k == "new_rev" { capture_revision(mut s,t); return }
     if k == "command" { command(mut s,t); return }
     if k == "lot" || k == "genlot" {
         let parts = t.split(" ")

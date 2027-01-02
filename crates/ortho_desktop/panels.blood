@@ -46,8 +46,18 @@ priv fn preset(i: u64) -> Item {
 
 priv fn yes(flag: bool) -> str { if flag { "Aktif" } else { "Mati" } }
 
+priv fn zone_key(i: u64) -> str {
+    match i { 1 => "jateng", 2 => "jatim", 3 => "bali", 4 => "sumatera", _ => "jabodetabek" }
+}
+
 priv fn heading(s: Editor) -> str {
     match s.panel {
+        "timeline" => "Riwayat tindakan"
+        "revision" | "revisions" => "Revisi proyek"
+        "delete_rev" => "Hapus revisi?"
+        "diff" => "Bandingkan 2D"
+        "zones" => "Wilayah harga"
+        "scales" => "Skala cetak"
         "layers" => "Lapisan"
         "assets" => "Katalog"
         "cost" => "Anggaran"
@@ -156,11 +166,14 @@ priv fn project_rows(s: Editor) -> Vec<Item> {
     rows.push(item("","Bukaan","${d.openings.len()}"))
     rows.push(item("assets","Furnitur","${d.fixtures.len()}"))
     rows.push(item("style","Material","→"))
-    rows.push(item("zone","Wilayah",s.data.rab.zone_label))
+    rows.push(item("revisions","Revisi proyek","→"))
+    rows.push(item("timeline","Riwayat tindakan","Ctrl+H"))
+    rows.push(item("zones","Wilayah",s.data.rab.zone_label))
     rows.push(item("rename","Nama proyek","Edit"))
     rows.push(item("client","Klien",d.client_name))
     rows.push(item("architect","Arsitek",d.architect_name))
-    rows.push(item("scale","Skala cetak","1 / ${d.scale_denom}"))
+    rows.push(item("badge","Identitas studio",d.studio_badge))
+    rows.push(item("scales","Skala cetak","1 / ${d.scale_denom}"))
     rows.push(item("saveas","Simpan sebagai","Ctrl+Shift+S"))
     move rows
 }
@@ -169,9 +182,24 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
     let d = s.history.current
     let rows: Vec<Item> = []
     match s.panel {
+        "revisions" | "timeline" | "revision" | "delete_rev" | "diff" => { return revision_rows(s) }
+        "zones" => {
+            for i in 0..5u64 {
+                let name = zone_key(i)
+                rows.push(item("zone_value",ortho_rab.zone_label(name),if d.zone == name { "●" } else { "" },i))
+            }
+            rows.push(item("zone","Kode wilayah",d.zone))
+        }
+        "scales" => {
+            for i in [50u64,100u64,200u64] {
+                rows.push(item("scale_value","1 / ${i}",if d.scale_denom.to_u64() == i { "●" } else { "" },i))
+            }
+            rows.push(item("scale","Skala lain","${d.scale_denom}"))
+        }
         "library" | "recovery" | "stored" | "delete_stored" => { return storage_rows(s) }
         "new" => {
             rows.push(item("library","Proyek lokal","→"))
+            rows.push(item("revisions","Revisi proyek","→"))
             rows.push(item("recovery","Pemulihan",if s.store.failed { "Periksa" } else { "→" }))
             for i in 0..8u64 { rows.push(preset(i)) }
             rows.push(item("layout","Buat dari parameter","→"))

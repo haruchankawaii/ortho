@@ -24,6 +24,10 @@ pub struct Pick {
 
 pub struct Editor {
     history: ortho_core.History
+    actions: Vec<Action> = [Action { label: "Proyek awal" }]
+    revisions: Vec<Revision> = []
+    version_ix: u64 = 0
+    diff: Comparison = Comparison {}
     data: Drawing
     path: str = ""
     store: Workspace = Workspace {}
@@ -115,6 +119,8 @@ priv fn fit(mut s: Editor) {
 }
 
 priv fn sync(mut s: Editor) {
+    s.diff = Comparison {}
+    if s.panel == "diff" { choose(mut s,"project") }
     s.data = drawing(s.history.current)
     s.dirty = true
     s.changes += 1
@@ -148,8 +154,7 @@ priv fn edit(mut s: Editor, cmd: ortho_core.EditCmd) -> bool {
     let next = s.history.current.clone()
     try {
         let msg = ortho_geom.apply_command(mut next, cmd)?
-        s.history.commit(move next)
-        sync(mut s)
+        record_edit(mut s,move next,msg)
         notice(mut s, msg)
         true
     } catch {
@@ -158,6 +163,7 @@ priv fn edit(mut s: Editor, cmd: ortho_core.EditCmd) -> bool {
 }
 
 priv fn pick_tool(mut s: Editor, tool: str) {
+    s.diff = Comparison {}
     s.tool = tool.clone()
     s.selected = Pick {}
     s.anchor = .None
@@ -179,6 +185,7 @@ priv fn pick_tool(mut s: Editor, tool: str) {
 }
 
 priv fn choose(mut s: Editor, panel: str) {
+    if panel != "diff" { s.diff = Comparison {} }
     s.panel = panel.clone()
     s.page = 0
     s.prompt = ""
@@ -195,8 +202,7 @@ priv fn run_generator(mut s: Editor) {
 priv fn use_layout(mut s: Editor, ix: u64) {
     if ix >= s.variants.len() { return }
     let next = s.variants[ix].doc.clone()
-    s.history.commit(move next)
-    sync(mut s)
+    record_edit(mut s,move next,"Terapkan denah")
     s.path = ""
     pick_tool(mut s, "select")
     fit(mut s)

@@ -28,7 +28,8 @@ priv fn draw(_id: u64, s: Editor, mut v: ui.View<Msg>) {
     }
 }
 
-priv fn update(mut s: Editor, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, ui.desktop.Host } {
+priv fn update(mut s: Editor, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, std.sys.Clock, ui.desktop.Host } {
+    s.store.now = std.sys.Clock.wall().ns
     match move msg {
         .Quit => request(mut s,"quit")
         .Event(e) => handle(mut s,e)
@@ -85,7 +86,6 @@ priv fn launch() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.S
         runner.set_quit_policy(.Ask)
         let initialized = false
         while !state.exiting {
-            state.store.now = std.sys.Clock.wall().ns
             let live = runner.next(mut state,shell,draw) { mut s, move msg, mut cmds => update(mut s,move msg,mut cmds) }
             if !live { break }
             if !initialized {
