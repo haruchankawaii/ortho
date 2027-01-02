@@ -87,6 +87,10 @@ pub struct Editor {
     status: str = "Pilih elemen atau seret untuk memindahkan"
     error: bool = false
     spec: ortho_core.LayoutSpec = ortho_core.LayoutSpec {}
+    layout_ix: u64 = 0
+    generated_at: u64 = 0
+    brief: ortho_core.LayoutSpec = ortho_core.LayoutSpec {}
+    stats: Vec<OptionStats> = []
     variants: Vec<ortho_lint.CheckedLayout> = []
 }
 
@@ -124,6 +128,10 @@ priv fn fit(mut s: Editor) {
 }
 
 priv fn sync(mut s: Editor) {
+    s.variants.clear()
+    s.stats.clear()
+    s.spec.zone = s.history.current.zone.clone()
+    if s.panel == "alternative" { choose(mut s,"layout") }
     s.diff = Comparison {}
     if s.panel == "diff" { choose(mut s,"project") }
     s.data = drawing(s.history.current)
@@ -201,26 +209,13 @@ priv fn pick_tool(mut s: Editor, tool: str) {
 }
 
 priv fn choose(mut s: Editor, panel: str) {
+    if panel == "layout" && s.variants.is_empty() && s.panel != "layout" && s.panel != "alternative" {
+        s.spec.lot_width_mm = s.history.current.lot_width_mm
+        s.spec.lot_depth_mm = s.history.current.lot_depth_mm
+        s.spec.zone = s.history.current.zone.clone()
+    }
     if panel != "diff" { s.diff = Comparison {} }
     s.panel = panel.clone()
     s.page = 0
     s.prompt = ""
-}
-
-priv fn run_generator(mut s: Editor) {
-    s.variants = ortho_lint.search_layouts(s.spec)
-    s.page = 0
-    if s.variants.is_empty() {
-        notice(mut s, ortho_lint.layout_failure(s.spec), true)
-    } else { notice(mut s, "Pilih alternatif denah untuk diterapkan") }
-}
-
-priv fn use_layout(mut s: Editor, ix: u64) {
-    if ix >= s.variants.len() { return }
-    let next = s.variants[ix].doc.clone()
-    record_edit(mut s,move next,"Terapkan denah")
-    s.path = ""
-    pick_tool(mut s, "select")
-    fit(mut s)
-    notice(mut s, "Alternatif ${ix+1} diterapkan. Ctrl+Z untuk kembali")
 }

@@ -1,0 +1,98 @@
+namespace ortho_desktop
+
+pub struct OptionStats {
+    price: i64
+    unit: str
+    area: str
+}
+
+priv fn option_letter(i: u64) -> str {
+    match i { 0 => "A", 1 => "B", 2 => "C", _ => "${i+1}" }
+}
+
+priv fn run_generator(mut s: Editor) {
+    s.spec.zone = s.history.current.zone.clone()
+    s.variants = ortho_lint.search_layouts(s.spec)
+    s.brief = s.spec.clone()
+    s.generated_at = s.changes
+    s.stats.clear()
+    for v in s.variants {
+        let rooms = ortho_geom.detect_rooms(v.doc)
+        let rab = ortho_rab.estimate(v.doc,rooms.view_of())
+        s.stats.push(OptionStats { price: rab.total_idr, unit: rab.cost_per_m2_formatted.clone(),
+            area: "${ortho_rab.format_x100(rab.total_floor_m2_x100)} m²" })
+    }
+    choose(mut s,"layout")
+    if s.variants.is_empty() { notice(mut s,ortho_lint.layout_failure(s.spec),true) }
+    else { notice(mut s,"Pilih alternatif untuk membandingkan luas dan biaya") }
+}
+
+priv fn fresh_option(s: Editor, ix: u64) -> bool {
+    ix < s.variants.len() && ix < s.stats.len() && s.brief == s.spec && s.generated_at == s.changes &&
+        s.brief.zone == s.history.current.zone
+}
+
+priv fn inspect_option(mut s: Editor, ix: u64) {
+    if !fresh_option(s,ix) { choose(mut s,"layout"); notice(mut s,"Denah berubah. Buat ulang alternatif",true); return }
+    s.layout_ix = ix
+    choose(mut s,"alternative")
+}
+
+priv fn alternative_rows(s: Editor) -> Vec<Item> {
+    let i = s.layout_ix
+    if !fresh_option(s,i) { return [item("generate","Buat ulang alternatif","→")] }
+    let v = s.variants[i]
+    let a = s.stats[i]
+    let out: Vec<Item> = [
+        item("variant","Terapkan ${option_letter(i)}","→",i),
+        item("","RAB",ortho_rab.format_idr(a.price)),
+        item("","Selisih dari A",ortho_rab.format_delta_idr(a.price,s.stats[0].price)),
+        item("","Per m²",a.unit),item("","Luas lantai",a.area),
+        item("","Ruang / kamar","${v.rooms} / ${v.bedrooms}"),
+        item("","Lantai / atap","${v.doc.floors.len()} / ${v.doc.roof_style}"),
+        item("","Galat / peringatan","0 / ${v.warnings}"),
+        item("","Wilayah",v.doc.zone),item("",v.doc.title),item("layout","Parameter","←")
+    ]
+    for k in 0..s.stats.len() {
+        if k != i { out.push(item("inspect","Opsi ${option_letter(k)}",ortho_rab.format_idr(s.stats[k].price),k)) }
+    }
+    move out
+}
+
+priv fn use_layout(mut s: Editor, ix: u64) {
+    if !fresh_option(s,ix) { choose(mut s,"layout"); notice(mut s,"Denah berubah. Buat ulang alternatif",true); return }
+    let next = s.variants[ix].doc.clone()
+    let d = s.history.current
+    next.studio_badge = d.studio_badge.clone()
+    next.architect_name = d.architect_name.clone()
+    next.client_name = d.client_name.clone()
+    next.scale_denom = d.scale_denom
+    record_edit(mut s,move next,"Terapkan denah ${option_letter(ix)}")
+    s.path = ""
+    pick_tool(mut s,"select")
+    fit(mut s)
+    notice(mut s,"Alternatif ${option_letter(ix)} diterapkan. Ctrl+Z untuk kembali")
+}
+
+test "generator compares live costs and rejects stale choices after edits, undo or a changed brief" {
+    let s = editor(ortho_core.PlanDoc.empty("Awal",8000,14000))
+    s.path = "old.json"
+    run_generator(mut s)
+    assert fresh_option(s,0) && s.stats[0].price > 0
+    inspect_option(mut s,0)
+    assert panel_rows(s)[2].detail == "Rp 0" && !s.dirty
+    s.spec.bedrooms = 3
+    use_layout(mut s,0)
+    assert s.error && !s.dirty
+    s.spec.bedrooms = 2
+    run_generator(mut s)
+    assert edit(mut s,.SetProjectInfo { title: "Awal", zone: "bali", architect_name: "A", client_name: "C", scale_denom: 50 })
+    use_layout(mut s,0)
+    assert s.error && s.history.current.walls.is_empty()
+    run_generator(mut s)
+    assert s.variants[0].doc.zone == "bali"
+    use_layout(mut s,0)
+    assert s.path.is_empty() && s.history.current.client_name == "C" && s.history.current.scale_denom == 50
+    history_step(mut s,false)
+    assert !fresh_option(s,0) && s.history.current.walls.is_empty()
+}

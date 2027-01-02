@@ -74,6 +74,7 @@ priv fn heading(s: Editor) -> str {
         "more" => "Peralatan"
         "floor" => "Lantai"
         "layout" => "Generator"
+        "alternative" => "Alternatif ${option_letter(s.layout_ix)}"
         "style" => "Material"
         "confirm" => "Simpan dulu?"
         "delete_floor" => "Hapus lantai?"
@@ -299,14 +300,16 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
             rows.push(item("floor_copy","Salin struktur","+"))
             if d.floors.len() > 1 { rows.push(item("delete_floor","Hapus lantai aktif")) }
         }
+        "alternative" => { return alternative_rows(s) }
         "layout" => {
             rows.push(item("genlot","Lahan","${s.spec.lot_width_mm} × ${s.spec.lot_depth_mm}"))
             rows.push(item("beds","Kamar tidur","${s.spec.bedrooms}"))
             rows.push(item("storeys","Lantai","${s.spec.floors}"))
             rows.push(item("carport","Carport",yes(s.spec.has_carport)))
+            rows.push(item("genroof","Atap",s.spec.roof_style))
             rows.push(item("generate","Buat alternatif","→"))
             for i in 0..s.variants.len() {
-                rows.push(item("variant","Terapkan ${i+1}","${s.variants[i].rooms} ruang",i))
+                if fresh_option(s,i) { rows.push(item("inspect","Opsi ${option_letter(i)}",ortho_rab.format_idr(s.stats[i].price),i)) }
             }
         }
         "more" => {

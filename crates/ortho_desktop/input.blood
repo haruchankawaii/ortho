@@ -135,6 +135,11 @@ priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
         "beds" => { s.spec.bedrooms = s.spec.bedrooms%4+1; s.variants.clear() }
         "storeys" => { s.spec.floors = s.spec.floors%2+1; s.variants.clear() }
         "carport" => { s.spec.has_carport = !s.spec.has_carport; s.variants.clear() }
+        "genroof" => {
+            s.spec.roof_style = match s.spec.roof_style { "pelana" => "limasan", "limasan" => "miring", "miring" => "datar", _ => "pelana" }
+            s.variants.clear()
+        }
+        "inspect" => inspect_option(mut s,i)
         "generate" => run_generator(mut s)
         "variant" => use_layout(mut s,i)
         "diag" => {
