@@ -36,7 +36,7 @@ Menu **Ekspor** mencakup PDF A4/A3, gambar kerja, SVG, PNG, DXF, IFC, XLSX, CSV,
 
 ## Grafis dan cakupan
 
-Renderer Blood menghitung kedalaman, bayangan matahari dan tekstur prosedural pada CPU. Saat mengorbit atau menggeser kamera, resolusi diturunkan sementara. Setelah gerakan selesai, detail kembali dinyalakan sesuai pengaturan **Cahaya & tekstur**. Nonaktifkan pengaturan ini untuk beban yang lebih ringan. [Inventaris aset](native-assets.md) menjelaskan material, dimensi dan pemeriksaan model.
+Renderer Blood menghitung kedalaman, bayangan matahari, tekstur bangunan dan pemetaan UV furnitur pada CPU. Saat mengorbit atau menggeser kamera, resolusi diturunkan sementara. Setelah gerakan selesai, detail kembali ditampilkan sesuai pengaturan **Cahaya & tekstur**. Nonaktifkan pengaturan ini untuk beban yang lebih ringan. [Inventaris aset](native-assets.md) menjelaskan material, dimensi dan pemeriksaan model.
 
 Penyuntingan objek berlangsung di denah 2D. Desktop belum mencakup seluruh fitur Web Studio, termasuk tur perspektif, tampilan terbelah, dan seluruh opsi lembar DED. Web Studio tetap tersedia di repositori dan paket lengkap melalui `Ortho-Web.bat`. CLI dan MCP memakai `ortho.exe`. Paket portabel khusus desktop hanya memuat aplikasi native, ikon, contoh proyek dan panduan.
 

@@ -1,6 +1,8 @@
 # Katalog Ortho Desktop
 
-Paket berisi 50 model GLB dengan total 89,362 segitiga. Sebanyak 44 model menyertakan tekstur albedo tileable. Material lainnya memakai faktor warna, kekasaran, dan metalik. Renderer native membuat detail permukaan dalam koordinat dunia dan menggunakan warna dasar masing-masing material GLB. Peta albedo dalam berkas GLB tersedia bagi penampil yang mendukung tekstur glTF.
+Paket berisi 50 model GLB dengan total 89.362 segitiga. Sebanyak 44 model menyertakan peta albedo berulang. Pada tampilan detail, renderer native memakai koordinat UV model untuk membaca peta tersebut, lalu mengalikan hasilnya dengan warna dasar material. Sorotan mengikuti sudut kamera, normal permukaan, kekasaran dan faktor metalik. Enam model lainnya memakai parameter material tanpa gambar albedo.
+
+Di bangunan dan tapak, pola ubin, lantai kayu, atap, rumput dan air dihitung dalam koordinat dunia. Tekstur furnitur tetap melekat pada objek saat dipindahkan, diputar atau dicerminkan. Saat menggeser kamera, aplikasi sementara memakai warna dasar dan pencahayaan yang lebih sederhana.
 
 ## Verifikasi
 
@@ -9,7 +11,7 @@ Paket berisi 50 model GLB dengan total 89,362 segitiga. Sebanyak 44 model menyer
 - Peringatan simpul ganda dan UV saling menimpa diterima karena ekspor memisahkan normal di tepi tajam dan memakai UV berulang berskala meter. UV tersebut tidak ditujukan untuk pemanggangan peta cahaya unik. Sebagian sisi tertutup bertemu saling membelakangi pada sambungan komponen. AC, lampu gantung dan wastafel memiliki ketinggian awal sesuai titik pasang lama.
 - Untuk mengulangi pembuatan, gunakan berkas sumber sebelum perincian di commit 240a70c. Jalankan Blender di latar belakang dengan skrip `scripts/refine_assets.py`, parameter `--source` dan `--out` pada dua direktori terpisah. Jalankan `scripts/render_asset_thumbs.py` dengan variabel `ORTHO_MODEL_DIR` dan `ORTHO_THUMB_DIR` untuk membuat pratinjau.
 - Setiap model mempunyai pratinjau WebP 280 × 196 hasil render Blender. Executable Windows menyimpan 50 GLB dan satu tabel pratinjau. Panel katalog memakai ulang paling banyak 12 slot gambar.
-- Dari direktori paket, `OrthoStudio.exe --check-assets` mengembalikan kode 0 setelah membaca 50 model dan 50 pratinjau. Kode 10 ditambah indeks menunjukkan GLB pertama yang gagal. Kode 100 ditambah indeks menunjukkan pratinjau pertama yang gagal.
+- Dari direktori paket, `OrthoStudio.exe --check-assets` mengembalikan kode 0 setelah membaca 50 model dan 50 pratinjau. Kode 10 ditambah indeks menunjukkan GLB pertama yang gagal. Kode 100 ditambah indeks menunjukkan pratinjau pertama yang gagal. Kode 160 menunjukkan jumlah model bertekstur yang terbaca berbeda dari 44.
 
 ## Inventaris
 

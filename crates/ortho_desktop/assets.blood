@@ -7,13 +7,24 @@ priv struct Segment { byteOffset: u64 = 0, byteLength: u64, byteStride: u64 = 0 
 @derive(std.Json)
 priv struct Accessor { bufferView: u64, byteOffset: u64 = 0, componentType: u64, count: u64 }
 @derive(std.Json)
-priv struct Attributes { POSITION: u64, NORMAL: u64 }
+priv struct Attributes { POSITION: u64, NORMAL: u64, TEXCOORD_0: u64 }
 @derive(std.Json)
 priv struct Primitive { attributes: Attributes, indices: u64, material: u64 }
 @derive(std.Json)
 priv struct Mesh { primitives: Vec<Primitive> }
 @derive(std.Json)
-priv struct Pbr { baseColorFactor: Vec<f64> }
+priv struct MapRef { index: u64 = 0xFFFFFFFF }
+@derive(std.Json)
+priv struct Texture { source: u64 }
+@derive(std.Json)
+priv struct EmbeddedMap { bufferView: u64, mimeType: str }
+@derive(std.Json)
+priv struct Pbr {
+    baseColorFactor: Vec<f64>
+    baseColorTexture: MapRef = MapRef {}
+    metallicFactor: f64 = 1.0
+    roughnessFactor: f64 = 1.0
+}
 @derive(std.Json)
 priv struct Material { name: str = "Asset", pbrMetallicRoughness: Pbr }
 @derive(std.Json)
@@ -22,7 +33,21 @@ priv struct Gltf {
     accessors: Vec<Accessor>
     meshes: Vec<Mesh>
     materials: Vec<Material>
+    images: Vec<EmbeddedMap> = []
+    textures: Vec<Texture> = []
 }
+
+@derive(Copy)
+priv struct UV { u: f32, v: f32 }
+
+priv struct Finish {
+    uv: Vec<UV> = []
+    albedo: Vec<u8> = []
+    metal: f32 = 0.0
+    rough: f32 = 1.0
+}
+
+priv struct Furnishing { mesh: ortho_export.MeshPart, finish: Finish }
 
 priv fn u16_at(b: [u8], i: u64) -> u32 {
     b[i].to_u32() + (b[i+1].to_u32() << 8u32)
@@ -53,7 +78,21 @@ priv fn srgb_channel(n: f64) -> u32 {
     (std.f64.sqrt(clamp(n.to_f32(),0.0,1.0).to_f64())*255.0).to_u32()
 }
 
-priv fn decode_asset(bytes: [u8]) -> Vec<ortho_export.MeshPart> {
+/// Catalogue albedo maps are single-channel 128 px repeating PNGs. Keep only
+/// luminance, since baseColorFactor already carries the colour of the finish.
+priv fn grayscale(g: Gltf, src: EmbeddedMap, binary: [u8]) -> Vec<u8> {
+    if src.mimeType != "image/png" || src.bufferView >= g.bufferViews.len() { return [] }
+    let v = g.bufferViews[src.bufferView]
+    if v.byteOffset > binary.len() || v.byteLength > binary.len()-v.byteOffset { return [] }
+    let buf = binary[v.byteOffset..v.byteOffset+v.byteLength]
+    let map = image.decode(buf,image.Caps { max_pixels: 16384 }) catch { _ => { return [] } }
+    if map.w != 128 || map.h != 128 || map.pixels.len() != 65536 { return [] }
+    let values = Vec.with_capacity<u8>(16384)
+    for i in 0..16384u64 { values.push(map.pixels[i*4]) }
+    move values
+}
+
+priv fn decode_asset(bytes: [u8]) -> Vec<Furnishing> {
     let len = bytes.len()
     if len < 32 || word_at(bytes,0) != 0x46546C67 || word_at(bytes,4) != 2 || word_at(bytes,16) != 0x4E4F534A { return [] }
     let end = word_at(bytes,12).to_u64()+20
@@ -65,7 +104,14 @@ priv fn decode_asset(bytes: [u8]) -> Vec<ortho_export.MeshPart> {
     let start = end+8
     let size = word_at(bytes,end).to_u64()
     if size > len-start { return [] }
-    let parts: Vec<ortho_export.MeshPart> = []
+    let maps: Vec<Vec<u8>> = []
+    if g.images.len() > 8 { return [] }
+    for src in g.images {
+        let pixels = grayscale(g,src,bytes[start..start+size])
+        if pixels.is_empty() { return [] }
+        maps.push(move pixels)
+    }
+    let parts: Vec<Furnishing> = []
     let total: u64 = 0
     for mesh in g.meshes {
         for p in mesh.primitives {
@@ -74,8 +120,21 @@ priv fn decode_asset(bytes: [u8]) -> Vec<ortho_export.MeshPart> {
             let .Some((ix,count)) = span(g,p.indices,size,2,5123) else { return [] }
             total += n+count
             if total > 2000000 || n != m || count%3 != 0 || p.material >= g.materials.len() { return [] }
-            let color = g.materials[p.material].pbrMetallicRoughness.baseColorFactor
+            let mat = g.materials[p.material].pbrMetallicRoughness
+            let color = mat.baseColorFactor
             if color.len() < 3 { return [] }
+            let finish = Finish { metal: clamp(mat.metallicFactor.to_f32(),0.0,1.0), rough: clamp(mat.roughnessFactor.to_f32(),0.0,1.0) }
+            let tex = mat.baseColorTexture.index
+            if tex != 0xFFFFFFFF {
+                if tex >= g.textures.len() || g.textures[tex].source >= maps.len() { return [] }
+                let .Some((uv,k)) = span(g,p.attributes.TEXCOORD_0,size,8,5126) else { return [] }
+                if k != n { return [] }
+                finish.albedo = maps[g.textures[tex].source].clone()
+                for j in 0..n {
+                    let off = start+uv+8*j
+                    finish.uv.push(UV { u: component(bytes,off).to_f32(), v: component(bytes,off+4).to_f32() })
+                }
+            }
             let rgb = 0x1000000u32 + srgb_channel(color[0])*65536 + srgb_channel(color[1])*256 + srgb_channel(color[2])
             let part = ortho_export.MeshPart { name: g.materials[p.material].name.clone(), custom_rgb: rgb, positions: [], normals: [], indices: [] }
             for j in 0..n {
@@ -87,7 +146,7 @@ priv fn decode_asset(bytes: [u8]) -> Vec<ortho_export.MeshPart> {
                 if index.to_u64() >= n { return [] }
                 part.indices.push(index)
             }
-            parts.push(move part)
+            parts.push(Furnishing { mesh: move part, finish: move finish })
         }
     }
     move parts
@@ -111,7 +170,7 @@ priv fn canonical(f: ortho_core.Fixture) -> Option<Asset> {
     .Some(asset_at(ix))
 }
 
-priv fn asset_model(a: Asset) -> Vec<ortho_export.MeshPart> needs { std.sys.Fs, Resources } {
+priv fn asset_model(a: Asset) -> Vec<Furnishing> needs { std.sys.Fs, Resources } {
     for i in 0..ASSETS {
         if asset_at(i).id == a.id {
             let embedded = embedded_asset(i)
@@ -145,9 +204,9 @@ priv fn instance(mut part: ortho_export.MeshPart, f: ortho_core.Fixture, a: Asse
     }
 }
 
-priv fn assemble_scene(doc: ortho_core.PlanDoc, xray: bool) -> Vec<ortho_export.MeshPart> needs { std.sys.Fs, Resources } {
-    if xray { return ortho_export.viewport_meshes(doc,true) }
-    let catalogue: Vec<ortho_export.MeshPart> = []
+priv fn assemble_scene(doc: ortho_core.PlanDoc, mut scene: Scene) needs { std.sys.Fs, Resources } {
+    scene.fixtures.clear()
+    if scene.mode == "xray" { scene.parts = ortho_export.viewport_meshes(doc,true); return }
     let ids: Vec<(u64,i64)> = []
     for (f,z) in ortho_export.viewport_fixtures(doc) {
         let .Some(asset) = canonical(f) else { continue }
@@ -155,12 +214,11 @@ priv fn assemble_scene(doc: ortho_core.PlanDoc, xray: bool) -> Vec<ortho_export.
         let parts = asset_model(asset)
         if parts.is_empty() { continue }
         ids.push((f.id,z))
-        for j in 0..parts.len() { instance(mut parts[j],f,asset,z) }
-        for p in parts { catalogue.push(p.clone()) }
+        for j in 0..parts.len() { instance(mut parts[j].mesh,f,asset,z) }
+        for p in parts { scene.fixtures.push(p.clone()) }
     }
     let parts = ortho_export.viewport_meshes(doc,false,ids.view_of())
     let leaves = leaf_mesh(parts.view_of())
     if !leaves.indices.is_empty() { parts.push(move leaves) }
-    for p in catalogue { parts.push(p.clone()) }
-    move parts
+    scene.parts = move parts
 }

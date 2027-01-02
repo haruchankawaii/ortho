@@ -1,5 +1,34 @@
 namespace ortho_desktop
 
+test "catalogue albedo repeats across UV seams and uses the triangle's own coordinates" {
+    let map = Vec.filled<u8>(128*128,255)
+    map[0] = 0
+    let half = 0.5f32/128.0
+    assert sample_map(map.view_of(),half,half) == 0.0
+    assert sample_map(map.view_of(),half-1.0,half+2.0) == 0.0
+    assert sample_map(map.view_of(),0.0,half) == 0.5
+    assert sample_map(map.view_of(),half,0.0) == 0.5
+    let out = Buffer { w: 8, h: 8, pixels: Vec.filled<u8>(256,255), depth: Vec.filled<f32>(64,-1000.0) }
+    let a = PixelVertex { x: 0.5, y: 0.5, z: 2.0, height: 1.0, tex_u: half, tex_v: half, light: 1.0 }
+    let b = a
+    let c = a
+    b.x += 4.0
+    b.tex_u += 4.0/128.0
+    c.y += 4.0
+    triangle(mut out,a,b,c,0xFF0000,1.0,2.0,map.view_of())
+    assert out.pixels[0] == 0 && out.pixels[4] == 255 && out.pixels[5] == 0
+}
+
+test "the highlight follows the orbit and a rough finish softens it" {
+    let s = editor(ortho_core.preset_tipe45())
+    let a = half_vector(camera(s,100,100))
+    s.yaw += 2.0
+    let b = half_vector(camera(s,100,100))
+    let metal = Finish { metal: 0.9, rough: 0.21 }
+    assert vertex_light(a,a,metal) > vertex_light(a,b,metal)
+    assert vertex_light(a,a,metal) > vertex_light(a,a,Finish { rough: 0.9 })
+}
+
 test "native z-buffer keeps the nearest face and the cut plane removes upper surfaces" {
     let out = Buffer { w: 8, h: 8, pixels: Vec.filled<u8>(256,255), depth: Vec.filled<f32>(64,-1000.0) }
     let a = PixelVertex { x: 0.0, y: 0.0, z: 2.0, height: 1.0 }

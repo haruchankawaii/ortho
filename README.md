@@ -37,6 +37,10 @@ Desktop dan Web Studio menggunakan grafik dinding yang sama untuk menghasilkan m
 
 ### Ortho Studio untuk Windows
 
+![Potongan pada ketinggian 1,35 m di aplikasi desktop](docs/screenshots/desktop-section.png)
+
+[Tampak luar](docs/screenshots/desktop-exterior.png) · [Detail interior](docs/screenshots/desktop-interior.png) · [Kontrol dan ekspor](docs/desktop.md)
+
 ![Denah vila dan katalog visual dengan ukuran setiap model](docs/screenshots/desktop-catalog.png)
 
 Tekan **F** untuk melihat katalog. Pilih furnitur, tekan **R** untuk memutarnya lalu klik denah. Tekan **2** untuk meninjau hasilnya di model 3D.

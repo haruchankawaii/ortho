@@ -4,6 +4,7 @@ namespace ortho_desktop
 /// the display buffer use floating point. No projection feeds back into the plan.
 pub struct Scene {
     parts: Vec<ortho_export.MeshPart> = []
+    fixtures: Vec<Furnishing> = []
     mode: str = "full"
     sun: Option<SunMap> = .None
     detailed: bool = true
@@ -21,7 +22,10 @@ priv struct Camera {
 }
 
 @derive(Copy)
-priv struct PixelVertex { x: f32, y: f32, z: f32, height: f32 }
+priv struct PixelVertex {
+    x: f32, y: f32, z: f32, height: f32
+    tex_u: f32 = 0.0, tex_v: f32 = 0.0, light: f32 = -1.0
+}
 
 priv struct Buffer {
     w: u64
@@ -90,7 +94,7 @@ priv fn channel(rgb: u32, shift: u32, shade: f32) -> u8 {
 
 /// Winding-independent barycentric coverage with a depth buffer. Use the
 /// interpolated world height to cut through the model, including sloped faces.
-priv fn triangle(mut out: Buffer, a: PixelVertex, b: PixelVertex, c: PixelVertex, rgb: u32, shade: f32, cut: f32) {
+priv fn triangle(mut out: Buffer, a: PixelVertex, b: PixelVertex, c: PixelVertex, rgb: u32, shade: f32, cut: f32, tile: [u8] = []) {
     if a.height > cut && b.height > cut && c.height > cut { return }
     let dx1 = b.x-a.x
     let dy1 = b.y-a.y
@@ -125,9 +129,21 @@ priv fn triangle(mut out: Buffer, a: PixelVertex, b: PixelVertex, c: PixelVertex
                     out.depth[index] = depth
                     if !shadows {
                         let off = index*4
-                        out.pixels[off] = r
-                        out.pixels[off+1] = g
-                        out.pixels[off+2] = blue
+                        if a.light >= 0.0 {
+                            let light = a.light+(b.light-a.light)*u+(c.light-a.light)*v
+                            if !tile.is_empty() {
+                                let tu = a.tex_u+(b.tex_u-a.tex_u)*u+(c.tex_u-a.tex_u)*v
+                                let tv = a.tex_v+(b.tex_v-a.tex_v)*u+(c.tex_v-a.tex_v)*v
+                                light *= sample_map(tile,tu,tv)
+                            }
+                            out.pixels[off] = channel(rgb,16,light)
+                            out.pixels[off+1] = channel(rgb,8,light)
+                            out.pixels[off+2] = channel(rgb,0,light)
+                        } else {
+                            out.pixels[off] = r
+                            out.pixels[off+1] = g
+                            out.pixels[off+2] = blue
+                        }
                         out.pixels[off+3] = out.material
                     }
                 }
@@ -142,22 +158,42 @@ priv fn paint_geometry(s: Editor, k: Camera, mut out: Buffer) {
     let cut: f32 = if s.scene.mode == "section" { s.history.current.floor_elevation_mm.to_f32()*0.001+1.35 } else { 100000.0 }
     for m in s.scene.parts {
         if m.name == "Leaves" && (s.drag != "" || !s.scene.detailed) { continue }
-        let color = pigment(m,s.history.current)
-        let id = finish_id(m.name)
-        if out.pixels.is_empty() && id == 4 { continue }
-        let points = Vec.with_capacity<PixelVertex>(m.positions.len())
-        for p in m.positions { points.push(project_point(k,p)) }
-        for i in 0..(m.indices.len()/3) {
-            let a = m.indices[i*3].to_u64()
-            let b = m.indices[i*3+1].to_u64()
-            let c = m.indices[i*3+2].to_u64()
-            let n = m.normals[a]
-            let key = -n.x.to_f32()*0.48+n.y.to_f32()*0.79+n.z.to_f32()*0.36
-            let side: u8 = if n.y.abs() > 0.58 { 0 } else if n.x.abs() > n.z.abs() { 32 } else { 64 }
-            out.material = side+id
-            let shade = if id == 12 { 1.06 } else { 0.72+0.365*std.num.max<f32>(0.0,key)+0.035*n.y.to_f32() }
-            triangle(mut out,points[a],points[b],points[c],color,shade,cut)
+        // Keep the off-site trees intact when sectioning the building.
+        let site = m.name == "TreeBark" || m.name == "Foliage" || m.name == "Leaves"
+        paint_mesh(mut out,k,m,pigment(m,s.history.current),if site { 100000.0 } else { cut },Finish {},false)
+    }
+    let fine = s.scene.detailed && s.drag == "" && !out.pixels.is_empty()
+    for item in s.scene.fixtures {
+        paint_mesh(mut out,k,item.mesh,item.mesh.custom_rgb,cut,item.finish,fine)
+    }
+}
+
+priv fn paint_mesh(mut out: Buffer, k: Camera, m: ortho_export.MeshPart, color: u32, cut: f32, finish: Finish, fine: bool) {
+    let id = finish_id(m.name)
+    if out.pixels.is_empty() && id == 4 { return }
+    let points = Vec.with_capacity<PixelVertex>(m.positions.len())
+    let half = half_vector(k)
+    for j in 0..m.positions.len() {
+        let q = project_point(k,m.positions[j])
+        if fine {
+            q.light = if id == 12 { 1.06 } else { vertex_light(m.normals[j],half,finish) }
+            if !finish.albedo.is_empty() {
+                q.tex_u = finish.uv[j].u
+                q.tex_v = finish.uv[j].v
+            }
         }
+        points.push(q)
+    }
+    for i in 0..(m.indices.len()/3) {
+        let a = m.indices[i*3].to_u64()
+        let b = m.indices[i*3+1].to_u64()
+        let c = m.indices[i*3+2].to_u64()
+        let n = m.normals[a]
+        let key = -n.x.to_f32()*0.48+n.y.to_f32()*0.79+n.z.to_f32()*0.36
+        let side: u8 = if n.y.abs() > 0.58 { 0 } else if n.x.abs() > n.z.abs() { 32 } else { 64 }
+        out.material = side+id+(if fine { 128 } else { 0 })
+        let shade = if id == 12 { 1.06 } else { 0.72+0.365*std.num.max<f32>(0.0,key)+0.035*n.y.to_f32() }
+        triangle(mut out,points[a],points[b],points[c],color,shade,cut,finish.albedo.view_of())
     }
 }
 
@@ -181,7 +217,7 @@ priv fn raster(s: Editor, w: u64, h: u64) -> Vec<u8> {
 priv fn render_if_needed(mut s: Editor, mut runner: ui.app.Runner<u64,Msg>) needs { ui.WindowHost, std.sys.Fs, Resources } {
     if !s.model || !s.scene.invalid || s.exiting { return }
     if s.scene.parts.is_empty() {
-        s.scene.parts = assemble_scene(s.history.current,s.scene.mode == "xray")
+        assemble_scene(s.history.current,mut s.scene)
         s.scene.sun = .None
     }
     if s.scene.sun is .None && s.scene.detailed && s.scene.mode != "xray" {
@@ -215,7 +251,7 @@ priv fn model_picture(mut v: ui.View<Msg>, s: Editor, f: Frame) {
 /// Pixel upload, OS present and file dialogs are deliberately excluded.
 priv fn profile_scene(mut s: Editor) needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio, Resources } {
     let timer = std.time.Timer.start()
-    s.scene.parts = assemble_scene(s.history.current,false)
+    assemble_scene(s.history.current,mut s.scene)
     let assembly = timer.elapsed_ms()
     s.scene.sun = .Some(shadows(s,1024))
     let lighting = timer.elapsed_ms()-assembly

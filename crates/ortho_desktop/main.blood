@@ -46,11 +46,16 @@ priv fn launch() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.S
     let args = std.os.args()
     if !args.is_empty() && args[0] == "--check-assets" {
         let table = resource_bytes(2000)
+        let textured: u64 = 0
         for i in 0..ASSETS {
             let parts = asset_model(asset_at(i))
             if parts.is_empty() { return (i+10).to_u8() }
+            for piece in parts {
+                if !piece.finish.albedo.is_empty() { textured += 1; break }
+            }
             if thumbnail(i,table.view_of()) is .None { return (i+100).to_u8() }
         }
+        if textured != 44 { return 160u8 }
         return 0u8
     }
     let state = editor(ortho_core.preset_villa_tropis())

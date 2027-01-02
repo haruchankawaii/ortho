@@ -51,6 +51,42 @@ priv fn fract(v: f32) -> f32 {
     if d < 0.0 { d+1.0 } else { d }
 }
 
+/// The orthographic camera has a constant view vector. Its angular bisector
+/// with the sun gives a small, view-dependent highlight on polished surfaces.
+priv fn half_vector(k: Camera) -> ortho_export.Vec3 {
+    let x = (k.sn*k.front-0.48).to_f64()
+    let y = (k.up+0.8).to_f64()
+    let z = (k.cs*k.front+0.36).to_f64()
+    let norm = std.f64.sqrt(x*x+y*y+z*z)
+    ortho_export.Vec3 { x: x/norm, y: y/norm, z: z/norm }
+}
+
+priv fn vertex_light(n: ortho_export.Vec3, half: ortho_export.Vec3, mat: Finish) -> f32 {
+    let key = std.num.max<f32>(0.0,(-n.x*0.48+n.y*0.8+n.z*0.36).to_f32())
+    let h = clamp((n.x*half.x+n.y*half.y+n.z*half.z).to_f32(),0.0,1.0)
+    let gloss = 1.0-mat.rough
+    let lobe = 1.0+(1.0-h)*(8.0+68.0*gloss*gloss)
+    let spec = (0.15+mat.metal*0.72)*gloss/(lobe*lobe)
+    0.72+0.035*n.y.to_f32()+0.365*key+spec
+}
+
+priv fn bilinear(a: f32, b: f32, c: f32, d: f32, u: f32, v: f32) -> f32 {
+    let top = a+(b-a)*u
+    top+(c+(d-c)*u-top)*v
+}
+
+/// glTF repeat sampling with wrapping on both sides of a texel boundary.
+priv fn sample_map(pixels: [u8], u: f32, v: f32) -> f32 {
+    let tx = fract(u)*128.0+127.5
+    let ty = fract(v)*128.0+127.5
+    let x = tx.to_u64()%128
+    let y = ty.to_u64()%128
+    let x1 = (x+1)%128
+    let y1 = (y+1)%128
+    bilinear(pixels[y*128+x].to_f32(),pixels[y*128+x1].to_f32(),
+        pixels[y1*128+x].to_f32(),pixels[y1*128+x1].to_f32(),fract(tx),fract(ty))/255.0
+}
+
 /// A small deterministic texture hash indexed in metres, never screen pixels.
 priv fn noise(u: f32, v: f32) -> f32 {
     let a = ((u+4096.0).to_i64().abs().to_u64()%65536)*198491317
@@ -120,10 +156,11 @@ priv fn shade_at(map: SunMap, x: f32, y: f32, z: f32, fine: bool, wall: bool) ->
     let i = v.to_u64()*w+u.to_u64()
     let z0 = ahead*sun.front+sun.up*y
     if !fine { return occluded(map,i,z0+1.25/sun.scale) }
+    // Interpolate visibility at texel centres, not the discontinuous depths.
     let limit = z0+(if wall { 4.2 } else { 1.65 })/sun.scale
-    let mid = occluded(map,i,limit)
-    let outer = occluded(map,i-1,limit)+occluded(map,i+1,limit)+occluded(map,i-w,limit)+occluded(map,i+w,limit)
-    (mid*2.0+outer)/6.0
+    let a = (v-0.5).to_u64()*w+(u-0.5).to_u64()
+    bilinear(occluded(map,a,limit),occluded(map,a+1,limit),
+        occluded(map,a+w,limit),occluded(map,a+w+1,limit),fract(u-0.5),fract(v-0.5))
 }
 
 priv fn cavity(z: f32, a: f32, b: f32, limit: f32) -> f32 {
@@ -149,7 +186,8 @@ priv fn finish_frame(mut out: Buffer, k: Camera, light: SunMap, fine: bool) {
             let y = -k.front*v+k.up*z0
             let z = -k.sn*u+k.cs*along
             let at = index*4
-            let flags = out.pixels[at+3]
+            let mapped = out.pixels[at+3] >= 128
+            let flags = out.pixels[at+3]%128
             out.pixels[at+3] = 255
             let kind = flags%32
             if kind == 12 { continue }
@@ -165,9 +203,9 @@ priv fn finish_frame(mut out: Buffer, k: Camera, light: SunMap, fine: bool) {
                 }
                 let a = if flags >= 32 && flags < 64 { z+k.z } else { x+k.x }
                 let b = if flags < 32 { z+k.z } else { y+k.y }
-                surface = pattern(kind,a,b,inv)
+                if !mapped { surface = pattern(kind,a,b,inv) }
             }
-            let shine: f32 = if kind == 4 { 9.0+16.0*k.up } else if kind == 11 { 7.0 } else { 0.0 }
+            let shine: f32 = if kind == 4 { 9.0+16.0*k.up } else if kind == 11 && !mapped { 7.0 } else { 0.0 }
             let base = surface*(1.0-ao)
             let r = out.pixels[at].to_f32()
             let g = out.pixels[at+1].to_f32()

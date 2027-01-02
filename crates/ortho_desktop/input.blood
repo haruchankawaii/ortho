@@ -68,6 +68,7 @@ priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
         "full" | "section" | "xray" => {
             s.scene.mode = key.clone()
             s.scene.parts.clear()
+            s.scene.fixtures.clear()
             s.scene.invalid = true
             s.model = true
         }

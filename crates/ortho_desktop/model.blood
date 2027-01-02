@@ -112,6 +112,7 @@ priv fn sync(mut s: Editor) {
     s.dirty = true
     s.changes += 1
     s.scene.parts.clear()
+    s.scene.fixtures.clear()
     s.scene.invalid = true
     s.selected = Pick {}
     s.anchor = .None
