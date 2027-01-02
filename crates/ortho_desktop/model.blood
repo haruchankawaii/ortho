@@ -6,6 +6,7 @@ pub struct Drawing {
     walls: Vec<ortho_geom.WallSegmentPoly>
     openings: Vec<ortho_geom.OpeningRender>
     rab: ortho_rab.RabReport
+    pbg: ortho_lint.PbgReport
     lint: ortho_lint.LintReport
 }
 
@@ -13,7 +14,8 @@ priv fn drawing(doc: ortho_core.PlanDoc) -> Drawing {
     let rooms = ortho_geom.detect_rooms(doc)
     let rab = ortho_rab.estimate(doc, rooms.view_of())
     let lint = ortho_lint.check_plan(doc, rooms.view_of())
-    Drawing { rooms: move rooms, walls: ortho_geom.build_wall_polygons(doc), openings: ortho_geom.build_opening_renders(doc), rab: move rab, lint: move lint }
+    let pbg = ortho_lint.check_pbg(doc,rooms.view_of())
+    Drawing { pbg: move pbg, rooms: move rooms, walls: ortho_geom.build_wall_polygons(doc), openings: ortho_geom.build_opening_renders(doc), rab: move rab, lint: move lint }
 }
 
 @derive(Eq)
@@ -58,6 +60,7 @@ pub struct Editor {
     pan_x: f32 = 0.0
     pan_y: f32 = 0.0
     grid: i64 = 100
+    systems: Systems = Systems {}
     draft: Draft = Draft {}
     ortho: bool = false
     snap: bool = true

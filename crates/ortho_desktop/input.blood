@@ -63,6 +63,10 @@ priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
         "paper" => s.a3 = !s.a3
         "mono" => s.mono = !s.mono
         "new" | "layers" | "layout" | "project" | "style" | "cost" | "assets" | "lint" | "more" | "floor" | "export" | "delete_floor" => choose(mut s,key)
+        "site" | "columns" | "networks" | "elements" => choose(mut s,key)
+        "shape" | "road" | "corners" | "column_id" | "mep_line" | "mep_node" | "element" |
+        "show_columns" | "show_notes" | "show_site" | "underlay" | "axes" | "show_audit" | "hatch" |
+        "solo_arch" | "solo_structure" | "solo_mep" | "all_layers" => systems_action(mut s,key,i)
         "arrange" => choose(mut s,key)
         "group_rotate" => move_group(mut s,"rotate",0,0)
         "group_move" | "group_copy" | "group_array" => ask(mut s,key,"ΔX ΔY dalam mm","1500 0")
@@ -144,8 +148,8 @@ priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
         "grid_size" => s.grid = match s.grid { 1 => 10, 10 => 50, 50 => 100, 100 => 200, 200 => 500, _ => 1 }
         "label" => s.labels = !s.labels
         "dim_layer" => s.dimension = !s.dimension
-        "furn" => s.furniture = !s.furniture
-        "mep_layer" => s.services = !s.services
+        "furn" => { s.furniture = !s.furniture; s.group.clear(); s.selected = Pick {} }
+        "mep_layer" => { s.services = !s.services; s.group.clear(); s.selected = Pick {} }
         "beds" => { s.spec.bedrooms = s.spec.bedrooms%4+1; s.variants.clear() }
         "storeys" => { s.spec.floors = s.spec.floors%2+1; s.variants.clear() }
         "carport" => { s.spec.has_carport = !s.spec.has_carport; s.variants.clear() }
@@ -164,7 +168,7 @@ priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
         }
         "mirror_x" | "mirror_y" => { let _ = edit(mut s,.MirrorPlan { horizontal: key == "mirror_x" }) }
         "tropis_bali" | "industrial" | "japandi" | "scandi" => { let _ = edit(mut s,.ApplyArchTheme { theme: key.clone() }) }
-        "autocol" => { let _ = edit(mut s,.AutoPlaceColumns { kind: .Praktis150, max_span_mm: 3500 }) }
+        "autocol" => { let _ = edit(mut s,.AutoPlaceColumns { kind: s.systems.column, max_span_mm: 3500 }) }
         "autoroute" => { let _ = edit(mut s,.AutoRouteMep) }
         "prices" => { let _ = edit(mut s,.ClearPriceOverrides) }
         "command" => ask(mut s,"command","Perintah atau EditCmd JSON")
@@ -374,6 +378,7 @@ priv fn handle(mut s: Editor, e: ui.InputEvent) needs { std.sys.Fs, ui.desktop.H
             }
         }
         .Up { .. } => {
+            if s.drag == "corner" && f.inside(x,y) { set_corner(mut s,s.cursor) }
             if s.drag == "catalog" && f.inside(x,y) { click_plan(mut s,s.cursor,radius) }
             if (s.drag == "marquee" || s.drag == "extend") && f.inside(x,y) && (x-s.drag_x).abs()+(y-s.drag_y).abs() >= 4.0 {
                 let start = f.world(s.drag_x,s.drag_y)

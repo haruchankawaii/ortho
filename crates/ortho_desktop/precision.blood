@@ -174,7 +174,15 @@ priv fn precision_preview(mut c: Plot, s: Editor, f: Frame) {
             c.line(f.point(ortho_core.PtMm.new(a.x+dx,a.y+dy)),f.point(ortho_core.PtMm.new(b.x+dx,b.y+dy)),stroke(RED,2.0))
         }
     }
-    if s.tool == "column" { object_box(mut c,f,s.cursor,150,150,0,RED,false) }
+    if s.tool == "column" {
+        let (w,h) = s.systems.column.default_size_mm()
+        object_box(mut c,f,s.cursor,w,h,0,RED,false)
+    }
+    if s.tool == "element" {
+        let (k,_) = element_at(s.systems.element)
+        let (w,h) = element_size(s.history.current,k)
+        object_box(mut c,f,s.cursor,w,h,s.rot,RED,false)
+    }
     if s.tool == "mep" { c.arc(p,5.0,0.0,6.283185,stroke(RED,1.4)) }
 }
 

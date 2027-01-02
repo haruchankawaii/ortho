@@ -146,7 +146,7 @@ priv fn command(mut s: Editor, text: str) needs { std.sys.Fs, ui.desktop.Host } 
     match ortho_geom.parse_command_line(text,s.anchor,angle) {
         .SelectTool { tool, param_mm } => {
             if tool == "mirror" { let _ = edit(mut s,.MirrorPlan { horizontal: true }) }
-            else if tool == "autocol" { let _ = edit(mut s,.AutoPlaceColumns { kind: .Praktis150, max_span_mm: param_mm }) }
+            else if tool == "autocol" { let _ = edit(mut s,.AutoPlaceColumns { kind: s.systems.column, max_span_mm: param_mm }) }
             else if tool == "offset" {
                 let .Some(i) = s.history.current.find_wall_idx(s.selected.id) else { notice(mut s,"Pilih dinding untuk offset",true); return }
                 let .Some((a,b)) = ortho_geom.wall_endpoints(s.history.current,s.history.current.walls[i]) else { return }
@@ -180,6 +180,14 @@ priv fn submit(mut s: Editor) needs { std.sys.Fs, ui.desktop.Host } {
     let k = s.prompt.clone()
     let t = s.input.trim().clone()
     s.prompt = ""
+    if k == "circuit" { s.systems.circuit = t.clone(); return }
+    if k == "slope" {
+        let value = std.num.parse_i64(t) ?? 100001
+        if value < -100000 || value > 100000 { notice(mut s,"Beda tinggi tidak valid",true); return }
+        let side = s.history.current.road_side.clone()
+        if edit(mut s,.SetSiteContour { road_side: move side, slope_front_back_mm: value }) { s.systems.site = true }
+        return
+    }
     if k == "block_save" { save_block(mut s,t); return }
     if k == "group_move" || k == "group_copy" || k == "group_array" {
         let parts = t.split(" ")

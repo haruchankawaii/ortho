@@ -1,0 +1,228 @@
+namespace ortho_desktop
+
+pub struct Systems {
+    column: ortho_core.ColumnKind = .Praktis150
+    node: ortho_core.MepNodeKind = .LightPoint
+    circuit: str = "L1"
+    line: ortho_core.MepRunKind = .Wire
+    corner: u64 = 0
+    element: u64 = 0
+    columns: bool = true
+    notes: bool = true
+    underlay: bool = false
+    site: bool = false
+    audit: bool = false
+    axes: bool = false
+    hatch: bool = false
+}
+
+priv fn road(i: u64) -> str {
+    match i { 1 => "hook_left", 2 => "hook_right", 3 => "tusuk_sate", _ => "front" }
+}
+
+priv fn shape(d: ortho_core.PlanDoc, i: u64) -> Vec<ortho_core.PtMm> {
+    let w = d.lot_width_mm
+    let h = d.lot_depth_mm
+    let zero = ortho_core.PtMm.new(0,0)
+    let a = ortho_core.PtMm.new(w,0)
+    let b = ortho_core.PtMm.new(w,h)
+    let c = ortho_core.PtMm.new(0,h)
+    let setback = std.num.min<i64>(1500,std.num.min<i64>(w/3,h/3))
+    let inset = std.num.min<i64>(1000,w/4)
+    // Keep the current bounding dimensions even after toggling presets repeatedly.
+    match i {
+        1 => [zero,translated(a,-setback,0),b,c]
+        2 => [translated(zero,inset,0),translated(a,-inset,0),b,c]
+        3 => [zero,translated(a,-setback,0),translated(a,0,setback),b,c]
+        _ => []
+    }
+}
+
+priv fn valid_boundary(poly: Vec<ortho_core.PtMm>) -> bool {
+    let n = poly.len()
+    if n < 3 { return false }
+    let area: i64 = 0
+    for i in 0..n {
+        let a = poly[i]
+        let b = poly[(i+1)%n]
+        if a.x < -10000000 || a.x > 10000000 || a.y < -10000000 || a.y > 10000000 || a == b { return false }
+        area += a.x*b.y-b.x*a.y
+        for j in (i+1)..n {
+            if j == i+1 || (j+1)%n == i { continue }
+            let u = poly[j]
+            let v = poly[(j+1)%n]
+            if ortho_geom.seg_proper_intersect(a,b,u,v) is .Some(_) { return false }
+        }
+    }
+    area != 0
+}
+
+priv fn set_corner(mut s: Editor, p: ortho_core.PtMm) {
+    let poly = s.history.current.effective_lot_polygon()
+    if s.systems.corner >= poly.len() { return }
+    if poly[s.systems.corner] == p { return }
+    poly[s.systems.corner] = p
+    if !valid_boundary(poly) { notice(mut s,"Batas tidak boleh bersilangan atau runtuh",true); return }
+    let _ = edit(mut s,.SetLotPolygon { points: move poly })
+}
+
+priv fn node_at(i: u64) -> ortho_core.MepNodeKind {
+    match i {
+        1 => .SwitchSingle, 2 => .SwitchDouble, 3 => .Outlet, 4 => .McbPanel, 5 => .WaterTap,
+        6 => .FloorDrain, 7 => .SepticTank, _ => .LightPoint
+    }
+}
+
+priv fn node_name(k: ortho_core.MepNodeKind) -> str {
+    match k {
+        .LightPoint => "Titik lampu", .SwitchSingle => "Saklar tunggal", .SwitchDouble => "Saklar ganda",
+        .Outlet => "Stopkontak", .McbPanel => "Panel MCB", .WaterTap => "Keran", .FloorDrain => "Floor drain", .SepticTank => "Septic tank"
+    }
+}
+
+priv fn element_at(i: u64) -> (ortho_core.FixtureKind,str) {
+    match i {
+        0 => (.StairsStraight,"Tangga lurus")
+        1 => (.StairsL,"Tangga L")
+        2 => (.StairsU,"Tangga U")
+        3 => (.BalconyRailing,"Pagar balkon")
+        4 => (.RosterWall,"Dinding roster")
+        5 => (.SwimmingPool,"Kolam renang")
+        6 => (.CanopyCarport,"Kanopi carport")
+        7 => (.SlidingGate,"Gerbang geser")
+        _ => (.SteppingPath,"Jalan setapak")
+    }
+}
+
+priv fn element_size(d: ortho_core.PlanDoc, k: ortho_core.FixtureKind) -> (i64,i64) {
+    let (w,h) = k.default_size_mm()
+    if k is .StairsStraight | .StairsL | .StairsU { return (w,h) }
+    (std.num.min<i64>(w,d.lot_width_mm*4/5),std.num.min<i64>(h,d.lot_depth_mm*4/5))
+}
+
+priv fn services_rows(s: Editor) -> Vec<Item> {
+    let d = s.history.current
+    let out: Vec<Item> = []
+    match s.panel {
+        "site" => {
+            out.push(item("lot","Ukuran","${d.lot_width_mm} × ${d.lot_depth_mm}"))
+            out.push(item("","Luas tapak","${ortho_rab.format_x100(d.lot_area_mm2()/10000)} m²"))
+            out.push(item("corners","Geser sudut lahan","→"))
+            for i in 0..4u64 {
+                let label = match i { 1 => "Trapesium", 2 => "Ngantong", 3 => "Hook", _ => "Persegi panjang" }
+                out.push(item("shape",label,"",i))
+            }
+            out.push(item("slope","Beda tinggi","${d.slope_front_back_mm} mm"))
+            for i in 0..4u64 {
+                let label = match i { 1 => "Hook kiri", 2 => "Hook kanan", 3 => "Tusuk sate", _ => "Jalan depan" }
+                out.push(item("road",label,if road(i) == d.road_side { "●" } else { "" },i))
+            }
+            out.push(item("show_site","Tampilkan tapak",yes(s.systems.site)))
+        }
+        "columns" => {
+            out.push(item("column_id","KP  /  Praktis","150 mm",0))
+            out.push(item("column_id","K1  /  Struktur","200 mm",1))
+            out.push(item("column_id","K2  /  Struktur","250 mm",2))
+            out.push(item("autocol","Isi otomatis","3,5 m"))
+        }
+        "elements" => {
+            for i in 0..9u64 {
+                let (kind,name) = element_at(i)
+                let (w,h) = element_size(d,kind)
+                out.push(item("element",name,"${w} × ${h}",i))
+            }
+        }
+        _ => {
+            out.push(item("mep_line","Kabel listrik","EL",0))
+            out.push(item("mep_line","Pipa air bersih","AB",1))
+            out.push(item("mep_line","Pipa air kotor","AK",2))
+            for j in 0..8u64 {
+                let k = node_at(j)
+                out.push(item("mep_node",node_name(k),k.code(),j))
+            }
+            out.push(item("autoroute","Jalur otomatis"))
+        }
+    }
+    move out
+}
+
+priv fn system_tool_rows(s: Editor, mut out: Vec<Item>) {
+    if s.tool == "column" {
+        let (w,_) = s.systems.column.default_size_mm()
+        out.push(item("columns","Ukuran kolom","${w} mm"))
+        out.push(item("autocol","Isi otomatis","3,5 m"))
+    }
+    if s.tool == "mep" || s.tool == "pipe" {
+        let label = if s.tool == "mep" { node_name(s.systems.node) }
+            else { match s.systems.line { .Wire => "Kabel", .CleanWater => "Air bersih", .WasteWater => "Air kotor" } }
+        out.push(item("networks",label,"Ganti"))
+        if s.tool == "mep" { out.push(item("circuit","Sirkuit",s.systems.circuit)) }
+        out.push(item("autoroute","Jalur otomatis"))
+    }
+    if s.tool == "element" {
+        let (k,name) = element_at(s.systems.element)
+        let (w,h) = element_size(s.history.current,k)
+        out.push(item("elements",name,"Ganti"))
+        out.push(item("","Tapak","${w} × ${h}"))
+        out.push(item("rotate","Putar","${s.rot}°"))
+    }
+    if s.tool == "corners" {
+        out.push(item("site","Kembali ke lahan","←"))
+        out.push(item("select","Selesai","Esc"))
+    }
+}
+
+priv fn systems_action(mut s: Editor, key: str, i: u64) {
+    let d = s.history.current
+    match key {
+        "shape" => {
+            if edit(mut s,.SetLotPolygon { points: shape(d,i) }) { s.systems.site = true; fit(mut s) }
+        }
+        "road" => {
+            if edit(mut s,.SetSiteContour { road_side: road(i), slope_front_back_mm: d.slope_front_back_mm }) { s.systems.site = true }
+        }
+        "corners" => { pick_tool(mut s,"corners"); s.systems.site = true; notice(mut s,"Seret titik merah untuk memindahkan sudut") }
+        "column_id" => {
+            s.systems.column = match i { 1 => .Struktur200, 2 => .Struktur250, _ => .Praktis150 }
+            s.systems.columns = true
+            pick_tool(mut s,"column")
+        }
+        "mep_node" => {
+            s.systems.node = node_at(i)
+            s.systems.circuit = if s.systems.node.is_electrical() { "L1" } else { "P1" }
+            s.services = true
+            pick_tool(mut s,"mep")
+        }
+        "mep_line" => {
+            s.systems.line = match i { 1 => .CleanWater, 2 => .WasteWater, _ => .Wire }
+            s.services = true
+            pick_tool(mut s,"pipe")
+            notice(mut s,"Klik titik awal lalu tarik jalur. Esc untuk selesai")
+        }
+        "element" => { s.systems.element = i; s.furniture = true; pick_tool(mut s,"element") }
+        "underlay" => s.systems.underlay = !s.systems.underlay
+        "show_site" => s.systems.site = !s.systems.site
+        "show_columns" => s.systems.columns = !s.systems.columns
+        "show_notes" => s.systems.notes = !s.systems.notes
+        "axes" => s.systems.axes = !s.systems.axes
+        "show_audit" => s.systems.audit = !s.systems.audit
+        "hatch" => s.systems.hatch = !s.systems.hatch
+        _ => {
+            s.services = key == "solo_mep" || key == "all_layers"
+            s.furniture = key == "solo_arch" || key == "all_layers"
+            s.systems.columns = key == "solo_structure" || key == "all_layers"
+            s.systems.axes = key == "solo_structure"
+            s.labels = s.furniture
+            s.dimension = key != "solo_mep"
+            s.systems.notes = s.furniture
+            s.systems.hatch = false
+            s.systems.audit = false
+            s.systems.site = false
+            s.systems.underlay = false
+        }
+    }
+    if key.starts_with("show_") || key.starts_with("solo_") || key == "all_layers" {
+        s.group.clear()
+        s.selected = Pick {}
+    }
+}

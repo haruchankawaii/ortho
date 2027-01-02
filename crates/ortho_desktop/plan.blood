@@ -77,6 +77,7 @@ priv fn dimension_line(mut c: Plot, x: f32, y: f32, u: f32, v: f32) {
 
 priv fn plan(mut c: Plot, s: Editor, f: Frame) {
     let d = s.history.current
+    diagram_layers(mut c,s,f)
     let lot = d.effective_lot_polygon()
     for i in 0..lot.len() {
         c.line(f.point(lot[i]),f.point(lot[(i+1)%lot.len()]),ui.canvas.StrokeStyle { width: 1.15, ink: ui.Color.from_rgb(GREY,1.0), dash_period: 7.0, dash_duty: 0.55 })
@@ -105,6 +106,14 @@ priv fn plan(mut c: Plot, s: Editor, f: Frame) {
         if a.len() < 4 { continue }
         let ink = if id == wall.wall_id { RED } else if wall.kind == .SiteBoundary { GREY } else { INK }
         quad(mut c,f.point(a[0]),f.point(a[1]),f.point(a[2]),f.point(a[3]),ink)
+        if s.systems.hatch {
+            let count = std.num.min<i64>(150,ortho_geom.dist_mm(a[0],a[1])/200)
+            for i in 1..count {
+                let p = along(a[0],a[1],i*200)
+                let q = along(a[3],a[2],i*200+100)
+                c.line(f.point(p),f.point(q),stroke(PAPER,0.8))
+            }
+        }
     }
     for o in s.data.openings { opening_symbol(mut c,f,o,if o.opening_id == id { RED } else { 0x434748 }) }
     if s.furniture {
@@ -120,17 +129,9 @@ priv fn plan(mut c: Plot, s: Editor, f: Frame) {
         }
         for b in d.custom_solids { object_box(mut c,f,b.pos,b.width_mm,b.depth_mm,b.rot_deg,if id == b.id { RED } else { GREY },false) }
     }
-    for a in d.columns { object_box(mut c,f,a.pos,a.width_mm,a.depth_mm,0,if a.id == id { RED } else { 0x343737 },true) }
-    if s.services {
-        for m in d.mep_runs { c.line(f.point(m.a),f.point(m.b),stroke(if id == m.id { RED } else { GREY },1.0)) }
-        for n in d.mep_nodes {
-            let p = f.point(n.pos)
-            let ink = if n.id == id { RED } else { INK }
-            c.arc(p,4.5,0.0,6.283185,stroke(ink,1.2))
-            line(mut c,p.x-3.0,p.y-3.0,p.x+3.0,p.y+3.0,ink)
-            line(mut c,p.x-3.0,p.y+3.0,p.x+3.0,p.y-3.0,ink)
-        }
-    }
+    if s.systems.columns { for a in d.columns { object_box(mut c,f,a.pos,a.width_mm,a.depth_mm,0,if a.id == id { RED } else { 0x343737 },true) } }
+    if s.services { service_symbols(mut c,s,f) }
+    extra_marks(mut c,s,f)
     if s.selected.kind == "room" {
         for room in s.data.rooms {
             if room.id != id { continue }
@@ -144,7 +145,7 @@ priv fn plan(mut c: Plot, s: Editor, f: Frame) {
         for pair in s.diff.added { c.line(f.point(pair.0),f.point(pair.1),stroke(0x00865C,3.2)) }
     }
     for n in d.notes {
-        if n.kind == .Elevation {
+        if s.systems.notes && n.kind == .Elevation {
             let at = f.point(n.pos)
             line(mut c,at.x-9.0,at.y+8.0,at.x+9.0,at.y+8.0,INK)
             line(mut c,at.x-5.0,at.y+8.0,at.x,at.y+14.0,INK)
@@ -197,7 +198,8 @@ priv fn annotations(mut v: ui.View<Msg>, s: Editor, f: Frame) {
             if f.scale >= 0.055 { tag(mut v,f,at.x,at.y+17.0,"${ortho_rab.format_x100(r.area_mm2/10000)} m²",10.0,GREY) }
         }
     }
-    for n in d.notes { let p = f.point(n.pos); tag(mut v,f,p.x,p.y,n.text,11.0,if n.id == s.selected.id { RED } else { INK }) }
+    extra_labels(mut v,s,f)
+    for n in d.notes { if !s.systems.notes { continue }; let p = f.point(n.pos); tag(mut v,f,p.x,p.y,n.text,11.0,if n.id == s.selected.id { RED } else { INK }) }
     if s.draft.rulers { rulers(mut v,f) }
     if length_label(s,f) is .Some((x,y,n)) { tag(mut v,f,x,y,"${n} mm",11.0,RED) }
     if f.inside(s.mouse_x,s.mouse_y) && !s.draft.construction.is_empty() {

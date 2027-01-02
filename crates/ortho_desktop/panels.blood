@@ -58,6 +58,10 @@ priv fn heading(s: Editor) -> str {
         "diff" => "Bandingkan 2D"
         "zones" => "Wilayah harga"
         "scales" => "Skala cetak"
+        "site" => "Lahan dan jalan"
+        "columns" => "Kolom struktur"
+        "networks" => "Instalasi"
+        "elements" => "Elemen bangunan"
         "blocks" => "Blok dan modul"
         "furnish" => "Isi otomatis"
         "arrange" => "Ratakan dan sebar"
@@ -182,6 +186,7 @@ priv fn project_rows(s: Editor) -> Vec<Item> {
         rows.push(item("select","Lepas seleksi","Esc"))
         return move rows
     }
+    system_tool_rows(s,mut rows)
     if s.tool == "arc" {
         rows.push(item("arc_radius","Radius","${s.draft.radius} mm"))
         rows.push(item("arc_start","Arah awal","${s.draft.start}°"))
@@ -200,6 +205,7 @@ priv fn project_rows(s: Editor) -> Vec<Item> {
     if s.tool == "door" || s.tool == "window" || s.tool == "vent" { rows.push(item("width","Lebar bukaan","${s.width} mm")) }
     if s.tool == "note" { rows.push(item("text","Isi catatan",s.note)) }
     rows.push(item("lot","Lahan","${ortho_export.format_mm_as_m(d.lot_width_mm)} × ${ortho_export.format_mm_as_m(d.lot_depth_mm)} m"))
+    rows.push(item("site","Batas dan akses","→"))
     rows.push(item("","Luas lantai","${ortho_rab.format_x100(s.data.rab.total_floor_m2_x100)} m²"))
     rows.push(item("floor","Lantai","${s.data.rab.floor_count}"))
     rows.push(item("","Ruang aktif","${s.data.rooms.len()}"))
@@ -282,6 +288,7 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
             }
             if rows.is_empty() { rows.push(item("","Tidak ada temuan")) }
         }
+        "site" | "columns" | "networks" | "elements" => { return services_rows(s) }
         "arrange" => { return group_rows(s) }
         "blocks" => {
             rows.push(item("module","Kamar mandi","1,5 × 2 m"))
@@ -302,6 +309,17 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
             rows.push(item("dim_layer","Dimensi",yes(s.dimension)))
             rows.push(item("furn","Furnitur",yes(s.furniture)))
             rows.push(item("mep_layer","Instalasi",yes(s.services)))
+            rows.push(item("show_columns","Kolom",yes(s.systems.columns)))
+            rows.push(item("show_notes","Catatan",yes(s.systems.notes)))
+            rows.push(item("underlay","Lantai bawah",yes(s.systems.underlay)))
+            rows.push(item("show_site","Tapak",yes(s.systems.site)))
+            rows.push(item("show_audit","Penanda temuan",yes(s.systems.audit)))
+            rows.push(item("axes","As struktur",yes(s.systems.axes)))
+            rows.push(item("hatch","Arsir dinding",yes(s.systems.hatch)))
+            rows.push(item("solo_structure","Solo struktur"))
+            rows.push(item("solo_mep","Solo MEP"))
+            rows.push(item("solo_arch","Solo arsitektur"))
+            rows.push(item("all_layers","Pulihkan lapisan"))
             rows.push(item("snap","Snap objek",yes(s.snap)))
             rows.push(item("grid_size","Langkah kisi","${s.grid} mm"))
             rows.push(item("ortho","Kunci sumbu",yes(s.ortho)))
@@ -331,6 +349,9 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
         }
         "more" => {
             rows.push(item("blocks","Blok dan modul","→"))
+            rows.push(item("elements","Tangga dan eksterior","→"))
+            rows.push(item("networks","Listrik dan sanitasi","→"))
+            rows.push(item("site","Lahan dan jalan","→"))
             rows.push(item("vent","Ventilasi"))
             rows.push(item("cabinet","Kitchen set"))
             rows.push(item("solid","Balok 3D"))

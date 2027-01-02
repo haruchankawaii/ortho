@@ -1,0 +1,140 @@
+namespace ortho_desktop
+
+priv fn guide_stroke(rgb: u32, weight: f32 = 1.0) -> ui.canvas.StrokeStyle {
+    ui.canvas.StrokeStyle { width: weight, ink: ui.Color.from_rgb(rgb,1.0), dash_period: 8.0, dash_duty: 0.57 }
+}
+
+priv fn diagram_layers(mut c: Plot, s: Editor, f: Frame) {
+    let d = s.history.current
+    if s.systems.underlay && d.active_floor > 0 && d.active_floor < d.floors.len() {
+        let lower = d.floors[d.active_floor-1]
+        for w in lower.walls {
+            let a: Option<ortho_core.PtMm> = .None
+            let b: Option<ortho_core.PtMm> = .None
+            for v in lower.vertices {
+                if v.id == w.a { a = .Some(v.pos) }
+                if v.id == w.b { b = .Some(v.pos) }
+            }
+            if a is .Some(p) && b is .Some(q) { c.line(f.point(p),f.point(q),guide_stroke(0xADB9BF,2.8)) }
+        }
+    }
+    if s.systems.axes {
+        for col in d.columns {
+            let p = f.point(col.pos)
+            c.line(pt(f.left,p.y),pt(f.right,p.y),guide_stroke(0xABB3B4,0.8))
+            c.line(pt(p.x,f.top),pt(p.x,f.bottom),guide_stroke(0xABB3B4,0.8))
+        }
+    }
+    if s.systems.site {
+        let x = f.x
+        let w = d.lot_width_mm.to_f32()*f.scale
+        let h = d.lot_depth_mm.to_f32()*f.scale
+        let y = f.y
+        let road_y = y+900.0*f.scale
+        c.line(pt(x,road_y),pt(x+w,road_y),guide_stroke(GREY,1.3))
+        if d.road_side == "hook_left" || d.road_side == "hook_right" {
+            let side = if d.road_side == "hook_left" { x-900.0*f.scale } else { x+w+900.0*f.scale }
+            c.line(pt(side,road_y),pt(side,y-h),guide_stroke(GREY,1.3))
+        } else if d.road_side == "tusuk_sate" { c.line(pt(x+w*0.5,road_y),pt(x+w*0.5,f.bottom),guide_stroke(GREY,1.4)) }
+        let limit = y-s.data.pbg.limits.min_gsb_mm.to_f32()*f.scale
+        c.line(pt(x,limit),pt(x+w,limit),guide_stroke(if s.data.pbg.gsb_ok { 0x00865C } else { RED },1.3))
+        let lot = d.effective_lot_polygon()
+        for i in 0..lot.len() {
+            let a = f.point(lot[i])
+            let b = f.point(lot[(i+1)%lot.len()])
+            let k = std.num.max<f32>(1.0,((b.x-a.x).abs()+(b.y-a.y).abs()))
+            let dx = (a.y-b.y)*4.0/k
+            let dy = (b.x-a.x)*4.0/k
+            c.line(pt(a.x+dx,a.y+dy),pt(b.x+dx,b.y+dy),guide_stroke(0x307686,0.85))
+        }
+        if d.slope_front_back_mm != 0 {
+            for i in 1..5u64 {
+                let at = y-h*i.to_f32()/5.0
+                c.line(pt(x,at),pt(x+w,at),guide_stroke(0xA89273,0.9))
+            }
+        }
+    }
+}
+
+priv fn service_symbols(mut c: Plot, s: Editor, f: Frame) {
+    let id = s.selected.id
+    for m in s.history.current.mep_runs {
+        let rgb: u32 = if id == m.id { RED } else { match m.kind { .Wire => 0xA65F21, .CleanWater => 0x17689E, .WasteWater => 0x41694D } }
+        c.line(f.point(m.a),f.point(m.b),if m.kind == .WasteWater { guide_stroke(rgb,1.8) } else { stroke(rgb,1.5) })
+    }
+    for n in s.history.current.mep_nodes {
+        let p = f.point(n.pos)
+        let ink = if n.id == id { RED } else if n.kind.is_electrical() { INK } else { 0x17689E }
+        if n.kind is .McbPanel | .FloorDrain | .SepticTank { outline(mut c,p.x-5.0,p.y-5.0,10.0,10.0,ink,1.2) }
+        else { c.arc(p,4.5,0.0,6.283185,stroke(ink,1.2)) }
+        match n.kind {
+            .LightPoint | .FloorDrain => {
+                line(mut c,p.x-3.0,p.y-3.0,p.x+3.0,p.y+3.0,ink)
+                line(mut c,p.x-3.0,p.y+3.0,p.x+3.0,p.y-3.0,ink)
+            }
+            .SwitchSingle | .SwitchDouble => {
+                line(mut c,p.x,p.y,p.x+7.0,p.y-7.0,ink)
+                if n.kind == .SwitchDouble { line(mut c,p.x,p.y,p.x+7.0,p.y+7.0,ink) }
+            }
+            .Outlet | .McbPanel => {
+                line(mut c,p.x-2.0,p.y-3.0,p.x-2.0,p.y+3.0,ink)
+                line(mut c,p.x+2.0,p.y-3.0,p.x+2.0,p.y+3.0,ink)
+            }
+            .WaterTap | .SepticTank => line(mut c,p.x-5.0,p.y,p.x+5.0,p.y,ink)
+        }
+    }
+}
+
+priv fn extra_marks(mut c: Plot, s: Editor, f: Frame) {
+    if s.tool == "corners" {
+        let lot = s.history.current.effective_lot_polygon()
+        for i in 0..lot.len() {
+            let p = f.point(lot[i])
+            outline(mut c,p.x-4.0,p.y-4.0,8.0,8.0,RED,1.6)
+            if s.drag == "corner" && i == s.systems.corner {
+                c.line(f.point(lot[(i+1)%lot.len()]),f.point(s.cursor),stroke(RED,1.3))
+                c.line(f.point(lot[(i+lot.len()-1)%lot.len()]),f.point(s.cursor),stroke(RED,1.3))
+            }
+        }
+    }
+    if s.systems.audit {
+        for a in s.data.lint.diagnostics {
+            c.arc(f.point(a.at),7.0,0.0,6.283185,stroke(RED,2.0))
+        }
+    }
+}
+
+priv fn extra_labels(mut v: ui.View<Msg>, s: Editor, f: Frame) {
+    let d = s.history.current
+    if s.systems.site {
+        let w = d.lot_width_mm.to_f32()*f.scale
+        let h = d.lot_depth_mm.to_f32()*f.scale
+        let gsb = s.data.pbg.limits.min_gsb_mm
+        tag(mut v,f,f.x+w+37.0,f.y-gsb.to_f32()*f.scale,"GSB ${gsb}",9.5,GREY)
+        tag(mut v,f,f.x+w*0.5,f.y+900.0*f.scale,"JALAN",9.5,GREY)
+        if d.slope_front_back_mm != 0 {
+            for i in 1..5u64 {
+                tag(mut v,f,f.x-32.0,f.y-h*i.to_f32()/5.0,"${d.slope_front_back_mm*i.to_i64()/5} mm",9.0,GREY)
+            }
+        }
+    }
+    if s.systems.axes {
+        for i in 0..d.columns.len() {
+            let p = f.point(d.columns[i].pos)
+            let first_x = true
+            let first_y = true
+            for j in 0..i {
+                if d.columns[i].pos.x == d.columns[j].pos.x { first_x = false }
+                if d.columns[i].pos.y == d.columns[j].pos.y { first_y = false }
+            }
+            if first_x { tag(mut v,f,p.x,f.top+12.0,"X${i+1}",9.5,GREY) }
+            if first_y { tag(mut v,f,f.left+20.0,p.y,"Y${i+1}",9.5,GREY) }
+        }
+    }
+    if s.services && f.scale > 0.055 {
+        for a in d.mep_nodes {
+            let p = f.point(a.pos)
+            tag(mut v,f,p.x+14.0,p.y-7.0,a.kind.code(),8.5,GREY)
+        }
+    }
+}

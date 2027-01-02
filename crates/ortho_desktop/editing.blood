@@ -30,11 +30,13 @@ priv fn hit_test(s: Editor, p: ortho_core.PtMm, radius: i64) -> Pick {
             if ortho_geom.dist_mm(n.pos,p) <= radius { return Pick { kind: "mep", id: n.id } }
         }
     }
-    for n in d.notes {
+    if s.systems.notes { for n in d.notes {
         if ortho_geom.dist_mm(n.pos,p) <= radius { return Pick { kind: "note", id: n.id } }
     }
-    for c in d.columns {
+    }
+    if s.systems.columns { for c in d.columns {
         if inside(p,c.pos,c.width_mm+radius,c.depth_mm+radius,0) { return Pick { kind: "column", id: c.id } }
+    }
     }
     for op in s.data.openings {
         if ortho_geom.project_point_on_seg(p,op.p_start,op.p_end).dist_mm <= radius {
@@ -152,6 +154,7 @@ priv fn draw_to(mut s: Editor, p: ortho_core.PtMm) {
     if p == a { notice(mut s,"Tentukan titik akhir yang berbeda",true); return }
     let cmd: ortho_core.EditCmd = match s.tool {
         "rect" => .AddWallRect { a: a, b: p, thickness_mm: s.thickness, height_mm: 3000, kind: s.draft.wall }
+        "pipe" => .AddMepRun { a, b: p, kind: s.systems.line }
         "dim" => .AddManualDim { a: a, b: p, offset_mm: s.draft.dim_offset, label_override: s.draft.dim_text.clone() }
         "measure" => {
             s.anchor = .None
@@ -160,7 +163,7 @@ priv fn draw_to(mut s: Editor, p: ortho_core.PtMm) {
         }
         _ => .AddWall { a: a, b: p, thickness_mm: s.thickness, height_mm: 3000, kind: s.draft.wall }
     }
-    if edit(mut s,cmd) && s.tool == "wall" { s.anchor = .Some(p) }
+    if edit(mut s,cmd) && (s.tool == "wall" || s.tool == "pipe") { s.anchor = .Some(p) }
 }
 
 priv fn click_plan(mut s: Editor, raw: ortho_core.PtMm, radius: i64) {
@@ -176,15 +179,31 @@ priv fn click_plan(mut s: Editor, raw: ortho_core.PtMm, radius: i64) {
             }
             return
         }
-        "wall" | "rect" | "dim" | "measure" => { draw_to(mut s,p); return }
+        "corners" => {
+            let lot = s.history.current.effective_lot_polygon()
+            for i in 0..lot.len() {
+                if ortho_geom.dist_mm(raw,lot[i]) < radius*2 { s.drag = "corner"; s.systems.corner = i; return }
+            }
+            notice(mut s,"Seret dari titik merah",true)
+            return
+        }
+        "element" => {
+            let (kind,name) = element_at(s.systems.element)
+            let (w,h) = element_size(s.history.current,kind)
+            .PlaceFixture { pos: p, width_mm: w, depth_mm: h, rot_deg: s.rot, label: name, kind }
+        }
+        "wall" | "rect" | "dim" | "measure" | "pipe" => { draw_to(mut s,p); return }
         "door" | "window" | "vent" => { place_opening(mut s,raw,radius*2); return }
         "paste" => { place_copied(mut s,p); return }
         "module" => .PlaceRoomModule { origin: p, module: module_key(s.room_module) }
         "offset" => { offset_click(mut s,p,radius*2); return }
         "arc" => .AddArcWall { center: p, radius_mm: s.draft.radius, start_deg: s.draft.start, end_deg: s.draft.start+s.draft.sweep,
             segments: if s.draft.sweep == 90 { 8 } else { 16 }, thickness_mm: s.thickness, height_mm: 3000, kind: s.draft.wall }
-        "column" => .PlaceColumn { pos: p, width_mm: 150, depth_mm: 150, height_mm: 3000, kind: .Praktis150 }
-        "mep" => .PlaceMepNode { pos: p, kind: .LightPoint, circuit: "L1" }
+        "column" => {
+            let (w,h) = s.systems.column.default_size_mm()
+            .PlaceColumn { pos: p, width_mm: w, depth_mm: h, height_mm: s.history.current.story_height_mm(), kind: s.systems.column }
+        }
+        "mep" => .PlaceMepNode { pos: p, kind: s.systems.node, circuit: s.systems.circuit.clone() }
         "note" => .AddNote { pos: p, text: s.note.clone(), kind: if s.draft.elevation { .Elevation } else { .Text } }
         "asset" => {
             if s.place.ready && s.place.conflict is .Some(issue) { notice(mut s,issue.message,true); return }
