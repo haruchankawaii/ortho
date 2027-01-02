@@ -61,7 +61,8 @@ priv fn hit_test(s: Editor, p: ortho_core.PtMm, radius: i64) -> Pick {
     if nearest(d,p,radius) is .Some((id,_)) { return Pick { kind: "wall", id: id } }
     if s.dimension {
         for n in d.manual_dims {
-            if ortho_geom.project_point_on_seg(p,n.a,n.b).dist_mm <= radius { return Pick { kind: "dim", id: n.id } }
+            let (a,b) = dim_points(n)
+            if ortho_geom.project_point_on_seg(p,a,b).dist_mm <= radius { return Pick { kind: "dim", id: n.id } }
         }
     }
     if s.services {
@@ -140,19 +141,19 @@ priv fn place_opening(mut s: Editor, p: ortho_core.PtMm, radius: i64) {
 priv fn draw_to(mut s: Editor, p: ortho_core.PtMm) {
     let .Some(a) = s.anchor else {
         s.anchor = .Some(p)
-        notice(mut s,"Titik awal ${p.x}, ${p.y} mm. Klik titik akhir")
+        notice(mut s,if s.tool == "rect" { "Klik sudut kedua atau ketik ukuran dalam cm, misalnya 300x400" } else if s.tool == "wall" { "Klik titik akhir atau ketik panjang dalam cm" } else { "Klik titik akhir" })
         return
     }
     if p == a { notice(mut s,"Tentukan titik akhir yang berbeda",true); return }
     let cmd: ortho_core.EditCmd = match s.tool {
-        "rect" => .AddWallRect { a: a, b: p, thickness_mm: s.thickness, height_mm: 3000, kind: .Brick150 }
-        "dim" => .AddManualDim { a: a, b: p, offset_mm: 350, label_override: "" }
+        "rect" => .AddWallRect { a: a, b: p, thickness_mm: s.thickness, height_mm: 3000, kind: s.draft.wall }
+        "dim" => .AddManualDim { a: a, b: p, offset_mm: s.draft.dim_offset, label_override: s.draft.dim_text.clone() }
         "measure" => {
             s.anchor = .None
             notice(mut s,"Jarak ${ortho_geom.dist_mm(a,p)} mm")
             return
         }
-        _ => .AddWall { a: a, b: p, thickness_mm: s.thickness, height_mm: 3000, kind: .Brick150 }
+        _ => .AddWall { a: a, b: p, thickness_mm: s.thickness, height_mm: 3000, kind: s.draft.wall }
     }
     if edit(mut s,cmd) && s.tool == "wall" { s.anchor = .Some(p) }
 }
@@ -172,9 +173,12 @@ priv fn click_plan(mut s: Editor, raw: ortho_core.PtMm, radius: i64) {
         }
         "wall" | "rect" | "dim" | "measure" => { draw_to(mut s,p); return }
         "door" | "window" | "vent" => { place_opening(mut s,raw,radius*2); return }
+        "offset" => { offset_click(mut s,p,radius*2); return }
+        "arc" => .AddArcWall { center: p, radius_mm: s.draft.radius, start_deg: s.draft.start, end_deg: s.draft.start+s.draft.sweep,
+            segments: if s.draft.sweep == 90 { 8 } else { 16 }, thickness_mm: s.thickness, height_mm: 3000, kind: s.draft.wall }
         "column" => .PlaceColumn { pos: p, width_mm: 150, depth_mm: 150, height_mm: 3000, kind: .Praktis150 }
         "mep" => .PlaceMepNode { pos: p, kind: .LightPoint, circuit: "L1" }
-        "note" => .AddNote { pos: p, text: s.note.clone(), kind: .Text }
+        "note" => .AddNote { pos: p, text: s.note.clone(), kind: if s.draft.elevation { .Elevation } else { .Text } }
         "asset" => {
             let a = asset_at(s.asset)
             .PlaceAsset { pos: p, width_mm: a.width, depth_mm: a.depth, rot_deg: s.rot, label: a.name.clone(), kind: a.kind, asset_id: a.id.clone() }
@@ -185,6 +189,7 @@ priv fn click_plan(mut s: Editor, raw: ortho_core.PtMm, radius: i64) {
             let .Some((id,_)) = nearest(s.history.current,raw,radius) else { return }
             if s.tool == "trim" { .TrimWallAt { wall_id: id, click: raw } }
             else if s.selected.kind != "wall" { s.selected = Pick { kind: "wall", id: id }; return }
+            else if s.draft.fillet > 0 { .FilletWallsRadius { wall_a_id: s.selected.id, wall_b_id: id, radius_mm: s.draft.fillet } }
             else { .FilletWalls { wall_a_id: s.selected.id, wall_b_id: id } }
         }
         _ => { return }

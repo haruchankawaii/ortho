@@ -1,0 +1,72 @@
+namespace ortho_desktop
+
+test "direct size input keeps centimeter defaults, units, orientation and selected construction" {
+    provide { ui.desktop.Host.Memory, std.sys.MemFs } {
+        let s = editor(ortho_core.PlanDoc {})
+        pick_tool(mut s,"rect")
+        wall_choice(mut s,1)
+        draw_to(mut s,ortho_core.PtMm.new(5000,5000))
+        s.cursor = ortho_core.PtMm.new(1,8000)
+        direct_input(mut s,"300×4m")
+        assert s.data.rooms.len() == 1 && s.data.rooms[0].area_mm2 == 12000000
+        assert s.history.current.walls[0].kind == .Hebel100 && s.history.current.walls[0].thickness_mm == 100
+        pick_tool(mut s,"wall")
+        s.anchor = .Some(ortho_core.PtMm.new(0,0))
+        s.cursor = ortho_core.PtMm.new(1000,0)
+        let e = ui.InputEvent { kind: .Text { text: "1" }, x: 1.0, y: 1.0, rect: ui.Rect { x: 0.0, y: 0.0, w: 1100.0, h: 640.0 }, mods: ui.Mods {}, time_ns: 1234 }
+        handle(mut s,e)
+        assert s.prompt == "direct" && s.input == "1"
+        insert_text(mut s,"25")
+        submit(mut s)
+        assert s.anchor == .Some(ortho_core.PtMm.new(1250,0))
+        command(mut s,"TR")
+        assert s.tool == "trim"
+    }
+}
+
+test "polar and ortho remain exclusive and offset accepts either side as one undo step" {
+    provide { ui.desktop.Host.Memory, std.sys.MemFs } {
+        let s = editor(ortho_core.PlanDoc {})
+        pick_tool(mut s,"wall")
+        draw_to(mut s,ortho_core.PtMm.new(17,27))
+        keyboard(mut s,.F { n: 10 },false,false)
+        locate(mut s,ortho_core.PtMm.new(1017,1030),70)
+        assert s.draft.construction == "45°" && s.cursor.x-17 == s.cursor.y-27
+        keyboard(mut s,.F { n: 8 },false,false)
+        locate(mut s,ortho_core.PtMm.new(2200,50),70)
+        assert s.ortho && !s.draft.polar && s.cursor.y == 27
+        draw_to(mut s,s.cursor)
+        pick_tool(mut s,"offset")
+        offset_click(mut s,ortho_core.PtMm.new(500,27),90)
+        assert offset_vector(s,ortho_core.PtMm.new(500,1000)) == .Some((0,1000))
+        offset_click(mut s,ortho_core.PtMm.new(500,-1000),90)
+        assert s.history.current.walls.len() == 2
+        history_step(mut s,false)
+        assert s.history.current.walls.len() == 1
+    }
+}
+
+test "arc radius, editable wall lengths, witness lines and elevation notes use integer millimeters" {
+    provide { ui.desktop.Host.Memory, std.sys.MemFs } {
+        let s = editor(ortho_core.PlanDoc {})
+        let p = ortho_core.PtMm.new(1000,2000)
+        pick_tool(mut s,"arc")
+        s.cursor = p
+        click_plan(mut s,p,10)
+        assert s.history.current.walls.len() == 8
+        history_step(mut s,false)
+        command(mut s,"W 0,0 100,0")
+        s.selected = Pick { kind: "wall", id: s.history.current.walls[0].id }
+        ask(mut s,"wall_length","Panjang","2400")
+        submit(mut s)
+        assert ortho_geom.wall_length_mm(s.history.current,s.history.current.walls[0]) == 2400
+        command(mut s,"EL")
+        click_plan(mut s,p,30)
+        assert s.history.current.notes[0].kind == .Elevation
+        pick_tool(mut s,"dim")
+        draw_to(mut s,p)
+        draw_to(mut s,ortho_core.PtMm.new(3000,2000))
+        let (a,b) = dim_points(s.history.current.manual_dims[0])
+        assert a.y == 2350 && b.y == a.y && hit_test(s,a,10).kind == "dim"
+    }
+}

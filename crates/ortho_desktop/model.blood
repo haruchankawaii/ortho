@@ -54,6 +54,7 @@ pub struct Editor {
     pan_x: f32 = 0.0
     pan_y: f32 = 0.0
     grid: i64 = 100
+    draft: Draft = Draft {}
     ortho: bool = false
     snap: bool = true
     grid_visible: bool = true
@@ -172,10 +173,18 @@ priv fn pick_tool(mut s: Editor, tool: str) {
     s.page = 0
     s.model = false
     s.panel = if tool == "asset" { "assets" } else { "project" }
+    s.draft.opening = match tool {
+        "window" => .Window { sill_mm: 900 }
+        "vent" => .Vent { sill_mm: 1900 }
+        _ => .DoorSingle { swing_left: false, swing_out: false }
+    }
+    s.draft.opening_h = if tool == "window" { 1200 } else if tool == "vent" { 400 } else { 2100 }
     s.width = if tool == "window" { 1200 } else if tool == "vent" { 600 } else { 900 }
     notice(mut s, match tool {
         "wall" | "rect" | "dim" | "measure" => "Klik titik awal, lalu titik akhir. Esc untuk selesai"
         "door" | "window" | "vent" => "Klik dinding pada pusat bukaan"
+        "arc" => "Klik pusat busur"
+        "offset" => "Pilih dinding, lalu klik sisi tujuan"
         "fillet" => "Pilih dua dinding"
         "asset" => "Pilih aset, klik untuk meletakkan. R untuk memutar"
         "select" => "Pilih elemen atau seret untuk memindahkan"

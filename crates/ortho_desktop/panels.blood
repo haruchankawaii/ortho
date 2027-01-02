@@ -58,6 +58,7 @@ priv fn heading(s: Editor) -> str {
         "diff" => "Bandingkan 2D"
         "zones" => "Wilayah harga"
         "scales" => "Skala cetak"
+        "wall_types" => "Jenis dinding"
         "layers" => "Lapisan"
         "assets" => "Katalog"
         "cost" => "Anggaran"
@@ -103,6 +104,17 @@ priv fn project_rows(s: Editor) -> Vec<Item> {
         return move rows
     }
     let sel = s.selected
+    if s.tool == "offset" || s.tool == "fillet" {
+        if s.tool == "fillet" {
+            rows.push(item("fillet_radius","Radius","${s.draft.fillet} mm"))
+            rows.push(item("fillet_preset","Siku","0"))
+            rows.push(item("fillet_preset","R60","600 mm",600))
+            rows.push(item("fillet_preset","R100","1000 mm",1000))
+        } else { rows.push(item("offset_dist","Jarak offset","${s.draft.offset} mm")) }
+        if sel.kind == "wall" { rows.push(item("","Dinding","#${sel.id}")) }
+        rows.push(item("select","Selesai","Esc"))
+        return move rows
+    }
     if sel.kind == "room" {
         for r in s.data.rooms {
             if r.id == sel.id {
@@ -120,7 +132,9 @@ priv fn project_rows(s: Editor) -> Vec<Item> {
         rows.push(item("","ID elemen","#${sel.id}"))
         if sel.kind == "wall" && d.find_wall_idx(sel.id) is .Some(i) {
             let w = d.walls[i]
-            rows.push(item("","Panjang","${ortho_geom.wall_length_mm(d,w)} mm"))
+            rows.push(item("wall_length","Panjang","${ortho_geom.wall_length_mm(d,w)} mm"))
+            rows.push(item("wall_types","Konstruksi",wall_label(w.kind)))
+            rows.push(item("offset","Offset","→"))
             rows.push(item("wallsize","Tebal","${w.thickness_mm} mm"))
             rows.push(item("wallheight","Tinggi","${w.height_mm} mm"))
             rows.push(item("bulge","Lengkung","${w.arc_bulge_mm} mm"))
@@ -155,7 +169,21 @@ priv fn project_rows(s: Editor) -> Vec<Item> {
         rows.push(item("select","Lepas seleksi","Esc"))
         return move rows
     }
-    if s.tool == "wall" || s.tool == "rect" { rows.push(item("thick","Tebal dinding","${s.thickness} mm")) }
+    if s.tool == "arc" {
+        rows.push(item("arc_radius","Radius","${s.draft.radius} mm"))
+        rows.push(item("arc_start","Arah awal","${s.draft.start}°"))
+        rows.push(item("arc_sweep","Sudut busur","${s.draft.sweep}°"))
+    }
+    if s.tool == "wall" || s.tool == "rect" || s.tool == "arc" {
+        rows.push(item("wall_types","Konstruksi",wall_label(s.draft.wall)))
+        rows.push(item("thick","Tebal dinding","${s.thickness} mm"))
+        rows.push(item("polar","Polar 15°  /  F10",yes(s.draft.polar)))
+    }
+    if s.tool == "dim" {
+        rows.push(item("dim_offset","Jarak garis","${s.draft.dim_offset} mm"))
+        rows.push(item("dim_text","Teks pengganti",s.draft.dim_text))
+    }
+    if s.tool == "note" { rows.push(item("elev_note","Simbol elevasi",yes(s.draft.elevation))) }
     if s.tool == "door" || s.tool == "window" || s.tool == "vent" { rows.push(item("width","Lebar bukaan","${s.width} mm")) }
     if s.tool == "note" { rows.push(item("text","Isi catatan",s.note)) }
     rows.push(item("lot","Lahan","${ortho_export.format_mm_as_m(d.lot_width_mm)} × ${ortho_export.format_mm_as_m(d.lot_depth_mm)} m"))
@@ -228,6 +256,12 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
             }
             if rows.is_empty() { rows.push(item("","Tidak ada temuan")) }
         }
+        "wall_types" => {
+            for i in 0..5u64 {
+                let kind = wall_type(i)
+                rows.push(item("wall_type",wall_label(kind),"${kind.default_thickness_mm()} mm",i))
+            }
+        }
         "layers" => {
             rows.push(item("grid","Kisi denah",yes(s.grid_visible)))
             rows.push(item("label","Nama ruang",yes(s.labels)))
@@ -237,6 +271,9 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
             rows.push(item("snap","Snap objek",yes(s.snap)))
             rows.push(item("grid_size","Langkah kisi","${s.grid} mm"))
             rows.push(item("ortho","Kunci sumbu",yes(s.ortho)))
+            rows.push(item("rulers","Penggaris",yes(s.draft.rulers)))
+            rows.push(item("guides","Garis bantu",yes(s.draft.guides)))
+            rows.push(item("polar","Polar 15°  /  F10",yes(s.draft.polar)))
             rows.push(item("floor","Kelola lantai","→"))
         }
         "floor" => {
@@ -261,7 +298,9 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
             rows.push(item("cabinet","Kitchen set"))
             rows.push(item("solid","Balok 3D"))
             rows.push(item("trim","Potong dinding","TR"))
-            rows.push(item("fillet","Sambung dinding","FI"))
+            rows.push(item("fillet","Fillet dinding","FI"))
+            rows.push(item("arc","Busur dinding","→"))
+            rows.push(item("offset","Offset dinding","→"))
             rows.push(item("mirror_x","Cermin kiri–kanan"))
             rows.push(item("mirror_y","Cermin depan–belakang"))
             rows.push(item("autocol","Kolom otomatis"))

@@ -63,7 +63,21 @@ priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
         "paper" => s.a3 = !s.a3
         "mono" => s.mono = !s.mono
         "new" | "layers" | "layout" | "project" | "style" | "cost" | "assets" | "lint" | "more" | "floor" | "export" | "delete_floor" => choose(mut s,key)
-        "select" | "vent" | "fillet" | "trim" | "cabinet" | "solid" => pick_tool(mut s,key)
+        "wall_types" => choose(mut s,key)
+        "wall_type" => wall_choice(mut s,i)
+        "rulers" => s.draft.rulers = !s.draft.rulers
+        "guides" => s.draft.guides = !s.draft.guides
+        "polar" => { s.draft.polar = !s.draft.polar; if s.draft.polar { s.ortho = false } }
+        "arc_start" => s.draft.start = (s.draft.start+90)%360
+        "arc_sweep" => s.draft.sweep = if s.draft.sweep == 90 { 180 } else { 90 }
+        "elev_note" => s.draft.elevation = !s.draft.elevation
+        "fillet_preset" => s.draft.fillet = i.to_i64()
+        "offset" => {
+            let selected = s.selected.clone()
+            pick_tool(mut s,key)
+            if selected.kind == "wall" { s.selected = move selected }
+        }
+        "arc" | "select" | "vent" | "fillet" | "trim" | "cabinet" | "solid" => pick_tool(mut s,key)
         "asset_id" => {
             let page = s.page
             pick_tool(mut s,"asset")
@@ -99,7 +113,7 @@ priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
         "top" => { s.yaw = 0.0; s.pitch = 1.57079632679; s.scene.invalid = true }
         "grid" => s.grid_visible = !s.grid_visible
         "snap" => s.snap = !s.snap
-        "ortho" => s.ortho = !s.ortho
+        "ortho" => { s.ortho = !s.ortho; if s.ortho { s.draft.polar = false } }
         "grid_size" => s.grid = match s.grid { 1 => 10, 10 => 50, 50 => 100, 100 => 200, 200 => 500, _ => 1 }
         "label" => s.labels = !s.labels
         "dim_layer" => s.dimension = !s.dimension
@@ -201,11 +215,13 @@ priv fn keyboard(mut s: Editor, key: ui.KeyIn, ctrl: bool, shift: bool) needs { 
         .Up => transform(mut s,0,amount,0,false)
         .Down => transform(mut s,0,-amount,0,false)
         .F { n: 3 } => s.snap = !s.snap
-        .F { n: 8 } => s.ortho = !s.ortho
+        .F { n: 8 } => activate(mut s,item("ortho",""))
+        .F { n: 10 } => activate(mut s,item("polar",""))
         .Enter => ask(mut s,"command","Perintah atau EditCmd JSON")
         .Home => fit(mut s)
         .Char { ch } => {
             let code = if ch >= 97 && ch <= 122 { ch-32 } else { ch }
+            if !ctrl && code >= 48 && code <= 57 && s.anchor is .Some(_) && (s.tool == "wall" || s.tool == "rect") { return }
             if ctrl {
                 match code {
                     90 => history_step(mut s,shift)
@@ -257,14 +273,17 @@ priv fn handle(mut s: Editor, e: ui.InputEvent) needs { std.sys.Fs, ui.desktop.H
         s.mouse_x = x
         s.mouse_y = y
         if f.inside(x,y) {
-            let snap = s.snap && s.tool != "select" && s.tool != "asset" && s.tool != "delete"
-            s.cursor = ortho_geom.compute_snap(s.history.current,raw,s.anchor,s.ortho,snap,s.grid,radius).pos
+            locate(mut s,raw,radius)
         }
     }
     match e.kind {
         .Text { text } => {
             // The Windows backend can report the same committed character twice.
             // A new physical key always starts a fresh sequence, even for repeats.
+            if s.prompt.is_empty() && !e.mods.ctrl && !e.mods.cmd && s.anchor is .Some(_) && (s.tool == "wall" || s.tool == "rect") {
+                let bytes: [u8] = text
+                if bytes.len() == 1 && bytes[0] >= 48 && bytes[0] <= 57 { ask(mut s,"direct","Ukuran dalam cm") }
+            }
             if !s.prompt.is_empty() && !e.mods.ctrl && !e.mods.cmd {
                 if s.text_seen != text || e.time_ns > s.text_stamp+20000000 {
                     insert_text(mut s,text)
@@ -287,6 +306,9 @@ priv fn handle(mut s: Editor, e: ui.InputEvent) needs { std.sys.Fs, ui.desktop.H
             s.prompt = ""
             if button == .Middle || s.tool == "pan" { s.drag = "pan" }
             else if s.model { s.drag = "orbit" }
+            else if length_label(s,f) is .Some((lx,ly,len)) && (x-lx).abs() < 34.0 && (y-ly).abs() < 9.0 {
+                ask(mut s,"wall_length","Panjang dalam mm","${len}")
+            }
             else { click_plan(mut s,raw,radius) }
         }
         .Wheel { dy, .. } => {

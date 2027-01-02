@@ -133,6 +133,11 @@ priv fn command(mut s: Editor, text: str) needs { std.sys.Fs, ui.desktop.Host } 
         return
     }
     if text.starts_with("SAVE ") { let _ = save_path(mut s,text[5..text.len()].clone()); return }
+    let token = std.text.ascii_lower_str(text)
+    if token == "tr" || token == "trim" { pick_tool(mut s,"trim"); return }
+    if token == "f10" { activate(mut s,item("polar","")); return }
+    if token == "arc" { pick_tool(mut s,"arc"); return }
+    if token == "el" || token == "elev" { pick_tool(mut s,"note"); s.draft.elevation = true; return }
     let angle = match s.anchor {
         .Some(p) => std.f64.atan2((s.cursor.y-p.y).to_f64(),(s.cursor.x-p.x).to_f64())*180.0/std.f64.PI
         .None => 0.0
@@ -154,7 +159,7 @@ priv fn command(mut s: Editor, text: str) needs { std.sys.Fs, ui.desktop.Host } 
         }
         .AddWallSegment { a,b } => { pick_tool(mut s,"wall"); s.anchor = .Some(a); draw_to(mut s,b) }
         .ExtendWallTo { target } => { s.tool = "wall"; draw_to(mut s,target) }
-        .ToggleOrtho => s.ortho = !s.ortho
+        .ToggleOrtho => activate(mut s,item("ortho",""))
         .ToggleOsnap => s.snap = !s.snap
         .Undo => history_step(mut s,false)
         .Redo => history_step(mut s,true)
@@ -174,6 +179,7 @@ priv fn submit(mut s: Editor) needs { std.sys.Fs, ui.desktop.Host } {
     let k = s.prompt.clone()
     let t = s.input.trim().clone()
     s.prompt = ""
+    if k == "direct" { direct_input(mut s,t); return }
     if k == "new_rev" { capture_revision(mut s,t); return }
     if k == "command" { command(mut s,t); return }
     if k == "lot" || k == "genlot" {
@@ -192,10 +198,33 @@ priv fn submit(mut s: Editor) needs { std.sys.Fs, ui.desktop.Host } {
             let parsed: Option<i64> = try std.num.parse_i64(t)
             if parsed is .None || (number < 0 && k != "elevation" && k != "bulge") { notice(mut s,"Angka tidak valid",true); return }
         }
-        "width" | "thick" | "fixwidth" | "fixdepth" | "wallsize" | "wallheight" | "openwidth" | "openheight" | "scale" => {
+        "width" | "thick" | "wall_length" | "offset_dist" | "arc_radius" | "fixwidth" | "fixdepth" | "wallsize" | "wallheight" | "openwidth" | "openheight" | "scale" => {
             if number <= 0 || number > 1000000 { notice(mut s,"Gunakan bilangan positif",true); return }
         }
         _ => {}
+    }
+    if k == "arc_radius" {
+        if number < 400 || number > 15000 { notice(mut s,"Radius harus 400–15000 mm",true); return }
+        s.draft.radius = number
+        return
+    }
+    if k == "offset_dist" { s.draft.offset = number; return }
+    if k == "dim_text" { s.draft.dim_text = t.clone(); return }
+    if k == "dim_offset" || k == "fillet_radius" {
+        let parsed: Option<i64> = try std.num.parse_i64(t)
+        if parsed is .None || number < -100000 || number > 100000 || (k == "fillet_radius" && number != 0 && number <= 50) {
+            notice(mut s,"Jarak atau radius tidak valid",true)
+            return
+        }
+        if k == "fillet_radius" { s.draft.fillet = number } else { s.draft.dim_offset = number }
+        return
+    }
+    if k == "wall_length" && s.history.current.find_wall_idx(s.selected.id) is .Some(i) {
+        let w = s.history.current.walls[i]
+        let .Some((a,b)) = ortho_geom.wall_endpoints(s.history.current,w) else { return }
+        let id = w.id
+        if edit(mut s,.MoveVertex { vertex_id: w.b, to: along(a,b,number) }) { s.selected = Pick { kind: "wall", id } }
+        return
     }
     if k == "width" { s.width = number; return }
     if k == "thick" { s.thickness = number; return }

@@ -91,8 +91,11 @@ priv fn plan(mut c: Plot, s: Editor, f: Frame) {
         line(mut c,f.x-23.0,ty,f.x-5.0,ty,GREY,0.65)
         line(mut c,f.x-23.0,f.y,f.x-5.0,f.y,GREY,0.65)
         for n in d.manual_dims {
-            let a = f.point(n.a)
-            let b = f.point(n.b)
+            let (start,end) = dim_points(n)
+            let a = f.point(start)
+            let b = f.point(end)
+            c.line(f.point(n.a),a,stroke(GREY,0.7))
+            c.line(f.point(n.b),b,stroke(GREY,0.7))
             dimension_line(mut c,a.x,a.y,b.x,b.y)
         }
     }
@@ -140,7 +143,16 @@ priv fn plan(mut c: Plot, s: Editor, f: Frame) {
         for pair in s.diff.removed { c.line(f.point(pair.0),f.point(pair.1),stroke(RED,4.5)) }
         for pair in s.diff.added { c.line(f.point(pair.0),f.point(pair.1),stroke(0x00865C,3.2)) }
     }
+    for n in d.notes {
+        if n.kind == .Elevation {
+            let at = f.point(n.pos)
+            line(mut c,at.x-9.0,at.y+8.0,at.x+9.0,at.y+8.0,INK)
+            line(mut c,at.x-5.0,at.y+8.0,at.x,at.y+14.0,INK)
+            line(mut c,at.x,at.y+14.0,at.x+5.0,at.y+8.0,INK)
+        }
+    }
     if !f.inside(s.mouse_x,s.mouse_y) { return }
+    precision_preview(mut c,s,f)
     let p = f.point(s.cursor)
     if s.anchor is .Some(start) {
         let a = f.point(start)
@@ -171,8 +183,9 @@ priv fn annotations(mut v: ui.View<Msg>, s: Editor, f: Frame) {
         tag(mut v,f,f.x+d.lot_width_mm.to_f32()*f.scale*0.5,ty-17.0,"${d.lot_width_mm}",10.0,INK)
         tag(mut v,f,f.x-17.0,(ty+f.y)*0.5,"${d.lot_depth_mm}",10.0,INK)
         for n in d.manual_dims {
-            let a = f.point(n.a)
-            let b = f.point(n.b)
+            let (start,end) = dim_points(n)
+            let a = f.point(start)
+            let b = f.point(end)
             tag(mut v,f,(a.x+b.x)*0.5,(a.y+b.y)*0.5,if n.label_override.is_empty() { "${ortho_geom.dist_mm(n.a,n.b)}" } else { n.label_override.clone() },10.0,INK)
         }
     }
@@ -186,6 +199,11 @@ priv fn annotations(mut v: ui.View<Msg>, s: Editor, f: Frame) {
         }
     }
     for n in d.notes { let p = f.point(n.pos); tag(mut v,f,p.x,p.y,n.text,11.0,if n.id == s.selected.id { RED } else { INK }) }
+    if s.draft.rulers { rulers(mut v,f) }
+    if length_label(s,f) is .Some((x,y,n)) { tag(mut v,f,x,y,"${n} mm",11.0,RED) }
+    if f.inside(s.mouse_x,s.mouse_y) && !s.draft.construction.is_empty() {
+        tag(mut v,f,s.mouse_x+38.0,s.mouse_y+18.0,s.draft.construction,10.0,RED)
+    }
     if s.anchor is .Some(a) && a != s.cursor && f.inside(s.mouse_x,s.mouse_y) {
         tag(mut v,f,s.mouse_x+40.0,s.mouse_y-18.0,"${ortho_geom.dist_mm(a,s.cursor)} mm",11.0,RED)
     }

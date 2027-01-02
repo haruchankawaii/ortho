@@ -1,0 +1,224 @@
+namespace ortho_desktop
+
+pub struct Draft {
+    wall: ortho_core.WallKind = .Brick150
+    polar: bool = false
+    guides: bool = true
+    rulers: bool = false
+    construction: str = ""
+    guide_x: bool = false
+    guide_y: bool = false
+    offset: i64 = 1000
+    radius: i64 = 1500
+    start: i32 = 0
+    sweep: i32 = 90
+    fillet: i64 = 0
+    elevation: bool = false
+    dim_offset: i64 = 350
+    dim_text: str = ""
+    opening: ortho_core.OpeningKind = .DoorSingle { swing_left: false, swing_out: false }
+    opening_h: i64 = 2100
+}
+
+priv fn wall_type(i: u64) -> ortho_core.WallKind {
+    match i { 1 => .Hebel100, 2 => .Concrete200, 3 => .Partition90, 4 => .SiteBoundary, _ => .Brick150 }
+}
+
+priv fn wall_label(k: ortho_core.WallKind) -> str {
+    match k { .Brick150 => "Bata", .Hebel100 => "Hebel", .Concrete200 => "Beton", .Partition90 => "Gipsum", .SiteBoundary => "Batas lahan" }
+}
+
+priv fn wall_choice(mut s: Editor, i: u64) {
+    let kind = wall_type(i)
+    let t = kind.default_thickness_mm()
+    if s.selected.kind == "wall" && s.history.current.find_wall_idx(s.selected.id) is .Some(ix) {
+        let w = s.history.current.walls[ix]
+        let id = w.id
+        if edit(mut s,.UpdateWall { wall_id: id, thickness_mm: t, height_mm: w.height_mm, kind }) {
+            s.selected = Pick { kind: "wall", id }
+        }
+    } else { s.draft.wall = kind; s.thickness = t }
+    choose(mut s,"project")
+}
+
+priv fn along(a: ortho_core.PtMm, b: ortho_core.PtMm, length: i64) -> ortho_core.PtMm {
+    let x = (b.x-a.x).to_f64()
+    let y = (b.y-a.y).to_f64()
+    let dist = std.f64.sqrt(x*x+y*y)
+    if dist < 0.5 { return ortho_core.PtMm.new(a.x+length,a.y) }
+    ortho_core.PtMm.new(a.x+std.f64.round(x*length.to_f64()/dist).to_i64(),a.y+std.f64.round(y*length.to_f64()/dist).to_i64())
+}
+
+priv fn polar_point(a: ortho_core.PtMm, length: i64, degrees: i32) -> ortho_core.PtMm {
+    let angle = degrees.to_f64()*std.f64.PI/180.0
+    ortho_core.PtMm.new(a.x+std.f64.round(length.to_f64()*std.f64.cos(angle)).to_i64(),
+        a.y+std.f64.round(length.to_f64()*std.f64.sin(angle)).to_i64())
+}
+
+priv fn adjust_guide(mut p: ortho_core.PtMm, raw: ortho_core.PtMm, ref_pt: ortho_core.PtMm, mut dx: i64, mut dy: i64) {
+    let x = (raw.x-ref_pt.x).abs()
+    let y = (raw.y-ref_pt.y).abs()
+    if x < dx { dx = x; p.x = ref_pt.x }
+    if y < dy { dy = y; p.y = ref_pt.y }
+}
+
+priv fn locate(mut s: Editor, raw: ortho_core.PtMm, radius: i64) {
+    let snap = s.snap && s.tool != "select" && s.tool != "asset" && s.tool != "delete"
+    let hit = ortho_geom.compute_snap(s.history.current,raw,s.anchor,s.ortho,snap,s.grid,radius)
+    s.cursor = hit.pos
+    s.draft.guide_x = false
+    s.draft.guide_y = false
+    s.draft.construction = match hit.kind {
+        .Endpoint => "Simpul", .Intersection => "Potong", .Midpoint => "Tengah",
+        .Perpendicular => "Tegak lurus", .OnWall => "Dinding", _ => ""
+    }
+    if s.tool == "select" || s.tool == "delete" || s.model { return }
+    if s.anchor is .Some(a) && s.tool != "rect" {
+        if s.ortho {
+            s.cursor = ortho_geom.apply_ortho_lock(hit.pos,a)
+            if s.cursor != hit.pos { s.draft.construction = "" }
+            return
+        }
+        if s.draft.polar && raw != a {
+            let deg = std.f64.atan2((raw.y-a.y).to_f64(),(raw.x-a.x).to_f64())*180.0/std.f64.PI
+            let angle = std.f64.round(deg/15.0).to_i32()*15
+            s.cursor = polar_point(a,ortho_geom.dist_mm(a,raw),angle)
+            s.draft.construction = "${(angle+360)%360}°"
+            return
+        }
+    }
+    if !s.draft.guides || !s.snap || !s.draft.construction.is_empty() { return }
+    let best = radius/2+1
+    let dx = best
+    let dy = best
+    let pos = s.cursor
+    let d = s.history.current
+    for v in d.vertices { adjust_guide(mut pos,raw,v.pos,mut dx,mut dy) }
+    for w in d.walls {
+        if ortho_geom.wall_endpoints(d,w) is .Some((a,b)) {
+            adjust_guide(mut pos,raw,ortho_core.PtMm.new((a.x+b.x)/2,(a.y+b.y)/2),mut dx,mut dy)
+        }
+    }
+    for r in s.data.rooms { adjust_guide(mut pos,raw,r.centroid,mut dx,mut dy) }
+    if s.tool == "asset" { for obj in d.fixtures { adjust_guide(mut pos,raw,obj.pos,mut dx,mut dy) } }
+    s.draft.guide_x = dx < best
+    s.draft.guide_y = dy < best
+    s.cursor = pos
+}
+
+priv fn direct_input(mut s: Editor, text: str) {
+    let .Some(a) = s.anchor else { return }
+    if s.tool == "rect" {
+        let raw = std.text.ascii_lower_str(text)
+        let parts = raw.split(if raw.contains("×") { "×" } else if raw.contains(",") { "," } else { "x" })
+        if parts.len() == 2 {
+            let w = ortho_geom.parse_length_to_mm(parts[0]) ?? 0
+            let h = ortho_geom.parse_length_to_mm(parts[1]) ?? 0
+            if w > 0 && h > 0 && w <= 10000000 && h <= 10000000 {
+                draw_to(mut s,ortho_core.PtMm.new(if s.cursor.x < a.x { a.x-w } else { a.x+w },if s.cursor.y < a.y { a.y-h } else { a.y+h }))
+                return
+            }
+        }
+        notice(mut s,"Ukuran ruang dalam cm, misalnya 300x400",true)
+        return
+    }
+    let angle = std.f64.atan2((s.cursor.y-a.y).to_f64(),(s.cursor.x-a.x).to_f64())*180.0/std.f64.PI
+    let result = ortho_geom.parse_command_line(text,s.anchor,angle)
+    if result is .ExtendWallTo { target } && target != a && ortho_geom.dist_mm(a,target) <= 10000000 {
+        draw_to(mut s,target)
+    } else { notice(mut s,"Ketik panjang dalam cm atau gunakan mm, cm, m",true) }
+}
+
+priv fn offset_vector(s: Editor, p: ortho_core.PtMm) -> Option<(i64,i64)> {
+    let d = s.history.current
+    let .Some(i) = d.find_wall_idx(s.selected.id) else { return .None }
+    let .Some((a,b)) = ortho_geom.wall_endpoints(d,d.walls[i]) else { return .None }
+    let side = (b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x)
+    if side == 0 { return .None }
+    let zero = ortho_core.PtMm.new(0,0)
+    let n = ortho_core.PtMm.new(a.y-b.y,b.x-a.x)
+    let v = along(zero,n,if side > 0 { s.draft.offset } else { -s.draft.offset })
+    .Some((v.x,v.y))
+}
+
+priv fn offset_click(mut s: Editor, p: ortho_core.PtMm, radius: i64) {
+    if s.selected.kind != "wall" {
+        if nearest(s.history.current,p,radius) is .Some((id,_)) {
+            s.selected = Pick { kind: "wall", id }
+            notice(mut s,"Pilih sisi untuk salinan dinding")
+        }
+        return
+    }
+    let .Some((dx,dy)) = offset_vector(s,p) else { notice(mut s,"Pilih sisi di luar garis dinding",true); return }
+    transform(mut s,dx,dy,0,true)
+}
+
+priv fn precision_preview(mut c: Plot, s: Editor, f: Frame) {
+    let p = f.point(s.cursor)
+    let guide = ui.canvas.StrokeStyle { width: 0.9, ink: ui.Color.from_rgb(RED,0.74), dash_period: 6.0, dash_duty: 0.5 }
+    if s.draft.guide_x { c.line(pt(p.x,f.top),pt(p.x,f.bottom),guide) }
+    if s.draft.guide_y { c.line(pt(f.left,p.y),pt(f.right,p.y),guide) }
+    if !s.draft.construction.is_empty() { outline(mut c,p.x-4.0,p.y-4.0,8.0,8.0,RED,1.2) }
+    if s.tool == "arc" {
+        let n: u64 = if s.draft.sweep == 90 { 8 } else { 16 }
+        let prev = polar_point(s.cursor,s.draft.radius,s.draft.start)
+        for i in 1..=n {
+            let next = polar_point(s.cursor,s.draft.radius,s.draft.start+s.draft.sweep*i.to_i32()/n.to_i32())
+            c.line(f.point(prev),f.point(next),stroke(RED,1.6))
+            prev = next
+        }
+    }
+    if s.tool == "offset" && offset_vector(s,s.cursor) is .Some((dx,dy)) {
+        let d = s.history.current
+        if d.find_wall_idx(s.selected.id) is .Some(i) && ortho_geom.wall_endpoints(d,d.walls[i]) is .Some((a,b)) {
+            c.line(f.point(ortho_core.PtMm.new(a.x+dx,a.y+dy)),f.point(ortho_core.PtMm.new(b.x+dx,b.y+dy)),stroke(RED,2.0))
+        }
+    }
+    if s.tool == "column" { object_box(mut c,f,s.cursor,150,150,0,RED,false) }
+    if s.tool == "mep" { c.arc(p,5.0,0.0,6.283185,stroke(RED,1.4)) }
+}
+
+priv fn rulers(mut v: ui.View<Msg>, f: Frame) {
+    let step_mm: i64 = 1
+    while step_mm.to_f32()*f.scale < 55.0 { step_mm *= 2; if step_mm.to_f32()*f.scale < 55.0 { step_mm = step_mm/2*5 } }
+    let a = f.world(f.left,f.top)
+    let b = f.world(f.right,f.bottom)
+    let i = a.x/step_mm
+    while i*step_mm < b.x {
+        let x = f.x+(i*step_mm).to_f32()*f.scale
+        if x > f.left+32.0 && x < f.right-32.0 {
+            rect(mut v,x,f.top,1.0,4.0,GREY)
+            txt(mut v,x-25.0,f.top+4.0,50.0,"${i*step_mm}",9.0,GREY,0,.Center)
+        }
+        i += 1
+    }
+    i = b.y/step_mm
+    while i*step_mm < a.y {
+        let y = f.y-(i*step_mm).to_f32()*f.scale
+        if y > f.top+16.0 && y < f.bottom-10.0 {
+            rect(mut v,f.left,y,4.0,1.0,GREY)
+            txt(mut v,f.left+6.0,y-6.0,46.0,"${i*step_mm}",9.0,GREY)
+        }
+        i += 1
+    }
+}
+
+priv fn dim_points(n: ortho_core.ManualDim) -> (ortho_core.PtMm,ortho_core.PtMm) {
+    let origin = ortho_core.PtMm.new(0,0)
+    let delta = along(origin,ortho_core.PtMm.new(n.a.y-n.b.y,n.b.x-n.a.x),n.offset_mm)
+    (ortho_core.PtMm.new(n.a.x+delta.x,n.a.y+delta.y),ortho_core.PtMm.new(n.b.x+delta.x,n.b.y+delta.y))
+}
+
+priv fn length_label(s: Editor, f: Frame) -> Option<(f32,f32,i64)> {
+    if !s.dimension || s.selected.kind != "wall" || s.tool == "offset" || s.tool == "fillet" { return .None }
+    let d = s.history.current
+    let .Some(i) = d.find_wall_idx(s.selected.id) else { return .None }
+    let w = d.walls[i]
+    let .Some((a,b)) = ortho_geom.wall_endpoints(d,w) else { return .None }
+    let p = f.point(a)
+    let q = f.point(b)
+    let x = (p.x+q.x)*0.5
+    let y = (p.y+q.y)*0.5-15.0
+    if x-38.0 <= f.left || x+38.0 >= f.right || y < f.top+10.0 || y >= f.bottom-10.0 { return .None }
+    .Some((x,y,ortho_geom.wall_length_mm(d,w)))
+}
