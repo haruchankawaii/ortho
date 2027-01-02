@@ -18,7 +18,16 @@ priv fn diagram_layers(mut c: Plot, s: Editor, f: Frame) {
             if a is .Some(p) && b is .Some(q) { c.line(f.point(p),f.point(q),guide_stroke(0xADB9BF,2.8)) }
         }
     }
-    if s.systems.axes {
+    if s.systems.axes && s.analysis is .Some(a) {
+        for x in a.foundation.x_axes {
+            let at = f.x+x.coord_mm.to_f32()*f.scale
+            c.line(pt(at,f.top),pt(at,f.bottom),guide_stroke(0x8798A1,0.8))
+        }
+        for y in a.foundation.y_axes {
+            let at = f.y-y.coord_mm.to_f32()*f.scale
+            c.line(pt(f.left,at),pt(f.right,at),guide_stroke(0x8798A1,0.8))
+        }
+    } else if s.systems.axes {
         for col in d.columns {
             let p = f.point(col.pos)
             c.line(pt(f.left,p.y),pt(f.right,p.y),guide_stroke(0xABB3B4,0.8))
@@ -118,7 +127,10 @@ priv fn extra_labels(mut v: ui.View<Msg>, s: Editor, f: Frame) {
             }
         }
     }
-    if s.systems.axes {
+    if s.systems.axes && s.analysis is .Some(a) {
+        for x in a.foundation.x_axes { tag(mut v,f,f.x+x.coord_mm.to_f32()*f.scale,f.top+14.0,x.label,10.0,INK) }
+        for y in a.foundation.y_axes { tag(mut v,f,f.left+18.0,f.y-y.coord_mm.to_f32()*f.scale,y.label,10.0,INK) }
+    } else if s.systems.axes {
         for i in 0..d.columns.len() {
             let p = f.point(d.columns[i].pos)
             let first_x = true

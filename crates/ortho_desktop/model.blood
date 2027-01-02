@@ -32,6 +32,7 @@ pub struct Editor {
     version_ix: u64 = 0
     diff: Comparison = Comparison {}
     data: Drawing
+    analysis: Option<Analysis> = .None
     path: str = ""
     store: Workspace = Workspace {}
     source_crc: u32 = 0
@@ -162,6 +163,7 @@ priv fn sync(mut s: Editor) {
     s.diff = Comparison {}
     if s.panel == "diff" { choose(mut s,"project") }
     s.data = drawing(s.history.current)
+    if s.analysis is .Some(_) { s.analysis = .Some(analyze(s)) }
     s.dirty = true
     s.changes += 1
     s.scene.parts.clear()
@@ -243,6 +245,7 @@ priv fn pick_tool(mut s: Editor, tool: str) {
 }
 
 priv fn choose(mut s: Editor, panel: str) {
+    if (panel == "lint" || panel.starts_with("audit_")) && s.analysis is .None { s.analysis = .Some(analyze(s)) }
     if panel != "project" { s.compact = false }
     if panel == "layout" && s.variants.is_empty() && s.panel != "layout" && s.panel != "alternative" {
         s.spec.lot_width_mm = s.history.current.lot_width_mm

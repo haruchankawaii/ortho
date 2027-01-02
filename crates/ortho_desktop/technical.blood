@@ -1,0 +1,185 @@
+namespace ortho_desktop
+
+pub struct Analysis {
+    climate: ortho_lint.ClimateReport
+    lights: ortho_lint.LightingReport
+    structure: ortho_lint.StructReport
+    power: ortho_lint.MepPowerReport
+    water: ortho_lint.HvacWaterReport
+    foundation: ortho_export.FoundationPlan
+    roof: ortho_export.RoofPlan
+}
+
+priv fn analyze(s: Editor) -> Analysis {
+    let d = s.history.current
+    let rooms = s.data.rooms.view_of()
+    Analysis { climate: ortho_lint.analyze_climate(d,rooms), lights: ortho_lint.analyze_lighting(d,rooms),
+        structure: ortho_lint.check_structure(d), power: ortho_lint.analyze_mep_power(d),
+        water: ortho_lint.analyze_hvac_water(d,rooms), foundation: ortho_export.build_foundation_plan(d),
+        roof: ortho_export.build_roof_plan(d) }
+}
+
+priv fn technical_layer(mut s: Editor, key: str) {
+    if s.analysis is .None { s.analysis = .Some(analyze(s)) }
+    s.systems.overlay = if s.systems.overlay == key { "" } else { key.clone() }
+    s.model = false
+    if key == "foundation" { notice(mut s,"Pondasi mengacu pada lantai dasar") }
+    else if key == "roof_map" { notice(mut s,"Rencana atap menggunakan lantai teratas") }
+    else if key == "climate_map" { notice(mut s,"Skor kenyamanan ruang dan arah ventilasi silang") }
+    else if key == "lux_map" { notice(mut s,"Estimasi cahaya dalam lux dan persentase terhadap target") }
+    else { notice(mut s,"Plafon dan titik lampu lantai aktif") }
+}
+
+priv fn map_score(a: Analysis, key: str, id: u64) -> Option<(i64,str)> {
+    if key == "climate_map" {
+        for r in a.climate.rooms {
+            if r.room_id == id { return .Some((r.comfort_score,"${r.comfort_score} / 100")) }
+        }
+    } else if key == "lux_map" {
+        for r in a.lights.rooms {
+            if r.room_id == id { return .Some((r.estimated_lux*100/std.num.max<i64>(1,r.target_lux),"${r.estimated_lux} / ${r.target_lux} lx")) }
+        }
+    }
+    .None
+}
+
+priv fn map_rgb(score: i64) -> u32 {
+    if score < 45 { 0xF5CABD } else if score < 70 { 0xF3DBB8 } else if score < 90 { 0xE8E3B9 }
+    else if score < 100 { 0xCFDFCA } else { 0xB8DFD3 }
+}
+
+// Horizontal strips split at every vertex. Intersections stay paired inside
+// non-convex rooms, so colour never bleeds into the missing corner of an L.
+priv fn wash_room(mut c: Plot, f: Frame, points: [ortho_core.PtMm], rgb: u32) {
+    if points.len() < 3 || points.len() > 1024 { return }
+    let levels: Vec<i64> = []
+    for p in points { levels.push(p.y) }
+    levels.sort()
+    for k in 1..levels.len() {
+        let low = levels[k-1]
+        let high = levels[k]
+        if low == high { continue }
+        let xs: Vec<(i64,i64)> = []
+        for i in 0..points.len() {
+            let a = points[i]
+            let b = points[(i+1)%points.len()]
+            if a.y == b.y || std.num.min<i64>(a.y,b.y) > low || std.num.max<i64>(a.y,b.y) < high { continue }
+            let x0 = a.x+(low-a.y)*(b.x-a.x)/(b.y-a.y)
+            let x1 = a.x+(high-a.y)*(b.x-a.x)/(b.y-a.y)
+            let j = xs.len()
+            xs.push((x0,x1))
+            while j > 0 && xs[j-1].0+xs[j-1].1 > x0+x1 { xs.swap(j-1,j); j -= 1 }
+        }
+        for j in 0..(xs.len()/2) {
+            let (a,b) = xs[2*j]
+            let (d,e) = xs[2*j+1]
+            quad(mut c,f.point(ortho_core.PtMm.new(a,low)),f.point(ortho_core.PtMm.new(d,low)),
+                f.point(ortho_core.PtMm.new(e,high)),f.point(ortho_core.PtMm.new(b,high)),rgb)
+        }
+    }
+}
+
+priv fn map_underlay(mut c: Plot, s: Editor, f: Frame) {
+    let .Some(a) = s.analysis else { return }
+    let key = s.systems.overlay
+    if key == "foundation" {
+        for run in a.foundation.strips {
+            let w = run.width_mm.to_f32()*f.scale
+            c.line(f.point(run.a),f.point(run.b),stroke(0xC1D0DD,w))
+            c.line(f.point(run.a),f.point(run.b),guide_stroke(0x607E96,w*0.70))
+        }
+        for pad in a.foundation.footplats {
+            object_box(mut c,f,pad.pos,pad.width_mm,pad.depth_mm,0,0xE4EAF1,true)
+            object_box(mut c,f,pad.pos,pad.width_mm,pad.depth_mm,0,0x285572,false)
+        }
+    } else if key == "climate_map" || key == "lux_map" {
+        for room in s.data.rooms {
+            if map_score(a,key,room.id) is .Some((score,_)) {
+                let ink = if key == "lux_map" { map_rgb(score) } else if score >= 78 { 0xB8DFD3u32 } else if score >= 55 { 0xF3DBB8u32 } else { 0xF5CABDu32 }
+                wash_room(mut c,f,room.polygon.view_of(),ink)
+            }
+        }
+    } else if key == "rcp" {
+        for r in s.data.rooms {
+            if r.is_exterior || r.floor_sku == "floor_paving" || r.floor_sku == "floor_void" || r.floor_sku == "floor_rumput" || r.polygon.is_empty() { continue }
+            wash_room(mut c,f,r.polygon.view_of(),0xEEEDE5)
+            let plain = if r.ceiling_style.is_empty() { s.history.current.ceiling_style == "flat" || s.history.current.ceiling_style == "wood" }
+                else { r.ceiling_style == "flat" || r.ceiling_style == "wood" }
+            if plain || r.area_mm2 < 6000000 { continue }
+            let lo = r.polygon[0]
+            let hi = lo
+            for p in r.polygon {
+                lo.x = std.num.min<i64>(lo.x,p.x)
+                lo.y = std.num.min<i64>(lo.y,p.y)
+                hi.x = std.num.max<i64>(hi.x,p.x)
+                hi.y = std.num.max<i64>(hi.y,p.y)
+            }
+            let w = hi.x-lo.x
+            let h = hi.y-lo.y
+            if w < 2200 || h < 2200 || r.area_mm2 != w*h { continue }
+            let at = f.point(ortho_core.PtMm.new(lo.x+465,hi.y-465))
+            outline(mut c,at.x,at.y,(w-930).to_f32()*f.scale,(h-930).to_f32()*f.scale,0x987331,1.4)
+        }
+    }
+}
+
+priv fn map_marks(mut c: Plot, s: Editor, f: Frame) {
+    let .Some(a) = s.analysis else { return }
+    let key = s.systems.overlay
+    if key == "roof_map" {
+        for run in a.roof.lines {
+            let st = if run.kind == "truss" { guide_stroke(0x8A969D,0.9) } else if run.kind == "eave" { stroke(0x215375,2.1) } else { stroke(0xBD4E23,1.4) }
+            c.line(f.point(run.a),f.point(run.b),st)
+        }
+    } else if key == "climate_map" {
+        for flow in a.climate.airflows {
+            let p = f.point(flow.a)
+            let q = f.point(flow.b)
+            let len = std.num.max<i64>(1,ortho_geom.dist_mm(flow.a,flow.b)).to_f32()*f.scale
+            let dx = (q.x-p.x)/len
+            let dy = (q.y-p.y)/len
+            c.line(p,q,guide_stroke(0x136575,1.6))
+            for sign in [-1.0f32,1.0f32] { line(mut c,q.x,q.y,q.x-9.0*dx+4.5*dy*sign,q.y-9.0*dy-4.5*dx*sign,0x136575,1.6) }
+        }
+    } else if key == "rcp" {
+        for node in s.history.current.mep_nodes {
+            if node.kind != .LightPoint { continue }
+            let p = f.point(node.pos)
+            c.arc(p,6.0,0.0,6.283185,stroke(0xAC6712,1.5))
+            line(mut c,p.x-8.0,p.y,p.x+8.0,p.y,0xAC6712)
+            line(mut c,p.x,p.y-8.0,p.x,p.y+8.0,0xAC6712)
+        }
+        for fixture in s.history.current.fixtures {
+            if fixture.kind == .PendantLamp { c.arc(f.point(fixture.pos),7.5,0.0,6.283185,stroke(0xAC6712,1.7)) }
+        }
+    }
+}
+
+priv fn map_labels(mut v: ui.View<Msg>, s: Editor, f: Frame) {
+    let .Some(a) = s.analysis else { return }
+    let key = s.systems.overlay
+    if key == "foundation" {
+        for pad in a.foundation.footplats {
+            let p = f.point(pad.pos)
+            tag(mut v,f,p.x,p.y-13.0,pad.label,9.5,0x285572)
+        }
+    }
+    if key == "roof_map" {
+        tag(mut v,f,(f.left+f.right)*0.5,f.bottom-20.0,"${a.roof.pitch_deg}°   /   ${ortho_rab.format_x100(a.roof.roof_area_m2_x100)} m²",11.0,INK)
+    }
+    for room in s.data.rooms {
+        let p = f.point(room.centroid)
+        if map_score(a,key,room.id) is .Some((_,label)) {
+            tag(mut v,f,p.x,p.y+16.0,label,10.0,0x134858)
+        } else if key == "rcp" {
+            for r in a.lights.rooms {
+                if r.room_id == room.id && !room.is_exterior && room.floor_sku != "floor_paving" {
+                    let base = s.history.current.story_height_mm()-155
+                    let z = if r.ceiling_style == "flat" || room.area_mm2 < 6000000 { base } else if r.ceiling_style == "wood" { base-42 } else { base-135 }
+                    let style = match r.ceiling_style { "flat" => "Rata", "wood" => "Kisi", "coffered" => "Bertingkat", _ => "Cove" }
+                    tag(mut v,f,p.x,p.y+16.0,"${style} +${z} mm",9.5,0x745016)
+                }
+            }
+        }
+    }
+}

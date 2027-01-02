@@ -1,0 +1,130 @@
+namespace ortho_desktop
+
+priv fn verdict(ok: bool) -> str { if ok { "Sesuai" } else { "Periksa" } }
+priv fn tenth(n: i64) -> str { "${n/10},${n%10}" }
+
+priv fn audit_rows(s: Editor) -> Vec<Item> {
+    let rows: Vec<Item> = []
+    let .Some(a) = s.analysis else { return [] }
+    let p = s.data.pbg
+    let l = s.data.lint
+    match s.panel {
+        "audit_pbg" => {
+            rows.push(item("show_site","Garis sempadan",yes(s.systems.site)))
+            rows.push(item("","KDB / maks. ${p.limits.max_kdb_pct}%","${tenth(p.kdb_pct_x10)}%"))
+            rows.push(item("","KLB / maks. ${ortho_rab.format_x100(p.limits.max_klb_x100)}",ortho_rab.format_x100(p.klb_x100)))
+            rows.push(item("","KDH / min. ${p.limits.min_kdh_pct}%","${tenth(p.kdh_pct_x10)}%"))
+            rows.push(item("","GSB / min. ${p.limits.min_gsb_mm}","${p.front_setback_mm} mm"))
+            rows.push(item("","Tapak bangunan","${ortho_rab.format_x100(p.ground_footprint_m2_x100)} m²"))
+            rows.push(item("","Area hijau","${ortho_rab.format_x100(p.green_area_m2_x100)} m²"))
+            for i in 0..p.issues.len() { rows.push(item("audit_note",p.issues[i].message,p.issues[i].code,i)) }
+        }
+        "audit_climate" => {
+            rows.push(item("climate_map","Peta kenyamanan",yes(s.systems.overlay == "climate_map")))
+            rows.push(item("","Ventilasi silang","${a.climate.cross_vent_rooms} / ${a.climate.total_rooms}"))
+            rows.push(item("","Rasio jendela","${tenth(a.climate.avg_wfr_pct_x10)}%"))
+            for i in 0..a.climate.rooms.len() {
+                let r = a.climate.rooms[i]
+                rows.push(item("audit_note",r.room_name,"${r.comfort_score} / 100",i))
+            }
+        }
+        "audit_lux" => {
+            rows.push(item("lux_map","Peta pencahayaan",yes(s.systems.overlay == "lux_map")))
+            rows.push(item("rcp","Denah plafon",yes(s.systems.overlay == "rcp")))
+            rows.push(item("","Titik lampu","${a.lights.total_light_points}"))
+            rows.push(item("","Ruang perlu tinjauan","${a.lights.fail_count}"))
+            for i in 0..a.lights.rooms.len() {
+                let r = a.lights.rooms[i]
+                rows.push(item("audit_note",r.room_name,"${r.estimated_lux} / ${r.target_lux} lx",i))
+            }
+        }
+        "audit_structure" => {
+            let b = a.structure
+            rows.push(item("foundation","Denah pondasi",yes(s.systems.overlay == "foundation")))
+            rows.push(item("roof_map","Rencana atap",yes(s.systems.overlay == "roof_map")))
+            rows.push(item("","Bentang terbesar","${b.max_span_mm} mm"))
+            rows.push(item("","Balok",b.rec_beam))
+            rows.push(item("","Balok anak",b.rec_secondary_beam))
+            rows.push(item("","Kolom",b.rec_column))
+            rows.push(item("","Pelat",b.rec_slab))
+            rows.push(item("","Fondasi",b.rec_footplat))
+            rows.push(item("","Kolom menggantung","${b.floating_cols}"))
+            for i in 0..b.diagnostics.len() { rows.push(item("audit_note",b.diagnostics[i].message,b.diagnostics[i].code,i)) }
+        }
+        "audit_mep" => {
+            let m = a.power
+            rows.push(item("","Beban","${m.total_va} VA"))
+            rows.push(item("","Daya acuan","${m.pln_va} VA"))
+            rows.push(item("","MCB utama","${m.main_mcb_amp} A"))
+            rows.push(item("","Kabel","${tenth(m.wire_len_m_x10)} m"))
+            rows.push(item("","Air bersih","${tenth(m.clean_pipe_m_x10)} m"))
+            rows.push(item("","Air kotor","${tenth(m.waste_pipe_m_x10)} m"))
+            for i in 0..m.groups.len() {
+                let g = m.groups[i]
+                rows.push(item("audit_note",g.name,"${g.load_va} VA",i))
+            }
+        }
+        "audit_hvac" => {
+            let h = a.water
+            rows.push(item("","Beban AC","${h.total_btu} BTU/j"))
+            rows.push(item("","Konsumsi AC","${h.total_ac_watt} W"))
+            rows.push(item("","Perkiraan penghuni","${h.occupant_est}"))
+            rows.push(item("","Tandon","${h.water_tank_liters} L"))
+            rows.push(item("","Pemanas","${h.water_heater_liters} L"))
+            rows.push(item("audit_note","Tangki septik",verdict(h.septic_ok),h.rooms.len()))
+            for i in 0..h.rooms.len() { rows.push(item("audit_note",h.rooms[i].room_name,h.rooms[i].recommended_pk,i)) }
+        }
+        _ => {
+            rows.push(item("show_audit","${l.error_count} galat","${l.warning_count} peringatan"))
+            rows.push(item("audit_pbg","Tata bangunan",verdict(p.passed)))
+            rows.push(item("audit_climate","Iklim","${a.climate.overall_score} / 100"))
+            rows.push(item("audit_lux","Pencahayaan","${a.lights.avg_lux} lx"))
+            rows.push(item("audit_structure","Struktur",verdict(a.structure.passed)))
+            rows.push(item("audit_mep","Listrik dan pipa","${a.power.total_va} VA"))
+            rows.push(item("audit_hvac","AC dan air","${a.water.total_btu} BTU/j"))
+            for i in 0..l.diagnostics.len() { rows.push(item("diag",l.diagnostics[i].message,l.diagnostics[i].code,i)) }
+            return move rows
+        }
+    }
+    rows.push(item("lint","Semua pemeriksaan","←"))
+    move rows
+}
+
+priv fn audit_detail(mut s: Editor, i: u64) {
+    let .Some(a) = s.analysis else { return }
+    let id: u64 = 0
+    let message = ""
+    match s.panel {
+        "audit_climate" => {
+            let r = a.climate.rooms[i]
+            id = r.room_id
+            message = "Jendela ${tenth(r.wfr_pct_x10)}%   /   Barat ${r.west_exposure_pct}%   /   ${r.advice}"
+        }
+        "audit_lux" => {
+            let r = a.lights.rooms[i]
+            id = r.room_id
+            message = "${r.light_points} titik   /   ${r.recommendation}"
+        }
+        "audit_hvac" => {
+            message = a.water.septic_note.clone()
+            if i < a.water.rooms.len() {
+                let r = a.water.rooms[i]
+                id = r.room_id
+                message = "${r.btu_needed} BTU/j   /   ${r.estimated_watt} W   /   ${r.note}"
+            }
+        }
+        "audit_mep" => {
+            let g = a.power.groups[i]
+            message = "${g.name}   /   ${g.points} titik   /   MCB ${g.mcb_amp} A   /   ${g.cable_spec}"
+        }
+        "audit_pbg" => message = s.data.pbg.issues[i].message.clone()
+        "audit_structure" => {
+            message = a.structure.diagnostics[i].message.clone()
+            s.cursor = a.structure.diagnostics[i].at
+            s.selected = hit_test(s,s.cursor,150)
+        }
+        _ => { return }
+    }
+    if id > 0 { s.model = false; s.selected = Pick { kind: "room", id }; s.group.clear() }
+    notice(mut s,message)
+}

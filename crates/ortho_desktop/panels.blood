@@ -85,6 +85,12 @@ priv fn heading(s: Editor) -> str {
         "categories" => "Katalog"
         "cost" => "Anggaran"
         "lint" => "Pemeriksaan"
+        "audit_pbg" => "Tata bangunan"
+        "audit_climate" => "Iklim ruang"
+        "audit_lux" => "Pencahayaan"
+        "audit_structure" => "Struktur"
+        "audit_mep" => "Listrik dan pipa"
+        "audit_hvac" => "AC dan air"
         "export" => "Ekspor"
         "new" => "Proyek"
         "library" => "Proyek lokal"
@@ -178,13 +184,7 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
                 rows.push(item("price",a.label,a.subtotal_formatted,i))
             }
         }
-        "lint" => {
-            for i in 0..s.data.lint.diagnostics.len() {
-                let a = s.data.lint.diagnostics[i]
-                rows.push(item("diag",a.message,a.code,i))
-            }
-            if rows.is_empty() { rows.push(item("","Tidak ada temuan")) }
-        }
+        "lint" | "audit_pbg" | "audit_climate" | "audit_lux" | "audit_structure" | "audit_mep" | "audit_hvac" => { return audit_rows(s) }
         "material" | "rooms" | "reno" => { return material_rows(s) }
         "site" | "columns" | "networks" | "elements" => { return services_rows(s) }
         "arrange" => { return group_rows(s) }
@@ -217,6 +217,11 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
             rows.push(item("show_site","Tapak",yes(s.systems.site)))
             rows.push(item("show_audit","Penanda temuan",yes(s.systems.audit)))
             rows.push(item("axes","As struktur",yes(s.systems.axes)))
+            rows.push(item("foundation","Pondasi",yes(s.systems.overlay == "foundation")))
+            rows.push(item("roof_map","Rencana atap",yes(s.systems.overlay == "roof_map")))
+            rows.push(item("rcp","Plafon dan lampu",yes(s.systems.overlay == "rcp")))
+            rows.push(item("climate_map","Kenyamanan",yes(s.systems.overlay == "climate_map")))
+            rows.push(item("lux_map","Pencahayaan",yes(s.systems.overlay == "lux_map")))
             rows.push(item("hatch","Arsir dinding",yes(s.systems.hatch)))
             rows.push(item("solo_structure","Solo struktur"))
             rows.push(item("solo_mep","Solo MEP"))

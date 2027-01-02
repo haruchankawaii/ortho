@@ -1,6 +1,7 @@
 namespace ortho_desktop
 
 pub struct Systems {
+    overlay: str = ""
     column: ortho_core.ColumnKind = .Praktis150
     node: ortho_core.MepNodeKind = .LightPoint
     circuit: str = "L1"
@@ -173,6 +174,7 @@ priv fn system_tool_rows(s: Editor, mut out: Vec<Item>) {
 }
 
 priv fn systems_action(mut s: Editor, key: str, i: u64) {
+    if (key == "axes" || key == "solo_structure") && s.analysis is .None { s.analysis = .Some(analyze(s)) }
     let d = s.history.current
     match key {
         "shape" => {
@@ -215,6 +217,7 @@ priv fn systems_action(mut s: Editor, key: str, i: u64) {
             s.labels = s.furniture
             s.dimension = key != "solo_mep"
             s.systems.notes = s.furniture
+            s.systems.overlay = ""
             s.systems.hatch = false
             s.systems.audit = false
             s.systems.site = false

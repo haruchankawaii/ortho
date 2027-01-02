@@ -49,6 +49,12 @@ Baris perintah menerima `W`, `REC`, `D 90` untuk pintu 90 cm, `OPEN` atau `SAVE`
 - Lewat **Properti → Ruang aktif**, pilih sebuah ruang untuk memberi nama, mengubah lantai, plafon dan elevasi, memberi lapisan akhir atau warna pada dinding, memasang aksen, void atau skylight. Buka **Material** untuk mengatur atap, teritis dan eksterior.
 - Panel **Renovasi** mengatur fase elemen. Gunakan tampilan sebelum, sesudah atau semua fase. **Generator** menampilkan statistik dan selisih biaya alternatif. Bila proyek atau parameter berubah, jalankan generator kembali.
 
+### Pemeriksaan dan lapisan teknis
+
+Klik **Periksa** di bawah panel untuk membuka ringkasan. Laporan tata bangunan, struktur, listrik, iklim, cahaya, AC dan air memakai perhitungan lokal. Klik entri untuk melihat rincian di baris status. Memilih hasil iklim atau pencahayaan menyorot ruang. Hasil ini merupakan perkiraan awal berdasarkan input dan asumsi proyek. Konfirmasi perhitungan teknis dan peraturan daerah sebelum membangun.
+
+**Lapisan** menampilkan satu peta teknis pada satu waktu. Klik pilihan aktif lagi untuk menonaktifkannya. Pondasi dan as struktur memakai lantai dasar. Rencana atap mengikuti lantai paling atas. Plafon, titik lampu dan peta ruang mengikuti lantai aktif. Peta kenyamanan menampilkan skor per ruang dan panah ventilasi silang. Peta cahaya membandingkan estimasi lux dengan target. Warna merah muda menunjukkan hasil rendah, kuning hasil menengah dan hijau hasil tinggi. Warna merangkum satu ruang, tanpa simulasi cahaya per titik.
+
 ### Katalog, kabinet dan objek 3D
 
 - Di katalog, tombol **Filter** mengatur kategori, langkah putar dan perataan otomatis ke dinding. Seret aset ke denah atau lantai aktif dalam model. Hijau berarti posisi diterima, merah menandai benturan. **Shift+R** memutar aset 15°. **Ctrl+D** mencari posisi bebas di dekat furnitur pilihan. Untuk pengisian otomatis, pilih satu ruang, satu lantai atau seluruh bangunan. Satu kali **Ctrl+Z** membatalkan pengisian.

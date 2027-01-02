@@ -1,0 +1,52 @@
+namespace ortho_desktop
+
+test "native technical maps reuse the export and lint geometry and refresh after an edit" {
+    provide { std.sys.MemFs, ui.desktop.Host.Memory } {
+        let s = editor(ortho_core.preset_tipe45())
+        let original = s.history.current.to_json()
+        choose(mut s,"lint")
+        assert panel_rows(s).len() >= 7
+        let .Some(a) = s.analysis else { assert false; return }
+        assert !a.lights.rooms.is_empty() && !a.climate.rooms.is_empty()
+        assert !a.foundation.strips.is_empty() && !a.roof.lines.is_empty()
+        let before = a.power.light_count
+        let f = frame(s,1220.0,752.0)
+        for key in ["foundation","roof_map","rcp","climate_map","lux_map"] {
+            activate(mut s,item(key,""))
+            let plot = Plot {}
+            map_underlay(mut plot,s,f)
+            map_marks(mut plot,s,f)
+            assert !plot.ops.is_empty()
+        }
+        for key in ["audit_pbg","audit_structure","audit_mep","audit_hvac","audit_climate","audit_lux"] {
+            activate(mut s,item(key,""))
+            let rows = panel_rows(s)
+            assert rows.len() >= 3
+            for row in rows { if row.key == "audit_note" { activate(mut s,row) } }
+        }
+        assert s.selected.kind == "room" && original == s.history.current.to_json()
+        let p = s.data.rooms[0].centroid
+        assert edit(mut s,.PlaceMepNode { pos: p, kind: .LightPoint, circuit: "L" })
+        let .Some(after) = s.analysis else { assert false; return }
+        assert after.power.light_count == before+1
+        history_step(mut s,false)
+        let .Some(restored) = s.analysis else { assert false; return }
+        assert restored.power.light_count == before
+        activate(mut s,item("all_layers",""))
+        assert s.systems.overlay.is_empty()
+    }
+}
+
+test "concave room wash respects the notch and ignores horizontal edges" {
+    let s = editor(ortho_core.PlanDoc {})
+    let f = frame(s,1100.0,660.0)
+    let room: Vec<ortho_core.PtMm> = [ortho_core.PtMm.new(0,0),ortho_core.PtMm.new(4000,0),ortho_core.PtMm.new(4000,1500),
+        ortho_core.PtMm.new(1500,1500),ortho_core.PtMm.new(1500,5000),ortho_core.PtMm.new(0,5000)]
+    let c = Plot {}
+    wash_room(mut c,f,room.view_of(),0xABCDEF)
+    assert c.ops.len() == 4
+    for i in 2..4u64 {
+        let .Face(a,b,d,_) = c.ops[i] else { assert false; return }
+        for p in [a,b,d] { assert f.world(p.x,p.y).x <= 1500 }
+    }
+}

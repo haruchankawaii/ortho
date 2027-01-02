@@ -195,6 +195,12 @@ priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
         "inspect" => inspect_option(mut s,i)
         "generate" => run_generator(mut s)
         "variant" => use_layout(mut s,i)
+        "foundation" | "roof_map" | "rcp" | "climate_map" | "lux_map" => technical_layer(mut s,key)
+        "audit_pbg" | "audit_climate" | "audit_lux" | "audit_structure" | "audit_mep" | "audit_hvac" => {
+            choose(mut s,key)
+            notice(mut s,"Estimasi awal. Periksa asumsi proyek dan ketentuan setempat")
+        }
+        "audit_note" => audit_detail(mut s,i)
         "diag" => {
             let info = s.data.lint.diagnostics[i].message.clone()
             s.cursor = s.data.lint.diagnostics[i].at
