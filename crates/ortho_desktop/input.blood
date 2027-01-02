@@ -40,7 +40,10 @@ priv fn click_ui(mut s: Editor, f: Frame, x: f32, y: f32) needs { std.sys.Fs, ui
                 if preview_at(f,first,x,y,rows.len()) is .Some(i) && i < rows.len() { activate(mut s,rows[i]) }
             } else {
                 let i = first+((y-151.0)/31.0).to_u64()
-                if i < rows.len() && i < first+size { activate(mut s,rows[i]) }
+                if i < rows.len() && i < first+size {
+                    if s.panel == "search" { choose(mut s,"project"); perform_command(mut s,rows[i]) }
+                    else { activate(mut s,rows[i]) }
+                }
             }
         }
         return
@@ -59,12 +62,14 @@ priv fn click_ui(mut s: Editor, f: Frame, x: f32, y: f32) needs { std.sys.Fs, ui
         if x < l+96.0 { s.model = x >= l+48.0; s.anchor = .None; fit(mut s) }
         else if x >= r-74.0 { fit(mut s) }
         else if x >= r-157.0 { history_step(mut s,x >= r-117.0) }
+        else if s.compact && x >= r-246.0 { s.compact = false; s.scene.invalid = true }
         else if x < l+194.0 { choose(mut s,"floor") }
         else if x < l+286.0 && r-l > 454.0 { choose(mut s,"layout") }
     } else if y >= f.bottom { ask(mut s,"command","Perintah atau EditCmd JSON") }
 }
 
 priv fn keyboard(mut s: Editor, key: ui.KeyIn, ctrl: bool, shift: bool) needs { std.sys.Fs, ui.desktop.Host } {
+    if s.prompt == "search" { search_key(mut s,key,ctrl); return }
     if !s.prompt.is_empty() { input_key(mut s,key,ctrl); return }
     let amount = if shift { 10*s.grid } else { s.grid }
     match key {
@@ -84,6 +89,8 @@ priv fn keyboard(mut s: Editor, key: ui.KeyIn, ctrl: bool, shift: bool) needs { 
             if !ctrl && code >= 48 && code <= 57 && s.anchor is .Some(_) && (s.tool == "wall" || s.tool == "rect") { return }
             if ctrl {
                 match code {
+                    66 => activate(mut s,item("collapse",""))
+                    80 if shift => activate(mut s,item("search",""))
                     67 => copy_selection(mut s)
                     86 => activate(mut s,item("paste_cad",""))
                     90 => history_step(mut s,shift)
@@ -122,6 +129,8 @@ priv fn handle(mut s: Editor, e: ui.InputEvent) needs { std.sys.Fs, ui.desktop.H
         let w = f.right-f.left
         let h = f.bottom-f.top
         if s.scene.width != w || s.scene.height != h { s.scene.invalid = true }
+        s.canvas_w = e.rect.w
+        s.canvas_h = e.rect.h
         s.scene.width = w
         s.scene.height = h
     }
@@ -163,7 +172,9 @@ priv fn handle(mut s: Editor, e: ui.InputEvent) needs { std.sys.Fs, ui.desktop.H
             }
         }
         .Key { key, .. } => { s.text_seen = ""; keyboard(mut s,key,e.mods.ctrl || e.mods.cmd,e.mods.shift) }
-        .Down { button: .Right, .. } => { pick_tool(mut s,"select"); s.model = was_model }
+        .Down { button: .Right, .. } => {
+            if f.inside(x,y) { s.drag = "context"; s.drag_x = x; s.drag_y = y; s.anchor = .None }
+        }
         .Down { button, .. } => {
             s.drag_x = x
             s.drag_y = y
@@ -173,6 +184,7 @@ priv fn handle(mut s: Editor, e: ui.InputEvent) needs { std.sys.Fs, ui.desktop.H
                 if s.model && !was_model { choose(mut s,"project"); notice(mut s,"Seret untuk orbit. Roda untuk zoom. Tombol tengah untuk geser") }
                 return
             }
+            if s.panel == "search" { choose(mut s,"project") }
             s.prompt = ""
             if button == .Middle || s.tool == "pan" { s.drag = "pan" }
             else if s.model && s.tool == "asset" { click_plan(mut s,s.cursor,radius) }
@@ -180,6 +192,7 @@ priv fn handle(mut s: Editor, e: ui.InputEvent) needs { std.sys.Fs, ui.desktop.H
             else if length_label(s,f) is .Some((lx,ly,len)) && (x-lx).abs() < 34.0 && (y-ly).abs() < 9.0 {
                 ask(mut s,"wall_length","Panjang dalam mm","${len}")
             }
+            else if s.tool == "calibrate" { reference_click(mut s,raw) }
             else if s.tool == "select" { start_selection(mut s,raw,radius,e.mods.shift) }
             else { click_plan(mut s,raw,radius) }
         }
@@ -193,6 +206,7 @@ priv fn handle(mut s: Editor, e: ui.InputEvent) needs { std.sys.Fs, ui.desktop.H
             } else if f.inside(x,y) { zoom_at(mut s,f,x,y,if dy > 0.0 { 1.16 } else { 1.0/1.16 }) }
         }
         .Move => {
+            if s.drag == "context" && (x-s.drag_x).abs()+(y-s.drag_y).abs() > 3.0 { s.drag = "pan" }
             if s.drag == "pan" || s.drag == "orbit" {
                 if s.drag == "pan" { s.pan_x += x-s.drag_x; s.pan_y += y-s.drag_y }
                 else { s.yaw += (x-s.drag_x).to_f64()*0.01; s.pitch = clamp(s.pitch.to_f32()+(y-s.drag_y)*0.01,0.05,1.55).to_f64() }
@@ -201,6 +215,7 @@ priv fn handle(mut s: Editor, e: ui.InputEvent) needs { std.sys.Fs, ui.desktop.H
             }
         }
         .Up { .. } => {
+            if s.drag == "context" && f.inside(x,y) { context_menu(mut s,raw,radius) }
             if s.drag.starts_with("opening_") && f.inside(x,y) && (x-s.drag_x).abs()+(y-s.drag_y).abs() >= 3.0 {
                 finish_opening(mut s,raw,radius)
             }

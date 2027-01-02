@@ -29,6 +29,13 @@ priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
     let key = a.key
     let i = a.index
     match key {
+        "collapse" => { s.compact = !s.compact; s.scene.invalid = true; notice(mut s,"Ctrl+B untuk membuka atau menutup panel") }
+        "summary" => s.summary = !s.summary
+        "contents" => s.contents = !s.contents
+        "fit" => fit(mut s)
+        "repeat" => { let tool = s.last_tool.clone(); pick_tool(mut s,tool) }
+        "search" => { choose(mut s,key); s.search_ix = 0; ask(mut s,"search","Cari perintah") }
+        "reference" | "ref_open" | "ref_visible" | "ref_opacity" | "ref_scale" | "ref_remove" | "ref_move" => reference_action(mut s,key)
         "objects" | "shapes" | "solid_mat" | "surfaces" | "cabinets" => choose(mut s,key)
         "pick_cabinet" | "pick_solid" => {
             pick_tool(mut s,"select")

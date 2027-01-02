@@ -1,0 +1,240 @@
+namespace ortho_desktop
+
+priv const REF_IMAGE: str = "references/plan-image.bin"
+priv const REF_INFO: str = "references/plan.json"
+
+@derive(Copy, std.Json)
+pub struct RefPlacement {
+    x: i64 = 0
+    y: i64 = 0
+    width_mm: i64 = 6000
+    opacity: u64 = 40
+}
+
+pub struct Reference {
+    source: Option<image.Image> = .None
+    placement: RefPlacement = RefPlacement {}
+    shown: bool = true
+    picture: Option<ui.ImageId> = .None
+    signature: str = ""
+    measured: i64 = 0
+    pivot: ortho_core.PtMm = ortho_core.PtMm { x: 0, y: 0 }
+    left: f32 = 0.0
+    top: f32 = 0.0
+    width: f32 = 0.0
+    height: f32 = 0.0
+}
+
+priv fn reference_rows(s: Editor) -> Vec<Item> {
+    let r = s.trace
+    let rows: Vec<Item> = [item("ref_open","Buka gambar","↗")]
+    if r.source is .Some(img) {
+        rows.push(item("","Resolusi","${img.w} × ${img.h}"))
+        rows.push(item("","Lebar","${r.placement.width_mm} mm"))
+        rows.push(item("ref_visible","Tampilkan",yes(r.shown)))
+        rows.push(item("ref_scale","Kalibrasi dua titik","→"))
+        rows.push(item("ref_move","Titik kiri bawah","X Y"))
+        rows.push(item("ref_opacity","Opasitas","${r.placement.opacity}%"))
+        rows.push(item("ref_remove","Hapus referensi","×"))
+    }
+    move rows
+}
+
+priv fn decode_reference(bytes: [u8]) -> Option<image.Image> {
+    if bytes.len() > 33554432 { return .None }
+    let img = image.decode(bytes,image.Caps { max_pixels: 16777216 }) catch { _ => { return .None } }
+    let w = img.w.to_u64()
+    let h = img.h.to_u64()
+    if w == 0 || h == 0 || w > 16384 || h > 16384 || w*h*4 != img.pixels.len() { return .None }
+    .Some(move img)
+}
+
+priv fn valid_reference(p: RefPlacement) -> bool {
+    p.opacity >= 5 && p.opacity <= 100 && p.width_mm >= 10 && p.width_mm <= 10000000 &&
+        p.x >= -10000000 && p.x <= 10000000 && p.y >= -10000000 && p.y <= 10000000
+}
+
+priv fn restore_reference(mut s: Editor) {
+    let info: Option<RefPlacement> = .None
+    let index = s.extras.len()
+    for i in 0..s.extras.len() {
+        let a = s.extras[i]
+        if a.name == REF_IMAGE { index = i }
+        if a.name == REF_INFO {
+            let text = std.text.from_utf8(a.bytes) ?? ""
+            info = try std.json.decode<RefPlacement>(text)
+        }
+    }
+    if info is .Some(p) && valid_reference(p) && index < s.extras.len() {
+        s.trace.source = decode_reference(s.extras[index].bytes.view_of())
+        s.trace.placement = p
+    }
+}
+
+priv fn store_reference(mut s: Editor, p: RefPlacement, move source: Vec<u8>, remove: bool) -> bool {
+    if !remove && !valid_reference(p) { notice(mut s,"Kalibrasi di luar batas gambar",true); return false }
+    let total = source.len()+s.history.current.to_json().len()+1024
+    let count: u64 = 0
+    for a in s.extras {
+        if a.name == REF_INFO || (a.name == REF_IMAGE && (remove || !source.is_empty())) { continue }
+        total += a.bytes.len()+a.name.len()*2+80
+        count += 1
+    }
+    if !remove && (total > MAX_PROJECT || count+(if source.is_empty() { 1u64 } else { 2u64 }) > 511) {
+        notice(mut s,"Ukuran bundel tidak mencukupi",true)
+        return false
+    }
+    let keep: Vec<Attachment> = []
+    for a in s.extras {
+        if a.name == REF_INFO || (a.name == REF_IMAGE && (remove || !source.is_empty())) { continue }
+        keep.push(a.clone())
+    }
+    if !remove {
+        if !source.is_empty() { keep.push(Attachment { name: REF_IMAGE, bytes: move source }) }
+        keep.push(Attachment { name: REF_INFO, bytes: copy_bytes(std.json.encode<RefPlacement>(p)) })
+    }
+    s.extras = move keep
+    s.trace.signature = ""
+    s.trace.placement = p
+    s.trace.shown = true
+    s.dirty = true
+    s.changes += 1
+    if !remove && !std.text.ascii_lower_str(s.path).ends_with(".zip") { s.path = "" }
+    true
+}
+
+priv fn attach_reference(mut s: Editor, move bytes: Vec<u8>) {
+    let .Some(img) = decode_reference(bytes.view_of()) else { notice(mut s,"Gambar tidak terbaca atau terlalu besar",true); return }
+    let d = s.history.current
+    let w = std.num.min<i64>(d.lot_width_mm,d.lot_depth_mm*img.w.to_i64()/img.h.to_i64())
+    if !store_reference(mut s,RefPlacement { width_mm: w },move bytes,false) { return }
+    s.trace.source = .Some(move img)
+    s.model = false
+    choose(mut s,"reference")
+    notice(mut s,"Pilih dua titik berjarak diketahui untuk kalibrasi")
+}
+
+priv fn reference_action(mut s: Editor, key: str) needs { std.sys.Fs, ui.desktop.Host } {
+    if key == "reference" { pick_tool(mut s,"select"); choose(mut s,key); return }
+    if key == "ref_open" {
+        try {
+            let files = ui.desktop.open_files(ui.desktop.OpenFileOptions { title: .Some("Gambar referensi"), allowed_extensions: ["png","jpg","jpeg","webp"] })?
+            if files is .Some(list) && !list.is_empty() {
+                if std.sys.Fs.stat(list[0])?.len > 33554432 { notice(mut s,"Maksimum 32 MiB",true); return }
+                let bytes = std.sys.Fs.read(list[0])?
+                attach_reference(mut s,move bytes)
+            }
+        } catch { _ => notice(mut s,"Gambar tidak dapat dibuka",true) }
+        return
+    }
+    if s.trace.source is .None { return }
+    let p = s.trace.placement
+    if key == "ref_remove" {
+        if store_reference(mut s,RefPlacement {},[],true) {
+            s.trace.source = .None
+            pick_tool(mut s,"select")
+            notice(mut s,"Gambar dilepas dari proyek")
+        }
+    } else if key == "ref_scale" {
+        pick_tool(mut s,"calibrate")
+        choose(mut s,"reference")
+        s.trace.shown = true
+        notice(mut s,"Klik titik awal dan akhir pada gambar")
+    } else if key == "ref_visible" { s.trace.shown = !s.trace.shown }
+    else if key == "ref_move" { ask(mut s,key,"Posisi X Y dalam mm","${p.x} ${p.y}") }
+    else { ask(mut s,key,"Opasitas 5–100%","${p.opacity}") }
+}
+
+priv fn reference_click(mut s: Editor, p: ortho_core.PtMm) {
+    let .Some(img) = s.trace.source else { return }
+    let t = s.trace.placement
+    if p.x < t.x || p.x > t.x+t.width_mm || p.y < t.y || p.y > t.y+t.width_mm*img.h.to_i64()/img.w.to_i64() {
+        notice(mut s,"Pilih titik di dalam gambar",true)
+        return
+    }
+    let .Some(a) = s.anchor else { s.anchor = .Some(p); notice(mut s,"Klik titik kedua"); return }
+    let distance = ortho_geom.dist_mm(p,a)
+    if distance < 1 { notice(mut s,"Pilih dua titik yang berbeda",true); return }
+    s.trace.pivot = a
+    s.trace.measured = distance
+    s.anchor = .None
+    s.tool = "select"
+    ask(mut s,"ref_distance","Jarak sebenarnya dalam mm","${distance}")
+}
+
+priv fn reference_submit(mut s: Editor, key: str, text: str) {
+    if s.trace.source is .None { return }
+    let p = s.trace.placement
+    let n = std.num.parse_i64(text) ?? 0
+    if key == "ref_distance" {
+        if n < 1 || n > 10000000 || s.trace.measured <= 0 { notice(mut s,"Jarak tidak valid",true); return }
+        let a = s.trace.pivot
+        p.width_mm = (p.width_mm*n+s.trace.measured/2)/s.trace.measured
+        p.x = a.x+(p.x-a.x)*n/s.trace.measured
+        p.y = a.y+(p.y-a.y)*n/s.trace.measured
+    } else if key == "ref_move" {
+        let fields = text.split(" ")
+        if fields.len() != 2 { notice(mut s,"Masukkan X Y dalam mm",true); return }
+        p.x = std.num.parse_i64(fields[0]) ?? 10000001
+        p.y = std.num.parse_i64(fields[1]) ?? 10000001
+    } else {
+        if n < 5 || n > 100 { notice(mut s,"Opasitas 5–100%",true); return }
+        p.opacity = n.to_u64()
+    }
+    if store_reference(mut s,p,[],false) { notice(mut s,"Gambar diperbarui. Lebar ${p.width_mm} mm") }
+}
+
+// Resample only the visible window, never a full image scaled by the zoom factor.
+priv fn refresh_reference(mut s: Editor, mut runner: ui.app.Runner<u64,Msg>) needs { ui.WindowHost } {
+    if s.model || !s.trace.shown || s.exiting { return }
+    let .Some(img) = s.trace.source else { return }
+    let f = frame(s,s.canvas_w,s.canvas_h)
+    let stamp = "${f.x}/${f.y}/${f.scale}/${f.w}/${f.h}/${f.right}"
+    if stamp == s.trace.signature { return }
+    let p = s.trace.placement
+    let base = f.point(ortho_core.PtMm.new(p.x,p.y))
+    let w = img.w.to_u64()
+    let h = img.h.to_u64()
+    let pitch = p.width_mm.to_f32()*f.scale/w.to_f32()
+    let origin_y = base.y-h.to_f32()*pitch
+    let left = std.num.max<f32>(f.left,base.x)
+    let top = std.num.max<f32>(f.top,origin_y)
+    let width = std.num.min<f32>(f.right,base.x+pitch*w.to_f32())-left
+    let height = std.num.min<f32>(f.bottom,base.y)-top
+    s.trace.left = left
+    s.trace.top = top
+    s.trace.width = width
+    s.trace.height = height
+    s.trace.signature = stamp
+    if width < 1.0 || height < 1.0 { runner.invalidate(1); return }
+    let dw = std.num.min<u64>(2048,width.to_u64())
+    let dh = std.num.min<u64>(2048,height.to_u64())
+    let rgba = Vec.filled<u8>(dw*dh*4,0)
+    for y in 0..dh {
+        let iy = std.num.min<u64>(h-1,((top-origin_y+(y.to_f32()+0.5)*height/dh.to_f32())/pitch).to_u64())
+        for x in 0..dw {
+            let ix = std.num.min<u64>(w-1,((left-base.x+(x.to_f32()+0.5)*width/dw.to_f32())/pitch).to_u64())
+            let src = (iy*w+ix)*4
+            let to = (y*dw+x)*4
+            for k in 0..3u64 { rgba[to+k] = img.pixels[src+k] }
+            rgba[to+3] = (img.pixels[src+3].to_u64()*p.opacity/100).to_u8()
+        }
+    }
+    let ok = runner.with_window(1) { mut win =>
+        let id = match s.trace.picture {
+            .Some(old) => win.replace_image(old,rgba.view_of(),dw,dh)
+            .None => win.upload_image(rgba.view_of(),dw,dh)
+        }
+        s.trace.picture = .Some(id)
+    }
+    if ok { runner.invalidate(1) } else { s.trace.signature = "" }
+}
+
+priv fn reference_picture(mut v: ui.View<Msg>, r: Reference) {
+    if !r.shown || r.source is .None || r.width < 1.0 || r.height < 1.0 { return }
+    if r.picture is .Some(id) {
+        v.row("tracing",ui.Box { h: .Fill, pad: ui.Insets { left: r.left, top: r.top } }) { mut v =>
+            v.image("reference",ui.Size { w: r.width, h: r.height },id)
+        }
+    }
+}

@@ -63,6 +63,14 @@ pub fn fixture_symbol_lines(f: ortho_core.Fixture) -> Vec<SegMm> {
     let hd = f.depth_mm.to_f64() * 0.5
     let out: Vec<SegMm> = []
 
+    // Browser imports share the IndoorPlant fallback type. Use the measured
+    // footprint and a front edge instead of drawing the fallback plant.
+    if f.asset_id.starts_with("custom_") {
+        push_rect(mut out, xf, -hw, -hd, hw, hd)
+        push_seg(mut out, xf, -hw*0.7, -hd*0.85, hw*0.7, -hd*0.85)
+        return move out
+    }
+
     match f.kind {
         .BedSingle => {
             // Frame + headboard + 1 pillow + folded duvet

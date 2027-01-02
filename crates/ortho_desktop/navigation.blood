@@ -1,0 +1,103 @@
+namespace ortho_desktop
+
+priv fn search_commands(s: Editor) -> Vec<Item> {
+    let rows: Vec<Item> = [
+        item("new","Proyek baru","Ctrl+N"),item("open","Buka berkas","Ctrl+O"),item("save","Simpan proyek","Ctrl+S"),
+        item("saveas","Simpan sebagai","Ctrl+Shift+S"),item("layout","Generator denah"),item("export","Ekspor","Ctrl+E"),
+        item("layers","Lapisan"),item("library","Proyek lokal"),item("recovery","Pemulihan"),item("revisions","Revisi proyek"),
+        item("timeline","Riwayat tindakan","Ctrl+H"),item("floor","Kelola lantai"),item("style","Material dan atap"),
+        item("site","Lahan dan jalan"),item("objects","Objek terpasang"),item("rooms","Semua ruang"),item("furnish","Isi furnitur otomatis"),
+        item("networks","Listrik dan sanitasi"),item("elements","Tangga dan eksterior"),item("blocks","Blok dan modul"),
+        item("assemblies","Rangkaian 3D"),item("import_model","Impor GLB"),item("solid","Objek khusus 3D"),item("cabinet","Furnitur tanam"),
+        item("vent","Ventilasi"),item("fillet","Fillet dinding"),item("trim","Potong dinding"),item("arc","Busur dinding"),
+        item("reno","Renovasi"),item("cost","Anggaran dan RAB"),item("lint","Pemeriksaan"),item("reference","Gambar referensi"),
+        item("ortho","Kunci sumbu","F8"),item("polar","Pelacakan polar","F10"),item("summary","Ringkasan kanvas"),
+        item("collapse","Sembunyikan panel","Ctrl+B"),item("command","Perintah CAD","Ctrl+K")
+    ]
+    for i in 0..14u64 { rows.push(palette(i)) }
+    let query = std.text.ascii_lower_str(s.input.trim())
+    if query.is_empty() { return move rows }
+    let found: Vec<Item> = []
+    let related: Vec<Item> = []
+    for a in rows {
+        let term = std.text.ascii_lower_str("${a.label} ${a.key} ${a.detail}")
+        if std.text.ascii_lower_str(a.label) == query || a.key == query { found.push(a.clone()) }
+        else if term.contains(query) { related.push(a.clone()) }
+    }
+    for a in related { found.push(a.clone()) }
+    move found
+}
+
+priv fn search_key(mut s: Editor, key: ui.KeyIn, ctrl: bool) needs { std.sys.Fs, ui.desktop.Host } {
+    let choices = search_commands(s)
+    if key is .Escape { choose(mut s,"project"); return }
+    if key is .Enter {
+        if choices.is_empty() { notice(mut s,"Perintah tidak ditemukan",true); return }
+        let a = choices[std.num.min<u64>(choices.len()-1,s.search_ix)].clone()
+        choose(mut s,"project")
+        perform_command(mut s,a)
+    } else if key is .Up | .Down {
+        if choices.is_empty() { return }
+        s.search_ix = if key is .Up { (s.search_ix+choices.len()-1)%choices.len() } else { (s.search_ix+1)%choices.len() }
+        s.page = s.search_ix/page_size(s,frame(s,s.canvas_w,s.canvas_h))
+    } else {
+        if key is .Backspace | .Delete { s.search_ix = 0; s.page = 0 }
+        input_key(mut s,key,ctrl)
+    }
+}
+
+priv fn perform_command(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
+    for i in 0..13u64 {
+        if palette(i).key == a.key {
+            let in_model = s.model && a.key == "asset"
+            pick_tool(mut s,a.key)
+            s.model = in_model
+            return
+        }
+    }
+    activate(mut s,a)
+}
+
+priv fn context_menu(mut s: Editor, p: ortho_core.PtMm, radius: i64) {
+    let model = s.model
+    pick_tool(mut s,"select")
+    s.model = model
+    if !model { s.selected = hit_test(s,p,radius) }
+    choose(mut s,"context")
+}
+
+priv fn last_label(tool: str) -> str {
+    for i in 0..13u64 { if palette(i).key == tool { return palette(i).label } }
+    match tool { "solid" => "Objek", "cabinet" => "Kabinet", "arc" => "Busur", "vent" => "Ventilasi", "pipe" => "Jaringan", _ => "↻" }
+}
+
+priv fn context_rows(s: Editor) -> Vec<Item> {
+    let rows: Vec<Item> = [item("repeat","Ulangi alat",last_label(s.last_tool))]
+    if s.selected.kind.is_empty() {
+        rows.push(item("assets","Katalog furnitur","F"))
+        rows.push(item("layers","Lapisan"))
+        if s.copied is .Some(_) { rows.push(item("paste_cad","Tempel pilihan","Ctrl+V")) }
+        rows.push(item("fit","Paskan","Home"))
+        rows.push(item("summary","Ringkasan",yes(s.summary)))
+        rows.push(item("collapse","Sembunyikan panel","Ctrl+B"))
+        rows.push(item("search","Cari perintah","Ctrl+Shift+P"))
+    } else {
+        if s.selected.kind == "room" { rows.push(item("furnish","Isi ruang","→")) }
+        for row in project_rows(s) { if !row.key.is_empty() { rows.push(row.clone()) } }
+    }
+    move rows
+}
+
+priv fn draw_summary(mut v: ui.View<Msg>, s: Editor, f: Frame) {
+    if !s.summary || f.right-f.left < 322.0 { return }
+    let x = f.left+12.0
+    let y = f.top+12.0
+    let w = std.num.min<f32>(f.right-f.left-24.0,420.0)
+    let lint = s.data.lint
+    let rab = s.data.rab
+    rect(mut v,x,y,w,30.0,WHITE)
+    rect(mut v,x,y,2.0,30.0,if lint.error_count > 0 { RED } else { INK })
+    txt(mut v,x+10.0,y+7.0,w*0.25,"${ortho_rab.format_x100(rab.total_floor_m2_x100)} m²",10.5,INK,2)
+    txt(mut v,x+w*0.25,y+7.0,w*0.45,if s.contents { ortho_rab.format_idr(rab.combined_total_idr) } else { rab.total_formatted.clone() },10.5,INK,2)
+    txt(mut v,x,y+7.0,w-10.0,"${lint.error_count} galat   ${lint.warning_count} saran",10.5,if lint.error_count > 0 { RED } else { GREY },2,.Right)
+}

@@ -43,6 +43,14 @@ pub struct Editor {
     mono: bool = false
     dirty: bool = false
     changes: u64 = 0
+    trace: Reference = Reference {}
+    last_tool: str = "wall"
+    compact: bool = false
+    summary: bool = false
+    contents: bool = false
+    search_ix: u64 = 0
+    canvas_w: f32 = 1220.0
+    canvas_h: f32 = 752.0
     tool: str = "select"
     panel: str = "project"
     page: u64 = 0
@@ -120,7 +128,13 @@ priv fn replace_project(mut s: Editor, move doc: ortho_core.PlanDoc) {
     next.store.backup = s.store.backup.clone()
     next.store.now = s.store.now
     next.store.failed = s.store.failed
+    next.compact = s.compact
+    next.summary = s.summary
+    next.contents = s.contents
+    next.canvas_w = s.canvas_w
+    next.canvas_h = s.canvas_h
     next.previews = s.previews.clone()
+    next.trace.picture = s.trace.picture
     next.scene.picture = s.scene.picture
     next.scene.width = s.scene.width
     next.scene.height = s.scene.height
@@ -193,6 +207,8 @@ priv fn edit(mut s: Editor, cmd: ortho_core.EditCmd) -> bool {
 
 priv fn pick_tool(mut s: Editor, tool: str) {
     s.diff = Comparison {}
+    if tool != "select" && tool != "pan" && tool != "paste" && tool != "delete" && tool != "calibrate" && tool != "corners" { s.last_tool = tool.clone() }
+    if tool == "asset" { s.compact = false }
     s.tool = tool.clone()
     if tool == "cabinet" || tool == "solid" { s.furniture = true }
     s.place.ready = false
@@ -227,6 +243,7 @@ priv fn pick_tool(mut s: Editor, tool: str) {
 }
 
 priv fn choose(mut s: Editor, panel: str) {
+    if panel != "project" { s.compact = false }
     if panel == "layout" && s.variants.is_empty() && s.panel != "layout" && s.panel != "alternative" {
         s.spec.lot_width_mm = s.history.current.lot_width_mm
         s.spec.lot_depth_mm = s.history.current.lot_depth_mm

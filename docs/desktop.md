@@ -29,6 +29,12 @@ Aplikasi membuka contoh vila tropis. Tekan **2** untuk melihat bangunan, lalu pi
 
 Baris perintah menerima `W`, `REC`, `D 90` untuk pintu 90 cm, `OPEN` atau `SAVE` diikuti lokasi berkas, dan perintah `EditCmd` dalam JSON. Gunakan **Simpan sebagai** bila ingin menjaga berkas asal.
 
+### Navigasi dan referensi
+
+- **Ctrl+Shift+P** membuka pencarian. Ketik sebagian nama, pilih dengan panah lalu tekan Enter. **Ctrl+B** menyembunyikan panel. Tekan lagi atau klik **Panel** untuk mengembalikannya. Klik kanan di denah untuk melihat aksi sesuai objek. Seret dengan tombol kanan untuk menggeser bidang kerja.
+- Buka **Lapisan → Gambar referensi → Buka gambar**. Pilih **Kalibrasi dua titik**, klik dua ujung jarak yang diketahui pada gambar, lalu ketik ukuran sebenarnya dalam mm. Titik pertama tetap. Atur posisi sudut kiri bawah dengan X dan Y, serta opasitas 5–100%. Data gambar dan kalibrasi disimpan dalam ZIP. Referensi berlaku pada proyek dan tidak ikut dicetak.
+- Aktifkan **Ringkasan kanvas** di Lapisan untuk melihat luas, biaya dan jumlah temuan. Di RAB, **Sertakan isi** mengganti biaya di ringkasan dan bagian bawah panel.
+
 ### Menggambar presisi
 
 - **F8** mengunci satu sumbu. **F10** membatasi arah ke kelipatan 15°. Keduanya bergantian. Saat menggambar persegi, kedua sumbu tetap bebas. **Lapisan** memuat penggaris, panduan perataan, dan langkah kisi.

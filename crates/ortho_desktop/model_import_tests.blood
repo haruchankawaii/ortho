@@ -34,6 +34,7 @@ test "user GLB imports a parented mesh with physical size, thumbnail, model and 
         click_plan(mut s,s.cursor,50)
         assert s.history.current.fixtures.len() == 1
         let f = s.history.current.fixtures[0].clone()
+        assert ortho_export.fixture_symbol_lines(f).len() == 5
         assert ortho_geom.asset_bounds(s.history.current,f).height_mm == 2000
         assert save_path(mut s,"/custom.ortho.zip")
         let other = editor(ortho_core.PlanDoc {})

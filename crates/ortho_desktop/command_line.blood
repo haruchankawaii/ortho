@@ -13,6 +13,7 @@ priv fn boundary(text: str, at: u64, left: bool) -> u64 {
 }
 
 priv fn insert_text(mut s: Editor, value: str) {
+    if s.prompt == "search" { s.search_ix = 0; s.page = 0 }
     if value == "\r" || value == "\n" || value == "\t" { return }
     if s.select_all {
         s.input = value.clone()

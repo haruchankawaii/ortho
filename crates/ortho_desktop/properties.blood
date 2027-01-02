@@ -122,6 +122,8 @@ priv fn command(mut s: Editor, text: str) needs { std.sys.Fs, ui.desktop.Host } 
     }
     if text.starts_with("SAVE ") { let _ = save_path(mut s,text[5..text.len()].clone()); return }
     let token = std.text.ascii_lower_str(text)
+    if token == "tropis_bali" || token == "industrial" || token == "japandi" || token == "scandi" { activate(mut s,item(token,"")); return }
+    if token == "trace" || token == "referensi" { activate(mut s,item("reference","")); return }
     if token == "autofurnish" || token == "isi ruang" { choose(mut s,"furnish"); return }
     if token == "tr" || token == "trim" { pick_tool(mut s,"trim"); return }
     if token == "f10" { activate(mut s,item("polar","")); return }
@@ -168,6 +170,7 @@ priv fn submit(mut s: Editor) needs { std.sys.Fs, ui.desktop.Host } {
     let k = s.prompt.clone()
     let t = s.input.trim().clone()
     s.prompt = ""
+    if k.starts_with("ref_") { reference_submit(mut s,k,t); return }
     if k.starts_with("obj_") { object_field(mut s,k,0,t); return }
     if k == "pitch" || k == "overhang" { configure_roof(mut s,k,std.num.parse_i64(t) ?? -1); return }
     if k == "gable_color" {

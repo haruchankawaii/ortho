@@ -16,14 +16,15 @@ priv fn draw(_id: u64, s: Editor, mut v: ui.View<Msg>) {
     v.stack("studio", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.from_rgb(WHITE,1.0)) }) }) { mut v =>
         chrome(mut v,s,f)
         if !s.prompt.is_empty() { command_line(mut v,s,f) }
-        if s.panel == "assets" { preview_images(mut v,s,f) }
-        if s.model { model_picture(mut v,s,f) }
+        if !s.compact && s.panel == "assets" { preview_images(mut v,s,f) }
+        if s.model { model_picture(mut v,s,f) } else { reference_picture(mut v,s.trace) }
         let plot = Plot {}
         canvas(mut plot,s,f)
         display(mut v,plot,f)
         v.on_input() { move ev => .Send(.Event(move ev)) }
         v.stack("annotation",ui.Box { h: .Fill, style: v.style(ui.Style { overlay: true, blocks_input: false }) }) { mut v =>
             if !s.model { annotations(mut v,s,f) }
+            draw_summary(mut v,s,f)
         }
     }
 }
@@ -92,6 +93,7 @@ priv fn launch() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.S
                 initialized = runner.with_window(1) { mut w => let _ = w.set_min_size(760.0,532.0) }
             }
             load_previews(mut state,mut runner)
+            refresh_reference(mut state,mut runner)
             render_if_needed(mut state,mut runner)
             if state.clip != "" {
                 let _ = runner.with_window(1) { mut w =>

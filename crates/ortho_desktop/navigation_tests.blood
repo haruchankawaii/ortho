@@ -1,0 +1,59 @@
+namespace ortho_desktop
+
+test "palette searches and keyboard control, compact canvas and context selection keep CAD state" {
+    provide { std.sys.MemFs, ui.desktop.Host.Memory } {
+        let s = editor(ortho_core.PlanDoc {})
+        let width = frame(s,1100.0,700.0).right
+        keyboard(mut s,.Char { ch: 66 },true,false)
+        assert s.compact && frame(s,1100.0,700.0).right > width
+        keyboard(mut s,.Char { ch: 80 },true,true)
+        assert s.prompt == "search" && !s.compact
+        keyboard(mut s,.Down,false,false)
+        assert s.search_ix == 1
+        insert_text(mut s,"dinding")
+        assert s.search_ix == 0 && search_commands(s).len() > 1
+        keyboard(mut s,.Enter,false,false)
+        assert s.tool == "wall" && s.prompt.is_empty()
+        draw_to(mut s,ortho_core.PtMm.new(0,1000))
+        draw_to(mut s,ortho_core.PtMm.new(4000,1000))
+        context_menu(mut s,ortho_core.PtMm.new(2200,1000),40)
+        assert s.selected.kind == "wall" && s.panel == "context"
+        activate(mut s,panel_rows(s)[0])
+        assert s.tool == "wall" && s.history.current.walls.len() == 1
+    }
+}
+
+test "two-point reference calibration anchors the first point, survives pan, zoom and ZIP round trip" {
+    provide { std.sys.MemFs, ui.desktop.Host.Memory } {
+        let s = editor(ortho_core.PlanDoc.empty("Trace",6000,10000))
+        let img = image.Image { w: 32, h: 16, pixels: Vec.filled<u8>(32*16*4,120) }
+        let bytes = image.png_encode(img) catch { _ => { assert false; return } }
+        attach_reference(mut s,move bytes)
+        assert s.trace.source is .Some(_) && s.dirty
+        let a = ortho_core.PtMm.new(2000,1000)
+        let b = ortho_core.PtMm.new(3500,1000)
+        reference_action(mut s,"ref_scale")
+        reference_click(mut s,a)
+        reference_click(mut s,a)
+        assert s.error && s.anchor is .Some(_)
+        reference_click(mut s,b)
+        assert s.prompt == "ref_distance"
+        s.input = "3000"
+        submit(mut s)
+        assert s.trace.placement.width_mm == 12000 && s.trace.placement.x == -2000 && s.trace.placement.y == -1000
+        reference_submit(mut s,"ref_opacity","60")
+        zoom_at(mut s,frame(s,1100.0,700.0),430.0,312.0,2.2)
+        s.pan_y = 150.0
+        let f = frame(s,1100.0,700.0)
+        assert f.world(f.point(a).x,f.point(a).y) == a
+        assert save_path(mut s,"/trace.zip")
+        let other = editor(ortho_core.PlanDoc {})
+        open_path(mut other,"/trace.zip")
+        assert !other.error && other.trace.source is .Some(_) && other.trace.placement.width_mm == 12000
+        assert other.trace.placement.opacity == 60 && other.trace.placement.x == -2000
+        attach_reference(mut other,[1,2,3])
+        assert other.error && !other.dirty && other.trace.source is .Some(_)
+        reference_action(mut other,"ref_remove")
+        assert other.trace.source is .None && other.extras.is_empty()
+    }
+}

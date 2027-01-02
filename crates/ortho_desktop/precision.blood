@@ -64,6 +64,7 @@ priv fn adjust_guide(mut p: ortho_core.PtMm, raw: ortho_core.PtMm, ref_pt: ortho
 }
 
 priv fn locate(mut s: Editor, raw: ortho_core.PtMm, radius: i64) {
+    if s.tool == "calibrate" { s.cursor = raw; s.draft.construction = ""; return }
     let snap = s.snap && s.tool != "select" && s.tool != "asset" && s.tool != "delete"
     let hit = ortho_geom.compute_snap(s.history.current,raw,s.anchor,s.ortho && s.tool != "rect",snap,s.grid,radius)
     s.cursor = hit.pos

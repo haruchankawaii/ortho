@@ -52,6 +52,9 @@ priv fn zone_key(i: u64) -> str {
 
 priv fn heading(s: Editor) -> str {
     match s.panel {
+        "search" => "Cari perintah"
+        "context" => "Aksi"
+        "reference" => "Gambar referensi"
         "openings" => "Jenis bukaan"
         "shapes" => "Bentuk objek"
         "solid_mat" => "Material objek"
@@ -116,6 +119,9 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
     let d = s.history.current
     let rows: Vec<Item> = []
     match s.panel {
+        "search" => { return search_commands(s) }
+        "context" => { return context_rows(s) }
+        "reference" => { return reference_rows(s) }
         "openings" => { return opening_rows() }
         "shapes" | "solid_mat" | "objects" | "surfaces" | "cabinets" => { return object_options(s) }
         "revisions" | "timeline" | "revision" | "delete_rev" | "diff" => { return revision_rows(s) }
@@ -162,6 +168,7 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
             }
         }
         "cost" => {
+            rows.push(item("contents","Sertakan isi",yes(s.contents)))
             rows.push(item("","Bangunan",s.data.rab.total_formatted))
             rows.push(item("","Per m²",s.data.rab.cost_per_m2_formatted))
             rows.push(item("","Total + isi",ortho_rab.format_idr(s.data.rab.combined_total_idr)))
@@ -197,6 +204,8 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
             }
         }
         "layers" => {
+            rows.push(item("reference","Gambar referensi","→"))
+            rows.push(item("summary","Ringkasan kanvas",yes(s.summary)))
             rows.push(item("grid","Kisi denah",yes(s.grid_visible)))
             rows.push(item("label","Nama ruang",yes(s.labels)))
             rows.push(item("dim_layer","Dimensi",yes(s.dimension)))
@@ -242,6 +251,8 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
         }
         "more" => {
             rows.push(item("blocks","Blok dan modul","→"))
+            rows.push(item("search","Cari perintah","Ctrl+Shift+P"))
+            rows.push(item("collapse","Panel kanan","Ctrl+B"))
             rows.push(item("reno","Renovasi","→"))
             rows.push(item("elements","Tangga dan eksterior","→"))
             rows.push(item("networks","Listrik dan sanitasi","→"))

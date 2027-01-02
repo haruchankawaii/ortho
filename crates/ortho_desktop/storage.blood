@@ -182,6 +182,7 @@ priv fn manage_local(mut s: Editor, op: str) needs { std.sys.Fs } {
     replace_project(mut s,move project.doc)
     s.extras = move project.extras
     restore_models(mut s)
+    restore_reference(mut s)
     if recovery {
         s.store.recovered = file.path.clone()
         s.store.recovered_crc = stamp

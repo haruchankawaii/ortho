@@ -125,7 +125,7 @@ priv fn inspector(mut v: ui.View<Msg>, s: Editor, f: Frame) {
         }
         let a = rows[i]
         let y = 151.0+(i-first).to_f32()*31.0
-        let over = !a.key.is_empty() && s.mouse_x >= x && s.mouse_y >= y && s.mouse_y < y+31.0
+        let over = (s.panel == "search" && i == s.search_ix) || (!a.key.is_empty() && s.mouse_x >= x && s.mouse_y >= y && s.mouse_y < y+31.0)
         if over { rect(mut v,x+1.0,y,width-1.0,31.0,PALE) }
         rect(mut v,t,y,w,1.0,RULE)
         if a.key == "material_value" {
@@ -149,8 +149,8 @@ priv fn inspector(mut v: ui.View<Msg>, s: Editor, f: Frame) {
         txt(mut v,t+34.0,y+4.0,w-68.0,"${first/size+1}  /  ${(rows.len()-1)/size+1}",11.0,GREY,0,.Center)
     }
     rect(mut v,x,f.h-134.0,width,1.0,RULE)
-    txt(mut v,t,f.h-120.0,w,"ESTIMASI BANGUNAN",10.0,GREY,2)
-    txt(mut v,t,f.h-102.0,w,s.data.rab.total_formatted,if width < 245.0 { 18.0 } else { 21.0 },INK,2)
+    txt(mut v,t,f.h-120.0,w,if s.contents { "BANGUNAN DAN ISI" } else { "ESTIMASI BANGUNAN" },10.0,GREY,2)
+    txt(mut v,t,f.h-102.0,w,if s.contents { ortho_rab.format_idr(s.data.rab.combined_total_idr) } else { s.data.rab.total_formatted.clone() },if width < 245.0 { 18.0 } else { 21.0 },INK,2)
     let n = s.data.lint.diagnostics.len()
     rect(mut v,x,f.h-62.0,width,1.0,RULE)
     rect(mut v,t,f.h-49.0,7.0,7.0,if n == 0 { GREY } else { RED })
@@ -204,7 +204,8 @@ priv fn chrome(mut v: ui.View<Msg>, s: Editor, f: Frame) {
     button(mut v,s,r-157.0,56.0,40.0,40.0,"↶")
     button(mut v,s,r-117.0,56.0,40.0,40.0,"↷")
     button(mut v,s,r-74.0,56.0,74.0,40.0,"Paskan")
-    inspector(mut v,s,f)
+    if s.compact { button(mut v,s,r-246.0,56.0,83.0,40.0,"Panel  ›") }
+    else { inspector(mut v,s,f) }
     rect(mut v,l,f.bottom,r-l,1.0,RULE)
     txt(mut v,l+14.0,f.bottom+6.0,20.0,">",13.0,RED,2)
     if s.prompt.is_empty() {
