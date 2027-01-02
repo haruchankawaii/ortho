@@ -142,7 +142,7 @@ priv fn group_rows(s: Editor) -> Vec<Item> {
         item("group_move","Geser ΔX ΔY","mm"),item("group_copy","Salin ΔX ΔY","mm"),
         item("group_rotate","Putar 90°","R"),item("group_array","Deret tiga salinan","mm"),
         item("arrange","Ratakan dan sebar","→"),item("copy_cad","Salin pilihan","Ctrl+C"),
-        item("block_save","Simpan blok","+"),item("remove","Hapus pilihan","Del"),item("select","Lepas seleksi","Esc")
+        item("block_save","Simpan blok","+"),item("assemblies","Rangkaian 3D","→"),item("remove","Hapus pilihan","Del"),item("select","Lepas seleksi","Esc")
     ]
     if s.panel == "arrange" {
         out = [item("align_left","Rata kiri"),item("align_x","Pusat X"),item("align_right","Rata kanan"),

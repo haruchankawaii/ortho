@@ -48,6 +48,9 @@ pub struct Editor {
     group: Vec<Pick> = []
     copied: Option<ortho_core.PlanDoc> = .None
     blocks: Vec<BlockFile> = []
+    collection: Collection = Collection {}
+    assembly_ix: u64 = 0
+    library_crc: Option<u32> = .None
     room_module: u64 = 0
     selected: Pick = Pick {}
     anchor: Option<ortho_core.PtMm> = .None

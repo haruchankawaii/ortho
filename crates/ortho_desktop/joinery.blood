@@ -74,6 +74,7 @@ priv fn object_properties(s: Editor, mut rows: Vec<Item>, solid: bool) {
     rows.push(item("obj_r","Putaran","${r}°"))
     rows.push(item("obj_label","Nama",if solid { b.label.clone() } else { m.label.clone() }))
     rows.push(item("objects","Terpasang","→"))
+    if solid { rows.push(item("assemblies","Rangkaian 3D","→")) }
 }
 
 priv fn object_options(s: Editor) -> Vec<Item> {

@@ -58,3 +58,46 @@ test "custom objects keep picked shape, finish, elevation and dimensions across 
         assert s.history.current.custom_solids[0] == placed
     }
 }
+
+test "browser solid libraries merge once, stamp as one edit, and preserve concurrent edits" {
+    provide { std.sys.MemFs, ui.desktop.Host.Memory } {
+        let s = editor(ortho_core.PlanDoc {})
+        start_storage(mut s,"/studio")
+        pick_tool(mut s,"solid")
+        for x in [2400i64,4400i64] {
+            s.cursor = ortho_core.PtMm.new(x,3000)
+            click_plan(mut s,s.cursor,60)
+        }
+        activate(mut s,item("assemblies",""))
+        save_assembly(mut s,"Rak")
+        assert s.collection.assemblies.len() == 1 && s.collection.assemblies[0].items.len() == 2
+        let text = std.json.encode<Collection>(s.collection)
+        assert text.contains("ortho-custom-library-v1")
+        assert write_verified("/transfer.json",copy_bytes(text))
+        let other = editor(ortho_core.PlanDoc {})
+        start_storage(mut other,"/other")
+        assert open_collection(mut other)
+        import_collection(mut other,"/transfer.json")
+        import_collection(mut other,"/transfer.json")
+        assert other.collection.assemblies.len() == 1
+        activate(mut other,panel_rows(other)[3])
+        activate(mut other,panel_rows(other)[1])
+        assert other.tool == "paste"
+        place_copied(mut other,ortho_core.PtMm.new(3400,3500))
+        assert other.history.current.custom_solids.len() == 2
+        assert other.history.current.custom_solids[1].pos.x == 4400
+        history_step(mut other,false)
+        assert other.history.current.custom_solids.is_empty()
+        let broken = s.collection.clone()
+        broken.assemblies[0].items[0].width_mm = -40
+        assert write_verified("/broken.json",copy_bytes(std.json.encode<Collection>(broken)))
+        import_collection(mut other,"/broken.json")
+        assert other.error && other.collection.assemblies.len() == 1
+        let a = editor(ortho_core.PlanDoc {})
+        start_storage(mut a,"/studio")
+        assert open_collection(mut a)
+        save_assembly(mut s,"Rak dua")
+        assembly_action(mut a,"assembly_remove",0)
+        assert a.error && open_collection(mut a) && a.collection.assemblies.len() == 2
+    }
+}

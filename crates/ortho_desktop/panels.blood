@@ -71,6 +71,8 @@ priv fn heading(s: Editor) -> str {
         "columns" => "Kolom struktur"
         "networks" => "Instalasi"
         "elements" => "Elemen bangunan"
+        "assemblies" | "assembly_item" => "Rangkaian 3D"
+        "assembly_delete" => "Hapus rangkaian?"
         "blocks" => "Blok dan modul"
         "furnish" => "Isi otomatis"
         "arrange" => "Ratakan dan sebar"
@@ -177,7 +179,9 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
         "material" | "rooms" | "reno" => { return material_rows(s) }
         "site" | "columns" | "networks" | "elements" => { return services_rows(s) }
         "arrange" => { return group_rows(s) }
+        "assemblies" | "assembly_item" | "assembly_delete" => { return assembly_rows(s) }
         "blocks" => {
+            rows.push(item("assemblies","Rangkaian 3D","→"))
             rows.push(item("module","Kamar mandi","1,5 × 2 m"))
             rows.push(item("module","Dapur","2,5 × 2 m",1))
             rows.push(item("module","Kamar tidur","3 × 3 m",2))

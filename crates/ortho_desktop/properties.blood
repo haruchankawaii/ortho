@@ -183,6 +183,7 @@ priv fn submit(mut s: Editor) needs { std.sys.Fs, ui.desktop.Host } {
         if edit(mut s,.SetSiteContour { road_side: move side, slope_front_back_mm: value }) { s.systems.site = true }
         return
     }
+    if k == "assembly_save" { save_assembly(mut s,t); return }
     if k == "block_save" { save_block(mut s,t); return }
     if k == "group_move" || k == "group_copy" || k == "group_array" {
         let parts = t.split(" ")

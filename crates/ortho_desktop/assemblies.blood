@@ -1,0 +1,195 @@
+namespace ortho_desktop
+
+// Same interchange data as the web editor's ortho-custom-library-v1 files.
+@derive(std.Json)
+pub struct PartSpec {
+    dx: i64
+    dy: i64
+    width_mm: i64
+    depth_mm: i64
+    height_mm: i64
+    z_mm: i64
+    rot_deg: i32
+    kind: ortho_core.CustomSolidKind
+    material: str
+    color_rgb: u32
+    label: str
+}
+
+@derive(std.Json)
+pub struct Assembly {
+    id: str
+    name: str
+    createdAt: str
+    items: Vec<PartSpec>
+}
+
+@derive(std.Json)
+pub struct Collection {
+    format: str = "ortho-custom-library-v1"
+    assemblies: Vec<Assembly> = []
+}
+
+priv fn valid_library(lib: Collection) -> bool {
+    if lib.format != "ortho-custom-library-v1" || lib.assemblies.len() > 500 { return false }
+    for a in lib.assemblies {
+        if a.id.is_empty() || a.name.is_empty() || a.name.len() > 256 || a.items.is_empty() || a.items.len() > 256 { return false }
+        for p in a.items {
+            if p.width_mm < 40 || p.width_mm > 20000 || p.depth_mm < 40 || p.depth_mm > 20000 ||
+                p.height_mm < 30 || p.height_mm > 12000 || p.z_mm < -500 || p.z_mm > 15000 ||
+                p.dx < -10000000 || p.dx > 10000000 || p.dy < -10000000 || p.dy > 10000000 ||
+                p.label.len() > 512 || p.material.len() > 128 || p.rot_deg < -3600 || p.rot_deg > 3600 { return false }
+        }
+    }
+    true
+}
+
+priv fn read_collection(path: str) -> Option<(Collection,u32)> needs { std.sys.Fs } {
+    try {
+        if std.sys.Fs.stat(path)?.len > 8388608 { return .None }
+        let bytes = std.sys.Fs.read(path)?
+        let stamp = std.hash.crc32(bytes.view_of())
+        let text = std.text.from_utf8(bytes)?
+        let lib = if text.trim().starts_with("[") { Collection { assemblies: std.json.decode<Vec<Assembly>>(text)? } }
+                  else { std.json.decode<Collection>(text)? }
+        if !valid_library(lib) { return .None }
+        .Some((move lib,stamp))
+    } catch { _ => .None }
+}
+
+priv fn open_collection(mut s: Editor) -> bool needs { std.sys.Fs } {
+    if s.store.dir.is_empty() { notice(mut s,"Pustaka lokal tidak tersedia",true); return false }
+    let path = std.path.join(s.store.dir,"assemblies.json")
+    if std.sys.Fs.exists(path) ?? true {
+        let .Some((lib,stamp)) = read_collection(path) else {
+            notice(mut s,"Pustaka tidak terbaca. Berkas asli dipertahankan",true)
+            return false
+        }
+        s.collection = move lib
+        s.library_crc = .Some(stamp)
+    } else {
+        s.collection = Collection {}
+        s.library_crc = .None
+    }
+    choose(mut s,"assemblies")
+    true
+}
+
+priv fn store_collection(mut s: Editor, move lib: Collection) needs { std.sys.Fs } {
+    if s.store.dir.is_empty() || !valid_library(lib) { notice(mut s,"Periksa jumlah dan ukuran komponen",true); return }
+    let path = std.path.join(s.store.dir,"assemblies.json")
+    let prior: Option<u32> = .None
+    if std.sys.Fs.exists(path) ?? true {
+        let .Some((_,stamp)) = read_collection(path) else { notice(mut s,"Pustaka tidak terbaca",true); return }
+        prior = .Some(stamp)
+    }
+    if prior != s.library_crc || same_file(s.path,path) { notice(mut s,"Pustaka berubah. Buka kembali",true); return }
+    let text = std.json.encode<Collection>(lib)
+    if text.len() > 8388608 || !write_verified(path,copy_bytes(text)) { notice(mut s,"Pustaka gagal disimpan",true); return }
+    s.library_crc = .Some(std.hash.crc32(text))
+    s.collection = move lib
+    choose(mut s,"assemblies")
+    notice(mut s,"Pustaka berisi ${s.collection.assemblies.len()} rangkaian")
+}
+
+priv fn save_assembly(mut s: Editor, name: str) needs { std.sys.Fs } {
+    let picks = active_items(s)
+    let doc = s.history.current
+    let all = selected_ids(picks,"solid").is_empty()
+    let parts: Vec<PartSpec> = []
+    let x: i64 = 0
+    let y: i64 = 0
+    for b in doc.custom_solids {
+        if !all && !in_group(picks,Pick { kind: "solid", id: b.id }) { continue }
+        x += b.pos.x
+        y += b.pos.y
+        parts.push(PartSpec { dx: b.pos.x, dy: b.pos.y, width_mm: b.width_mm, depth_mm: b.depth_mm,
+            height_mm: b.height_mm, z_mm: b.z_mm, rot_deg: b.rot_deg, kind: b.kind, material: b.material.clone(),
+            color_rgb: b.color_rgb, label: b.label.clone() })
+    }
+    if parts.is_empty() || name.is_empty() { notice(mut s,"Isi nama dan siapkan objek khusus",true); return }
+    x /= parts.len().to_i64()
+    y /= parts.len().to_i64()
+    for i in 0..parts.len() { parts[i].dx -= x; parts[i].dy -= y }
+    let lib = s.collection.clone()
+    let created = std.time.format_rfc3339(std.time.Timestamp { ns: s.store.now })
+    let (pid,nonce) = std.sys.Fs.temp_seed("assembly")
+    lib.assemblies.push(Assembly { id: "cslib_${pid}_${nonce}_${s.store.now}", name: name.clone(), createdAt: created[0..10].clone(), items: move parts })
+    store_collection(mut s,move lib)
+}
+
+priv fn import_collection(mut s: Editor, path: str) needs { std.sys.Fs } {
+    let .Some((source,_)) = read_collection(path) else { notice(mut s,"Format rangkaian tidak valid",true); return }
+    let lib = s.collection.clone()
+    for a in source.assemblies {
+        let known = false
+        for b in lib.assemblies { if a.id == b.id { known = true; break } }
+        if !known { lib.assemblies.push(a.clone()) }
+    }
+    if lib.assemblies.len() == s.collection.assemblies.len() { notice(mut s,"Tidak ada rangkaian baru"); return }
+    store_collection(mut s,move lib)
+}
+
+priv fn assembly_action(mut s: Editor, key: str, i: u64) needs { std.sys.Fs, ui.desktop.Host } {
+    if key == "assemblies" { let _ = open_collection(mut s); return }
+    if key == "assembly_save" { ask(mut s,key,"Nama rangkaian","Rangkaian ${s.collection.assemblies.len()+1}"); return }
+    if key == "assembly_import" || key == "assembly_export" {
+        try {
+            if key == "assembly_import" {
+                let paths = ui.desktop.open_files(ui.desktop.OpenFileOptions { title: .Some("Impor rangkaian"), allowed_extensions: ["json"] })?
+                if paths is .Some(list) && !list.is_empty() { import_collection(mut s,list[0]) }
+            } else {
+                let result = ui.desktop.save_file(ui.desktop.SaveFileOptions { title: .Some("Ekspor rangkaian"), default_name: .Some("Ortho-library.json"), allowed_extensions: ["json"] })?
+                if result is .Some(path) {
+                    if same_file(path,s.path) || same_file(path,std.path.join(s.store.dir,"assemblies.json")) ||
+                        !write_verified(path,copy_bytes(std.json.encode<Collection>(s.collection))) { notice(mut s,"Pilih nama berkas lain",true); return }
+                    notice(mut s,"Pustaka diekspor")
+                }
+            }
+        } catch { _ => notice(mut s,"Dialog tidak tersedia",true) }
+        return
+    }
+    if i >= s.collection.assemblies.len() { return }
+    if key == "assembly_item" { s.assembly_ix = i; choose(mut s,key); return }
+    if key == "assembly_delete" { choose(mut s,key); return }
+    if key == "assembly_remove" {
+        let lib = Collection {}
+        for j in 0..s.collection.assemblies.len() { if i != j { lib.assemblies.push(s.collection.assemblies[j].clone()) } }
+        store_collection(mut s,move lib)
+        return
+    }
+    let fragment = ortho_core.PlanDoc {}
+    for p in s.collection.assemblies[i].items {
+        let id = fragment.alloc_id()
+        fragment.custom_solids.push(ortho_core.CustomSolid { id, pos: ortho_core.PtMm.new(p.dx,p.dy),
+            width_mm: p.width_mm, depth_mm: p.depth_mm, height_mm: p.height_mm, z_mm: p.z_mm,
+            rot_deg: p.rot_deg, kind: p.kind, material: p.material.clone(), color_rgb: p.color_rgb, label: p.label.clone() })
+    }
+    s.copied = .Some(move fragment)
+    s.furniture = true
+    pick_tool(mut s,"paste")
+}
+
+priv fn assembly_rows(s: Editor) -> Vec<Item> {
+    let out: Vec<Item> = []
+    let all = s.collection.assemblies
+    let i = s.assembly_ix
+    if s.panel == "assemblies" {
+        let n = selected_ids(active_items(s),"solid").len()
+        out.push(item("assembly_save",if n == 0 { "Simpan satu lantai" } else { "Simpan pilihan" },"+"))
+        out.push(item("assembly_import","Impor JSON","↙"))
+        out.push(item("assembly_export","Ekspor JSON","↗"))
+        for j in 0..all.len() { out.push(item("assembly_item",all[j].name,"${all[j].items.len()} objek",j)) }
+    } else if i < all.len() {
+        out.push(item("",all[i].name,all[i].createdAt))
+        if s.panel == "assembly_delete" {
+            out.push(item("assembly_remove","Hapus dari pustaka","",i))
+        } else {
+            out.push(item("assembly_place","Pasang rangkaian","→",i))
+            out.push(item("assembly_delete","Hapus rangkaian","",i))
+            for p in all[i].items { out.push(item("",p.label,"${p.width_mm} × ${p.depth_mm}")) }
+        }
+        out.push(item("assemblies","Kembali"))
+    }
+    move out
+}

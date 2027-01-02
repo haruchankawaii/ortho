@@ -99,6 +99,8 @@ priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
             if s.copied is .None { notice(mut s,"Papan salin kosong",true) }
             else { pick_tool(mut s,"paste") }
         }
+        "assemblies" | "assembly_import" | "assembly_export" | "assembly_save" | "assembly_item" |
+        "assembly_place" | "assembly_delete" | "assembly_remove" => assembly_action(mut s,key,i)
         "block_save" => ask(mut s,key,"Nama blok","Blok baru")
         "blocks" => read_blocks(mut s)
         "block_place" => open_block(mut s,i)
