@@ -1,0 +1,193 @@
+namespace ortho_desktop
+
+priv fn request(mut s: Editor, key: str) needs { std.sys.Fs, ui.desktop.Host } {
+    if s.dirty {
+        s.pending = key.clone()
+        choose(mut s,"confirm")
+        notice(mut s,"Ada perubahan yang belum disimpan",true)
+        return
+    }
+    proceed(mut s,key)
+}
+
+priv fn proceed(mut s: Editor, key: str) needs { std.sys.Fs, ui.desktop.Host } {
+    if key == "quit" { clear_backup(mut s); s.exiting = true }
+    else if key == "open_local" { manage_local(mut s,key) }
+    else if key == "open" { open_dialog(mut s) }
+    else { clear_backup(mut s); replace_project(mut s,ortho_core.preset_by_name(key)) }
+}
+
+priv fn ask(mut s: Editor, name: str, message: str, value: str = "") {
+    s.prompt = name.clone()
+    s.input = value.clone()
+    s.caret = value.len()
+    s.select_all = !value.is_empty()
+    notice(mut s,message)
+}
+
+priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
+    let key = a.key
+    let i = a.index
+    match key {
+        "openings" => choose(mut s,key)
+        "opening_id" | "hinge" | "swing" => opening_action(mut s,key,i)
+        "cancel" => { s.pending = ""; choose(mut s,"project"); notice(mut s,"Dibatalkan") }
+        "discard" | "save_next" => {
+            if key == "save_next" && !save_dialog(mut s,false) { return }
+            let op = s.pending.clone()
+            s.pending = ""
+            choose(mut s,"project")
+            proceed(mut s,op)
+        }
+        "revisions" => load_revisions(mut s)
+        "new_rev" => ask(mut s,"new_rev","Nama revisi","Revisi ${s.revisions.len()+1}")
+        "timeline" | "delete_rev" | "zones" | "scales" => choose(mut s,key)
+        "revision" => { s.version_ix = i; choose(mut s,key) }
+        "jump" => jump_history(mut s,i)
+        "compare_rev" | "restore_rev" | "remove_rev" => revision_action(mut s,key)
+        "end_diff" => { choose(mut s,"revisions"); notice(mut s,"Perbandingan selesai") }
+        "zone_value" | "scale_value" => {
+            let field = if key == "zone_value" { "zone" } else { "scale" }
+            let value = if field == "zone" { zone_key(i) } else { "${i}" }
+            ask(mut s,field,a.label,value)
+            submit(mut s)
+            if !s.error { choose(mut s,"project") }
+        }
+        "library" | "recovery" => scan_projects(mut s,key == "recovery")
+        "save_local" => save_local(mut s)
+        "stored" => { s.store.index = i; choose(mut s,key) }
+        "back_stored" => choose(mut s,"stored")
+        "delete_stored" => choose(mut s,key)
+        "delete_local" | "duplicate_local" => manage_local(mut s,key)
+        "open_local" | "open" | "empty" | "tipe36" | "tipe45" | "tipe70" | "studio" | "villa" | "ruko2lt" | "hook8x14" => request(mut s,key)
+        "save" | "saveas" => { let _ = save_dialog(mut s,key == "saveas") }
+        "write" => export_dialog(mut s,i)
+        "paper" => s.a3 = !s.a3
+        "mono" => s.mono = !s.mono
+        "new" | "layers" | "layout" | "project" | "style" | "cost" | "assets" | "lint" | "more" | "floor" | "export" | "delete_floor" => choose(mut s,key)
+        "rooms" | "reno" => choose(mut s,key)
+        "room_id" => { pick_tool(mut s,"select"); s.selected = Pick { kind: "room", id: i } }
+        "wall_finish" | "color" | "room_floor" | "room_finish" | "room_color" | "room_ceiling" | "phase" |
+        "roof_pick" | "cover_pick" | "stair_pick" | "canopy_pick" | "frame_pick" | "ceiling_pick" | "gable" | "fence" | "drive" => {
+            s.material_key = key.clone()
+            s.material_title = a.label.clone()
+            choose(mut s,"material")
+        }
+        "skylight" | "accent" => room_action(mut s,key,"",i)
+        "material_value" => apply_material(mut s,a)
+        "phase_all" => { let _ = edit(mut s,.SetEntityPhase { target_kind: "all_existing", entity_id: 0, phase: phase_at(i) }) }
+        "before" | "all" | "after" => { let _ = edit(mut s,.SetRenoView { mode: key.clone() }) }
+        "courtyard" => configure_roof(mut s,key,0)
+        "site" | "columns" | "networks" | "elements" => choose(mut s,key)
+        "shape" | "road" | "corners" | "column_id" | "mep_line" | "mep_node" | "element" |
+        "show_columns" | "show_notes" | "show_site" | "underlay" | "axes" | "show_audit" | "hatch" |
+        "solo_arch" | "solo_structure" | "solo_mep" | "all_layers" => systems_action(mut s,key,i)
+        "arrange" => choose(mut s,key)
+        "group_rotate" => move_group(mut s,"rotate",0,0)
+        "group_move" | "group_copy" | "group_array" => ask(mut s,key,"ΔX ΔY dalam mm","1500 0")
+        "align_left" | "align_x" | "align_right" | "align_y" | "space_x" | "space_y" => arrange(mut s,key)
+        "copy_cad" => copy_selection(mut s)
+        "paste_cad" => {
+            if s.copied is .None { notice(mut s,"Papan salin kosong",true) }
+            else { pick_tool(mut s,"paste") }
+        }
+        "block_save" => ask(mut s,key,"Nama blok","Blok baru")
+        "blocks" => read_blocks(mut s)
+        "block_place" => open_block(mut s,i)
+        "module" => { pick_tool(mut s,key); s.room_module = i }
+        "wall_types" => choose(mut s,key)
+        "wall_type" => wall_choice(mut s,i)
+        "rulers" => s.draft.rulers = !s.draft.rulers
+        "guides" => s.draft.guides = !s.draft.guides
+        "polar" => { s.draft.polar = !s.draft.polar; if s.draft.polar { s.ortho = false } }
+        "arc_start" => s.draft.start = (s.draft.start+90)%360
+        "arc_sweep" => s.draft.sweep = if s.draft.sweep == 90 { 180 } else { 90 }
+        "elev_note" => s.draft.elevation = !s.draft.elevation
+        "fillet_preset" => s.draft.fillet = i.to_i64()
+        "offset" => {
+            let selected = s.selected.clone()
+            pick_tool(mut s,key)
+            if selected.kind == "wall" { s.selected = move selected }
+        }
+        "arc" | "select" | "vent" | "fillet" | "trim" | "cabinet" | "solid" => pick_tool(mut s,key)
+        "categories" | "furnish" => choose(mut s,key)
+        "mood" => s.place.style = i
+        "furnish_room" | "furnish_all" | "furnish_floor" => furnish(mut s,key)
+        "category" => { s.place.category = i; choose(mut s,"assets") }
+        "wall_snap" => s.place.auto_wall = !s.place.auto_wall
+        "rot_step" => s.place.steps = match s.place.steps { 90 => 45, 45 => 15, _ => 90 }
+        "asset_id" => {
+            let in_model = s.model
+            let page = s.page
+            pick_tool(mut s,"asset")
+            s.page = page
+            s.asset = i
+            s.model = in_model
+            s.drag = "catalog"
+            let detail = catalog_detail(s)
+            notice(mut s,detail)
+        }
+        "rotate" => {
+            if !s.group.is_empty() || s.selected.kind == "fixture" || s.selected.kind == "solid" { transform(mut s,0,0,90,false) }
+            else {
+                s.rot = (s.rot+s.place.steps)%360
+                s.place.ready = false
+                if s.tool == "asset" && s.drag == "catalog" { track_asset(mut s) }
+                notice(mut s,"Rotasi ${s.rot}°")
+            }
+        }
+        "duplicate" => duplicate_free(mut s)
+        "remove" => delete_pick(mut s)
+        "floor_add" | "floor_copy" => {
+            let n = std.num.max<u64>(1,s.history.current.floors.len())+1
+            let _ = edit(mut s,.AddFloor { name: "Lantai ${n}", copy_structure: key == "floor_copy" })
+        }
+        "floor_remove" => {
+            let ix = s.history.current.active_floor
+            let _ = edit(mut s,.DeleteFloor { floor_index: ix })
+            choose(mut s,"floor")
+        }
+        "switch" => { if i != s.history.current.active_floor { let _ = edit(mut s,.SwitchFloor { floor_index: i }) } }
+        "full" | "section" | "xray" => {
+            s.scene.mode = key.clone()
+            s.scene.parts.clear()
+            s.scene.fixtures.clear()
+            s.scene.invalid = true
+            s.model = true
+        }
+        "lighting" => { s.scene.detailed = !s.scene.detailed; s.scene.invalid = true }
+        "top" => { s.yaw = 0.0; s.pitch = 1.57079632679; s.scene.invalid = true }
+        "grid" => s.grid_visible = !s.grid_visible
+        "snap" => s.snap = !s.snap
+        "ortho" => { s.ortho = !s.ortho; if s.ortho { s.draft.polar = false } }
+        "grid_size" => s.grid = match s.grid { 1 => 10, 10 => 50, 50 => 100, 100 => 200, 200 => 500, _ => 1 }
+        "label" => s.labels = !s.labels
+        "dim_layer" => s.dimension = !s.dimension
+        "furn" => { s.furniture = !s.furniture; s.group.clear(); s.selected = Pick {} }
+        "mep_layer" => { s.services = !s.services; s.group.clear(); s.selected = Pick {} }
+        "beds" => { s.spec.bedrooms = s.spec.bedrooms%4+1; s.variants.clear() }
+        "storeys" => { s.spec.floors = s.spec.floors%2+1; s.variants.clear() }
+        "carport" => { s.spec.has_carport = !s.spec.has_carport; s.variants.clear() }
+        "genroof" => {
+            s.spec.roof_style = match s.spec.roof_style { "pelana" => "limasan", "limasan" => "miring", "miring" => "datar", _ => "pelana" }
+            s.variants.clear()
+        }
+        "inspect" => inspect_option(mut s,i)
+        "generate" => run_generator(mut s)
+        "variant" => use_layout(mut s,i)
+        "diag" => {
+            let info = s.data.lint.diagnostics[i].message.clone()
+            s.cursor = s.data.lint.diagnostics[i].at
+            s.selected = hit_test(s,s.cursor,120)
+            notice(mut s,info,true)
+        }
+        "mirror_x" | "mirror_y" => { let _ = edit(mut s,.MirrorPlan { horizontal: key == "mirror_x" }) }
+        "tropis_bali" | "industrial" | "japandi" | "scandi" => { let _ = edit(mut s,.ApplyArchTheme { theme: key.clone() }) }
+        "autocol" => { let _ = edit(mut s,.AutoPlaceColumns { kind: s.systems.column, max_span_mm: 3500 }) }
+        "autoroute" => { let _ = edit(mut s,.AutoRouteMep) }
+        "prices" => { let _ = edit(mut s,.ClearPriceOverrides) }
+        "command" => ask(mut s,"command","Perintah atau EditCmd JSON")
+        "" => {}
+        _ => change_property(mut s,a)
+    }
+}

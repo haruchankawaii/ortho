@@ -135,18 +135,10 @@ priv fn transform(mut s: Editor, dx: i64, dy: i64, angle: i32, copy: bool) {
 }
 
 priv fn place_opening(mut s: Editor, p: ortho_core.PtMm, radius: i64) {
-    let .Some((id, off)) = nearest(s.history.current,p,radius) else {
+    let .Some(cmd) = opening_edit(s,p,radius) else {
         notice(mut s,"Klik lebih dekat ke garis dinding",true)
         return
     }
-    let kind: ortho_core.OpeningKind = match s.tool {
-        "window" => .Window { sill_mm: 900 }
-        "vent" => .Vent { sill_mm: 2000 }
-        _ => .DoorSingle { swing_left: false, swing_out: false }
-    }
-    let code = if s.tool == "door" { "P1" } else if s.tool == "window" { "J1" } else { "V1" }
-    let height: i64 = if s.tool == "door" { 2100 } else if s.tool == "window" { 1200 } else { 400 }
-    let cmd = ortho_core.EditCmd.PlaceOpening { wall_id: id, offset_mm: off-s.width/2, width_mm: s.width, height_mm: height, code: code, kind: kind }
     let _ = edit(mut s,cmd)
 }
 

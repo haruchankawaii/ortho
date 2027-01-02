@@ -1,0 +1,165 @@
+namespace ortho_desktop
+
+priv fn opening_preset(i: u64) -> (ortho_core.OpeningKind,i64,i64) {
+    match i {
+        1 => (.DoorDouble { swing_out: false },1500,2100)
+        2 => (.DoorSliding,1800,2100)
+        3 => (.DoorBifold,2400,2200)
+        4 => (.DoorPivot { swing_out: false },1200,2400)
+        5 => (.Window { sill_mm: 900 },1200,1200)
+        6 => (.WindowCorner { sill_mm: 900 },1600,1200)
+        7 => (.Vent { sill_mm: 2000 },600,400)
+        8 => (.LouverVent { sill_mm: 1800 },800,600)
+        9 => (.Archway,1200,2400)
+        _ => (.DoorSingle { swing_left: false, swing_out: false },900,2100)
+    }
+}
+
+priv fn opening_label(kind: ortho_core.OpeningKind) -> str {
+    match kind {
+        .DoorSingle { .. } => "Pintu tunggal", .DoorDouble { .. } => "Pintu ganda", .DoorSliding => "Pintu geser",
+        .DoorBifold => "Pintu lipat", .DoorPivot { .. } => "Pintu pivot", .Window { .. } => "Jendela",
+        .WindowCorner { .. } => "Jendela sudut", .Vent { .. } => "Ventilasi", .LouverVent { .. } => "Jalusi", .Archway => "Lengkung"
+    }
+}
+
+priv fn opening_rows() -> Vec<Item> {
+    let out: Vec<Item> = []
+    for i in 0..10u64 {
+        let (k,w,h) = opening_preset(i)
+        out.push(item("opening_id",opening_label(k),"${w} × ${h}",i))
+    }
+    move out
+}
+
+priv fn swing_rows(mut rows: Vec<Item>, k: ortho_core.OpeningKind) {
+    if k is .DoorSingle { swing_left, .. } { rows.push(item("hinge","Engsel",if swing_left { "Kiri" } else { "Kanan" })) }
+    if k is .DoorSingle { swing_out, .. } | .DoorDouble { swing_out } | .DoorPivot { swing_out } {
+        rows.push(item("swing","Ayunan",if swing_out { "Keluar" } else { "Masuk" }))
+    }
+}
+
+priv fn opening_action(mut s: Editor, key: str, index: u64) {
+    let sel = s.selected.clone()
+    let existing = sel.kind == "opening"
+    let kind = s.draft.opening
+    if existing && s.history.current.find_opening_idx(sel.id) is .Some(ix) { kind = s.history.current.openings[ix].kind }
+    let (preset,w,h) = opening_preset(index)
+    let next: ortho_core.OpeningKind = if key == "opening_id" { preset }
+        else { match kind {
+            .DoorSingle { swing_left, swing_out } => .DoorSingle { swing_left: if key == "hinge" { !swing_left } else { swing_left }, swing_out: if key == "swing" { !swing_out } else { swing_out } }
+            .DoorDouble { swing_out } => .DoorDouble { swing_out: !swing_out }
+            .DoorPivot { swing_out } => .DoorPivot { swing_out: !swing_out }
+            _ => kind
+        } }
+    if existing && s.history.current.find_opening_idx(sel.id) is .Some(i) {
+        let o = s.history.current.openings[i]
+        let cmd = ortho_core.EditCmd.UpdateOpening { opening_id: sel.id, offset_mm: o.offset_mm, width_mm: o.width_mm,
+            height_mm: o.height_mm, kind: next, code: o.code.clone() }
+        if edit(mut s,cmd) { s.selected = move sel; choose(mut s,"project") }
+    } else {
+        if key == "opening_id" {
+            pick_tool(mut s,if index == 5 || index == 6 { "window" } else if index == 7 || index == 8 { "vent" } else { "door" })
+            s.width = w
+            s.draft.opening_h = h
+        }
+        s.draft.opening = next
+    }
+}
+
+priv fn opening_edit(s: Editor, p: ortho_core.PtMm, radius: i64) -> Option<ortho_core.EditCmd> {
+    let d = s.history.current
+    if s.drag.starts_with("opening_") {
+        let .Some(i) = d.find_opening_idx(s.selected.id) else { return .None }
+        let o = d.openings[i]
+        let .Some(j) = d.find_wall_idx(o.wall_id) else { return .None }
+        let .Some((a,b)) = ortho_geom.wall_endpoints(d,d.walls[j]) else { return .None }
+        let q = ortho_geom.project_point_on_seg(p,a,b)
+        let pos = ortho_geom.snap_to_grid(ortho_core.PtMm.new(q.offset_mm,0),s.grid).x
+        let left = s.drag == "opening_start"
+        let right = s.drag == "opening_end"
+        let start = if left { pos } else if right { o.offset_mm } else { pos-s.draft.grab }
+        let width = if left { o.offset_mm+o.width_mm-pos } else if right { pos-o.offset_mm } else { o.width_mm }
+        if width < 100 || start < 0 { return .None }
+        return .Some(.UpdateOpening { opening_id: o.id, offset_mm: start, width_mm: width, height_mm: o.height_mm, code: o.code.clone(), kind: o.kind })
+    }
+    let .Some((id,off)) = nearest(d,p,radius) else { return .None }
+    let code = if s.tool == "door" { "P1" } else if s.tool == "window" { "J1" } else { "V1" }
+    .Some(.PlaceOpening { wall_id: id, offset_mm: off-s.width/2, width_mm: s.width, height_mm: s.draft.opening_h, code, kind: s.draft.opening })
+}
+
+priv fn begin_opening(mut s: Editor, hit: Pick, p: ortho_core.PtMm, r: i64) {
+    s.group.clear()
+    s.selected = hit.clone()
+    choose(mut s,"project")
+    s.anchor = .None
+    for op in s.data.openings {
+        if op.opening_id != hit.id { continue }
+        let pos = ortho_geom.project_point_on_seg(p,op.p_start,op.p_end)
+        s.draft.grab = pos.offset_mm
+        s.drag = if ortho_geom.dist_mm(p,op.p_start) < r { "opening_start" }
+            else if ortho_geom.dist_mm(p,op.p_end) < r { "opening_end" } else { "opening_move" }
+        return
+    }
+}
+
+priv fn finish_opening(mut s: Editor, p: ortho_core.PtMm, radius: i64) {
+    let sel = s.selected.clone()
+    let .Some(cmd) = opening_edit(s,p,radius) else { notice(mut s,"Bukaan di luar batas dinding",true); return }
+    if edit(mut s,cmd) { s.selected = move sel }
+}
+
+priv fn opening_preview(mut c: Plot, s: Editor, f: Frame) {
+    let resizing = s.drag.starts_with("opening_")
+    if s.selected.kind == "opening" {
+        for o in s.data.openings {
+            if o.opening_id != s.selected.id { continue }
+            for p in [o.p_start,o.p_end] {
+                let at = f.point(p)
+                outline(mut c,at.x-3.8,at.y-3.8,7.6,7.6,RED,1.5)
+            }
+        }
+    }
+    if !f.inside(s.mouse_x,s.mouse_y) || (!resizing && s.tool != "door" && s.tool != "window" && s.tool != "vent") { return }
+    let p = f.world(s.mouse_x,s.mouse_y)
+    let .Some(cmd) = opening_edit(s,p,2*std.num.max<i64>(1,(6.5/f.scale).to_i64())) else { return }
+    let trial = s.history.current.clone()
+    let _ = ortho_geom.apply_command(mut trial,cmd) catch { _ => { return } }
+    let id = if resizing { s.selected.id } else { trial.openings[trial.openings.len()-1].id }
+    for op in ortho_geom.build_opening_renders(trial) {
+        if op.opening_id == id {
+            c.line(f.point(op.p_start),f.point(op.p_end),stroke(PAPER,op.thickness_mm.to_f32()*f.scale+2.0))
+            opening_symbol(mut c,f,op,0x00865C)
+            break
+        }
+    }
+}
+
+priv fn extra_opening_symbol(mut c: Plot, o: ortho_geom.OpeningRender, a: ui.canvas.Pt, b: ui.canvas.Pt, rgb: u32) {
+    let dx = b.x-a.x
+    let dy = b.y-a.y
+    if o.kind is .DoorBifold {
+        let prev = a
+        for i in 1..=4u64 {
+            let t = i.to_f32()*0.25
+            let h: f32 = if i%2 == 1 { 0.11 } else { 0.0 }
+            let p = pt(a.x+dx*t-dy*h,a.y+dy*t+dx*h)
+            c.line(prev,p,stroke(rgb,1.25))
+            prev = p
+        }
+    } else if o.kind is .LouverVent {
+        for i in 0..6u64 {
+            let t = (i.to_f32()+0.5)/6.0
+            let p = pt(a.x+dx*t,a.y+dy*t)
+            line(mut c,p.x-dy*0.12,p.y+dx*0.12,p.x+dy*0.12,p.y-dx*0.12,rgb,0.9)
+        }
+    } else if o.kind is .DoorDouble { swing_out } {
+        let sign: f32 = if swing_out { 0.5 } else { -0.5 }
+        let tip = pt(b.x-dy*sign,b.y+dx*sign)
+        c.line(b,tip,stroke(rgb,1.4))
+        let at = std.f64.atan2(-dy.to_f64(),-dx.to_f64()).to_f32()
+        let angle: f32 = if swing_out { -1.5707963 } else { 1.5707963 }
+        let r = std.f64.sqrt((dx*dx+dy*dy).to_f64()).to_f32()*0.5
+        c.arc(b,r,std.num.min<f32>(at,at+angle),std.num.max<f32>(at,at+angle),stroke(rgb,0.9))
+    }
+}

@@ -1,20 +1,5 @@
 namespace ortho_desktop
 
-priv fn cycle_opening(kind: ortho_core.OpeningKind) -> ortho_core.OpeningKind {
-    match kind {
-        .DoorSingle { .. } => .DoorDouble { swing_out: false }
-        .DoorDouble { .. } => .DoorSliding
-        .DoorSliding => .DoorBifold
-        .DoorBifold => .DoorPivot { swing_out: true }
-        .DoorPivot { .. } => .Window { sill_mm: 900 }
-        .Window { .. } => .WindowCorner { sill_mm: 900 }
-        .WindowCorner { .. } => .Vent { sill_mm: 1900 }
-        .Vent { .. } => .LouverVent { sill_mm: 1800 }
-        .LouverVent { .. } => .Archway
-        _ => .DoorSingle { swing_left: false, swing_out: false }
-    }
-}
-
 priv fn property_value(s: Editor, a: Item) -> str {
     let d = s.history.current
     match a.key {
@@ -35,12 +20,11 @@ priv fn property_value(s: Editor, a: Item) -> str {
 
 priv fn change_property(mut s: Editor, a: Item) {
     s.input_ix = a.index
-    if a.key == "arch" || a.key == "opentype" {
+    if a.key == "arch" {
         let sel = s.selected.clone()
         let .Some(i) = s.history.current.find_opening_idx(sel.id) else { return }
         let o = s.history.current.openings[i]
-        let cmd: ortho_core.EditCmd = if a.key == "arch" { .SetOpeningArchTop { opening_id: sel.id, arch_top: !o.arch_top } }
-            else { .UpdateOpening { opening_id: sel.id, kind: cycle_opening(o.kind), code: o.code.clone(), offset_mm: o.offset_mm, width_mm: o.width_mm, height_mm: o.height_mm } }
+        let cmd = ortho_core.EditCmd.SetOpeningArchTop { opening_id: sel.id, arch_top: !o.arch_top }
         if edit(mut s,cmd) { s.selected = move sel }
         return
     }
@@ -225,7 +209,7 @@ priv fn submit(mut s: Editor) needs { std.sys.Fs, ui.desktop.Host } {
             let parsed: Option<i64> = try std.num.parse_i64(t)
             if parsed is .None || (number < 0 && k != "elevation" && k != "bulge") { notice(mut s,"Angka tidak valid",true); return }
         }
-        "width" | "thick" | "wall_length" | "offset_dist" | "arc_radius" | "fixwidth" | "fixdepth" | "wallsize" | "wallheight" | "openwidth" | "openheight" | "scale" => {
+        "width" | "opening_h" | "thick" | "wall_length" | "offset_dist" | "arc_radius" | "fixwidth" | "fixdepth" | "wallsize" | "wallheight" | "openwidth" | "openheight" | "scale" => {
             if number <= 0 || number > 1000000 { notice(mut s,"Gunakan bilangan positif",true); return }
         }
         _ => {}
@@ -253,6 +237,7 @@ priv fn submit(mut s: Editor) needs { std.sys.Fs, ui.desktop.Host } {
         if edit(mut s,.MoveVertex { vertex_id: w.b, to: along(a,b,number) }) { s.selected = Pick { kind: "wall", id } }
         return
     }
+    if k == "opening_h" { s.draft.opening_h = number; return }
     if k == "width" { s.width = number; return }
     if k == "thick" { s.thickness = number; return }
     if k == "text" { s.note = t.clone(); return }

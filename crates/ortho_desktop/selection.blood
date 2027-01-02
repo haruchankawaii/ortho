@@ -101,6 +101,7 @@ priv fn marquee(mut s: Editor, a: ortho_core.PtMm, b: ortho_core.PtMm, extend: b
 
 priv fn start_selection(mut s: Editor, p: ortho_core.PtMm, radius: i64, shift: bool) {
     let hit = hit_test(s,p,radius)
+    if !shift && hit.kind == "opening" { begin_opening(mut s,hit,p,radius); return }
     if hit.kind.is_empty() || hit.kind == "room" {
         if !shift { s.group.clear(); s.selected = hit.clone() }
         s.drag = if shift { "extend" } else { "marquee" }

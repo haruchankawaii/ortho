@@ -52,6 +52,7 @@ priv fn zone_key(i: u64) -> str {
 
 priv fn heading(s: Editor) -> str {
     match s.panel {
+        "openings" => "Jenis bukaan"
         "timeline" => "Riwayat tindakan"
         "revision" | "revisions" => "Revisi proyek"
         "delete_rev" => "Hapus revisi?"
@@ -102,146 +103,11 @@ priv fn heading(s: Editor) -> str {
     }
 }
 
-priv fn project_rows(s: Editor) -> Vec<Item> {
-    let d = s.history.current
-    let rows: Vec<Item> = []
-    if s.model {
-        rows.push(item("full","Bangunan",if s.scene.mode == "full" { "●" } else { "" }))
-        rows.push(item("section","Potongan 1,35 m",if s.scene.mode == "section" { "●" } else { "" }))
-        rows.push(item("xray","Struktur & MEP",if s.scene.mode == "xray" { "●" } else { "" }))
-        rows.push(item("top","Tampak atas"))
-        rows.push(item("assets","Katalog furnitur","→"))
-        rows.push(item("lighting","Cahaya & tekstur",yes(s.scene.detailed)))
-        rows.push(item("style","Material","→"))
-        rows.push(item("floor","Lantai","→"))
-        rows.push(item("write","Ekspor GLB","↗",8))
-        return move rows
-    }
-    if !s.group.is_empty() { return group_rows(s) }
-    let sel = s.selected
-    if s.tool == "offset" || s.tool == "fillet" {
-        if s.tool == "fillet" {
-            rows.push(item("fillet_radius","Radius","${s.draft.fillet} mm"))
-            rows.push(item("fillet_preset","Siku","0"))
-            rows.push(item("fillet_preset","R60","600 mm",600))
-            rows.push(item("fillet_preset","R100","1000 mm",1000))
-        } else { rows.push(item("offset_dist","Jarak offset","${s.draft.offset} mm")) }
-        if sel.kind == "wall" { rows.push(item("","Dinding","#${sel.id}")) }
-        rows.push(item("select","Selesai","Esc"))
-        return move rows
-    }
-    if sel.kind == "room" {
-        for r in s.data.rooms {
-            if r.id == sel.id {
-                rows.push(item("roomname",r.name,"Edit"))
-                rows.push(item("furnish","Isi furnitur","→"))
-                rows.push(item("","Luas","${ortho_rab.format_x100(r.area_mm2/10000)} m²"))
-                rows.push(item("","Keliling","${r.perimeter_mm} mm"))
-                rows.push(item("elevation","Elevasi","${r.elevation_mm} mm"))
-                rows.push(item("room_floor","Lantai",r.floor_sku))
-                rows.push(item("room_ceiling","Plafon",r.ceiling_style))
-                rows.push(item("room_finish","Finishing ruang","→"))
-                rows.push(item("room_color","Cat seluruh sisi","→"))
-                rows.push(item("accent","Aksen kisi kayu","",4))
-                rows.push(item("accent","Aksen panel alur","",6))
-                rows.push(item("skylight","Pasang skylight","+"))
-            }
-        }
-        return move rows
-    }
-    if !sel.kind.is_empty() {
-        rows.push(item("","ID elemen","#${sel.id}"))
-        if sel.kind == "wall" && d.find_wall_idx(sel.id) is .Some(ix) { rows.push(item("phase","Fase",phase_label(d.walls[ix].phase))) }
-        if sel.kind == "opening" && d.find_opening_idx(sel.id) is .Some(ix) { rows.push(item("phase","Fase",phase_label(d.openings[ix].phase))) }
-        if sel.kind == "solid" && d.find_custom_solid_idx(sel.id) is .Some(ix) { rows.push(item("phase","Fase",phase_label(d.custom_solids[ix].phase))) }
-        if sel.kind == "wall" && d.find_wall_idx(sel.id) is .Some(i) {
-            let w = d.walls[i]
-            rows.push(item("wall_length","Panjang","${ortho_geom.wall_length_mm(d,w)} mm"))
-            rows.push(item("wall_types","Konstruksi",wall_label(w.kind)))
-            rows.push(item("offset","Offset","→"))
-            rows.push(item("wallsize","Tebal","${w.thickness_mm} mm"))
-            rows.push(item("wallheight","Tinggi","${w.height_mm} mm"))
-            rows.push(item("bulge","Lengkung","${w.arc_bulge_mm} mm"))
-            rows.push(item("wall_finish","Pelapis dinding","→"))
-            rows.push(item("color","Warna dinding","RGB"))
-            rows.push(item("trim","Potong dinding","TR"))
-        }
-        if sel.kind == "fixture" && d.find_fixture_idx(sel.id) is .Some(i) {
-            let a = d.fixtures[i]
-            rows.push(item("fixname",a.label,"Edit"))
-            rows.push(item("fixwidth","Lebar","${a.width_mm} mm"))
-            rows.push(item("fixdepth","Kedalaman","${a.depth_mm} mm"))
-            rows.push(item("rotate","Putar +90°","${a.rot_deg}°"))
-            if !a.asset_id.is_empty() { rows.push(item("assetprice","Harga interior","Rp")) }
-        }
-        if sel.kind == "opening" && d.find_opening_idx(sel.id) is .Some(i) {
-            let a = d.openings[i]
-            rows.push(item("opencode","Kode",a.code))
-            rows.push(item("openwidth","Lebar","${a.width_mm} mm"))
-            rows.push(item("openheight","Tinggi","${a.height_mm} mm"))
-            rows.push(item("openoffset","Posisi","${a.offset_mm} mm"))
-            rows.push(item("opentype","Jenis bukaan","Ganti"))
-            rows.push(item("arch","Lengkung atas",yes(a.arch_top)))
-        }
-        if sel.kind == "vertex" && d.find_vertex_pos(sel.id) is .Some(a) {
-            rows.push(item("","X","${a.x} mm"))
-            rows.push(item("","Y","${a.y} mm"))
-        }
-        if sel.kind == "wall" || sel.kind == "fixture" || sel.kind == "column" || sel.kind == "note" || sel.kind == "mep" {
-            rows.push(item("duplicate","Duplikat","Ctrl+D"))
-        }
-        if can_group(sel) {
-            rows.push(item("copy_cad","Salin pilihan","Ctrl+C"))
-            rows.push(item("block_save","Simpan blok","+"))
-        }
-        if sel.kind != "vertex" { rows.push(item("remove","Hapus elemen","Del")) }
-        rows.push(item("select","Lepas seleksi","Esc"))
-        return move rows
-    }
-    system_tool_rows(s,mut rows)
-    if s.tool == "arc" {
-        rows.push(item("arc_radius","Radius","${s.draft.radius} mm"))
-        rows.push(item("arc_start","Arah awal","${s.draft.start}°"))
-        rows.push(item("arc_sweep","Sudut busur","${s.draft.sweep}°"))
-    }
-    if s.tool == "wall" || s.tool == "rect" || s.tool == "arc" {
-        rows.push(item("wall_types","Konstruksi",wall_label(s.draft.wall)))
-        rows.push(item("thick","Tebal dinding","${s.thickness} mm"))
-        rows.push(item("polar","Polar 15°  /  F10",yes(s.draft.polar)))
-    }
-    if s.tool == "dim" {
-        rows.push(item("dim_offset","Jarak garis","${s.draft.dim_offset} mm"))
-        rows.push(item("dim_text","Teks pengganti",s.draft.dim_text))
-    }
-    if s.tool == "note" { rows.push(item("elev_note","Simbol elevasi",yes(s.draft.elevation))) }
-    if s.tool == "door" || s.tool == "window" || s.tool == "vent" { rows.push(item("width","Lebar bukaan","${s.width} mm")) }
-    if s.tool == "note" { rows.push(item("text","Isi catatan",s.note)) }
-    rows.push(item("lot","Lahan","${ortho_export.format_mm_as_m(d.lot_width_mm)} × ${ortho_export.format_mm_as_m(d.lot_depth_mm)} m"))
-    rows.push(item("site","Batas dan akses","→"))
-    rows.push(item("","Luas lantai","${ortho_rab.format_x100(s.data.rab.total_floor_m2_x100)} m²"))
-    rows.push(item("floor","Lantai","${s.data.rab.floor_count}"))
-    rows.push(item("rooms","Ruang aktif","${s.data.rooms.len()}"))
-    rows.push(item("","Dinding","${d.walls.len()}"))
-    rows.push(item("","Bukaan","${d.openings.len()}"))
-    rows.push(item("assets","Furnitur","${d.fixtures.len()}"))
-    rows.push(item("furnish","Isi furnitur","→"))
-    rows.push(item("style","Material","→"))
-    rows.push(item("revisions","Revisi proyek","→"))
-    rows.push(item("timeline","Riwayat tindakan","Ctrl+H"))
-    rows.push(item("zones","Wilayah",s.data.rab.zone_label))
-    rows.push(item("rename","Nama proyek","Edit"))
-    rows.push(item("client","Klien",d.client_name))
-    rows.push(item("architect","Arsitek",d.architect_name))
-    rows.push(item("badge","Identitas studio",d.studio_badge))
-    rows.push(item("scales","Skala cetak","1 / ${d.scale_denom}"))
-    rows.push(item("saveas","Simpan sebagai","Ctrl+Shift+S"))
-    move rows
-}
-
 priv fn panel_rows(s: Editor) -> Vec<Item> {
     let d = s.history.current
     let rows: Vec<Item> = []
     match s.panel {
+        "openings" => { return opening_rows() }
         "revisions" | "timeline" | "revision" | "delete_rev" | "diff" => { return revision_rows(s) }
         "zones" => {
             for i in 0..5u64 {

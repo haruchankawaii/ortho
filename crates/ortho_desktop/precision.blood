@@ -18,6 +18,7 @@ pub struct Draft {
     dim_text: str = ""
     opening: ortho_core.OpeningKind = .DoorSingle { swing_left: false, swing_out: false }
     opening_h: i64 = 2100
+    grab: i64 = 0
 }
 
 priv fn wall_type(i: u64) -> ortho_core.WallKind {
@@ -64,7 +65,7 @@ priv fn adjust_guide(mut p: ortho_core.PtMm, raw: ortho_core.PtMm, ref_pt: ortho
 
 priv fn locate(mut s: Editor, raw: ortho_core.PtMm, radius: i64) {
     let snap = s.snap && s.tool != "select" && s.tool != "asset" && s.tool != "delete"
-    let hit = ortho_geom.compute_snap(s.history.current,raw,s.anchor,s.ortho,snap,s.grid,radius)
+    let hit = ortho_geom.compute_snap(s.history.current,raw,s.anchor,s.ortho && s.tool != "rect",snap,s.grid,radius)
     s.cursor = hit.pos
     s.draft.guide_x = false
     s.draft.guide_y = false

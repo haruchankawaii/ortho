@@ -44,6 +44,7 @@ priv fn diagram_grid(mut v: ui.View<Msg>, f: Frame) {
 priv fn opening_symbol(mut c: Plot, f: Frame, o: ortho_geom.OpeningRender, rgb: u32) {
     let a = f.point(o.p_start)
     let b = f.point(o.p_end)
+    extra_opening_symbol(mut c,o,a,b,rgb)
     if o.swing_radius_mm > 0 {
         let pivot = f.point(o.hinge)
         c.line(pivot,f.point(o.leaf_tip),stroke(rgb,1.45))
@@ -157,6 +158,7 @@ priv fn plan(mut c: Plot, s: Editor, f: Frame) {
             line(mut c,at.x,at.y+14.0,at.x+5.0,at.y+8.0,INK)
         }
     }
+    opening_preview(mut c,s,f)
     selection_overlay(mut c,s,f)
     if !f.inside(s.mouse_x,s.mouse_y) { return }
     if s.tool == "paste" { preview_block(mut c,s,f) }

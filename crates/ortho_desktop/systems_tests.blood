@@ -128,3 +128,52 @@ test "renovation views filter demolished walls, hosted doors and selection toget
         assert s.history.current.walls[0].phase == .New
     }
 }
+
+test "opening types, hinge and draggable jambs follow the host, reject conflicts and undo" {
+    provide { std.sys.MemFs, ui.desktop.Host.Memory } {
+        let s = editor(ortho_core.PlanDoc {})
+        command(mut s,"W 0,100 600,100")
+        pick_tool(mut s,"door")
+        activate(mut s,item("openings",""))
+        assert panel_rows(s).len() == 10
+        activate(mut s,panel_rows(s)[0])
+        activate(mut s,item("hinge",""))
+        activate(mut s,item("swing",""))
+        let p = ortho_core.PtMm.new(2450,1000)
+        place_opening(mut s,p,50)
+        assert s.history.current.openings[0].kind is .DoorSingle { swing_left: true, swing_out: true }
+        pick_tool(mut s,"select")
+        start_selection(mut s,p,50,false)
+        assert s.drag == "opening_move"
+        finish_opening(mut s,ortho_core.PtMm.new(3000,1000),50)
+        assert s.history.current.openings[0].offset_mm == 2550
+        start_selection(mut s,ortho_core.PtMm.new(3450,1000),50,false)
+        assert s.drag == "opening_end"
+        finish_opening(mut s,ortho_core.PtMm.new(4000,1000),50)
+        assert s.history.current.openings[0].width_mm == 1450
+        start_selection(mut s,ortho_core.PtMm.new(2550,1000),50,false)
+        assert s.drag == "opening_start"
+        let original = s.history.current.to_json()
+        finish_opening(mut s,ortho_core.PtMm.new(4200,1000),50)
+        assert s.error && original == s.history.current.to_json()
+        finish_opening(mut s,ortho_core.PtMm.new(2000,1000),50)
+        assert s.history.current.openings[0].width_mm == 2000
+        history_step(mut s,false)
+        assert original == s.history.current.to_json()
+        pick_tool(mut s,"window")
+        activate(mut s,item("openings",""))
+        activate(mut s,panel_rows(s)[8])
+        assert s.tool == "vent" && s.draft.opening_h == 600 && s.width == 800
+        place_opening(mut s,ortho_core.PtMm.new(1100,1000),50)
+        assert s.history.current.openings[1].kind is .LouverVent { .. }
+    }
+}
+
+test "axis lock still permits a rectangle with two nonzero dimensions" {
+    let s = editor(ortho_core.PlanDoc {})
+    pick_tool(mut s,"rect")
+    s.ortho = true
+    draw_to(mut s,ortho_core.PtMm.new(1000,1000))
+    locate(mut s,ortho_core.PtMm.new(3100,4000),50)
+    assert s.cursor == ortho_core.PtMm.new(3100,4000)
+}
