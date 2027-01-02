@@ -164,10 +164,7 @@ priv fn plan(mut c: Plot, s: Editor, f: Frame) {
     if s.tool != "select" && s.tool != "pan" {
         line(mut c,p.x-9.0,p.y,p.x+9.0,p.y,RED)
         line(mut c,p.x,p.y-9.0,p.x,p.y+9.0,RED)
-        if s.tool == "asset" {
-            let a = asset_at(s.asset)
-            object_box(mut c,f,s.cursor,a.width,a.depth,s.rot,RED,false)
-        }
+        if s.tool == "asset" { asset_outline(mut c,s,f) }
     }
 }
 

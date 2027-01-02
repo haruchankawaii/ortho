@@ -74,6 +74,7 @@ pub struct Editor {
     width: i64 = 900
     rot: i32 = 0
     asset: u64 = 0
+    place: Placement = Placement {}
     previews: Vec<Preview> = []
     note: str = "Catatan"
     input: str = ""
@@ -140,6 +141,8 @@ priv fn sync(mut s: Editor) {
     s.scene.parts.clear()
     s.scene.fixtures.clear()
     s.scene.invalid = true
+    s.place.ready = false
+    s.place.conflict = .None
     s.group.clear()
     s.selected = Pick {}
     s.anchor = .None
@@ -179,6 +182,8 @@ priv fn edit(mut s: Editor, cmd: ortho_core.EditCmd) -> bool {
 priv fn pick_tool(mut s: Editor, tool: str) {
     s.diff = Comparison {}
     s.tool = tool.clone()
+    s.place.ready = false
+    s.place.conflict = .None
     s.group.clear()
     s.selected = Pick {}
     s.anchor = .None

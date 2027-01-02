@@ -1,0 +1,68 @@
+namespace ortho_desktop
+
+test "category pages exhaust the catalogue exactly once and defend empty trailing cells" {
+    provide { std.sys.MemFs, ui.desktop.Host.Memory } {
+        let s = editor(ortho_core.PlanDoc {})
+        let count: u64 = 0
+        let f = frame(s,1100.0,690.0)
+        for k in 1..7u64 {
+            activate(mut s,item("category","","",k))
+            let indices = asset_indices(s)
+            assert !indices.is_empty()
+            assert panel_rows(s).len() == indices.len()
+            let size = page_size(s,f)
+            s.page = (indices.len()-1)/size
+            let last = (indices.len()-1)%size
+            let t = tile(f,last)
+            click_ui(mut s,f,t.x+2.0,t.y+2.0)
+            let actual = s.asset
+            assert actual == indices[indices.len()-1] && category(actual) == k
+            if last+1 < size {
+                let off = tile(f,last+1)
+                click_ui(mut s,f,off.x+2.0,off.y+2.0)
+                assert s.asset == actual
+            }
+            count += indices.len()
+        }
+        assert count == ASSETS
+    }
+}
+
+test "placement preview flags collisions, duplication finds a free location and wall snap faces inward" {
+    let s = editor(ortho_core.PlanDoc.empty("Room",12000,12000))
+    pick_tool(mut s,"asset")
+    s.asset = 0
+    s.cursor = ortho_core.PtMm.new(4000,4000)
+    track_asset(mut s)
+    assert s.place.ready && s.place.conflict is .None
+    click_plan(mut s,s.cursor,50)
+    track_asset(mut s)
+    assert s.place.conflict is .Some(_)
+    click_plan(mut s,s.cursor,50)
+    assert s.history.current.fixtures.len() == 1 && s.error
+    pick_tool(mut s,"select")
+    s.selected = hit_test(s,s.cursor,60)
+    duplicate_free(mut s)
+    assert s.history.current.fixtures.len() == 2 && !s.error
+    let d = ortho_core.PlanDoc {}
+    let _ = d.add_wall_raw(ortho_core.PtMm.new(0,0),ortho_core.PtMm.new(6000,0),150,3000,.Brick150)
+    let .Some((p,ang)) = near_wall(d,ortho_core.PtMm.new(3000,425),600,250) else { assert false; return }
+    assert p.y == 400 && ang == 180
+}
+
+test "3D drop inverts the actual camera for pan, rotation, zoom and upper floor" {
+    let s = editor(ortho_core.preset_by_name("tipe70"))
+    let f = frame(s,1140.0,700.0)
+    s.scene.width = f.right-f.left
+    s.scene.height = f.bottom-f.top
+    s.pan_x = 25.0
+    s.pan_y = -38.0
+    s.zoom = 1.4
+    s.history.current.floor_elevation_mm = 3200
+    for yaw in [0.0f64,0.72,2.87,5.42] {
+        s.yaw = yaw
+        let p = ortho_core.PtMm.new(3250,7900)
+        let projected_point = projected(drop_camera(s,f),f,p,3200)
+        assert on_floor(s,f,projected_point.x,projected_point.y) == p
+    }
+}

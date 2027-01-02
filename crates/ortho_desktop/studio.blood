@@ -115,11 +115,12 @@ priv fn inspector(mut v: ui.View<Msg>, s: Editor, f: Frame) {
     let first = page_base(s,f,rows.len())
     let size = page_size(s,f)
     if s.panel == "assets" {
-        button(mut v,s,f.w-110.0,108.0,92.0,32.0,"Putar  ${s.rot}°")
+        button(mut v,s,f.w-109.0,108.0,43.0,32.0,"Filter")
+        button(mut v,s,f.w-66.0,108.0,60.0,32.0,"${s.rot}° ↻")
     }
     for i in first..std.num.min<u64>(first+size,rows.len()) {
         if s.panel == "assets" {
-            preview_tile(mut v,s,f,first,i)
+            preview_tile(mut v,s,f,first,i,rows[i].index)
             continue
         }
         let a = rows[i]
@@ -219,4 +220,5 @@ priv fn canvas(mut c: Plot, s: Editor, f: Frame) {
     if f.right <= f.left || f.bottom <= f.top { return }
     c.clip_from = c.ops.len()
     if !s.model { plan(mut c,s,f) }
+    else if s.tool == "asset" && s.place.ready && f.inside(s.mouse_x,s.mouse_y) { asset_outline(mut c,s,f) }
 }

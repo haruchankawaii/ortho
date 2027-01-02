@@ -40,11 +40,14 @@ priv fn preview_count(height: f32) -> u64 {
 priv fn load_previews(mut s: Editor, mut runner: ui.app.Runner<u64,Msg>) needs { ui.WindowHost, std.sys.Fs, Resources } {
     if s.panel != "assets" || s.exiting { return }
     let size = preview_count(s.scene.height+156.0)
-    let first = std.num.min<u64>(s.page,(ASSETS-1)/size)*size
+    let list = asset_indices(s)
+    if list.is_empty() { return }
+    let first = std.num.min<u64>(s.page,(list.len()-1)/size)*size
     let changed = false
     let table: Vec<u8> = []
-    for i in first..std.num.min<u64>(first+size,ASSETS) {
-        let slot = i-first
+    for row in first..std.num.min<u64>(first+size,list.len()) {
+        let i = list[row]
+        let slot = row-first
         if slot >= s.previews.len() { s.previews.push(Preview {}) }
         if s.previews[slot].index == i { continue }
         if table.is_empty() { table = resource_bytes(2000) }
@@ -81,8 +84,8 @@ priv fn preview_at(f: Frame, first: u64, x: f32, y: f32) -> Option<u64> {
     .None
 }
 
-priv fn preview_tile(mut v: ui.View<Msg>, s: Editor, f: Frame, first: u64, i: u64) {
-    let slot = i-first
+priv fn preview_tile(mut v: ui.View<Msg>, s: Editor, f: Frame, first: u64, row: u64, i: u64) {
+    let slot = row-first
     let t = tile(f,slot)
     let a = asset_at(i)
     let selected = s.tool == "asset" && s.asset == i
@@ -100,10 +103,12 @@ priv fn preview_tile(mut v: ui.View<Msg>, s: Editor, f: Frame, first: u64, i: u6
 
 /// Finish all absolute paint commands on the studio before adding layout children.
 priv fn preview_images(mut v: ui.View<Msg>, s: Editor, f: Frame) {
-    let first = page_base(s,f,ASSETS)
+    let list = asset_indices(s)
+    let first = page_base(s,f,list.len())
     for slot in 0..std.num.min<u64>(s.previews.len(),preview_count(f.h)) {
-        let i = first+slot
-        if i >= ASSETS || s.previews[slot].index != i { continue }
+        if first+slot >= list.len() { break }
+        let i = list[first+slot]
+        if s.previews[slot].index != i { continue }
         let .Some(id) = s.previews[slot].picture else { continue }
         let t = tile(f,slot)
         let h = std.num.min<f32>(t.h-36.0,t.w*0.7)

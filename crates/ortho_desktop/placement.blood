@@ -1,0 +1,175 @@
+namespace ortho_desktop
+
+pub struct Placement {
+    category: u64 = 0
+    auto_wall: bool = true
+    angle: i32 = 0
+    steps: i32 = 90
+    conflict: Option<ortho_geom.PlacementConflict> = .None
+    ready: bool = false
+    style: u64 = 0
+}
+
+priv fn category(i: u64) -> u64 {
+    if i < 6 || i == 34 || i == 36 { return 1 }
+    if i == 10 || (i >= 14 && i <= 18) || i == 30 || i == 33 { return 3 }
+    if i >= 19 && i <= 23 { return 4 }
+    if i == 28 || i == 29 || i == 40 || i == 41 { return 6 }
+    if i >= 38 || i == 26 || i == 27 || i == 13 { return 5 }
+    2
+}
+
+priv fn category_name(i: u64) -> str {
+    match i {
+        1 => "Kamar", 2 => "Interior", 3 => "Dapur", 4 => "Sanitasi",
+        5 => "Taman", 6 => "Garasi", _ => "Semua"
+    }
+}
+
+priv fn asset_indices(s: Editor) -> Vec<u64> {
+    let list: Vec<u64> = []
+    for i in 0..ASSETS { if s.place.category == 0 || s.place.category == category(i) { list.push(i) } }
+    move list
+}
+
+priv fn make_fixture(a: Asset, pos: ortho_core.PtMm, rot: i32, id: u64) -> ortho_core.Fixture {
+    ortho_core.Fixture { id, pos, width_mm: a.width, depth_mm: a.depth, rot_deg: rot, label: a.name.clone(), kind: a.kind, asset_id: a.id.clone() }
+}
+
+priv fn placement_cmd(a: ortho_core.Fixture) -> ortho_core.EditCmd {
+    .PlaceAsset { pos: a.pos, width_mm: a.width_mm, depth_mm: a.depth_mm, rot_deg: a.rot_deg,
+        label: a.label.clone(), kind: a.kind, asset_id: a.asset_id.clone(), mirrored_x: a.mirrored_x }
+}
+
+priv fn catalog_detail(s: Editor) -> str {
+    let a = asset_at(s.asset)
+    let b = ortho_geom.asset_bounds(s.history.current,make_fixture(a,s.cursor,s.rot,0))
+    let mount = if s.asset == 25 { "plafon" } else if b.z_mm > 0 { "dinding" } else { "lantai" }
+    "${a.name}   /   ${b.width_mm} × ${b.depth_mm} × ${b.height_mm} mm   /   ${mount}"
+}
+
+priv fn near_wall(doc: ortho_core.PlanDoc, pos: ortho_core.PtMm, depth: i64, tolerance: i64) -> Option<(ortho_core.PtMm,i32)> {
+    let best = tolerance+1
+    let result: Option<(ortho_core.PtMm,i32)> = .None
+    for w in doc.walls {
+        let .Some((a,b)) = ortho_geom.wall_endpoints(doc,w) else { continue }
+        let q = ortho_geom.project_point_on_seg(pos,a,b)
+        if q.t_milli == 0 || q.t_milli == 1000 || q.dist_mm == 0 || w.arc_bulge_mm != 0 { continue }
+        let gap = (depth+w.thickness_mm)/2+25
+        let distance = (q.dist_mm-gap).abs()
+        if distance >= best { continue }
+        let p = along(q.point,pos,gap)
+        let dx = (b.x-a.x).to_f64()
+        let dy = (b.y-a.y).to_f64()
+        let dir = std.f64.round(std.f64.atan2(dy,dx)*180.0/std.f64.PI).to_i32()
+        let side = (b.x-a.x)*(pos.y-a.y)-(b.y-a.y)*(pos.x-a.x)
+        let rot = (dir+(if side > 0 { 540 } else { 360 }))%360
+        best = distance
+        result = .Some((p,rot))
+    }
+    move result
+}
+
+priv fn drop_camera(s: Editor, f: Frame) -> Camera {
+    camera(s,std.num.max<u64>(1,(f.right-f.left).to_u64()),std.num.max<u64>(1,(f.bottom-f.top).to_u64()))
+}
+
+// Invert the native orthographic projection on the active storey's horizontal plane.
+priv fn on_floor(s: Editor, f: Frame, screen_x: f32, screen_y: f32) -> ortho_core.PtMm {
+    let k = drop_camera(s,f)
+    let u = (screen_x-f.left-k.cx)/k.scale
+    let y = s.history.current.floor_elevation_mm.to_f32()*0.001-k.y
+    let v = ((screen_y-f.top-k.cy)/k.scale+k.front*y)/std.num.max<f32>(k.up,0.01)
+    ortho_core.PtMm.new(std.f64.round(((k.x+k.cs*u+k.sn*v)*1000.0).to_f64()).to_i64(),
+        std.f64.round(((k.sn*u-k.cs*v-k.z)*1000.0).to_f64()).to_i64())
+}
+
+priv fn projected(k: Camera, f: Frame, p: ortho_core.PtMm, elevation: i64) -> ui.canvas.Pt {
+    let v = project_point(k,ortho_export.Vec3 { x: p.x.to_f64()/1000.0, y: elevation.to_f64()/1000.0, z: -p.y.to_f64()/1000.0 })
+    pt(f.left+v.x,f.top+v.y)
+}
+
+priv fn track_asset(mut s: Editor) {
+    let a = asset_at(s.asset)
+    let d = s.history.current
+    let obj = make_fixture(a,s.cursor,s.rot,d.next_id)
+    let b = ortho_geom.asset_bounds(d,obj)
+    if s.snap && s.place.auto_wall && s.asset != 25 && !b.shell {
+        if near_wall(d,b.pos,b.depth_mm,250) is .Some((near,rot)) {
+            b.pos = near
+            b.rot_deg = rot
+            s.draft.guide_x = false
+            s.draft.guide_y = false
+        }
+    }
+    s.cursor = b.pos
+    s.place.angle = b.rot_deg
+    s.place.ready = true
+    s.place.conflict = ortho_geom.placement_conflict(d,b)
+    if s.place.conflict is .Some(err) { notice(mut s,err.message,true) }
+    else { notice(mut s,"${a.name}   /   ${b.rot_deg}°   /   ${b.width_mm} × ${b.depth_mm} × ${b.height_mm} mm") }
+}
+
+priv fn asset_outline(mut c: Plot, s: Editor, f: Frame) {
+    let d = s.history.current
+    let a = asset_at(s.asset)
+    let rot = if s.place.ready { s.place.angle } else { s.rot }
+    let b = ortho_geom.asset_bounds(d,make_fixture(a,s.cursor,rot,d.next_id))
+    let color: u32 = if s.place.conflict is .Some(_) { RED } else { 0x00865C }
+    if s.model {
+        let k = drop_camera(s,f)
+        let z = d.floor_elevation_mm+b.z_mm
+        let points: Vec<ortho_core.PtMm> = []
+        let angle = rot.to_f64()*std.f64.PI/180.0
+        let cs = std.f64.cos(angle)
+        let sn = std.f64.sin(angle)
+        for i in 0..4u64 {
+            let x = b.width_mm.to_f64()*(if i == 0 || i == 3 { -0.5 } else { 0.5 })
+            let y = b.depth_mm.to_f64()*(if i < 2 { -0.5 } else { 0.5 })
+            points.push(translated(s.cursor,std.f64.round(x*cs-y*sn).to_i64(),std.f64.round(x*sn+y*cs).to_i64()))
+        }
+        for i in 0..4u64 {
+            let p = points[i]
+            let q = points[(i+1)%4]
+            c.line(projected(k,f,p,z),projected(k,f,q,z),stroke(color,1.8))
+            c.line(projected(k,f,p,z+b.height_mm),projected(k,f,q,z+b.height_mm),stroke(color,1.8))
+            c.line(projected(k,f,p,z),projected(k,f,p,z+b.height_mm),stroke(color,1.8))
+        }
+        return
+    }
+    object_box(mut c,f,s.cursor,b.width_mm,b.depth_mm,rot,color,false)
+    if b.front_mm > 0 {
+        let at = polar_point(s.cursor,(b.depth_mm+b.front_mm)/2,rot-90)
+        object_box(mut c,f,at,b.width_mm,b.front_mm,rot,GREY,false)
+    }
+    if s.place.conflict is .Some(issue) {
+        for i in 0..issue.area.len() {
+            c.line(f.point(issue.area[i]),f.point(issue.area[(i+1)%issue.area.len()]),stroke(RED,2.2))
+        }
+    }
+}
+
+priv fn duplicate_free(mut s: Editor) {
+    if s.selected.kind != "fixture" { transform(mut s,1200,0,0,true); return }
+    let d = s.history.current
+    let .Some(ix) = d.find_fixture_idx(s.selected.id) else { return }
+    let a = d.fixtures[ix].clone()
+    let b = ortho_geom.asset_bounds(d,a)
+    a.id = d.next_id
+    let base = a.pos
+    for n in 0..10i64 {
+        for angle in [0i32,90i32,180i32,270i32,45i32,135i32,225i32,315i32] {
+            let offset = if angle%180 == 0 { b.width_mm } else if angle%90 == 0 { b.depth_mm } else { std.num.max<i64>(b.width_mm,b.depth_mm)*3/2 }
+            a.pos = polar_point(base,offset+100+n*250,angle+a.rot_deg)
+            if ortho_geom.placement_conflict(d,ortho_geom.asset_bounds(d,a)) is .Some(_) { continue }
+            let trial = d.clone()
+            let _ = ortho_geom.apply_command(mut trial,placement_cmd(a)) catch { _ => { continue } }
+            let id = trial.fixtures[trial.fixtures.len()-1].id
+            record_edit(mut s,move trial,"Duplikat furnitur")
+            s.selected = Pick { kind: "fixture", id }
+            notice(mut s,"Salinan ditempatkan di posisi bebas")
+            return
+        }
+    }
+    notice(mut s,"Tidak ditemukan ruang bebas di dekat objek",true)
+}

@@ -62,7 +62,8 @@ priv fn heading(s: Editor) -> str {
         "arrange" => "Ratakan dan sebar"
         "wall_types" => "Jenis dinding"
         "layers" => "Lapisan"
-        "assets" => "Katalog"
+        "assets" => category_name(s.place.category)
+        "categories" => "Katalog"
         "cost" => "Anggaran"
         "lint" => "Pemeriksaan"
         "export" => "Ekspor"
@@ -101,6 +102,7 @@ priv fn project_rows(s: Editor) -> Vec<Item> {
         rows.push(item("section","Potongan 1,35 m",if s.scene.mode == "section" { "●" } else { "" }))
         rows.push(item("xray","Struktur & MEP",if s.scene.mode == "xray" { "●" } else { "" }))
         rows.push(item("top","Tampak atas"))
+        rows.push(item("assets","Katalog furnitur","→"))
         rows.push(item("lighting","Cahaya & tekstur",yes(s.scene.detailed)))
         rows.push(item("style","Material","→"))
         rows.push(item("floor","Lantai","→"))
@@ -242,8 +244,13 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
             rows.push(item("layout","Buat dari parameter","→"))
             rows.push(item("open","Buka JSON, ZIP, DXF, IFC"))
         }
+        "categories" => {
+            rows.push(item("wall_snap","Rapat dinding",yes(s.place.auto_wall)))
+            rows.push(item("rot_step","Langkah rotasi","${s.place.steps}°"))
+            for i in 0..7u64 { rows.push(item("category",category_name(i),if s.place.category == i { "●" } else { "" },i)) }
+        }
         "assets" => {
-            for i in 0..ASSETS {
+            for i in asset_indices(s) {
                 let a = asset_at(i)
                 rows.push(item("asset_id",a.name,"",i))
             }
