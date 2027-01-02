@@ -1,0 +1,67 @@
+namespace ortho_desktop
+
+test "portable STORE projects preserve browser snapshots and binary entries across saves" {
+    provide { std.sys.MemFs, ui.desktop.Host.Memory } {
+        let s = editor(ortho_core.preset_by_name("tipe70"))
+        let initial = s.history.current.to_json()
+        let bytes = copy_bytes("[]")
+        s.extras.push(Attachment { name: "snapshots.json", bytes: move bytes })
+        s.extras.push(Attachment { name: "textures/meta.json", bytes: copy_bytes("{\"tileSizeM\":1}") })
+        s.extras.push(Attachment { name: "models/u.glb", bytes: [0,1,254,255] })
+        s.dirty = true
+        assert !save_path(mut s,"/test.json") && s.dirty
+        assert save_path(mut s,"/test.ortho.ZIP")
+        let other = editor(ortho_core.PlanDoc {})
+        open_path(mut other,"/test.ortho.ZIP")
+        assert !other.error && other.history.current.to_json() == initial
+        assert other.extras.len() == 3 && other.extras[2].bytes[3] == 255
+        ask(mut other,"rename","Nama","Revisi A")
+        submit(mut other)
+        assert save_dialog(mut other,false)
+        export_path(mut other,15,"/portable.ortho.zip")
+        assert !other.error && other.path == "/test.ortho.ZIP"
+        open_path(mut s,"/portable.ortho.zip")
+        assert !s.error && s.history.current.title == "Revisi A"
+        assert s.extras[2].bytes == other.extras[2].bytes
+        export_path(mut s,14,"/PORTABLE.ortho.zip")
+        assert s.error
+    }
+}
+
+test "corruption, truncation, duplicate and unsafe ZIP entries are rejected before editing" {
+    let s = editor(ortho_core.PlanDoc.empty("Studio",6000,10000))
+    let b = project_bytes(s,true)
+    assert read_bundle(b.view_of()) is .Some(_)
+    for n in 0..b.len() { assert read_bundle(b.view_of()[0..n]) is .None }
+    b[56] = b[56] ^ 1u8
+    assert read_bundle(b.view_of()) is .None
+    for name in ["../project","textures/../../a","C:/file","/user","project.ortho.json"] {
+        let zip = ortho_export.ZipStore.new()
+        zip.add(PROJECT_FILE,s.history.current.to_json())
+        zip.add(name,s.history.current.to_json())
+        let bad = zip.finish()
+        assert read_bundle(bad.view_of()) is .None
+    }
+}
+
+test "unrelated JSON, invalid references and external writes cannot replace the active project" {
+    provide { std.sys.MemFs } {
+        let s = editor(ortho_core.preset_tipe45())
+        assert save_path(mut s,"/a.json")
+        assert edit(mut s,.SetRoofStyle { style: "limasan" })
+        let dirty = s.history.current.to_json()
+        let broken = s.history.current.clone()
+        broken.walls[0].b = 9999999
+        assert read_plan(broken.to_json()) is .None
+        for data in ["{}","{\"title\":\"empty\"}","{\"lot_width_mm\":1,\"lot_depth_mm\":1,\"active_floor\":4}","{\"schema_version\":999,\"lot_width_mm\":1,\"lot_depth_mm\":1}"] {
+            assert write_verified("/bad.json",copy_bytes(data))
+            open_path(mut s,"/bad.json")
+            assert s.error && s.path == "/a.json" && s.dirty && s.history.current.to_json() == dirty
+        }
+        assert write_verified("/a.json",copy_bytes("other writer"))
+        assert !save_path(mut s,"/a.json") && s.dirty
+        assert (std.sys.Fs.read_text("/a.json") ?? "") == "other writer"
+        assert !save_path(mut s,"/absent/folder/b.json") && s.path == "/a.json" && s.dirty
+        assert save_path(mut s,"/copy.json") && !s.dirty
+    }
+}

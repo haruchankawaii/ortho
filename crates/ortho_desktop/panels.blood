@@ -168,7 +168,7 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
         "new" => {
             for i in 0..8u64 { rows.push(preset(i)) }
             rows.push(item("layout","Buat dari parameter","→"))
-            rows.push(item("open","Impor JSON / DXF / IFC"))
+            rows.push(item("open","Buka JSON, ZIP, DXF, IFC"))
         }
         "assets" => {
             for i in 0..ASSETS {
@@ -237,6 +237,7 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
         "export" => {
             rows.push(item("paper","Ukuran kertas",if s.a3 { "A3" } else { "A4" }))
             rows.push(item("mono","Gambar kerja",if s.mono { "Mono" } else { "Cyanotype" }))
+            rows.push(item("write","Proyek portabel",".ortho.zip",15))
             for i in 0..15u64 { let (label,fmt) = output_format(i); rows.push(item("write",label,fmt,i)) }
         }
         "style" => {

@@ -1,41 +1,92 @@
 namespace ortho_desktop
 
-priv fn open_path(mut s: Editor, path: str) needs { std.sys.Fs } {
+priv fn same_file(a: str, b: str) -> bool needs { std.sys.Fs } {
+    if a.is_empty() || b.is_empty() { return false }
+    let host = std.path.host_flavor()
+    if std.text.ascii_lower_str(std.path.normalize_in(host,a)) == std.text.ascii_lower_str(std.path.normalize_in(host,b)) { return true }
     try {
-        let raw = std.sys.Fs.read_text(path)?
-        let from_dxf = path.ends_with(".dxf") || path.ends_with(".DXF")
-        let from_ifc = path.ends_with(".ifc") || path.ends_with(".IFC")
-        let doc = if from_dxf { ortho_geom.import_dxf(raw,"Impor DXF")? }
-            else if from_ifc { ortho_geom.import_ifc(raw,"Impor IFC")? }
-            else { ortho_core.PlanDoc.from_json(raw)? }
-        if doc.lot_width_mm <= 0 || doc.lot_depth_mm <= 0 || (!doc.floors.is_empty() && doc.active_floor >= doc.floors.len()) {
-            notice(mut s,"Ukuran lahan atau indeks lantai tidak valid",true)
-            return
+        let first = std.sys.Fs.stat(a)?.file_id()
+        let second = std.sys.Fs.stat(b)?.file_id()
+        first is .Some(_) && first == second
+    } catch { _ => false }
+}
+
+priv fn load_project(path: str) -> Option<(Project,u32,bool)> needs { std.sys.Fs } {
+    try {
+        let kind = std.text.ascii_lower_str(path)
+        if std.sys.Fs.stat(path)?.len > MAX_PROJECT { return .None }
+        let bytes = std.sys.Fs.read(path)?
+        if bytes.len() > MAX_PROJECT { return .None }
+        let stamp = std.hash.crc32(bytes.view_of())
+        if kind.ends_with(".zip") {
+            let .Some(bundle) = read_bundle(bytes.view_of()) else { return .None }
+            return .Some((move bundle,stamp,false))
         }
-        replace_project(mut s,move doc)
-        if !from_ifc && !from_dxf { s.path = path.clone() }
-        else { s.dirty = true }
-        notice(mut s,"Dibuka  /  ${path}")
-    } catch { _ => notice(mut s,"Berkas tidak dapat dibaca. Periksa format JSON, DXF, atau IFC",true) }
+        let raw = std.text.from_utf8(bytes)?
+        let dxf = kind.ends_with(".dxf")
+        let ifc = kind.ends_with(".ifc")
+        let doc = if dxf { ortho_geom.import_dxf(raw,"Impor DXF")? }
+            else if ifc { ortho_geom.import_ifc(raw,"Impor IFC")? }
+            else {
+                let .Some(plan) = read_plan(raw) else { return .None }
+                move plan
+            }
+        if (dxf || ifc) && !valid_project(doc) { return .None }
+        .Some((Project { doc: move doc },stamp,dxf || ifc))
+    } catch { _ => .None }
+}
+
+priv fn open_path(mut s: Editor, path: str) needs { std.sys.Fs } {
+    let .Some((project,stamp,imported)) = load_project(path) else {
+        notice(mut s,"Gagal membuka proyek. Periksa JSON, ZIP Ortho, DXF atau IFC",true)
+        return
+    }
+    replace_project(mut s,move project.doc)
+    s.extras = move project.extras
+    if !imported { s.path = path.clone(); s.source_crc = stamp }
+    else { s.dirty = true }
+    notice(mut s,"Dibuka  /  ${path}")
 }
 
 priv fn open_dialog(mut s: Editor) needs { std.sys.Fs, ui.desktop.Host } {
     try {
-        let result = ui.desktop.open_files(ui.desktop.OpenFileOptions { title: .Some("Buka proyek Ortho"), allowed_extensions: ["json","dxf","ifc"] })?
+        let result = ui.desktop.open_files(ui.desktop.OpenFileOptions { title: .Some("Buka proyek Ortho"), allowed_extensions: ["json","zip","dxf","ifc"] })?
         if result is .Some(paths) && !paths.is_empty() { open_path(mut s,paths[0]) }
     } catch { _ => notice(mut s,"Dialog gagal. Gunakan perintah OPEN diikuti lokasi berkas",true) }
 }
 
-priv fn save_path(mut s: Editor, path: str) -> bool needs { std.sys.Fs } {
+priv fn write_verified(path: str, bytes: Vec<u8>) -> bool needs { std.sys.Fs } {
+    if bytes.len() > MAX_PROJECT { return false }
     try {
-        let text = s.history.current.to_json()
-        std.sys.write_text(path,text)?
-        if std.sys.Fs.read_text(path)? != text { notice(mut s,"Verifikasi simpan gagal",true); return false }
-        s.path = path.clone()
-        s.dirty = false
-        notice(mut s,"Tersimpan  /  ${path}")
-        true
-    } catch { _ => { notice(mut s,"Gagal menyimpan proyek",true); false } }
+        std.sys.Fs.write_durable(path,bytes.view_of(),.Stable)?
+        std.sys.Fs.read(path)? == bytes
+    } catch { _ => false }
+}
+
+priv fn save_path(mut s: Editor, path: str) -> bool needs { std.sys.Fs } {
+    let kind = std.text.ascii_lower_str(path)
+    let bundle = kind.ends_with(".zip")
+    if !bundle && (!kind.ends_with(".json") || !s.extras.is_empty()) {
+        notice(mut s,"Gunakan .ortho.zip agar semua lampiran tersimpan",true)
+        return false
+    }
+    if same_file(s.path,path) {
+        let previous = std.sys.Fs.read(path) ?? []
+        if previous.is_empty() || std.hash.crc32(previous.view_of()) != s.source_crc {
+            notice(mut s,"Berkas asal berubah. Gunakan Simpan sebagai",true)
+            return false
+        }
+    }
+    let bytes = project_bytes(s,bundle)
+    if !valid_project(s.history.current) || !write_verified(path,bytes) {
+        notice(mut s,"Gagal menyimpan. Periksa berkas dan hak tulis",true)
+        return false
+    }
+    s.path = path.clone()
+    s.source_crc = std.hash.crc32(bytes.view_of())
+    s.dirty = false
+    notice(mut s,"Tersimpan  /  ${path}")
+    true
 }
 
 priv fn save_dialog(mut s: Editor, copy: bool) -> bool needs { std.sys.Fs, ui.desktop.Host } {
@@ -44,7 +95,9 @@ priv fn save_dialog(mut s: Editor, copy: bool) -> bool needs { std.sys.Fs, ui.de
         return save_path(mut s,dest)
     }
     try {
-        let result = ui.desktop.save_file(ui.desktop.SaveFileOptions { title: .Some("Simpan proyek"), default_name: .Some("Proyek.ortho.json"), allowed_extensions: ["json"] })?
+        let bundle = !s.extras.is_empty() || std.text.ascii_lower_str(s.path).ends_with(".zip")
+        let name = if bundle { "Proyek.ortho.zip" } else { "Proyek.ortho.json" }
+        let result = ui.desktop.save_file(ui.desktop.SaveFileOptions { title: .Some("Simpan proyek"), default_name: .Some(name), allowed_extensions: ["json","zip"] })?
         if result is .Some(dest) { return save_path(mut s,dest) }
         false
     } catch { _ => { notice(mut s,"Dialog gagal. Gunakan SAVE diikuti lokasi berkas",true); false } }
@@ -66,12 +119,19 @@ priv fn output_format(index: u64) -> (str,str) {
         11 => ("Gambar kerja","svg")
         12 => ("Jadwal proyek","csv")
         13 => ("Belanja material","csv")
+        15 => ("Proyek portabel","zip")
         _ => ("Pemeriksaan","json")
     }
 }
 
 priv fn export_path(mut s: Editor, i: u64, dest: str) needs { std.sys.Fs } {
-    if dest == s.path { notice(mut s,"Gunakan berkas terpisah dari proyek",true); return }
+    if same_file(s.path,dest) { notice(mut s,"Gunakan berkas terpisah dari proyek",true); return }
+    if i == 15 {
+        if !std.text.ascii_lower_str(dest).ends_with(".zip") || !write_verified(dest,project_bytes(s,true)) {
+            notice(mut s,"Ekspor .ortho.zip gagal",true)
+        } else { notice(mut s,"Bundel diekspor  /  ${dest}") }
+        return
+    }
     let doc = s.history.current
     let rooms = s.data.rooms.view_of()
     let rab = s.data.rab
@@ -102,7 +162,7 @@ priv fn export_path(mut s: Editor, i: u64, dest: str) needs { std.sys.Fs } {
 priv fn export_dialog(mut s: Editor, i: u64) needs { std.sys.Fs, ui.desktop.Host } {
     let (label,ext) = output_format(i)
     try {
-        let result = ui.desktop.save_file(ui.desktop.SaveFileOptions { title: .Some("Ekspor ${label}"), default_name: .Some("Ortho-${i+1}.${ext}"), allowed_extensions: [ext.clone()] })?
+        let result = ui.desktop.save_file(ui.desktop.SaveFileOptions { title: .Some("Ekspor ${label}"), default_name: .Some(if i == 15 { "Proyek.ortho.zip" } else { "Ortho-${i+1}.${ext}" }), allowed_extensions: [ext.clone()] })?
         if result is .Some(dest) { export_path(mut s,i,dest) }
     } catch { _ => notice(mut s,"Dialog ekspor gagal",true) }
 }

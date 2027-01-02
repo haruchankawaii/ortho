@@ -26,6 +26,8 @@ pub struct Editor {
     history: ortho_core.History
     data: Drawing
     path: str = ""
+    source_crc: u32 = 0
+    extras: Vec<Attachment> = []
     pending: str = ""
     exiting: bool = false
     a3: bool = false
@@ -190,6 +192,7 @@ priv fn use_layout(mut s: Editor, ix: u64) {
     let next = s.variants[ix].doc.clone()
     s.history.commit(move next)
     sync(mut s)
+    s.path = ""
     pick_tool(mut s, "select")
     fit(mut s)
     notice(mut s, "Alternatif ${ix+1} diterapkan. Ctrl+Z untuk kembali")

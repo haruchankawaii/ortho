@@ -1,0 +1,115 @@
+namespace ortho_desktop
+
+// The browser writes single-disk PKZIP STORE archives. Never extract user paths.
+priv const PROJECT_FILE: str = "project.ortho.json"
+priv const MAX_PROJECT: u64 = 134217728
+
+pub struct Attachment {
+    name: str
+    bytes: Vec<u8>
+}
+
+priv struct Project {
+    doc: ortho_core.PlanDoc
+    extras: Vec<Attachment> = []
+}
+
+// All fields of PlanDoc have defaults. Reject unrelated JSON (including lint reports)
+// before decoding, otherwise it silently becomes a blank, writable plan.
+@derive(std.Json)
+priv struct SiteHeader { lot_width_mm: i64, lot_depth_mm: i64 }
+
+priv fn valid_layer(d: ortho_core.PlanDoc) -> bool {
+    for v in d.vertices {
+        if v.pos.x < -100000000 || v.pos.x > 100000000 || v.pos.y < -100000000 || v.pos.y > 100000000 { return false }
+    }
+    for w in d.walls {
+        if w.a == w.b || d.find_vertex_pos(w.a) is .None || d.find_vertex_pos(w.b) is .None { return false }
+    }
+    for o in d.openings { if d.find_wall_idx(o.wall_id) is .None { return false } }
+    true
+}
+
+priv fn valid_project(d: ortho_core.PlanDoc) -> bool {
+    if d.schema_version != 1 || d.lot_width_mm <= 0 || d.lot_depth_mm <= 0 ||
+        d.lot_width_mm > 10000000 || d.lot_depth_mm > 10000000 ||
+        d.active_floor >= std.num.max<u64>(1,d.floors.len()) || !valid_layer(d) { return false }
+    for i in 0..d.floors.len() {
+        if i != d.active_floor && !valid_layer(d.doc_for_layer(d.floors[i])) { return false }
+    }
+    true
+}
+
+priv fn read_plan(raw: str) -> Option<ortho_core.PlanDoc> {
+    let header = std.json.decode<SiteHeader>(raw) catch { _ => { return .None } }
+    if header.lot_width_mm <= 0 || header.lot_depth_mm <= 0 { return .None }
+    let doc = ortho_core.PlanDoc.from_json(raw) catch { _ => { return .None } }
+    if !valid_project(doc) { return .None }
+    .Some(move doc)
+}
+
+priv fn copy_bytes(data: [u8]) -> Vec<u8> {
+    let b = std.bytes.Bytes.with_capacity(data.len())
+    b.push_bytes(data)
+    std.bytes.Bytes.into_vec(move b)
+}
+
+priv fn safe_entry(name: str) -> bool {
+    if name.is_empty() || name.contains("\\") || name.contains(":") { return false }
+    let bytes: [u8] = name
+    for b in bytes { if b < 32 { return false } }
+    for part in name.split("/") { if part.is_empty() || part == "." || part == ".." { return false } }
+    true
+}
+
+priv fn read_bundle(b: [u8]) -> Option<Project> {
+    if b.len() < 22 || b.len() > MAX_PROJECT { return .None }
+    let tail = b.len()-22
+    if word_at(b,tail) != 0x06054B50 || word_at(b,tail+4) != 0 || u16_at(b,tail+20) != 0 { return .None }
+    let count = u16_at(b,tail+10)
+    let cd = word_at(b,tail+16).to_u64()
+    if count == 0 || count > 512 || count != u16_at(b,tail+8) || cd+word_at(b,tail+12).to_u64() != tail { return .None }
+    let p = cd
+    let end: u64 = 0
+    let extras: Vec<Attachment> = []
+    let doc: Option<ortho_core.PlanDoc> = .None
+    for _ in 0..count.to_u64() {
+        if p+46 > tail || word_at(b,p) != 0x02014B50 || u16_at(b,p+10) != 0 || u16_at(b,p+34) != 0 { return .None }
+        let flags = u16_at(b,p+8)
+        let size = word_at(b,p+20)
+        let crc = word_at(b,p+16)
+        let n = u16_at(b,p+28).to_u64()
+        let off = word_at(b,p+42).to_u64()
+        if (flags != 0 && flags != 2048) || size != word_at(b,p+24) || n == 0 || n > 1024 ||
+            p+46+n > tail || off != end || off+30+n > cd || word_at(b,off) != 0x04034B50 ||
+            u16_at(b,off+6) != flags || u16_at(b,off+8) != 0 || word_at(b,off+14) != crc ||
+            word_at(b,off+18) != size || word_at(b,off+22) != size || u16_at(b,off+26).to_u64() != n { return .None }
+        let start = off+30+n+u16_at(b,off+28).to_u64()
+        end = start+size.to_u64()
+        if end > cd || std.hash.crc32(b[start..end]) != crc { return .None }
+        for i in 0..n { if b[p+46+i] != b[off+30+i] { return .None } }
+        let name = std.text.from_utf8(copy_bytes(b[(p+46)..(p+46+n)])) ?? ""
+        if !safe_entry(name) { return .None }
+        if name == PROJECT_FILE {
+            if doc is .Some(_) { return .None }
+            doc = read_plan(std.text.from_utf8(copy_bytes(b[start..end])) ?? "")
+            if doc is .None { return .None }
+        } else {
+            for a in extras { if name == a.name { return .None } }
+            extras.push(Attachment { name: move name, bytes: copy_bytes(b[start..end]) })
+        }
+        p += 46+n+u16_at(b,p+30).to_u64()+u16_at(b,p+32).to_u64()
+    }
+    if p != tail || end != cd { return .None }
+    let .Some(plan) = move doc else { return .None }
+    .Some(Project { doc: move plan, extras: move extras })
+}
+
+priv fn project_bytes(s: Editor, bundle: bool) -> Vec<u8> {
+    let text = s.history.current.to_json()
+    if !bundle { return copy_bytes(text) }
+    let zip = ortho_export.ZipStore.new()
+    zip.add(PROJECT_FILE,text)
+    for a in s.extras { zip.add(a.name,a.bytes.view_of()) }
+    zip.finish()
+}

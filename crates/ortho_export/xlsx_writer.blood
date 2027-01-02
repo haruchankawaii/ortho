@@ -3,7 +3,7 @@ namespace ortho_export
 /// Minimal ZIP Store container entry for OpenXML SpreadsheetML (`.xlsx`).
 priv struct ZipEntry {
     priv name: str
-    priv data: Vec<u8>
+    priv size: u32
     priv crc: u32
     priv offset: u32
 }
@@ -20,60 +20,45 @@ priv fn xlsx_push_u32_le(mut out: std.bytes.Bytes, v: u32) {
     out.push_byte(((v >> 24u32) & 0xFFu32).to_u8())
 }
 
-/// Standard IEEE 802.3 CRC-32 checksum used by ZIP headers.
-priv fn crc32_ieee(data: [u8]) -> u32 {
-    let crc: u32 = 0xFFFF_FFFFu32
-    for b in data {
-        crc = crc ^ b.to_u32()
-        for _ in 0..8 {
-            if (crc & 1u32) != 0u32 {
-                crc = (crc >> 1u32) ^ 0xEDB8_8320u32
-            } else {
-                crc = crc >> 1u32
-            }
-        }
-    }
-    crc ^ 0xFFFF_FFFFu32
+/// Shared STORE writer for worksheets and portable Ortho projects.
+pub struct ZipStore {
+    priv out: std.bytes.Bytes = std.bytes.Bytes.with_capacity(32_768)
+    priv entries: Vec<ZipEntry> = []
 }
 
-/// Pack named UTF-8 XML parts into a valid uncompressed (Store) ZIP archive.
-priv fn pack_zip_store(files: Vec<(str, str)>) -> Vec<u8> {
-    let out = std.bytes.Bytes.with_capacity(32_768)
-    let entries: Vec<ZipEntry> = []
+pub fn ZipStore.new() -> ZipStore { ZipStore {} }
 
-    for pair in files {
-        let name = pair.0
-        let content = pair.1
-        let name_bytes: [u8] = name
-        let content_bytes: [u8] = content
-        let data: Vec<u8> = []
-        for b in content_bytes { data.push(b) }
-        let crc = crc32_ieee(data.view_of())
-        let offset = out.len().to_u32()
-        let size = data.len().to_u32()
+pub fn ZipStore.add(mut zip: ZipStore, name: str, data: [u8]) {
+    let name_bytes: [u8] = name
+    let crc = std.hash.crc32(data)
+    let offset = zip.out.len().to_u32()
+    let size = data.len().to_u32()
 
-        // Local File Header (30 bytes)
-        xlsx_push_u32_le(mut out, 0x0403_4B50u32)
-        xlsx_push_u16_le(mut out, 20u32)       // version needed 2.0
-        xlsx_push_u16_le(mut out, 0x0800u32)   // UTF-8 filename flag
-        xlsx_push_u16_le(mut out, 0u32)        // compression method: Store
-        xlsx_push_u16_le(mut out, 0u32)        // mod time
-        xlsx_push_u16_le(mut out, 0x5421u32)   // mod date (2022-01-01)
-        xlsx_push_u32_le(mut out, crc)
-        xlsx_push_u32_le(mut out, size)
-        xlsx_push_u32_le(mut out, size)
-        xlsx_push_u16_le(mut out, name_bytes.len().to_u32())
-        xlsx_push_u16_le(mut out, 0u32)        // extra length
-        out.push_bytes(name_bytes)
-        out.push_bytes(data.view_of())
+    // Local File Header (30 bytes)
+    xlsx_push_u32_le(mut zip.out, 0x0403_4B50u32)
+    xlsx_push_u16_le(mut zip.out, 20u32)       // version needed 2.0
+    xlsx_push_u16_le(mut zip.out, 0x0800u32)   // UTF-8 filename flag
+    xlsx_push_u16_le(mut zip.out, 0u32)        // compression method: Store
+    xlsx_push_u16_le(mut zip.out, 0u32)        // mod time
+    xlsx_push_u16_le(mut zip.out, 0x5421u32)   // mod date (2022-01-01)
+    xlsx_push_u32_le(mut zip.out, crc)
+    xlsx_push_u32_le(mut zip.out, size)
+    xlsx_push_u32_le(mut zip.out, size)
+    xlsx_push_u16_le(mut zip.out, name_bytes.len().to_u32())
+    xlsx_push_u16_le(mut zip.out, 0u32)        // extra length
+    zip.out.push_bytes(name_bytes)
+    zip.out.push_bytes(data)
 
-        entries.push(ZipEntry { name: name.clone(), data: move data, crc, offset })
-    }
+    zip.entries.push(ZipEntry { name: name.clone(), size, crc, offset })
+}
 
+pub fn ZipStore.finish(move zip: ZipStore) -> Vec<u8> {
+    let out = move zip.out
+    let entries = move zip.entries
     let cd_offset = out.len().to_u32()
     for e in entries {
         let name_bytes: [u8] = e.name
-        let size = e.data.len().to_u32()
+        let size = e.size
 
         // Central Directory File Header (46 bytes)
         xlsx_push_u32_le(mut out, 0x0201_4B50u32)
@@ -110,6 +95,12 @@ priv fn pack_zip_store(files: Vec<(str, str)>) -> Vec<u8> {
     xlsx_push_u16_le(mut out, 0u32)
 
     std.bytes.Bytes.into_vec(move out)
+}
+
+priv fn pack_zip_store(files: Vec<(str, str)>) -> Vec<u8> {
+    let zip = ZipStore {}
+    for pair in files { zip.add(pair.0,pair.1) }
+    zip.finish()
 }
 
 priv fn xml_esc(s: str) -> str {
