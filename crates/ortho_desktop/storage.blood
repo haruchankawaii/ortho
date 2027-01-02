@@ -1,0 +1,230 @@
+namespace ortho_desktop
+
+pub struct StoredPlan {
+    path: str
+    title: str
+    changed: i64
+    crc: u32
+    size: str
+    floors: u64
+    estimate: str
+}
+
+pub struct Workspace {
+    dir: str = ""
+    backup: str = ""
+    recovered: str = ""
+    recovered_crc: u32 = 0
+    saved: Option<u64> = .None
+    queued: bool = false
+    failed: bool = false
+    recovery: bool = false
+    files: Vec<StoredPlan> = []
+    index: u64 = 0
+    now: i64 = 0
+}
+
+priv fn available_path(dir: str, prefix: str) -> str needs { std.sys.Fs } {
+    let (pid,nonce) = std.sys.Fs.temp_seed(prefix)
+    for i in 0..1024u64 {
+        let path = std.path.join(dir,"${prefix}-${pid}-${nonce}-${i}.ortho.zip")
+        if !(std.sys.Fs.exists(path) ?? true) && !(std.sys.Fs.exists("${path}.lock") ?? true) { return path }
+    }
+    ""
+}
+
+priv fn start_storage(mut s: Editor, dir: str) needs { std.sys.Fs } {
+    s.store.dir = dir.clone()
+    if !dir.is_empty() {
+        try {
+            std.sys.Fs.make_dir_all(dir)?
+            s.store.backup = available_path(dir,"auto")
+        } catch { _ => s.store.backup = "" }
+    }
+    if s.store.backup.is_empty() {
+        s.store.failed = true
+        notice(mut s,"Pemulihan tidak tersedia. Gunakan Simpan sebagai",true)
+    }
+}
+
+// A session owns the lock, not the replaceable ZIP. A process crash releases it.
+priv fn session_lock(path: str) -> Option<std.os.Fd> needs { std.sys.Fs } {
+    if path.is_empty() { return .None }
+    let fd = std.sys.Fs.open("${path}.lock",.ReadWriteCreateNoFollow) catch { _ => { return .None } }
+    try {
+        std.sys.Fs.lock(fd,.ExclusiveNonBlocking)?
+        .Some(move fd)
+    } catch {
+        _ => { try { std.sys.Fs.close(move fd)? } catch { _ => { return .None } }; .None }
+    }
+}
+
+priv fn unlock_session(move lock: Option<std.os.Fd>, path: str) -> bool needs { std.sys.Fs } {
+    if move lock is .Some(fd) {
+        try { std.sys.Fs.close(move fd)?; std.sys.Fs.remove("${path}.lock")? } catch { _ => { return false } }
+    }
+    true
+}
+
+priv fn available_backup(path: str) -> bool needs { std.sys.Fs } {
+    if !(std.sys.Fs.exists("${path}.lock") ?? true) { return true }
+    let lock = session_lock(path)
+    let ok = lock is .Some(_)
+    unlock_session(move lock,path) && ok
+}
+
+priv fn remove_if_current(path: str, stamp: u32) -> bool needs { std.sys.Fs } {
+    if path.is_empty() { return true }
+    try {
+        let data = std.sys.Fs.read(path)?
+        if std.hash.crc32(data.view_of()) != stamp { return false }
+        std.sys.Fs.remove(path)?
+        true
+    } catch { _ => false }
+}
+
+priv fn clear_backup(mut s: Editor) needs { std.sys.Fs } {
+    if s.store.saved is .Some(_) && !s.store.backup.is_empty() {
+        try { std.sys.Fs.remove(s.store.backup)? } catch { _ => notice(mut s,"Salinan pemulihan lama belum dapat dihapus",true) }
+    }
+    let _ = remove_if_current(s.store.recovered,s.store.recovered_crc)
+    s.store.recovered = ""
+    s.store.saved = .None
+    s.store.queued = false
+    s.store.failed = s.store.backup.is_empty()
+}
+
+priv fn needs_backup(s: Editor) -> bool {
+    !s.exiting && s.dirty && !s.store.backup.is_empty() && s.store.saved != .Some(s.changes)
+}
+
+priv fn checkpoint(mut s: Editor) needs { std.sys.Fs } {
+    s.store.queued = false
+    if !needs_backup(s) { return }
+    if !valid_project(s.history.current) || !write_verified(s.store.backup,project_bytes(s,true)) {
+        s.store.failed = true
+        notice(mut s,"Simpan otomatis gagal. Simpan proyek secara manual",true)
+        return
+    }
+    s.store.saved = .Some(s.changes)
+    s.store.failed = false
+    // Do not retire the previous generation until the replacement is verified.
+    let _ = remove_if_current(s.store.recovered,s.store.recovered_crc)
+    s.store.recovered = ""
+}
+
+priv fn scan_projects(mut s: Editor, recovery: bool) needs { std.sys.Fs } {
+    s.store.files.clear()
+    s.store.recovery = recovery
+    s.store.index = 0
+    choose(mut s,if recovery { "recovery" } else { "library" })
+    let dir = s.store.dir.clone()
+    if dir.is_empty() { notice(mut s,"Penyimpanan lokal tidak tersedia",true); return }
+    let list = std.sys.Fs.list(dir) catch { _ => { notice(mut s,"Folder proyek tidak bisa dibaca",true); return } }
+    let prefix = if recovery { "auto-" } else { "plan-" }
+    let skipped: u64 = 0
+    for entry in list {
+        if !entry.name.starts_with(prefix) || !entry.name.ends_with(".ortho.zip") { continue }
+        let path = std.path.join(dir,entry.name)
+        if path == s.store.backup || path == s.store.recovered || (recovery && !available_backup(path)) { continue }
+        let .Some((project,crc,_)) = load_project(path) else { skipped += 1; continue }
+        let st = std.sys.Fs.stat(path) catch { _ => { continue } }
+        let d = project.doc
+        let rooms = ortho_geom.detect_rooms(d)
+        let rab = ortho_rab.estimate(d,rooms.view_of())
+        let ix = s.store.files.len()
+        s.store.files.push(StoredPlan { path: move path, title: d.title.clone(), changed: st.modified.ns, crc,
+            size: "${ortho_rab.format_x100(rab.total_floor_m2_x100)} m²", floors: rab.floor_count, estimate: rab.total_formatted.clone() })
+        while ix > 0 && s.store.files[ix-1].changed < s.store.files[ix].changed {
+            s.store.files.swap(ix-1,ix)
+            ix -= 1
+        }
+    }
+    if skipped > 0 { notice(mut s,"${skipped} berkas rusak dilewati dan tetap disimpan",true) }
+    else if recovery && !s.store.files.is_empty() { notice(mut s,"Pilih salinan untuk dipulihkan atau lanjutkan tanpa membukanya") }
+}
+
+priv fn save_local(mut s: Editor) needs { std.sys.Fs } {
+    if s.store.dir.is_empty() { notice(mut s,"Folder lokal tidak tersedia",true); return }
+    let path = available_path(s.store.dir,"plan")
+    if path.is_empty() || !save_path(mut s,path) { return }
+    scan_projects(mut s,false)
+    notice(mut s,"Proyek disimpan di pustaka lokal")
+}
+
+priv fn manage_local(mut s: Editor, op: str) needs { std.sys.Fs } {
+    let ix = s.store.index
+    if ix >= s.store.files.len() { return }
+    let file = s.store.files[ix].clone()
+    let recovery = s.store.recovery
+    if op == "delete_local" {
+        if same_file(s.path,file.path) || !remove_if_current(file.path,file.crc) {
+            notice(mut s,"Proyek sedang terbuka atau telah berubah",true)
+            return
+        }
+        scan_projects(mut s,recovery)
+        notice(mut s,"Salinan dihapus")
+        return
+    }
+    let .Some((project,stamp,_)) = load_project(file.path) else { notice(mut s,"Tidak dapat membuka salinan",true); return }
+    if stamp != file.crc { notice(mut s,"Salinan berubah. Segarkan daftar",true); return }
+    if op == "duplicate_local" {
+        let copy = editor(move project.doc)
+        copy.history.current.title = "${file.title} — Salinan"
+        copy.extras = move project.extras
+        let new_path = available_path(s.store.dir,"plan")
+        if new_path.is_empty() || !save_path(mut copy,new_path) { notice(mut s,"Gagal menyalin proyek",true); return }
+        scan_projects(mut s,false)
+        notice(mut s,"Salinan dibuat")
+        return
+    }
+    clear_backup(mut s)
+    replace_project(mut s,move project.doc)
+    s.extras = move project.extras
+    if recovery {
+        s.store.recovered = file.path.clone()
+        s.store.recovered_crc = stamp
+        s.dirty = true
+        notice(mut s,"Salinan dipulihkan. Simpan sebagai proyek baru")
+    } else {
+        s.path = file.path.clone()
+        s.source_crc = stamp
+        notice(mut s,"Proyek lokal dibuka")
+    }
+}
+
+priv fn storage_rows(s: Editor) -> Vec<Item> {
+    let out: Vec<Item> = []
+    let recovery = s.store.recovery
+    let back = if recovery { "recovery" } else { "library" }
+    if s.panel == "stored" || s.panel == "delete_stored" {
+        let ix = s.store.index
+        if ix < s.store.files.len() {
+            let a = s.store.files[ix]
+            let when = std.time.format_rfc3339(std.time.Timestamp { ns: a.changed })
+            out.push(item("",a.title))
+            if s.panel == "delete_stored" {
+                out.push(item("delete_local","Hapus permanen"))
+                out.push(item("back_stored","Batal"))
+                return move out
+            }
+            out.push(item("open_local",if recovery { "Pulihkan salinan" } else { "Buka proyek" },"→"))
+            out.push(item("","Diperbarui","${when[0..10]}   ${when[11..16]} UTC"))
+            out.push(item("","Luas lantai",a.size))
+            out.push(item("","Lantai","${a.floors}"))
+            out.push(item("","RAB",a.estimate))
+            if !recovery { out.push(item("duplicate_local","Duplikat","+")) }
+            if s.path != a.path { out.push(item("delete_stored","Hapus salinan")) }
+        }
+        out.push(item(back,"Kembali","←"))
+    } else {
+        if !recovery { out.push(item("save_local","Simpan proyek baru","+")) }
+        if s.store.files.is_empty() { out.push(item("",if recovery { "Tidak ada salinan" } else { "Pustaka kosong" })) }
+        for i in 0..s.store.files.len() {
+            let a = s.store.files[i]
+            out.push(item("stored",a.title,a.size,i))
+        }
+        out.push(item("project",if recovery { "Lanjut tanpa memulihkan" } else { "Kembali" },"←"))
+    }
+    move out
+}

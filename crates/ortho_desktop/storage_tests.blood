@@ -65,3 +65,96 @@ test "unrelated JSON, invalid references and external writes cannot replace the 
         assert save_path(mut s,"/copy.json") && !s.dirty
     }
 }
+
+test "autosave captures only committed edits, survives cancel and failed open, and recovers without overwriting the source" {
+    provide { std.sys.MemFs, ui.desktop.Host.Memory } {
+        let a = editor(ortho_core.preset_tipe45())
+        start_storage(mut a,"/studio")
+        assert !a.store.failed && save_path(mut a,"/plan.json")
+        assert !needs_backup(a)
+        ask(mut a,"rename","Nama","Uji pemulihan")
+        submit(mut a)
+        assert needs_backup(a)
+        checkpoint(mut a)
+        assert !needs_backup(a) && a.dirty && !a.store.failed
+        let old = a.store.backup.clone()
+        assert std.sys.Fs.exists(old) ?? false
+        history_step(mut a,false)
+        assert needs_backup(a)
+        history_step(mut a,true)
+        checkpoint(mut a)
+        request(mut a,"open")
+        activate(mut a,item("discard",""))
+        assert a.dirty && (std.sys.Fs.exists(old) ?? false)
+        ui.desktop.MemoryDesktopCtrl.push_open_reply(.Some(["/missing.json"]))
+        request(mut a,"open")
+        activate(mut a,item("discard",""))
+        assert a.error && a.dirty && (std.sys.Fs.exists(old) ?? false)
+        let b = editor(ortho_core.PlanDoc {})
+        start_storage(mut b,"/studio")
+        assert b.store.backup != old
+        scan_projects(mut b,true)
+        assert b.store.files.len() == 1
+        activate(mut b,panel_rows(b)[0])
+        assert b.panel == "stored" && panel_rows(b).len() > 4
+        activate(mut b,item("open_local",""))
+        assert b.dirty && b.path == "" && b.history.current.title == "Uji pemulihan"
+        assert !save_path(mut b,"/absent/subdir/b.json") && (std.sys.Fs.exists(old) ?? false)
+        checkpoint(mut b)
+        assert !(std.sys.Fs.exists(old) ?? true) && (std.sys.Fs.exists(b.store.backup) ?? false)
+        request(mut b,"quit")
+        activate(mut b,item("cancel",""))
+        assert !b.exiting && (std.sys.Fs.exists(b.store.backup) ?? false)
+        assert save_path(mut b,"/restored.json")
+        assert !(std.sys.Fs.exists(b.store.backup) ?? true)
+        open_path(mut b,"/plan.json")
+        assert b.history.current.title != "Uji pemulihan"
+    }
+}
+
+test "local catalogue duplicates without redirecting save and deletes only the confirmed copy" {
+    provide { std.sys.MemFs, ui.desktop.Host.Memory } {
+        let s = editor(ortho_core.preset_tipe45())
+        start_storage(mut s,"/studio")
+        save_local(mut s)
+        assert !s.error && s.store.files.len() == 1
+        let source = s.path.clone()
+        manage_local(mut s,"duplicate_local")
+        assert s.store.files.len() == 2 && s.path == source
+        for i in 0..s.store.files.len() { if s.store.files[i].path != source { s.store.index = i } }
+        activate(mut s,item("delete_stored",""))
+        assert s.store.files.len() == 2
+        activate(mut s,item("delete_local",""))
+        assert s.store.files.len() == 1 && (std.sys.Fs.exists(source) ?? false)
+        manage_local(mut s,"delete_local")
+        assert s.error && (std.sys.Fs.exists(source) ?? false)
+        assert edit(mut s,.SetRoofStyle { style: "limasan" })
+        checkpoint(mut s)
+        request(mut s,"open_local")
+        assert s.panel == "confirm" && s.dirty
+        activate(mut s,item("discard",""))
+        assert !s.dirty && s.path == source && !(std.sys.Fs.exists(s.store.backup) ?? true)
+    }
+}
+
+test "recovery ignores corrupt archives, retains unsaved data on write failure and clears on explicit discard" {
+    provide { std.sys.MemFs, ui.desktop.Host.Memory } {
+        let s = editor(ortho_core.PlanDoc {})
+        start_storage(mut s,"/studio")
+        assert write_verified("/studio/auto-bad.ortho.zip",copy_bytes("broken"))
+        scan_projects(mut s,true)
+        assert s.error && s.store.files.is_empty()
+        assert edit(mut s,.SetRoofStyle { style: "limasan" })
+        let path = s.store.backup.clone()
+        s.store.backup = "/denied/work/auto.ortho.zip"
+        checkpoint(mut s)
+        assert s.dirty && s.store.failed && needs_backup(s)
+        s.store.backup = path.clone()
+        checkpoint(mut s)
+        assert !s.store.failed && !needs_backup(s)
+        request(mut s,"quit")
+        activate(mut s,item("discard",""))
+        assert s.exiting && !(std.sys.Fs.exists(path) ?? true)
+        assert std.sys.Fs.exists("/studio/auto-bad.ortho.zip") ?? false
+    }
+}

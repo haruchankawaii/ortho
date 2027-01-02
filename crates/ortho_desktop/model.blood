@@ -26,6 +26,7 @@ pub struct Editor {
     history: ortho_core.History
     data: Drawing
     path: str = ""
+    store: Workspace = Workspace {}
     source_crc: u32 = 0
     extras: Vec<Attachment> = []
     pending: str = ""
@@ -89,6 +90,10 @@ priv fn editor(move doc: ortho_core.PlanDoc) -> Editor {
 /// Image handles belong to the window. Reuse its slots across project changes.
 priv fn replace_project(mut s: Editor, move doc: ortho_core.PlanDoc) {
     let next = editor(move doc)
+    next.store.dir = s.store.dir.clone()
+    next.store.backup = s.store.backup.clone()
+    next.store.now = s.store.now
+    next.store.failed = s.store.failed
     next.previews = s.previews.clone()
     next.scene.picture = s.scene.picture
     next.scene.width = s.scene.width

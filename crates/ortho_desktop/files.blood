@@ -41,6 +41,7 @@ priv fn open_path(mut s: Editor, path: str) needs { std.sys.Fs } {
         notice(mut s,"Gagal membuka proyek. Periksa JSON, ZIP Ortho, DXF atau IFC",true)
         return
     }
+    clear_backup(mut s)
     replace_project(mut s,move project.doc)
     s.extras = move project.extras
     if !imported { s.path = path.clone(); s.source_crc = stamp }
@@ -85,6 +86,7 @@ priv fn save_path(mut s: Editor, path: str) -> bool needs { std.sys.Fs } {
     s.path = path.clone()
     s.source_crc = std.hash.crc32(bytes.view_of())
     s.dirty = false
+    clear_backup(mut s)
     notice(mut s,"Tersimpan  /  ${path}")
     true
 }

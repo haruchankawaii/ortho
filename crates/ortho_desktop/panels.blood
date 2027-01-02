@@ -53,7 +53,11 @@ priv fn heading(s: Editor) -> str {
         "cost" => "Anggaran"
         "lint" => "Pemeriksaan"
         "export" => "Ekspor"
-        "new" => "Proyek baru"
+        "new" => "Proyek"
+        "library" => "Proyek lokal"
+        "recovery" => "Pemulihan"
+        "stored" => if s.store.recovery { "Salinan otomatis" } else { "Proyek lokal" }
+        "delete_stored" => "Hapus salinan?"
         "more" => "Peralatan"
         "floor" => "Lantai"
         "layout" => "Generator"
@@ -165,7 +169,10 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
     let d = s.history.current
     let rows: Vec<Item> = []
     match s.panel {
+        "library" | "recovery" | "stored" | "delete_stored" => { return storage_rows(s) }
         "new" => {
+            rows.push(item("library","Proyek lokal","→"))
+            rows.push(item("recovery","Pemulihan",if s.store.failed { "Periksa" } else { "→" }))
             for i in 0..8u64 { rows.push(preset(i)) }
             rows.push(item("layout","Buat dari parameter","→"))
             rows.push(item("open","Buka JSON, ZIP, DXF, IFC"))

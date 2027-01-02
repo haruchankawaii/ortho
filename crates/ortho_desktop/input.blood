@@ -7,9 +7,14 @@ priv fn request(mut s: Editor, key: str) needs { std.sys.Fs, ui.desktop.Host } {
         notice(mut s,"Ada perubahan yang belum disimpan",true)
         return
     }
-    if key == "quit" { s.exiting = true }
+    proceed(mut s,key)
+}
+
+priv fn proceed(mut s: Editor, key: str) needs { std.sys.Fs, ui.desktop.Host } {
+    if key == "quit" { clear_backup(mut s); s.exiting = true }
+    else if key == "open_local" { manage_local(mut s,key) }
     else if key == "open" { open_dialog(mut s) }
-    else { replace_project(mut s,ortho_core.preset_by_name(key)) }
+    else { clear_backup(mut s); replace_project(mut s,ortho_core.preset_by_name(key)) }
 }
 
 priv fn ask(mut s: Editor, name: str, message: str, value: str = "") {
@@ -30,11 +35,15 @@ priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
             let op = s.pending.clone()
             s.pending = ""
             choose(mut s,"project")
-            if op == "quit" { s.exiting = true }
-            else if op == "open" { open_dialog(mut s) }
-            else { replace_project(mut s,ortho_core.preset_by_name(op)) }
+            proceed(mut s,op)
         }
-        "open" | "empty" | "tipe36" | "tipe45" | "tipe70" | "studio" | "villa" | "ruko2lt" | "hook8x14" => request(mut s,key)
+        "library" | "recovery" => scan_projects(mut s,key == "recovery")
+        "save_local" => save_local(mut s)
+        "stored" => { s.store.index = i; choose(mut s,key) }
+        "back_stored" => choose(mut s,"stored")
+        "delete_stored" => choose(mut s,key)
+        "delete_local" | "duplicate_local" => manage_local(mut s,key)
+        "open_local" | "open" | "empty" | "tipe36" | "tipe45" | "tipe70" | "studio" | "villa" | "ruko2lt" | "hook8x14" => request(mut s,key)
         "save" | "saveas" => { let _ = save_dialog(mut s,key == "saveas") }
         "write" => export_dialog(mut s,i)
         "paper" => s.a3 = !s.a3

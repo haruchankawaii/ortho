@@ -1,6 +1,6 @@
 namespace ortho_desktop
 
-pub enum Msg { Event(ui.InputEvent), Quit }
+pub enum Msg { Event(ui.InputEvent), Quit, Checkpoint }
 
 priv fn shell(s: Editor, mut sh: ui.app.Shell<u64,Msg>) {
     let mark = if s.dirty { "* " } else { "" }
@@ -32,8 +32,13 @@ priv fn update(mut s: Editor, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std
     match move msg {
         .Quit => request(mut s,"quit")
         .Event(e) => handle(mut s,e)
+        .Checkpoint => checkpoint(mut s)
     }
     if s.exiting { cmds.quit() }
+    else if needs_backup(s) && !s.store.queued {
+        s.store.queued = true
+        cmds.after(std.time.millis(if s.store.failed { 5000 } else { 500 }),.Checkpoint)
+    }
 }
 
 pub fn main() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.Stdio } {
@@ -64,13 +69,23 @@ priv fn launch() -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Clock, std.sys.S
         profile_scene(mut state)
         return 0u8
     }
-    if !args.is_empty() { open_path(mut state,args[0]) }
+    let base = std.sys.Env.var("LOCALAPPDATA") ?? ""
+    start_storage(mut state,if base.is_empty() { "" } else { std.path.join(base,"Ortho/Studio") })
+    let path = state.store.backup.clone()
+    let guard = session_lock(path)
+    defer { let _ = unlock_session(move guard,path) }
+    if !args.is_empty() { open_path(mut state,args[0]); checkpoint(mut state) }
+    else if !state.store.failed {
+        scan_projects(mut state,true)
+        if state.store.files.is_empty() { choose(mut state,"project") }
+    }
     provide { ui.desktop.Host.Live } {
         let runner = ui.app.Runner.open<u64,Msg>()
         defer runner.close()
         runner.set_quit_policy(.Ask)
         let initialized = false
         while !state.exiting {
+            state.store.now = std.sys.Clock.wall().ns
             let live = runner.next(mut state,shell,draw) { mut s, move msg, mut cmds => update(mut s,move msg,mut cmds) }
             if !live { break }
             if !initialized {
