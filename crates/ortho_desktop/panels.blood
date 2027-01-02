@@ -53,6 +53,11 @@ priv fn zone_key(i: u64) -> str {
 priv fn heading(s: Editor) -> str {
     match s.panel {
         "openings" => "Jenis bukaan"
+        "shapes" => "Bentuk objek"
+        "solid_mat" => "Material objek"
+        "objects" => "Objek terpasang"
+        "surfaces" => "Finishing"
+        "cabinets" => "Furnitur tanam"
         "timeline" => "Riwayat tindakan"
         "revision" | "revisions" => "Revisi proyek"
         "delete_rev" => "Hapus revisi?"
@@ -88,6 +93,8 @@ priv fn heading(s: Editor) -> str {
         "style" => "Material"
         "confirm" => "Simpan dulu?"
         "delete_floor" => "Hapus lantai?"
+        _ if s.tool == "solid" || s.selected.kind == "solid" => "Objek khusus"
+        _ if s.tool == "cabinet" || s.selected.kind == "millwork" => "Furnitur tanam"
         _ if s.model => "Model 3D"
         _ if !s.group.is_empty() => "${s.group.len()} elemen"
         _ => match s.selected.kind {
@@ -108,6 +115,7 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
     let rows: Vec<Item> = []
     match s.panel {
         "openings" => { return opening_rows() }
+        "shapes" | "solid_mat" | "objects" | "surfaces" | "cabinets" => { return object_options(s) }
         "revisions" | "timeline" | "revision" | "delete_rev" | "diff" => { return revision_rows(s) }
         "zones" => {
             for i in 0..5u64 {
@@ -233,8 +241,9 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
             rows.push(item("networks","Listrik dan sanitasi","→"))
             rows.push(item("site","Lahan dan jalan","→"))
             rows.push(item("vent","Ventilasi"))
-            rows.push(item("cabinet","Kitchen set"))
-            rows.push(item("solid","Balok 3D"))
+            rows.push(item("cabinet","Furnitur tanam","→"))
+            rows.push(item("solid","Objek khusus","→"))
+            rows.push(item("objects","Objek terpasang","→"))
             rows.push(item("trim","Potong dinding","TR"))
             rows.push(item("fillet","Fillet dinding","FI"))
             rows.push(item("arc","Busur dinding","→"))

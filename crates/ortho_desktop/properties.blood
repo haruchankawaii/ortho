@@ -3,6 +3,8 @@ namespace ortho_desktop
 priv fn property_value(s: Editor, a: Item) -> str {
     let d = s.history.current
     match a.key {
+        "obj_r" => if s.tool == "solid" || s.selected.kind == "solid" { "${current_solid(s).rot_deg}" } else { "${current_cabinet(s).rot_deg}" }
+        "obj_rgb" => if a.detail == "Bahan" { "D5C9B1" } else { a.detail.clone() }
         "lot" => "${d.lot_width_mm} ${d.lot_depth_mm}"
         "genlot" => "${s.spec.lot_width_mm} ${s.spec.lot_depth_mm}"
         "rename" => d.title.clone()
@@ -166,6 +168,7 @@ priv fn submit(mut s: Editor) needs { std.sys.Fs, ui.desktop.Host } {
     let k = s.prompt.clone()
     let t = s.input.trim().clone()
     s.prompt = ""
+    if k.starts_with("obj_") { object_field(mut s,k,0,t); return }
     if k == "pitch" || k == "overhang" { configure_roof(mut s,k,std.num.parse_i64(t) ?? -1); return }
     if k == "gable_color" {
         if hex_color(t) is .None { notice(mut s,"Gunakan enam digit heksadesimal",true); return }

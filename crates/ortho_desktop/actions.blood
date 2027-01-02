@@ -29,6 +29,14 @@ priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
     let key = a.key
     let i = a.index
     match key {
+        "objects" | "shapes" | "solid_mat" | "surfaces" | "cabinets" => choose(mut s,key)
+        "pick_cabinet" | "pick_solid" => {
+            pick_tool(mut s,"select")
+            s.furniture = true
+            s.selected = Pick { kind: if key == "pick_solid" { "solid" } else { "millwork" }, id: i }
+        }
+        "obj_shape" | "obj_type" | "obj_upper" | "obj_mat" | "obj_surface" => object_field(mut s,key,i,"")
+        "wall_cabinet" => wall_cabinet(mut s)
         "openings" => choose(mut s,key)
         "opening_id" | "hinge" | "swing" => opening_action(mut s,key,i)
         "cancel" => { s.pending = ""; choose(mut s,"project"); notice(mut s,"Dibatalkan") }
@@ -128,7 +136,9 @@ priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
             notice(mut s,detail)
         }
         "rotate" => {
-            if !s.group.is_empty() || s.selected.kind == "fixture" || s.selected.kind == "solid" { transform(mut s,0,0,90,false) }
+            if s.tool == "solid" { s.solid.rot_deg = (s.solid.rot_deg+90)%360 }
+            else if s.tool == "cabinet" { s.cabinet.rot_deg = (s.cabinet.rot_deg+90)%360 }
+            else if !s.group.is_empty() || s.selected.kind == "millwork" || s.selected.kind == "fixture" || s.selected.kind == "solid" { transform(mut s,0,0,90,false) }
             else {
                 s.rot = (s.rot+s.place.steps)%360
                 s.place.ready = false

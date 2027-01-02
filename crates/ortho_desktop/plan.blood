@@ -161,6 +161,12 @@ priv fn plan(mut c: Plot, s: Editor, f: Frame) {
     opening_preview(mut c,s,f)
     selection_overlay(mut c,s,f)
     if !f.inside(s.mouse_x,s.mouse_y) { return }
+    if s.tool == "solid" { object_box(mut c,f,s.cursor,s.solid.width_mm,s.solid.depth_mm,s.solid.rot_deg,RED,false) }
+    if s.tool == "cabinet" { object_box(mut c,f,s.cursor,s.cabinet.length_mm,s.cabinet.depth_mm,s.cabinet.rot_deg,RED,false) }
+    if s.drag == "move" && s.anchor is .Some(a) && s.selected.kind == "millwork" {
+        let m = current_cabinet(s)
+        object_box(mut c,f,translated(m.pos,s.cursor.x-a.x,s.cursor.y-a.y),m.length_mm,m.depth_mm,m.rot_deg,RED,false)
+    }
     if s.tool == "paste" { preview_block(mut c,s,f) }
     precision_preview(mut c,s,f)
     let p = f.point(s.cursor)

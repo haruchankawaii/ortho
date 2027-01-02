@@ -1,0 +1,60 @@
+namespace ortho_desktop
+
+test "cabinet presets follow local prices, clear a wall and retain identity on edits" {
+    provide { std.sys.MemFs, ui.desktop.Host.Memory } {
+        let s = editor(ortho_core.PlanDoc {})
+        command(mut s,"W 0,100 600,100")
+        assert edit(mut s,.SetPriceOverride { sku: "millwork_kitchen_m", unit_price_idr: 1000000 })
+        pick_tool(mut s,"cabinet")
+        object_field(mut s,"obj_w",0,"2000")
+        object_field(mut s,"obj_surface",1,"")
+        assert ortho_rab.millwork_estimate(s.history.current,s.cabinet) == 3190000
+        activate(mut s,item("obj_upper",""))
+        let price = ortho_rab.millwork_estimate(s.history.current,s.cabinet)
+        assert price == 2360000
+        pick_tool(mut s,"select")
+        s.selected = Pick { kind: "wall", id: s.history.current.walls[0].id }
+        activate(mut s,item("wall_cabinet",""))
+        assert s.history.current.millworks.len() == 1 && s.selected.kind == "millwork"
+        let id = s.selected.id
+        let found = false
+        for line in s.data.rab.lines { if line.sku == "millwork_kitchen_m" { found = line.subtotal_idr == price } }
+        assert found
+        object_field(mut s,"obj_w",0,"799")
+        assert s.error && current_cabinet(s).length_mm == 2000
+        object_field(mut s,"obj_label",0,"Kopi")
+        assert s.history.current.millworks[0].label == "Kopi" && s.selected.id == id
+        transform(mut s,0,1000,0,false)
+        assert !s.error && current_cabinet(s).pos.y > 2000
+        history_step(mut s,false)
+        assert s.history.current.millworks[0].pos.y < 2000
+    }
+}
+
+test "custom objects keep picked shape, finish, elevation and dimensions across undo" {
+    provide { std.sys.MemFs, ui.desktop.Host.Memory } {
+        let s = editor(ortho_core.PlanDoc {})
+        pick_tool(mut s,"solid")
+        activate(mut s,item("shapes",""))
+        assert panel_rows(s).len() == 7
+        activate(mut s,panel_rows(s)[4])
+        object_field(mut s,"obj_z",0,"120")
+        object_field(mut s,"obj_r",0,"-15")
+        object_field(mut s,"obj_rgb",0,"FAB026")
+        assert rgb_code(s.solid.color_rgb) == "FAB026"
+        s.cursor = ortho_core.PtMm.new(2500,2400)
+        click_plan(mut s,s.cursor,50)
+        let placed = s.history.current.custom_solids[0].clone()
+        assert placed.kind == .Slats && placed.rot_deg == 345 && placed.z_mm == 120
+        activate(mut s,item("objects",""))
+        activate(mut s,panel_rows(s)[1])
+        activate(mut s,item("solid_mat",""))
+        activate(mut s,panel_rows(s)[1])
+        assert current_solid(s).material == "wood" && current_solid(s).color_rgb == 0
+        object_field(mut s,"obj_h",0,"2100")
+        assert s.history.current.custom_solids[0].height_mm == 2100
+        history_step(mut s,false)
+        history_step(mut s,false)
+        assert s.history.current.custom_solids[0] == placed
+    }
+}

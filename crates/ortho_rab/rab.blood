@@ -125,6 +125,23 @@ priv fn resolve_item(doc: ortho_core.PlanDoc, sku: str, zone: str) -> (PriceItem
     }
 }
 
+priv fn priced_length(mw: ortho_core.Millwork) -> i64 {
+    if mw.phase is .Existing || mw.phase is .Demolish { return 0 }
+    let finish: i64 = match mw.finish { .DucoWhite | .HplWalnut => 118, _ => 100 }
+    let upper: i64 = if mw.kind == .KitchenSet && mw.has_upper { 135 } else { 100 }
+    mw.length_mm * finish * upper / 10000
+}
+
+/// Standalone quote, before the per-SKU aggregation in the project report.
+pub fn millwork_estimate(doc: ortho_core.PlanDoc, mw: ortho_core.Millwork) -> i64 {
+    let sku = match mw.kind {
+        .KitchenSet => "millwork_kitchen_m", .Wardrobe => "millwork_wardrobe_m", .TvBackdrop => "millwork_tv_m"
+    }
+    let (it,_,_) = resolve_item(doc,sku,doc.zone)
+    let qty = decimal.Decimal.from_i64(priced_length(mw)).div_rounded(decimal.Decimal.from_i64(1000),2u8,.HalfEven) catch { _ => decimal.Decimal.ZERO }
+    calc_idr(qty,it.unit_price_idr)
+}
+
 /// Compute complete parametric RAB & Bill of Quantities across all stories using exact `pkg/decimal` arithmetic.
 pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabReport {
     let zone = doc.zone.clone()
@@ -1110,18 +1127,10 @@ pub fn estimate(doc: ortho_core.PlanDoc, rooms: [ortho_core.RoomFace]) -> RabRep
     let mw_tv_mm: i64 = 0
     for fi in 0..floor_count {
         for mw in floor_docs[fi].millworks {
-            if mw.phase is .Existing || mw.phase is .Demolish { continue }
-            let fin_pct: i64 = match mw.finish {
-                .DucoWhite | .HplWalnut => 118
-                _ => 100
-            }
             match mw.kind {
-                .KitchenSet => {
-                    let up_pct: i64 = if mw.has_upper { 135 } else { 100 }
-                    mw_kit_mm += (mw.length_mm * fin_pct * up_pct) / 10_000
-                }
-                .Wardrobe => { mw_ward_mm += (mw.length_mm * fin_pct) / 100 }
-                .TvBackdrop => { mw_tv_mm += (mw.length_mm * fin_pct) / 100 }
+                .KitchenSet => { mw_kit_mm += priced_length(mw) }
+                .Wardrobe => { mw_ward_mm += priced_length(mw) }
+                .TvBackdrop => { mw_tv_mm += priced_length(mw) }
             }
         }
     }

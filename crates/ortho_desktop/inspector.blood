@@ -47,7 +47,12 @@ priv fn project_rows(s: Editor) -> Vec<Item> {
         }
         return move rows
     }
+    if s.tool == "solid" || s.tool == "cabinet" {
+        object_properties(s,mut rows,s.tool == "solid")
+        return move rows
+    }
     if !sel.kind.is_empty() {
+        if sel.kind == "solid" || sel.kind == "millwork" { object_properties(s,mut rows,sel.kind == "solid") }
         rows.push(item("","ID elemen","#${sel.id}"))
         if sel.kind == "wall" && d.find_wall_idx(sel.id) is .Some(ix) { rows.push(item("phase","Fase",phase_label(d.walls[ix].phase))) }
         if sel.kind == "opening" && d.find_opening_idx(sel.id) is .Some(ix) { rows.push(item("phase","Fase",phase_label(d.openings[ix].phase))) }
@@ -63,6 +68,7 @@ priv fn project_rows(s: Editor) -> Vec<Item> {
             rows.push(item("wall_finish","Pelapis dinding","→"))
             rows.push(item("color","Warna dinding","RGB"))
             rows.push(item("trim","Potong dinding","TR"))
+            rows.push(item("wall_cabinet","Pasang di sisi",s.cabinet.label))
         }
         if sel.kind == "fixture" && d.find_fixture_idx(sel.id) is .Some(i) {
             let a = d.fixtures[i]
@@ -86,7 +92,7 @@ priv fn project_rows(s: Editor) -> Vec<Item> {
             rows.push(item("","X","${a.x} mm"))
             rows.push(item("","Y","${a.y} mm"))
         }
-        if sel.kind == "wall" || sel.kind == "fixture" || sel.kind == "column" || sel.kind == "note" || sel.kind == "mep" {
+        if sel.kind == "solid" || sel.kind == "wall" || sel.kind == "fixture" || sel.kind == "column" || sel.kind == "note" || sel.kind == "mep" {
             rows.push(item("duplicate","Duplikat","Ctrl+D"))
         }
         if can_group(sel) {

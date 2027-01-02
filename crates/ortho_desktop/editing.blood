@@ -109,6 +109,13 @@ priv fn transform(mut s: Editor, dx: i64, dy: i64, angle: i32, copy: bool) {
     }
     let id = s.selected.id
     let kind = s.selected.kind.clone()
+    if kind == "millwork" && !copy {
+        let m = current_cabinet(s)
+        m.pos = translated(m.pos,dx,dy)
+        m.rot_deg = (m.rot_deg+angle+360)%360
+        update_cabinet(mut s,move m)
+        return
+    }
     let cmd: ortho_core.EditCmd = match kind {
         "vertex" => {
             let .Some(p) = s.history.current.find_vertex_pos(id) else { return }
@@ -206,8 +213,8 @@ priv fn click_plan(mut s: Editor, raw: ortho_core.PtMm, radius: i64) {
             if s.place.ready && s.place.conflict is .Some(issue) { notice(mut s,issue.message,true); return }
             placement_cmd(make_fixture(asset_at(s.asset),p,if s.place.ready { s.place.angle } else { s.rot },s.history.current.next_id))
         }
-        "cabinet" => .PlaceMillwork { pos: p, length_mm: 1800, depth_mm: 600, height_mm: 850, rot_deg: s.rot, kind: .KitchenSet, finish: .HplOak, has_upper: true, label: "Kitchen set" }
-        "solid" => .PlaceCustomSolid { pos: p, width_mm: 900, depth_mm: 600, height_mm: 800, z_mm: 0, rot_deg: s.rot, kind: .Box, material: "oak", color_rgb: 0xBE9771, label: "Balok" }
+        "cabinet" => cabinet_cmd(s.cabinet,p)
+        "solid" => solid_cmd(s.solid,p)
         "fillet" | "trim" => {
             let .Some((id,_)) = nearest(s.history.current,raw,radius) else { return }
             if s.tool == "trim" { .TrimWallAt { wall_id: id, click: raw } }

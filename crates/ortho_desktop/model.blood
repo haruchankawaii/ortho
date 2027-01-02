@@ -64,6 +64,8 @@ pub struct Editor {
     material_key: str = ""
     material_title: str = ""
     systems: Systems = Systems {}
+    solid: ortho_core.CustomSolid = ortho_core.CustomSolid { id: 0, pos: ortho_core.PtMm { x: 0, y: 0 }, label: "Balok" }
+    cabinet: ortho_core.Millwork = ortho_core.Millwork { id: 0, pos: ortho_core.PtMm { x: 0, y: 0 }, label: "Kitchen set" }
     draft: Draft = Draft {}
     ortho: bool = false
     snap: bool = true
@@ -188,6 +190,7 @@ priv fn edit(mut s: Editor, cmd: ortho_core.EditCmd) -> bool {
 priv fn pick_tool(mut s: Editor, tool: str) {
     s.diff = Comparison {}
     s.tool = tool.clone()
+    if tool == "cabinet" || tool == "solid" { s.furniture = true }
     s.place.ready = false
     s.place.conflict = .None
     s.group.clear()
