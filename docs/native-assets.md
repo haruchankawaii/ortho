@@ -8,7 +8,8 @@ Paket berisi 50 model GLB dengan total 89,362 segitiga. Sebanyak 44 model menyer
 - Batas minimum dan maksimum setiap sumbu dipertahankan dari sumber hingga toleransi 0,001 mm. Pivot, orientasi dan kunci katalog lama tetap berlaku. Dimensi fisik katalog bisa berbeda dari batas mesh asli.
 - Peringatan simpul ganda dan UV saling menimpa diterima karena ekspor memisahkan normal di tepi tajam dan memakai UV berulang berskala meter. UV tersebut tidak ditujukan untuk pemanggangan peta cahaya unik. Sebagian sisi tertutup bertemu saling membelakangi pada sambungan komponen. AC, lampu gantung dan wastafel memiliki ketinggian awal sesuai titik pasang lama.
 - Untuk mengulangi pembuatan, gunakan berkas sumber sebelum perincian di commit 240a70c. Jalankan Blender di latar belakang dengan skrip `scripts/refine_assets.py`, parameter `--source` dan `--out` pada dua direktori terpisah. Jalankan `scripts/render_asset_thumbs.py` dengan variabel `ORTHO_MODEL_DIR` dan `ORTHO_THUMB_DIR` untuk membuat pratinjau.
-- Dari direktori paket, `OrthoStudio.exe --check-assets` mengembalikan kode 0 setelah membaca 50 model dengan pemuat native. Kode 10 ditambah indeks menunjukkan berkas pertama yang gagal.
+- Setiap model mempunyai pratinjau WebP 280 × 196 hasil render Blender. Executable Windows menyimpan 50 GLB dan satu tabel pratinjau. Panel katalog memakai ulang paling banyak 12 slot gambar.
+- Dari direktori paket, `OrthoStudio.exe --check-assets` mengembalikan kode 0 setelah membaca 50 model dan 50 pratinjau. Kode 10 ditambah indeks menunjukkan GLB pertama yang gagal. Kode 100 ditambah indeks menunjukkan pratinjau pertama yang gagal.
 
 ## Inventaris
 

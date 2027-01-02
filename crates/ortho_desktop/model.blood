@@ -62,6 +62,7 @@ pub struct Editor {
     width: i64 = 900
     rot: i32 = 0
     asset: u64 = 0
+    previews: Vec<Preview> = []
     note: str = "Catatan"
     input: str = ""
     prompt: str = ""
@@ -81,6 +82,16 @@ priv fn editor(move doc: ortho_core.PlanDoc) -> Editor {
     let data = drawing(doc)
     let spec = ortho_core.LayoutSpec { lot_width_mm: doc.lot_width_mm, lot_depth_mm: doc.lot_depth_mm, zone: doc.zone.clone() }
     Editor { history: ortho_core.History.new(move doc, 80), data: move data, spec: move spec }
+}
+
+/// Image handles belong to the window. Reuse its slots across project changes.
+priv fn replace_project(mut s: Editor, move doc: ortho_core.PlanDoc) {
+    let next = editor(move doc)
+    next.previews = s.previews.clone()
+    next.scene.picture = s.scene.picture
+    next.scene.width = s.scene.width
+    next.scene.height = s.scene.height
+    s = move next
 }
 
 priv fn notice(mut s: Editor, text: str, bad: bool = false) {

@@ -12,7 +12,11 @@ priv extern service Resources {
 
 priv fn embedded_asset(index: u64) -> Vec<u8> needs { Resources } {
     if index >= ASSETS { return [] }
-    let entry = Resources.find(0,1000+index,10)
+    resource_bytes(1000+index)
+}
+
+priv fn resource_bytes(id: u64) -> Vec<u8> needs { Resources } {
+    let entry = Resources.find(0,id,10)
     if entry == 0 { return [] }
     let length = Resources.size(0,entry).to_u64()
     if length < 32 || length > 16777216 { return [] }

@@ -12,7 +12,7 @@ priv fn open_path(mut s: Editor, path: str) needs { std.sys.Fs } {
             notice(mut s,"Ukuran lahan atau indeks lantai tidak valid",true)
             return
         }
-        s = editor(move doc)
+        replace_project(mut s,move doc)
         if !from_ifc && !from_dxf { s.path = path.clone() }
         else { s.dirty = true }
         notice(mut s,"Dibuka  /  ${path}")

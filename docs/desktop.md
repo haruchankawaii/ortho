@@ -8,7 +8,7 @@ Aplikasi membuka contoh vila tropis. Tekan **2** untuk melihat bangunan, lalu pi
 
 - Pilih **Baru** untuk memulai dari denah kosong atau contoh. **Generator** mencari opsi sesuai lahan, jumlah kamar, lantai dan carport. Bila hasil kosong, ubah parameter dan jalankan lagi.
 - Perintah **Dinding** memakai dua titik. **Ruang** memakai dua sudut yang berlawanan. Tempatkan pintu dan jendela di dinding. Ukuran properti memakai milimeter.
-- Pilih **Furnitur**, pilih model di katalog, tekan **R** untuk memutar lalu klik posisi pada denah. Perhatikan pesan benturan dan jarak bebas. Pakai roda tetikus di atas panel untuk berpindah halaman.
+- Pilih **Furnitur** untuk melihat gambar model dan ukuran tapaknya dalam mm. Gunakan roda tetikus di atas katalog atau panah halaman. Klik model, tekan **R** untuk memutar lalu klik posisi pada denah. Perhatikan pesan benturan dan jarak bebas.
 - **Pilih** memungkinkan pemindahan objek. Klik nilai di panel properti untuk mengedit lalu tekan **Enter**. Buka **Lapisan** untuk mengatur tampilan, kisi dan snap. Anggaran serta temuan pemeriksaan diperbarui saat denah berubah.
 - Harga satuan item RAB dan harga interior dapat disimpan di proyek. Periksa harga setempat dan asumsi perhitungan sebelum menggunakan estimasi.
 
@@ -51,6 +51,8 @@ blood --frozen lint
 .\scripts\build-desktop.ps1
 .\Ortho.bat
 ```
+
+Untuk membuat arsip portabel jalankan `.\scripts\package-desktop.ps1`. Skrip membandingkan hash setiap berkas hasil ekstraksi dan menguji katalog dalam folder baru. Gunakan `-Destination` dengan nama ZIP baru jika arsip sebelumnya masih ada.
 
 Skrip build menanamkan ikon dan aset sesudah kompilasi. Untuk menguji katalog di luar repositori, salin executable ke direktori kosong lalu jalankan perintah berikut dari direktori itu.
 

@@ -95,6 +95,11 @@ public static class OrthoIconWriter {
         $manifest = Get-Content -Raw -LiteralPath "crates/ortho_desktop/catalog.blood"
         $ids = [regex]::Matches($manifest, 'Asset \{ id: "([a-z0-9_]+)"')
         if ($catalog.Count -ne $ids.Count -or $ids.Count -ne 50) { throw 'Incomplete native asset catalogue' }
+        # A single offset table keeps the resource directory within one page.
+        # There is one end sentinel after the last little-endian uint32 offset.
+        $tiles = [System.Collections.Generic.List[byte[]]]::new()
+        $offsets = [System.Collections.Generic.List[byte]]::new()
+        $nextOffset = [uint32](4*($ids.Count+1))
         for ($i=0; $i -lt $ids.Count; $i++) {
             $key = $ids[$i].Groups[1].Value
             if ($catalog[$i].id -ne $key) { throw "Asset order mismatch at $key" }
@@ -102,6 +107,15 @@ public static class OrthoIconWriter {
             if (![OrthoIconWriter]::UpdateResource($handle,[IntPtr]10,[IntPtr](1000+$i),0,$bytes,$bytes.Length)) {
                 throw "Cannot embed $key"
             }
+            $preview = [IO.File]::ReadAllBytes((Join-Path $Root "web/assets/thumbs/$key.webp"))
+            $offsets.AddRange([BitConverter]::GetBytes([uint32]$nextOffset))
+            $tiles.Add($preview)
+            $nextOffset += $preview.Length
+        }
+        $offsets.AddRange([BitConverter]::GetBytes([uint32]$nextOffset))
+        foreach ($tile in $tiles) { $offsets.AddRange($tile) }
+        if (![OrthoIconWriter]::UpdateResource($handle,[IntPtr]10,[IntPtr]2000,0,$offsets.ToArray(),$offsets.Count)) {
+            throw 'Cannot embed catalogue previews'
         }
         [IO.File]::WriteAllBytes((Join-Path $Root 'dist\Ortho.ico'),$ico.ToArray())
         if (![OrthoIconWriter]::UpdateResource($handle,[IntPtr]14,[IntPtr]1,0,$group.ToArray(),$group.Length)) { throw 'Writing RT_GROUP_ICON failed' }
@@ -110,7 +124,10 @@ public static class OrthoIconWriter {
         $a.Dispose()
         $b.Dispose()
         $brush.Dispose()
-        if (![OrthoIconWriter]::EndUpdateResource($handle,$discard)) { throw 'Finalizing desktop icon failed' }
+        if (![OrthoIconWriter]::EndUpdateResource($handle,$discard)) {
+            $code = [Runtime.InteropServices.Marshal]::GetLastWin32Error()
+            throw [ComponentModel.Win32Exception]::new($code, "Writing desktop resources failed (Win32 $code)")
+        }
     }
     Write-Host "Ortho desktop built at $app"
 } finally { Pop-Location }

@@ -9,7 +9,7 @@ priv fn request(mut s: Editor, key: str) needs { std.sys.Fs, ui.desktop.Host } {
     }
     if key == "quit" { s.exiting = true }
     else if key == "open" { open_dialog(mut s) }
-    else { s = editor(ortho_core.preset_by_name(key)) }
+    else { replace_project(mut s,ortho_core.preset_by_name(key)) }
 }
 
 priv fn ask(mut s: Editor, name: str, message: str, value: str = "") {
@@ -32,7 +32,7 @@ priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
             choose(mut s,"project")
             if op == "quit" { s.exiting = true }
             else if op == "open" { open_dialog(mut s) }
-            else { s = editor(ortho_core.preset_by_name(op)) }
+            else { replace_project(mut s,ortho_core.preset_by_name(op)) }
         }
         "open" | "empty" | "tipe36" | "tipe45" | "tipe70" | "studio" | "villa" | "ruko2lt" | "hook8x14" => request(mut s,key)
         "save" | "saveas" => { let _ = save_dialog(mut s,key == "saveas") }
@@ -129,13 +129,18 @@ priv fn click_ui(mut s: Editor, f: Frame, x: f32, y: f32) needs { std.sys.Fs, ui
             choose(mut s,if portion < 0.42 { "project" } else if portion < 0.74 { "layers" } else { "cost" })
         } else if y >= h-62.0 { choose(mut s,"lint") }
         else if y >= h-134.0 { choose(mut s,"cost") }
+        else if s.panel == "assets" && y >= 108.0 && y < 140.0 && x >= w-110.0 {
+            activate(mut s,item("rotate",""))
+        }
         else if y >= 151.0 {
             let rows = panel_rows(s)
             let first = page_base(s,f,rows.len())
-            let size = page_size(f)
+            let size = page_size(s,f)
             if y >= h-165.0 {
                 if x < (w+r)*0.5 { if first > 0 { s.page = first/size-1 } }
                 else if first+size < rows.len() { s.page = first/size+1 }
+            } else if s.panel == "assets" {
+                if preview_at(f,first,x,y) is .Some(i) { activate(mut s,rows[i]) }
             } else {
                 let i = first+((y-151.0)/31.0).to_u64()
                 if i < rows.len() && i < first+size { activate(mut s,rows[i]) }
@@ -263,7 +268,7 @@ priv fn handle(mut s: Editor, e: ui.InputEvent) needs { std.sys.Fs, ui.desktop.H
             if x >= f.right {
                 let rows = panel_rows(s)
                 let first = page_base(s,f,rows.len())
-                let size = page_size(f)
+                let size = page_size(s,f)
                 if dy < 0.0 && first+size < rows.len() { s.page = first/size+1 }
                 if dy > 0.0 && first > 0 { s.page = first/size-1 }
             } else if f.inside(x,y) { zoom_at(mut s,f,x,y,if dy > 0.0 { 1.16 } else { 1.0/1.16 }) }

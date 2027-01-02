@@ -35,6 +35,14 @@ Desktop dan Web Studio menggunakan grafik dinding yang sama untuk menghasilkan m
 
 ## Tangkapan Layar
 
+### Ortho Studio untuk Windows
+
+![Denah vila dan katalog visual dengan ukuran setiap model](docs/screenshots/desktop-catalog.png)
+
+Tekan **F** untuk melihat katalog. Pilih furnitur, tekan **R** untuk memutarnya lalu klik denah. Tekan **2** untuk meninjau hasilnya di model 3D.
+
+### Web Studio
+
 <p align="center">
   <img src="docs/screenshots/01-hero-3d-pbr.png" alt="Ortho 3D PBR Studio Exterior View" width="100%" />
   <br />

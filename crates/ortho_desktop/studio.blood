@@ -92,10 +92,13 @@ priv fn tool_glyph(mut c: Plot, x: f32, y: f32, i: u64, rgb: u32) {
     }
 }
 
-priv fn page_size(f: Frame) -> u64 { std.num.max<f32>(1.0,(f.h-318.0)/31.0).to_u64() }
+priv fn page_size(s: Editor, f: Frame) -> u64 {
+    if s.panel == "assets" { return preview_count(f.h) }
+    std.num.max<f32>(1.0,(f.h-318.0)/31.0).to_u64()
+}
 priv fn page_base(s: Editor, f: Frame, count: u64) -> u64 {
     if count == 0 { return 0 }
-    let size = page_size(f)
+    let size = page_size(s,f)
     std.num.min<u64>(s.page,(count-1)/size)*size
 }
 
@@ -110,19 +113,25 @@ priv fn inspector(mut v: ui.View<Msg>, s: Editor, f: Frame) {
     txt(mut v,t,110.0,w,heading(s),19.0,INK,2)
     let rows = panel_rows(s)
     let first = page_base(s,f,rows.len())
-    let size = page_size(f)
+    let size = page_size(s,f)
+    if s.panel == "assets" {
+        button(mut v,s,f.w-110.0,108.0,92.0,32.0,"Putar  ${s.rot}°")
+    }
     for i in first..std.num.min<u64>(first+size,rows.len()) {
+        if s.panel == "assets" {
+            preview_tile(mut v,s,f,first,i)
+            continue
+        }
         let a = rows[i]
         let y = 151.0+(i-first).to_f32()*31.0
         let over = !a.key.is_empty() && s.mouse_x >= x && s.mouse_y >= y && s.mouse_y < y+31.0
-        let active = a.key == "asset_id" && s.tool == "asset" && s.asset == a.index
-        if over || active { rect(mut v,x+1.0,y,width-1.0,31.0,PALE) }
+        if over { rect(mut v,x+1.0,y,width-1.0,31.0,PALE) }
         rect(mut v,t,y,w,1.0,RULE)
         let detail = fit_text(mut v,a.detail,w*0.61,11.5,2)
         let len = if detail.is_empty() { 0.0 } else { v.measure_text(detail,ui.Font.sized(11.5,2))+11.0 }
         let label = fit_text(mut v,a.label,w-len,12.0,0)
-        txt(mut v,t,y+6.0,w-len,label,12.0,if active || over { RED } else if a.key.is_empty() { GREY } else { INK })
-        txt(mut v,t,y+6.5,w,detail,11.5,if active { RED } else { INK },2,.Right)
+        txt(mut v,t,y+6.0,w-len,label,12.0,if over { RED } else if a.key.is_empty() { GREY } else { INK })
+        txt(mut v,t,y+6.5,w,detail,11.5,INK,2,.Right)
     }
     if rows.len() > size {
         let y = f.h-165.0

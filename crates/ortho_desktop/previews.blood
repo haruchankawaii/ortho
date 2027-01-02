@@ -1,0 +1,116 @@
+namespace ortho_desktop
+
+/// Keep only one page of window images. Slots are recycled as the user scrolls.
+pub struct Preview {
+    index: u64 = ASSETS
+    picture: Option<ui.ImageId> = .None
+}
+
+priv fn preview_range(table: [u8], index: u64) -> Option<(u64,u64)> {
+    let header = 4*(ASSETS+1)
+    if index >= ASSETS || table.len() < header { return .None }
+    let start = word_at(table,index*4).to_u64()
+    let end = word_at(table,index*4+4).to_u64()
+    if start < header || end <= start || end > table.len() { return .None }
+    .Some((start,end))
+}
+
+priv fn thumbnail(index: u64, table: [u8]) -> Option<image.Image> needs { std.sys.Fs } {
+    if index >= ASSETS { return .None }
+    if !table.is_empty() {
+        let .Some((start,end)) = preview_range(table,index) else { return .None }
+        return decode_preview(table[start..end])
+    }
+    let name = asset_at(index).id
+    let path = "assets/thumbs/${name}.webp"
+    let bytes = std.sys.Fs.read(path) catch { _ => std.sys.Fs.read("web/${path}") ?? [] }
+    decode_preview(bytes.view_of())
+}
+
+priv fn decode_preview(bytes: [u8]) -> Option<image.Image> {
+    let img = image.decode(bytes,image.Caps { max_pixels: 280*196 }) catch { _ => { return .None } }
+    if img.w != 280 || img.h != 196 || img.pixels.len() != 280*196*4 { return .None }
+    .Some(move img)
+}
+
+priv fn preview_count(height: f32) -> u64 {
+    clamp((height-318.0)/102.0,1.0,6.0).to_u64()*2
+}
+
+priv fn load_previews(mut s: Editor, mut runner: ui.app.Runner<u64,Msg>) needs { ui.WindowHost, std.sys.Fs, Resources } {
+    if s.panel != "assets" || s.exiting { return }
+    let size = preview_count(s.scene.height+156.0)
+    let first = std.num.min<u64>(s.page,(ASSETS-1)/size)*size
+    let changed = false
+    let table: Vec<u8> = []
+    for i in first..std.num.min<u64>(first+size,ASSETS) {
+        let slot = i-first
+        if slot >= s.previews.len() { s.previews.push(Preview {}) }
+        if s.previews[slot].index == i { continue }
+        if table.is_empty() { table = resource_bytes(2000) }
+        let .Some(img) = thumbnail(i,table.view_of()) else { continue }
+        let ok = runner.with_window(1) { mut w =>
+            let id = match s.previews[slot].picture {
+                .Some(old) => w.replace_image(old,img.pixels.view_of(),280,196)
+                .None => w.upload_image(img.pixels.view_of(),280,196)
+            }
+            s.previews[slot] = Preview { index: i, picture: .Some(id) }
+        }
+        if ok { changed = true }
+    }
+    if changed { runner.invalidate(1) }
+}
+
+@derive(Copy)
+priv struct Tile { x: f32, y: f32, w: f32, h: f32 }
+
+priv fn tile(f: Frame, slot: u64) -> Tile {
+    let w = (f.w-f.right-46.0)*0.5
+    let h = clamp((f.h-318.0)*2.0/preview_count(f.h).to_f32(),64.0,136.0)
+    Tile { x: f.right+18.0+(slot%2).to_f32()*(w+10.0),
+        y: 151.0+(slot/2).to_f32()*h, w: w, h: h-6.0 }
+}
+
+priv fn preview_at(f: Frame, first: u64, x: f32, y: f32) -> Option<u64> {
+    for slot in 0..preview_count(f.h) {
+        let t = tile(f,slot)
+        if first+slot < ASSETS && x >= t.x && x < t.x+t.w && y >= t.y && y < t.y+t.h {
+            return .Some(first+slot)
+        }
+    }
+    .None
+}
+
+priv fn preview_tile(mut v: ui.View<Msg>, s: Editor, f: Frame, first: u64, i: u64) {
+    let slot = i-first
+    let t = tile(f,slot)
+    let a = asset_at(i)
+    let selected = s.tool == "asset" && s.asset == i
+    let hover = s.mouse_x >= t.x && s.mouse_x < t.x+t.w && s.mouse_y >= t.y && s.mouse_y < t.y+t.h
+    let h = std.num.min<f32>(t.h-36.0,t.w*0.7)
+    let w = h/0.7
+    let x = t.x+(t.w-w)*0.5
+    rect(mut v,x,t.y,w,h,PALE)
+    let y = t.y+h
+    if selected || hover { rect(mut v,x,y,w,2.0,if selected { RED } else { INK }) }
+    let label = fit_text(mut v,a.name,t.w,10.5,2)
+    txt(mut v,t.x,y+3.0,t.w,label,10.5,if selected { RED } else { INK },2,.Center)
+    txt(mut v,t.x,y+18.0,t.w,"${a.width} × ${a.depth} mm",9.5,GREY,0,.Center)
+}
+
+/// Finish all absolute paint commands on the studio before adding layout children.
+priv fn preview_images(mut v: ui.View<Msg>, s: Editor, f: Frame) {
+    let first = page_base(s,f,ASSETS)
+    for slot in 0..std.num.min<u64>(s.previews.len(),preview_count(f.h)) {
+        let i = first+slot
+        if i >= ASSETS || s.previews[slot].index != i { continue }
+        let .Some(id) = s.previews[slot].picture else { continue }
+        let t = tile(f,slot)
+        let h = std.num.min<f32>(t.h-36.0,t.w*0.7)
+        let w = h/0.7
+        let x = t.x+(t.w-w)*0.5
+        v.row("thumb-${i}",ui.Box { h: .Fill, pad: ui.Insets { left: x, top: t.y } }) { mut v =>
+            v.image("asset-${i}",ui.Size { w: w, h: h },id)
+        }
+    }
+}

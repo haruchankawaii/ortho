@@ -1,5 +1,58 @@
 namespace ortho_desktop
 
+test "embedded preview offsets reject truncated, reversed and out-of-range records" {
+    let table = Vec.filled<u8>(212,0)
+    table[0] = 204
+    table[4] = 212
+    let .Some((start,end)) = preview_range(table.view_of(),0) else { assert false; return }
+    assert start == 204 && end == 212
+    assert preview_range(table.view_of(),ASSETS) is .None
+    assert preview_range(table.view_of(),1) is .None
+    table[4] = 213
+    assert preview_range(table.view_of(),0) is .None
+    table[0] = 203
+    table[4] = 204
+    assert preview_range(table.view_of(),0) is .None
+    assert preview_range([0u8,1u8],0) is .None
+}
+
+test "the visual catalogue reaches exactly 50 models, respects gutters and keeps rotation across pages" {
+    provide { std.sys.MemFs, ui.desktop.Host.Memory } {
+        let s = editor(ortho_core.PlanDoc.empty("Katalog",8000,10000))
+        for height in [532.0f32,666.0f32,752.0f32,1160.0f32] {
+            pick_tool(mut s,"asset")
+            let f = frame(s,960.0,height)
+            let size = page_size(s,f)
+            assert size >= 4 && size <= 12
+            let shown: u64 = 0
+            for page in 0..((ASSETS-1)/size+1) {
+                s.page = page
+                let first = page_base(s,f,ASSETS)
+                for j in 0..size {
+                    let t = tile(f,j)
+                    assert t.x >= f.right && t.x+t.w < f.w && t.y+t.h < f.h-165.0
+                    let x = t.x+t.w*0.5
+                    let y = t.y+t.h*0.5
+                    assert preview_at(f,first,t.x+t.w+1.0,y) is .None
+                    if first+j >= ASSETS {
+                        assert preview_at(f,first,x,y) is .None
+                        continue
+                    }
+                    click_ui(mut s,f,x,y)
+                    assert s.tool == "asset" && s.asset == shown && s.page == page
+                    shown += 1
+                }
+            }
+            assert shown == ASSETS
+            let previous = s.rot
+            click_ui(mut s,f,f.w-50.0,120.0)
+            assert s.rot == (previous+90)%360
+            click_ui(mut s,f,f.right+25.0,height-149.0)
+            assert s.page == (ASSETS-1)/size-1
+        }
+    }
+}
+
 test "native shell opens, saves, cancels close, preserves unsaved data, and exports" {
     provide { std.sys.MemFs, ui.desktop.Host.Memory } {
         let s = editor(ortho_core.preset_tipe45())

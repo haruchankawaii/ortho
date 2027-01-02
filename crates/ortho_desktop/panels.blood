@@ -171,10 +171,9 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
             rows.push(item("open","Impor JSON / DXF / IFC"))
         }
         "assets" => {
-            rows.push(item("rotate","Putar +90°","${s.rot}°"))
             for i in 0..ASSETS {
                 let a = asset_at(i)
-                rows.push(item("asset_id",a.name,if s.asset == i && s.tool == "asset" { "●" } else { "" },i))
+                rows.push(item("asset_id",a.name,"",i))
             }
         }
         "cost" => {
