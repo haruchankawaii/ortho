@@ -1,0 +1,100 @@
+namespace ortho_desktop
+
+@derive(std.Json)
+priv struct GlbNode {
+    mesh: u64 = 0xFFFFFFFF
+    translation: Vec<f64> = []
+    rotation: Vec<f64> = []
+    scale: Vec<f64> = []
+    matrix: Vec<f64> = []
+    children: Vec<u64> = []
+}
+
+// One affine transform per mesh. Reject instanced and cyclic node graphs
+// instead of measuring an incomplete or infinitely expanded scene.
+priv fn mesh_nodes(g: Gltf) -> Option<Vec<u64>> {
+    let out = Vec.filled<u64>(g.meshes.len()+g.nodes.len(),0xFFFFFFFF)
+    for i in 0..g.nodes.len() {
+        let n = g.nodes[i]
+        if n.mesh != 0xFFFFFFFF {
+            if n.mesh >= g.meshes.len() || out[n.mesh] != 0xFFFFFFFF { return .None }
+            out[n.mesh] = i
+        }
+        for child in n.children {
+            if child >= g.nodes.len() { return .None }
+            let slot = g.meshes.len()+child
+            if out[slot] != 0xFFFFFFFF { return .None }
+            out[slot] = i
+        }
+    }
+    .Some(move out)
+}
+
+priv fn node_matrix(n: GlbNode) -> Option<Vec<f64>> {
+    if !n.matrix.is_empty() {
+        if n.matrix.len() != 16 { return .None }
+        return .Some(n.matrix.clone())
+    }
+    let t: Vec<f64> = if n.translation.is_empty() { [0.0,0.0,0.0] } else { n.translation.clone() }
+    let q: Vec<f64> = if n.rotation.is_empty() { [0.0,0.0,0.0,1.0] } else { n.rotation.clone() }
+    let s: Vec<f64> = if n.scale.is_empty() { [1.0,1.0,1.0] } else { n.scale.clone() }
+    if t.len() != 3 || q.len() != 4 || s.len() != 3 { return .None }
+    let x = q[0]
+    let y = q[1]
+    let z = q[2]
+    let w = q[3]
+    .Some([
+        (1.0-2.0*(y*y+z*z))*s[0],2.0*(x*y+w*z)*s[0],2.0*(x*z-w*y)*s[0],0.0,
+        2.0*(x*y-w*z)*s[1],(1.0-2.0*(x*x+z*z))*s[1],2.0*(y*z+w*x)*s[1],0.0,
+        2.0*(x*z+w*y)*s[2],2.0*(y*z-w*x)*s[2],(1.0-2.0*(x*x+y*y))*s[2],0.0,
+        t[0],t[1],t[2],1.0
+    ])
+}
+
+priv fn unit_vector(x: f64, y: f64, z: f64) -> ortho_export.Vec3 {
+    let length = std.num.max<f64>(0.000000000001,std.f64.sqrt(x*x+y*y+z*z))
+    ortho_export.Vec3 { x: x/length, y: y/length, z: z/length }
+}
+
+priv fn generate_normals(mut part: ortho_export.MeshPart) {
+    for i in 0..part.indices.len()/3 {
+        let a = part.positions[part.indices[i*3].to_u64()]
+        let b = part.positions[part.indices[i*3+1].to_u64()]
+        let c = part.positions[part.indices[i*3+2].to_u64()]
+        let face = unit_vector((b.y-a.y)*(c.z-a.z)-(b.z-a.z)*(c.y-a.y),
+            (b.z-a.z)*(c.x-a.x)-(b.x-a.x)*(c.z-a.z),(b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x))
+        for j in 0..3u64 { part.normals[part.indices[i*3+j].to_u64()] = face }
+    }
+}
+
+priv fn transform_import(mut part: ortho_export.MeshPart, g: Gltf, nodes: [u64], mesh: u64) -> bool {
+    let node = nodes[mesh]
+    let depth: u64 = 0
+    while node != 0xFFFFFFFF {
+        depth += 1
+        if depth > 32 { return false }
+        let .Some(m) = node_matrix(g.nodes[node]) else { return false }
+        for value in m { if !(value >= -1000000.0 && value <= 1000000.0) { return false } }
+        let ax = m[5]*m[10]-m[6]*m[9]
+        let ay = m[6]*m[8]-m[4]*m[10]
+        let az = m[4]*m[9]-m[5]*m[8]
+        let det = m[0]*ax+m[1]*ay+m[2]*az
+        if det.abs() < 0.000000000000001 { return false }
+        let sign: f64 = if det < 0.0 { -1.0 } else { 1.0 }
+        for i in 0..part.positions.len() {
+            let p = part.positions[i]
+            let n = part.normals[i]
+            part.positions[i] = ortho_export.Vec3 {
+                x: m[0]*p.x+m[4]*p.y+m[8]*p.z+m[12],
+                y: m[1]*p.x+m[5]*p.y+m[9]*p.z+m[13],
+                z: m[2]*p.x+m[6]*p.y+m[10]*p.z+m[14]
+            }
+            part.normals[i] = unit_vector(
+                (ax*n.x+(m[9]*m[2]-m[10]*m[1])*n.y+(m[1]*m[6]-m[2]*m[5])*n.z)*sign,
+                (ay*n.x+(m[10]*m[0]-m[8]*m[2])*n.y+(m[2]*m[4]-m[0]*m[6])*n.z)*sign,
+                (az*n.x+(m[8]*m[1]-m[9]*m[0])*n.y+(m[0]*m[5]-m[1]*m[4])*n.z)*sign)
+        }
+        node = nodes[g.meshes.len()+node]
+    }
+    true
+}

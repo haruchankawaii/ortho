@@ -217,7 +217,7 @@ priv fn raster(s: Editor, w: u64, h: u64) -> Vec<u8> {
 priv fn render_if_needed(mut s: Editor, mut runner: ui.app.Runner<u64,Msg>) needs { ui.WindowHost, std.sys.Fs, Resources } {
     if !s.model || !s.scene.invalid || s.exiting { return }
     if s.scene.parts.is_empty() {
-        assemble_scene(s.history.current,mut s.scene)
+        assemble_scene(s.history.current,mut s.scene,s.models.view_of())
         s.scene.sun = .None
     }
     if s.scene.sun is .None && s.scene.detailed && s.scene.mode != "xray" {
@@ -251,7 +251,7 @@ priv fn model_picture(mut v: ui.View<Msg>, s: Editor, f: Frame) {
 /// Pixel upload, OS present and file dialogs are deliberately excluded.
 priv fn profile_scene(mut s: Editor) needs { std.sys.Clock, std.sys.Fs, std.sys.Stdio, Resources } {
     let timer = std.time.Timer.start()
-    assemble_scene(s.history.current,mut s.scene)
+    assemble_scene(s.history.current,mut s.scene,s.models.view_of())
     let assembly = timer.elapsed_ms()
     s.scene.sun = .Some(shadows(s,1024))
     let lighting = timer.elapsed_ms()-assembly

@@ -22,13 +22,14 @@ priv fn category(i: u64) -> u64 {
 priv fn category_name(i: u64) -> str {
     match i {
         1 => "Kamar", 2 => "Interior", 3 => "Dapur", 4 => "Sanitasi",
-        5 => "Taman", 6 => "Garasi", _ => "Semua"
+        5 => "Taman", 6 => "Garasi", 7 => "Kustom", _ => "Semua"
     }
 }
 
 priv fn asset_indices(s: Editor) -> Vec<u64> {
     let list: Vec<u64> = []
     for i in 0..ASSETS { if s.place.category == 0 || s.place.category == category(i) { list.push(i) } }
+    if s.place.category == 0 || s.place.category == 7 { for i in 0..s.models.len() { list.push(ASSETS+i) } }
     move list
 }
 
@@ -42,7 +43,7 @@ priv fn placement_cmd(a: ortho_core.Fixture) -> ortho_core.EditCmd {
 }
 
 priv fn catalog_detail(s: Editor) -> str {
-    let a = asset_at(s.asset)
+    let a = catalog_asset(s,s.asset)
     let b = ortho_geom.asset_bounds(s.history.current,make_fixture(a,s.cursor,s.rot,0))
     let mount = if s.asset == 25 { "plafon" } else if b.z_mm > 0 { "dinding" } else { "lantai" }
     "${a.name}   /   ${b.width_mm} × ${b.depth_mm} × ${b.height_mm} mm   /   ${mount}"
@@ -90,7 +91,7 @@ priv fn projected(k: Camera, f: Frame, p: ortho_core.PtMm, elevation: i64) -> ui
 }
 
 priv fn track_asset(mut s: Editor) {
-    let a = asset_at(s.asset)
+    let a = catalog_asset(s,s.asset)
     let d = s.history.current
     let obj = make_fixture(a,s.cursor,s.rot,d.next_id)
     let b = ortho_geom.asset_bounds(d,obj)
@@ -112,7 +113,7 @@ priv fn track_asset(mut s: Editor) {
 
 priv fn asset_outline(mut c: Plot, s: Editor, f: Frame) {
     let d = s.history.current
-    let a = asset_at(s.asset)
+    let a = catalog_asset(s,s.asset)
     let rot = if s.place.ready { s.place.angle } else { s.rot }
     let b = ortho_geom.asset_bounds(d,make_fixture(a,s.cursor,rot,d.next_id))
     let color: u32 = if s.place.conflict is .Some(_) { RED } else { 0x00865C }

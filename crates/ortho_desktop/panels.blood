@@ -151,11 +151,13 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
             rows.push(item("furnish","Isi otomatis","→"))
             rows.push(item("wall_snap","Rapat dinding",yes(s.place.auto_wall)))
             rows.push(item("rot_step","Langkah rotasi","${s.place.steps}°"))
+            rows.push(item("import_model","Impor GLB","↙"))
+            if !s.models.is_empty() { rows.push(item("category","Kustom","${s.models.len()}",7)) }
             for i in 0..7u64 { rows.push(item("category",category_name(i),if s.place.category == i { "●" } else { "" },i)) }
         }
         "assets" => {
             for i in asset_indices(s) {
-                let a = asset_at(i)
+                let a = catalog_asset(s,i)
                 rows.push(item("asset_id",a.name,"",i))
             }
         }

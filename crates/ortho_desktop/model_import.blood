@@ -1,0 +1,149 @@
+namespace ortho_desktop
+
+pub struct ImportedModel {
+    asset: Asset
+    height: i64
+    parts: Vec<Furnishing>
+    weight: u64
+}
+
+priv fn model_entry(bytes: [u8], id: str, name: str) -> Option<ImportedModel> {
+    if bytes.len() > 33554432 { return .None }
+    let parts = decode_asset(bytes,true)
+    if parts.is_empty() { return .None }
+    let lo = ortho_export.Vec3 { x: 10000.0, y: 10000.0, z: 10000.0 }
+    let hi = ortho_export.Vec3 { x: -10000.0, y: -10000.0, z: -10000.0 }
+    let weight: u64 = 0
+    for part in parts {
+        weight += part.mesh.positions.len()*56+part.mesh.indices.len()*4+part.finish.albedo.len()
+        for p in part.mesh.positions {
+            if p.x.abs() > 10000.0 || p.y.abs() > 10000.0 || p.z.abs() > 10000.0 { return .None }
+            lo.x = std.num.min<f64>(lo.x,p.x)
+            lo.y = std.num.min<f64>(lo.y,p.y)
+            lo.z = std.num.min<f64>(lo.z,p.z)
+            hi.x = std.num.max<f64>(hi.x,p.x)
+            hi.y = std.num.max<f64>(hi.y,p.y)
+            hi.z = std.num.max<f64>(hi.z,p.z)
+        }
+    }
+    let width = std.f64.round((hi.x-lo.x)*1000.0).to_i64()
+    let depth = std.f64.round((hi.z-lo.z)*1000.0).to_i64()
+    let height = std.f64.round((hi.y-lo.y)*1000.0).to_i64()
+    if width < 1 || depth < 1 || height < 1 || width > 30000 || depth > 30000 || height > 30000 { return .None }
+    for i in 0..parts.len() {
+        for j in 0..parts[i].mesh.positions.len() {
+            let p = parts[i].mesh.positions[j]
+            parts[i].mesh.positions[j] = ortho_export.Vec3 { x: p.x-(hi.x+lo.x)*0.5, y: p.y-lo.y, z: p.z-(hi.z+lo.z)*0.5 }
+        }
+    }
+    let key = if id.is_empty() { "custom_mm_${height}_${std.hash.crc32(bytes)}" } else { id.clone() }
+    let a = Asset { id: move key, name: name.clone(), width, depth, kind: .IndoorPlant }
+    .Some(ImportedModel { asset: move a, height, parts: move parts, weight })
+}
+
+priv fn catalog_asset(s: Editor, i: u64) -> Asset {
+    if i >= ASSETS && i-ASSETS < s.models.len() { return s.models[i-ASSETS].asset.clone() }
+    asset_at(i)
+}
+
+priv fn install_model(mut scene: Scene, models: [ImportedModel], f: ortho_core.Fixture, z: i64) -> bool {
+    if f.width_mm <= 0 || f.depth_mm <= 0 { return false }
+    for m in models {
+        if m.asset.id != f.asset_id { continue }
+        for p in m.parts {
+            let part = p.clone()
+            instance(mut part.mesh,f,m.asset,z)
+            scene.fixtures.push(move part)
+        }
+        return true
+    }
+    false
+}
+
+priv fn fits_catalog(models: Vec<ImportedModel>, extra: u64) -> bool {
+    let total = extra
+    for m in models { total += m.weight }
+    models.len() < 100 && total <= 134217728
+}
+
+priv fn restore_models(mut s: Editor) {
+    s.models.clear()
+    for i in 0..s.previews.len() { if s.previews[i].index >= ASSETS { s.previews[i].index = 0xFFFFFFFF } }
+    for a in s.extras {
+        if !a.name.starts_with("models/custom_") || !a.name.ends_with(".glb") { continue }
+        let id = a.name[7..(a.name.len()-4)].clone()
+        let title = "Model ${s.models.len()+1}"
+        for f in s.history.current.fixtures { if f.asset_id == id { title = f.label.clone(); break } }
+        for info in s.extras {
+            if info.name == "models/${id}.txt" && info.bytes.len() <= 512 { title = std.text.from_utf8(info.bytes) ?? title.clone() }
+        }
+        if model_entry(a.bytes.view_of(),id,title) is .Some(model) && fits_catalog(s.models,model.weight) {
+            s.models.push(move model)
+        }
+    }
+}
+
+priv fn import_model(mut s: Editor, name: str, move bytes: Vec<u8>) {
+    let .Some(model) = model_entry(bytes.view_of(),"",name) else {
+        notice(mut s,"Pilih GLB 2.0 statis, segitiga tanpa kompresi, hingga 32 MiB",true)
+        return
+    }
+    let id = model.asset.id.clone()
+    for i in 0..s.models.len() {
+        if s.models[i].asset.id == id {
+            for a in s.extras {
+                if a.name == "models/${id}.glb" && a.bytes == bytes {
+                    s.place.category = 7
+                    choose(mut s,"assets")
+                    notice(mut s,"Model sudah tersedia di kategori Kustom")
+                    return
+                }
+            }
+            notice(mut s,"Identitas aset berbenturan",true)
+            return
+        }
+    }
+    let needed = bytes.len()+name.len()+s.history.current.to_json().len()+512
+    for a in s.extras {
+        if a.name == "models/${id}.glb" || a.name == "models/${id}.txt" { notice(mut s,"Nama lampiran sudah digunakan",true); return }
+        needed += a.bytes.len()+a.name.len()*2+80
+    }
+    if needed > MAX_PROJECT || s.extras.len() > 509 || !fits_catalog(s.models,model.weight) { notice(mut s,"Kapasitas model atau bundel terlampaui",true); return }
+    let info = "${name}   /   ${model.asset.width} × ${model.asset.depth} × ${model.height} mm"
+    s.extras.push(Attachment { name: "models/${id}.glb", bytes: move bytes })
+    s.extras.push(Attachment { name: "models/${id}.txt", bytes: copy_bytes(name) })
+    s.models.push(move model)
+    s.changes += 1
+    s.dirty = true
+    if !std.text.ascii_lower_str(s.path).ends_with(".zip") { s.path = "" }
+    s.place.category = 7
+    choose(mut s,"assets")
+    notice(mut s,info)
+}
+
+priv fn model_dialog(mut s: Editor) needs { std.sys.Fs, ui.desktop.Host } {
+    try {
+        let files = ui.desktop.open_files(ui.desktop.OpenFileOptions { title: .Some("Impor model GLB"), allowed_extensions: ["glb"] })?
+        if files is .Some(paths) && !paths.is_empty() {
+            let path = paths[0]
+            if std.sys.Fs.stat(path)?.len > 33554432 { notice(mut s,"Maksimum 32 MiB per GLB",true); return }
+            let name = "Model kustom"
+            for part in path.split("\\") { for segment in part.split("/") { name = segment.clone() } }
+            if name.len() > 4 && std.text.ascii_lower_str(name).ends_with(".glb") { name = name[0..(name.len()-4)].clone() }
+            let bytes = std.sys.Fs.read(path)?
+            import_model(mut s,name,move bytes)
+        }
+    } catch { _ => notice(mut s,"Model tidak dapat dibaca",true) }
+}
+
+priv fn model_preview(m: ImportedModel) -> Option<image.Image> {
+    let w = m.asset.width.to_f32()*0.001
+    let h = m.height.to_f32()*0.001
+    let d = m.asset.depth.to_f32()*0.001
+    let scale = std.num.min<f32>(246.0/(w*0.8+d*0.6),166.0/(h*0.8+0.6*(d*0.8+w*0.6)))
+    let k = Camera { x: 0.0, y: h*0.5, z: 0.0, cx: 140.0, cy: 98.0, cs: 0.8, sn: 0.6, up: 0.6, front: 0.8, scale }
+    let out = Buffer { w: 280, h: 196, pixels: Vec.filled<u8>(280*196*4,255), depth: Vec.filled<f32>(280*196,-100000.0) }
+    for part in m.parts { paint_mesh(mut out,k,part.mesh,part.mesh.custom_rgb,10000.0,part.finish,true) }
+    for i in 0..54880u64 { out.pixels[i*4+3] = 255 }
+    .Some(image.Image { w: 280, h: 196, pixels: move out.pixels })
+}

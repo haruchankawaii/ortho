@@ -211,7 +211,7 @@ priv fn click_plan(mut s: Editor, raw: ortho_core.PtMm, radius: i64) {
         "note" => .AddNote { pos: p, text: s.note.clone(), kind: if s.draft.elevation { .Elevation } else { .Text } }
         "asset" => {
             if s.place.ready && s.place.conflict is .Some(issue) { notice(mut s,issue.message,true); return }
-            placement_cmd(make_fixture(asset_at(s.asset),p,if s.place.ready { s.place.angle } else { s.rot },s.history.current.next_id))
+            placement_cmd(make_fixture(catalog_asset(s,s.asset),p,if s.place.ready { s.place.angle } else { s.rot },s.history.current.next_id))
         }
         "cabinet" => cabinet_cmd(s.cabinet,p)
         "solid" => solid_cmd(s.solid,p)

@@ -10,6 +10,13 @@ const lines = [
   "pub fn asset_bounds(doc: ortho_core.PlanDoc, f: ortho_core.Fixture) -> PlacementBox {",
   "    let b = PlacementBox { id: f.id, pos: f.pos, width_mm: f.width_mm, depth_mm: f.depth_mm, rot_deg: f.rot_deg, height_mm: 1000 }",
   "    let asset = f.asset_id",
+  '    if asset.starts_with("custom_mm_") {',
+  '        let fields = asset.split("_")',
+  "        if fields.len() == 4 {",
+  "            let height = std.num.parse_i64(fields[2]) ?? 0",
+  "            if height > 0 && height <= 30000 { b.height_mm = height }",
+  "        }",
+  "    }",
   '    if asset == "" {',
   "        asset = match f.kind {",
 ]

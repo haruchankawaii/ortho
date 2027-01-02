@@ -2,7 +2,7 @@ namespace ortho_desktop
 
 /// Keep only one page of window images. Slots are recycled as the user scrolls.
 pub struct Preview {
-    index: u64 = ASSETS
+    index: u64 = 0xFFFFFFFF
     picture: Option<ui.ImageId> = .None
 }
 
@@ -51,7 +51,8 @@ priv fn load_previews(mut s: Editor, mut runner: ui.app.Runner<u64,Msg>) needs {
         if slot >= s.previews.len() { s.previews.push(Preview {}) }
         if s.previews[slot].index == i { continue }
         if table.is_empty() { table = resource_bytes(2000) }
-        let .Some(img) = thumbnail(i,table.view_of()) else { continue }
+        let created = if i >= ASSETS { model_preview(s.models[i-ASSETS]) } else { thumbnail(i,table.view_of()) }
+        let .Some(img) = created else { continue }
         let ok = runner.with_window(1) { mut w =>
             let id = match s.previews[slot].picture {
                 .Some(old) => w.replace_image(old,img.pixels.view_of(),280,196)
@@ -74,10 +75,10 @@ priv fn tile(f: Frame, slot: u64) -> Tile {
         y: 151.0+(slot/2).to_f32()*h, w: w, h: h-6.0 }
 }
 
-priv fn preview_at(f: Frame, first: u64, x: f32, y: f32) -> Option<u64> {
+priv fn preview_at(f: Frame, first: u64, x: f32, y: f32, count: u64 = ASSETS) -> Option<u64> {
     for slot in 0..preview_count(f.h) {
         let t = tile(f,slot)
-        if first+slot < ASSETS && x >= t.x && x < t.x+t.w && y >= t.y && y < t.y+t.h {
+        if first+slot < count && x >= t.x && x < t.x+t.w && y >= t.y && y < t.y+t.h {
             return .Some(first+slot)
         }
     }
@@ -87,7 +88,7 @@ priv fn preview_at(f: Frame, first: u64, x: f32, y: f32) -> Option<u64> {
 priv fn preview_tile(mut v: ui.View<Msg>, s: Editor, f: Frame, first: u64, row: u64, i: u64) {
     let slot = row-first
     let t = tile(f,slot)
-    let a = asset_at(i)
+    let a = catalog_asset(s,i)
     let selected = s.tool == "asset" && s.asset == i
     let hover = s.mouse_x >= t.x && s.mouse_x < t.x+t.w && s.mouse_y >= t.y && s.mouse_y < t.y+t.h
     let h = std.num.min<f32>(t.h-36.0,t.w*0.7)

@@ -29,6 +29,28 @@ Aplikasi membuka contoh vila tropis. Tekan **2** untuk melihat bangunan, lalu pi
 
 Baris perintah menerima `W`, `REC`, `D 90` untuk pintu 90 cm, `OPEN` atau `SAVE` diikuti lokasi berkas, dan perintah `EditCmd` dalam JSON. Gunakan **Simpan sebagai** bila ingin menjaga berkas asal.
 
+### Menggambar presisi
+
+- **F8** mengunci satu sumbu. **F10** membatasi arah ke kelipatan 15°. Keduanya bergantian. Saat menggambar persegi, kedua sumbu tetap bebas. **Lapisan** memuat penggaris, panduan perataan, dan langkah kisi.
+- Setelah titik awal dinding, arahkan kursor lalu ketik panjang dalam cm. Untuk ruang, ketik dua dimensi seperti `300x400`. Pilih dinding untuk mengubah panjang dalam mm atau menentukan sisi offset. Busur, fillet dan pemotongan tersedia melalui **Alat lain**.
+- Pilih pintu, jendela atau ventilasi lalu pilih **Jenis**. Atur lebar dan tinggi sebelum memasang. Pada alat **Pilih**, seret bagian tengah bukaan untuk memindahkannya sepanjang dinding, atau seret salah satu ujung untuk mengubah lebar. Pilihan engsel dan arah ayunan mengikuti jenis pintu.
+- **Shift+klik** menambah atau melepas pilihan. Seret dari kiri ke kanan untuk memilih isi kotak, atau dari kanan ke kiri untuk menyertakan objek yang bersinggungan. Panel pilihan grup memuat perataan, distribusi dan deret. **Ctrl+C** menyalin dan **Ctrl+V** memasang di lantai tujuan. Klik titik pusat untuk menempel. Bukaan ikut bersama dinding induk.
+
+### Tapak, instalasi dan material
+
+- **Alat lain → Lahan dan jalan** menyediakan bentuk lahan, penyuntingan sudut, posisi jalan dan beda tinggi. Mengganti bentuk mempertahankan lebar dan kedalaman yang sudah ditentukan. Aktifkan lapisan tapak untuk membaca garis sempadan, batas dan akses.
+- **Alat lain** juga memuat tangga, elemen luar, jaringan listrik dan sanitasi. Pada alat kolom pilih KP, K1 atau K2. Gunakan **Lapisan** untuk melihat lantai di bawah, sumbu, arsiran, penanda pemeriksaan atau mengisolasi disiplin.
+- Lewat **Properti → Ruang aktif**, pilih sebuah ruang untuk memberi nama, mengubah lantai, plafon dan elevasi, memberi lapisan akhir atau warna pada dinding, memasang aksen, void atau skylight. Buka **Material** untuk mengatur atap, teritis dan eksterior.
+- Panel **Renovasi** mengatur fase elemen. Gunakan tampilan sebelum, sesudah atau semua fase. **Generator** menampilkan statistik dan selisih biaya alternatif. Bila proyek atau parameter berubah, jalankan generator kembali.
+
+### Katalog, kabinet dan objek 3D
+
+- Di katalog, tombol **Filter** mengatur kategori, langkah putar dan perataan otomatis ke dinding. Seret aset ke denah atau lantai aktif dalam model. Hijau berarti posisi diterima, merah menandai benturan. **Shift+R** memutar aset 15°. **Ctrl+D** mencari posisi bebas di dekat furnitur pilihan. Untuk pengisian otomatis, pilih satu ruang, satu lantai atau seluruh bangunan. Satu kali **Ctrl+Z** membatalkan pengisian.
+- **Filter → Impor GLB** menambahkan model statis ke kategori Kustom. Gunakan GLB 2.0 dalam meter, Y ke atas, dengan mesh segitiga tanpa kompresi dan data atribut terpisah. Batas satu model 32 MiB. Ratakan instans menjadi mesh terpisah sebelum impor. Desktop menghitung tapak dan tinggi, memusatkan model di atas lantai, serta memakai warna material dan luminans tekstur yang didukung. Simpan dalam ZIP atau proyek lokal.
+- **Alat lain → Furnitur tanam** mengatur kitchen set, lemari penuh atau backdrop TV. Pilih finishing, panjang, kedalaman, tinggi dan putaran. Estimasi satu unit mengikuti harga proyek. RAB menggabungkan panjang per jenis sebelum pembulatan. Untuk memasang sejajar dinding, atur kabinet dahulu, pilih dinding lurus lalu **Pasang di sisi**.
+- **Objek khusus** menyediakan balok, silinder, lengkung, prisma miring, kisi, skylight dan relung LED. Atur elevasi Z dan warna RGB atau pilih bahan. Mengganti material menghapus warna pengganti. **Objek terpasang** membuka daftar lantai aktif.
+- **Alat lain → Blok dan modul** menyimpan pilihan CAD sebagai blok lokal. **Rangkaian 3D** menyimpan solid pilihan atau semua solid lantai aktif bila tidak ada solid terpilih. Ekspor dan impor JSON menggunakan format web `ortho-custom-library-v1`. ID yang sudah ada dilewati.
+
 ## Berkas dan keluaran
 
 Buka proyek `.ortho.json` atau `.ortho.zip` melalui **Buka**, seret berkas ke ikon aplikasi di Explorer, atau berikan lokasi berkas sebagai argumen pertama. Impor DXF dan IFC menghasilkan proyek baru. Tanda bintang di judul menandai perubahan yang belum disimpan. Jika isi berkas asal telah berubah di luar Ortho, gunakan **Simpan sebagai** dengan nama lain.
@@ -52,7 +74,7 @@ Menu **Ekspor** mencakup PDF A4/A3, gambar kerja, SVG, PNG, DXF, IFC, XLSX, CSV,
 
 Renderer Blood menghitung kedalaman, bayangan matahari, tekstur bangunan dan pemetaan UV furnitur pada CPU. Saat mengorbit atau menggeser kamera, resolusi diturunkan sementara. Setelah gerakan selesai, detail kembali ditampilkan sesuai pengaturan **Cahaya & tekstur**. Nonaktifkan pengaturan ini untuk beban yang lebih ringan. [Inventaris aset](native-assets.md) menjelaskan material, dimensi dan pemeriksaan model.
 
-Penyuntingan objek berlangsung di denah 2D. Desktop belum mencakup seluruh fitur Web Studio, termasuk tur perspektif, tampilan terbelah, dan seluruh opsi lembar DED. Web Studio tetap tersedia di repositori dan paket lengkap melalui `Ortho-Web.bat`. CLI dan MCP memakai `ortho.exe`. Paket portabel khusus desktop hanya memuat aplikasi native, ikon, contoh proyek dan panduan.
+Pemasangan furnitur tersedia dalam denah dan model. Penyuntingan rinci berlangsung di denah 2D. Desktop belum mencakup seluruh fitur Web Studio, termasuk tur perspektif, tampilan terbelah, dan seluruh opsi lembar DED. Web Studio tetap tersedia di repositori dan paket lengkap melalui `Ortho-Web.bat`. CLI dan MCP memakai `ortho.exe`. Paket portabel khusus desktop hanya memuat aplikasi native, ikon, contoh proyek dan panduan.
 
 ## Membangun dan memeriksa
 

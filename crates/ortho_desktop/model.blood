@@ -36,6 +36,7 @@ pub struct Editor {
     store: Workspace = Workspace {}
     source_crc: u32 = 0
     extras: Vec<Attachment> = []
+    models: Vec<ImportedModel> = []
     pending: str = ""
     exiting: bool = false
     a3: bool = false

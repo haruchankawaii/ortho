@@ -44,6 +44,7 @@ priv fn open_path(mut s: Editor, path: str) needs { std.sys.Fs } {
     clear_backup(mut s)
     replace_project(mut s,move project.doc)
     s.extras = move project.extras
+    restore_models(mut s)
     if !imported { s.path = path.clone(); s.source_crc = stamp }
     else { s.dirty = true }
     notice(mut s,"Dibuka  /  ${path}")

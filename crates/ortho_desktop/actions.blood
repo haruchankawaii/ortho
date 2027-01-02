@@ -123,6 +123,7 @@ priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
         "categories" | "furnish" => choose(mut s,key)
         "mood" => s.place.style = i
         "furnish_room" | "furnish_all" | "furnish_floor" => furnish(mut s,key)
+        "import_model" => model_dialog(mut s)
         "category" => { s.place.category = i; choose(mut s,"assets") }
         "wall_snap" => s.place.auto_wall = !s.place.auto_wall
         "rot_step" => s.place.steps = match s.place.steps { 90 => 45, 45 => 15, _ => 90 }

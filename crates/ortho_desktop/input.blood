@@ -37,7 +37,7 @@ priv fn click_ui(mut s: Editor, f: Frame, x: f32, y: f32) needs { std.sys.Fs, ui
                 if x < (w+r)*0.5 { if first > 0 { s.page = first/size-1 } }
                 else if first+size < rows.len() { s.page = first/size+1 }
             } else if s.panel == "assets" {
-                if preview_at(f,first,x,y) is .Some(i) && i < rows.len() { activate(mut s,rows[i]) }
+                if preview_at(f,first,x,y,rows.len()) is .Some(i) && i < rows.len() { activate(mut s,rows[i]) }
             } else {
                 let i = first+((y-151.0)/31.0).to_u64()
                 if i < rows.len() && i < first+size { activate(mut s,rows[i]) }

@@ -1,0 +1,55 @@
+namespace ortho_desktop
+
+priv fn test_word(mut b: std.bytes.Bytes, value: u32) {
+    for i in 0..4u64 { b.push_byte(((value >> (i.to_u32()*8)) & 255u32).to_u8()) }
+}
+
+priv fn test_glb(last_index: u32) -> Vec<u8> {
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"scenes\":[{\"nodes\":[1]}],\"nodes\":[{\"mesh\":0,\"scale\":[1,2,0.5]},{\"translation\":[7,5,8],\"children\":[0]}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1}]}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":1,\"componentType\":5125,\"count\":3,\"type\":\"SCALAR\"}],\"buffers\":[{\"byteLength\":48}],\"bufferViews\":[{\"byteLength\":36},{\"byteOffset\":36,\"byteLength\":12}]}"
+    while json.len()%4 != 0 { json = "${json} " }
+    let b = std.bytes.Bytes.with_capacity(json.len()+76)
+    for v in [0x46546C67u32,2u32,(json.len()+76).to_u32(),json.len().to_u32(),0x4E4F534Au32] { test_word(mut b,v) }
+    b.push_bytes(json)
+    test_word(mut b,48)
+    test_word(mut b,0x004E4942)
+    for v in [0.0f32,0.0f32,0.0f32,1.0f32,0.0f32,0.0f32,0.5f32,1.0f32,1.0f32] { test_word(mut b,v.to_bits()) }
+    for v in [0u32,1u32,last_index] { test_word(mut b,v) }
+    std.bytes.Bytes.into_vec(move b)
+}
+
+test "user GLB imports a parented mesh with physical size, thumbnail, model and portable attachments" {
+    provide { std.sys.MemFs, ui.desktop.Host.Memory } {
+        let s = editor(ortho_core.PlanDoc {})
+        assert save_path(mut s,"/source.json")
+        import_model(mut s,"Chair",test_glb(2))
+        assert s.path.is_empty() && s.dirty && s.models.len() == 1 && s.extras.len() == 2
+        assert s.models[0].height == 2000 && s.models[0].asset.width == 1000 && s.models[0].asset.depth == 500
+        assert model_preview(s.models[0]) is .Some(_)
+        import_model(mut s,"Again",test_glb(2))
+        assert s.models.len() == 1 && panel_rows(s).len() == 1
+        activate(mut s,panel_rows(s)[0])
+        assert s.asset == ASSETS && s.tool == "asset"
+        s.cursor = ortho_core.PtMm.new(2000,2500)
+        track_asset(mut s)
+        click_plan(mut s,s.cursor,50)
+        assert s.history.current.fixtures.len() == 1
+        let f = s.history.current.fixtures[0].clone()
+        assert ortho_geom.asset_bounds(s.history.current,f).height_mm == 2000
+        assert save_path(mut s,"/custom.ortho.zip")
+        let other = editor(ortho_core.PlanDoc {})
+        open_path(mut other,"/custom.ortho.zip")
+        assert other.models.len() == 1 && other.models[0].asset.name == "Chair"
+        assert install_model(mut other.scene,other.models.view_of(),f,3100)
+        let p = other.scene.fixtures[0].mesh.positions[0]
+        assert p.x == 1.5 && p.y == 3.1 && p.z == -2.75
+    }
+}
+
+test "malformed GLB cannot detach a project or register an incomplete asset" {
+    provide { std.sys.MemFs } {
+        let s = editor(ortho_core.PlanDoc {})
+        assert save_path(mut s,"/source.json")
+        import_model(mut s,"Broken",test_glb(99))
+        assert s.error && !s.dirty && s.path == "/source.json" && s.extras.is_empty() && s.models.is_empty()
+    }
+}

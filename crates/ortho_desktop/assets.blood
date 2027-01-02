@@ -7,9 +7,9 @@ priv struct Segment { byteOffset: u64 = 0, byteLength: u64, byteStride: u64 = 0 
 @derive(std.Json)
 priv struct Accessor { bufferView: u64, byteOffset: u64 = 0, componentType: u64, count: u64 }
 @derive(std.Json)
-priv struct Attributes { POSITION: u64, NORMAL: u64, TEXCOORD_0: u64 }
+priv struct Attributes { POSITION: u64, NORMAL: u64 = 0xFFFFFFFF, TEXCOORD_0: u64 = 0xFFFFFFFF }
 @derive(std.Json)
-priv struct Primitive { attributes: Attributes, indices: u64, material: u64 }
+priv struct Primitive { attributes: Attributes, indices: u64 = 0xFFFFFFFF, material: u64 = 0xFFFFFFFF, mode: u64 = 4 }
 @derive(std.Json)
 priv struct Mesh { primitives: Vec<Primitive> }
 @derive(std.Json)
@@ -20,19 +20,20 @@ priv struct Texture { source: u64 }
 priv struct EmbeddedMap { bufferView: u64, mimeType: str }
 @derive(std.Json)
 priv struct Pbr {
-    baseColorFactor: Vec<f64>
+    baseColorFactor: Vec<f64> = [0.7,0.7,0.7,1.0]
     baseColorTexture: MapRef = MapRef {}
     metallicFactor: f64 = 1.0
     roughnessFactor: f64 = 1.0
 }
 @derive(std.Json)
-priv struct Material { name: str = "Asset", pbrMetallicRoughness: Pbr }
+priv struct Material { name: str = "Asset", pbrMetallicRoughness: Pbr = Pbr {} }
 @derive(std.Json)
 priv struct Gltf {
     bufferViews: Vec<Segment>
     accessors: Vec<Accessor>
     meshes: Vec<Mesh>
-    materials: Vec<Material>
+    materials: Vec<Material> = []
+    nodes: Vec<GlbNode> = []
     images: Vec<EmbeddedMap> = []
     textures: Vec<Texture> = []
 }
@@ -81,22 +82,25 @@ priv fn srgb_channel(n: f64) -> u32 {
 /// Catalogue albedo maps are single-channel 128 px repeating PNGs. Keep only
 /// luminance, since baseColorFactor already carries the colour of the finish.
 priv fn grayscale(g: Gltf, src: EmbeddedMap, binary: [u8]) -> Vec<u8> {
-    if src.mimeType != "image/png" || src.bufferView >= g.bufferViews.len() { return [] }
+    if src.bufferView >= g.bufferViews.len() { return [] }
     let v = g.bufferViews[src.bufferView]
     if v.byteOffset > binary.len() || v.byteLength > binary.len()-v.byteOffset { return [] }
     let buf = binary[v.byteOffset..v.byteOffset+v.byteLength]
-    let map = image.decode(buf,image.Caps { max_pixels: 16384 }) catch { _ => { return [] } }
-    if map.w != 128 || map.h != 128 || map.pixels.len() != 65536 { return [] }
+    let map = image.decode(buf,image.Caps { max_pixels: 4194304 }) catch { _ => { return [] } }
+    if map.w == 0 || map.h == 0 || map.pixels.len() != map.w.to_u64()*map.h.to_u64()*4 { return [] }
     let values = Vec.with_capacity<u8>(16384)
-    for i in 0..16384u64 { values.push(map.pixels[i*4]) }
+    for i in 0..16384u64 {
+        let j = (i/128*map.h.to_u64()/128*map.w.to_u64() + i%128*map.w.to_u64()/128)*4
+        values.push(((map.pixels[j].to_u32()*3+map.pixels[j+1].to_u32()*6+map.pixels[j+2].to_u32())/10).to_u8())
+    }
     move values
 }
 
-priv fn decode_asset(bytes: [u8]) -> Vec<Furnishing> {
+priv fn decode_asset(bytes: [u8], imported: bool = false) -> Vec<Furnishing> {
     let len = bytes.len()
-    if len < 32 || word_at(bytes,0) != 0x46546C67 || word_at(bytes,4) != 2 || word_at(bytes,16) != 0x4E4F534A { return [] }
+    if len < 32 || word_at(bytes,8).to_u64() != len || word_at(bytes,0) != 0x46546C67 || word_at(bytes,4) != 2 || word_at(bytes,16) != 0x4E4F534A { return [] }
     let end = word_at(bytes,12).to_u64()+20
-    if end+8 > len || word_at(bytes,end+4) != 0x004E4942 { return [] }
+    if end > 4194304 || end+8 > len || word_at(bytes,end+4) != 0x004E4942 { return [] }
     let json = std.bytes.Bytes.with_capacity(end-20)
     for i in 20..end { json.push_byte(bytes[i]) }
     let manifest = json.to_str() ?? ""
@@ -108,19 +112,41 @@ priv fn decode_asset(bytes: [u8]) -> Vec<Furnishing> {
     if g.images.len() > 8 { return [] }
     for src in g.images {
         let pixels = grayscale(g,src,bytes[start..start+size])
-        if pixels.is_empty() { return [] }
+        if pixels.is_empty() && !imported { return [] }
         maps.push(move pixels)
     }
     let parts: Vec<Furnishing> = []
     let total: u64 = 0
-    for mesh in g.meshes {
-        for p in mesh.primitives {
+    if g.nodes.len() > 2048 || g.meshes.len() > 1024 { return [] }
+    let .Some(nodes) = mesh_nodes(g) else { return [] }
+    for ix_mesh in 0..g.meshes.len() {
+        for p in g.meshes[ix_mesh].primitives {
+            if p.mode != 4 || parts.len() >= 1024 { return [] }
             let .Some((pos,n)) = span(g,p.attributes.POSITION,size,12,5126) else { return [] }
-            let .Some((norm,m)) = span(g,p.attributes.NORMAL,size,12,5126) else { return [] }
-            let .Some((ix,count)) = span(g,p.indices,size,2,5123) else { return [] }
+            let normals = p.attributes.NORMAL != 0xFFFFFFFF
+            let norm: u64 = 0
+            if normals {
+                let .Some((offset,m)) = span(g,p.attributes.NORMAL,size,12,5126) else { return [] }
+                if n != m { return [] }
+                norm = offset
+            }
+            let count = n
+            let ix: u64 = 0
+            let bytes_per: u64 = 0
+            if p.indices != 0xFFFFFFFF {
+                if p.indices >= g.accessors.len() { return [] }
+                let component_type = g.accessors[p.indices].componentType
+                bytes_per = match component_type { 5121 => 1, 5123 => 2, 5125 => 4, _ => { return [] } }
+                let .Some((offset,k)) = span(g,p.indices,size,bytes_per,component_type) else { return [] }
+                ix = offset
+                count = k
+            }
             total += n+count
-            if total > 2000000 || n != m || count%3 != 0 || p.material >= g.materials.len() { return [] }
-            let mat = g.materials[p.material].pbrMetallicRoughness
+            if total > 2000000 || count%3 != 0 { return [] }
+            if count == 0 { continue }
+            let material = if p.material == 0xFFFFFFFF { Material {} }
+                else if p.material < g.materials.len() { g.materials[p.material].clone() } else { return [] }
+            let mat = material.pbrMetallicRoughness
             let color = mat.baseColorFactor
             if color.len() < 3 { return [] }
             let finish = Finish { metal: clamp(mat.metallicFactor.to_f32(),0.0,1.0), rough: clamp(mat.roughnessFactor.to_f32(),0.0,1.0) }
@@ -136,16 +162,19 @@ priv fn decode_asset(bytes: [u8]) -> Vec<Furnishing> {
                 }
             }
             let rgb = 0x1000000u32 + srgb_channel(color[0])*65536 + srgb_channel(color[1])*256 + srgb_channel(color[2])
-            let part = ortho_export.MeshPart { name: g.materials[p.material].name.clone(), custom_rgb: rgb, positions: [], normals: [], indices: [] }
+            let part = ortho_export.MeshPart { name: material.name.clone(), custom_rgb: rgb, positions: [], normals: [], indices: [] }
             for j in 0..n {
                 part.positions.push(coord(bytes,start+pos+j*12))
-                part.normals.push(coord(bytes,start+norm+j*12))
+                part.normals.push(if normals { coord(bytes,start+norm+j*12) } else { ortho_export.Vec3 { x: 0.0, y: 1.0, z: 0.0 } })
             }
             for j in 0..count {
-                let index = u16_at(bytes,start+ix+j*2)
+                let off = start+ix+j*bytes_per
+                let index = match bytes_per { 1 => bytes[off].to_u32(), 2 => u16_at(bytes,off), 4 => word_at(bytes,off), _ => j.to_u32() }
                 if index.to_u64() >= n { return [] }
                 part.indices.push(index)
             }
+            if !normals { generate_normals(mut part) }
+            if imported && !transform_import(mut part,g,nodes.view_of(),ix_mesh) { return [] }
             parts.push(Furnishing { mesh: move part, finish: move finish })
         }
     }
@@ -153,6 +182,7 @@ priv fn decode_asset(bytes: [u8]) -> Vec<Furnishing> {
 }
 
 priv fn canonical(f: ortho_core.Fixture) -> Option<Asset> {
+    if f.asset_id.starts_with("custom_") { return .None }
     if !f.asset_id.is_empty() {
         for i in 0..ASSETS { let a = asset_at(i); if a.id == f.asset_id { return .Some(move a) } }
     }
@@ -204,11 +234,12 @@ priv fn instance(mut part: ortho_export.MeshPart, f: ortho_core.Fixture, a: Asse
     }
 }
 
-priv fn assemble_scene(doc: ortho_core.PlanDoc, mut scene: Scene) needs { std.sys.Fs, Resources } {
+priv fn assemble_scene(doc: ortho_core.PlanDoc, mut scene: Scene, models: [ImportedModel]) needs { std.sys.Fs, Resources } {
     scene.fixtures.clear()
     if scene.mode == "xray" { scene.parts = ortho_export.viewport_meshes(doc,true); return }
     let ids: Vec<(u64,i64)> = []
     for (f,z) in ortho_export.viewport_fixtures(doc) {
+        if f.asset_id.starts_with("custom_") { if install_model(mut scene,models,f,z) { ids.push((f.id,z)) }; continue }
         let .Some(asset) = canonical(f) else { continue }
         if f.width_mm <= 0 || f.depth_mm <= 0 { continue }
         let parts = asset_model(asset)
