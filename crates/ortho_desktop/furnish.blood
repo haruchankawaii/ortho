@@ -1,0 +1,152 @@
+namespace ortho_desktop
+
+priv fn mood(i: u64) -> str {
+    match i { 1 => "Tropis Modern", 2 => "Industrial Loft", 3 => "Keluarga Lengkap", _ => "Japandi" }
+}
+
+// Catalogue indices are stable, shared with the embedded GLB table. First
+// successful item in a role wins, including objects already present.
+priv fn role(i: u64) -> u64 {
+    match i {
+        0 | 1 | 2 | 34 => 0
+        4 | 5 | 36 => 4
+        6 | 31 | 26 => 6
+        8 | 32 => 8
+        10 | 33 => 10
+        14 | 30 => 14
+        21 | 22 => 21
+        29 | 40 => 29
+        28 | 41 => 28
+        _ => i
+    }
+}
+
+priv fn kit(name: str, area: i64, style: u64) -> Vec<u64> {
+    let n = std.text.ascii_lower_str(name)
+    if n.contains("void") || n.contains("tangga") || n.contains("lorong") || n.contains("koridor") || n.contains("hallway") { return [] }
+    if n.contains("mandi") || n.contains("wc") || n.contains("toilet") || n.contains("bath") || n == "km" {
+        let out: Vec<u64> = if area >= 7000000 { [22,19,20,23] } else { [19,21,20,23] }
+        if style == 1 { out.push(12) }
+        return move out
+    }
+    if n.contains("dapur") || n.contains("kitchen") || n.contains("pantry") {
+        if style == 2 { return [14,15,16,17,18,25] }
+        if style == 3 { return [30,14,15,17,18,10,25] }
+        if style == 1 { return [30,14,15,17,10,12,25] }
+        if area >= 9500000 { return [30,14,15,17,16,10,25] }
+        return [30,14,15,17,10,25]
+    }
+    if n.contains("tidur") || n.contains("suite") || n.contains("master") || n.contains("bedroom") || n.starts_with("kt") {
+        let big = n.contains("utama") || n.contains("suite") || n.contains("master") || area >= 11500000
+        if n.contains("anak") || (style == 3 && !big) { return [34,2,36,3,24,25] }
+        let bed: u64 = if big { 0 } else if area >= 8500000 { 1 } else { 2 }
+        if style == 1 { return [bed,1,2,3,5,13,24,25] }
+        if style == 2 { return [bed,1,2,3,4,9,24,25] }
+        return [bed,1,2,3,if big { 5 } else { 36 },4,24,25]
+    }
+    if n.contains("makan") || n.contains("dining") {
+        if area >= 9000000 { return [33,10,9,25,12] }
+        return [10,9,25,12]
+    }
+    if n.contains("kerja") || n.contains("office") || n.contains("studio") || n.contains("belajar") { return [36,4,9,11,24,12] }
+    if n.contains("foyer") || n.contains("lobi") { return [35,12,25] }
+    if n.contains("teras") || n.contains("taman") || n.contains("patio") {
+        if style == 1 { return [43,26,42,13,39,48] }
+        if style == 2 { return [44,43,48] }
+        return [26,43,13,12]
+    }
+    if n.contains("carport") || n.contains("garasi") { return [40,29,41] }
+    if style == 1 { return [6,7,32,8,37,13,11,24,25] }
+    if style == 2 { return [31,6,7,8,9,11,24,25] }
+    if style == 3 { return [31,6,7,32,8,33,10,35,24,25] }
+    [31,6,7,32,8,35,37,11,12,24,25]
+}
+
+priv fn existing_role(doc: ortho_core.PlanDoc, r: ortho_core.RoomFace, key: u64) -> bool {
+    for a in doc.fixtures {
+        if !ortho_geom.point_in_polygon(a.pos,r.polygon.view_of()) { continue }
+        let .Some(asset) = canonical(a) else { continue }
+        for i in 0..ASSETS {
+            if asset_at(i).id != asset.id { continue }
+            if role(i) == role(key) || (i == 30 && key == 15) { return true }
+            break
+        }
+    }
+    false
+}
+
+priv fn try_candidate(mut doc: ortho_core.PlanDoc, r: ortho_core.RoomFace, a: Asset, p: ortho_core.PtMm, rot: i32) -> bool {
+    if !ortho_geom.point_in_polygon(p,r.polygon.view_of()) { return false }
+    let f = make_fixture(a,p,rot,doc.next_id)
+    let b = ortho_geom.asset_bounds(doc,f)
+    let angle = rot.to_f64()*std.f64.PI/180.0
+    let sn = std.f64.sin(angle)
+    let cs = std.f64.cos(angle)
+    for sign_x in [-1i64,1i64] {
+        for sign_y in [-1i64,1i64] {
+            let x = (sign_x*b.width_mm).to_f64()*0.5
+            let y = (sign_y*b.depth_mm).to_f64()*0.5
+            let corner = translated(p,std.f64.round(x*cs-y*sn).to_i64(),std.f64.round(x*sn+y*cs).to_i64())
+            if !ortho_geom.point_in_polygon(corner,r.polygon.view_of()) { return false }
+        }
+    }
+    if ortho_geom.placement_conflict(doc,b) is .Some(_) { return false }
+    let _ = ortho_geom.apply_command(mut doc,placement_cmd(f)) catch { _ => { return false } }
+    true
+}
+
+priv fn fit_in_room(mut doc: ortho_core.PlanDoc, r: ortho_core.RoomFace, key: u64) -> bool {
+    let a = asset_at(key)
+    let b = ortho_geom.asset_bounds(doc,make_fixture(a,r.centroid,0,doc.next_id))
+    if key == 7 || key == 10 || key == 16 || key == 25 || key == 33 || key == 43 {
+        if try_candidate(mut doc,r,a,r.centroid,0) || try_candidate(mut doc,r,a,r.centroid,90) { return true }
+    }
+    let poly = r.polygon
+    // Orient the back of each object toward an edge. Test both normals so a
+    // concave room or a clockwise polygon cannot send items to the next room.
+    for percent in [50i64,25i64,75i64,15i64,85i64] {
+        for j in 0..poly.len() {
+            let u = poly[j]
+            let v = poly[(j+1)%poly.len()]
+            if ortho_geom.dist_mm(u,v) < b.width_mm+100 { continue }
+            let dx = v.x-u.x
+            let dy = v.y-u.y
+            let angle = std.f64.round(std.f64.atan2(dy.to_f64(),dx.to_f64())*180.0/std.f64.PI).to_i32()
+            let at = translated(u,dx*percent/100,dy*percent/100)
+            let gap = b.depth_mm/2+145
+            for side in [90i32,270i32] {
+                let p = polar_point(at,gap,angle+side)
+                if try_candidate(mut doc,r,a,p,(angle+side+450)%360) { return true }
+            }
+        }
+    }
+    false
+}
+
+priv fn furnish(mut s: Editor, scope: str) {
+    let selected = s.selected.clone()
+    if scope == "furnish_room" && selected.kind != "room" { notice(mut s,"Pilih ruang pada denah",true); return }
+    let doc = s.history.current.clone()
+    let start = doc.active_floor
+    let levels = std.num.max<u64>(1,doc.floors.len())
+    let placed: u64 = 0
+    let skipped: u64 = 0
+    for floor in 0..levels {
+        if scope != "furnish_all" && floor != start { continue }
+        if doc.active_floor != floor && !doc.switch_floor(floor) { notice(mut s,"Lantai tidak valid",true); return }
+        let rooms = ortho_geom.detect_rooms(doc)
+        for r in rooms {
+            if r.is_exterior || (scope == "furnish_room" && r.id != selected.id) { continue }
+            for key in kit(r.name,r.area_mm2,s.place.style) {
+                if existing_role(doc,r,key) { continue }
+                if fit_in_room(mut doc,r,key) { placed += 1 } else { skipped += 1 }
+            }
+        }
+    }
+    if doc.active_floor != start { let _ = doc.switch_floor(start) }
+    if placed == 0 { notice(mut s,"Tidak ada tambahan yang sesuai. Susunan awal dipertahankan"); return }
+    if !doc.floors.is_empty() { doc.sync_active_floor() }
+    record_edit(mut s,move doc,"Isi furnitur otomatis")
+    pick_tool(mut s,"select")
+    notice(mut s,"${placed} objek ditambahkan, ${skipped} opsi dilewati. Ctrl+Z untuk kembali")
+}

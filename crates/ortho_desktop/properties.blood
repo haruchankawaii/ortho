@@ -134,6 +134,7 @@ priv fn command(mut s: Editor, text: str) needs { std.sys.Fs, ui.desktop.Host } 
     }
     if text.starts_with("SAVE ") { let _ = save_path(mut s,text[5..text.len()].clone()); return }
     let token = std.text.ascii_lower_str(text)
+    if token == "autofurnish" || token == "isi ruang" { choose(mut s,"furnish"); return }
     if token == "tr" || token == "trim" { pick_tool(mut s,"trim"); return }
     if token == "f10" { activate(mut s,item("polar","")); return }
     if token == "arc" { pick_tool(mut s,"arc"); return }

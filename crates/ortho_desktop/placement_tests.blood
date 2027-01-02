@@ -66,3 +66,47 @@ test "3D drop inverts the actual camera for pan, rotation, zoom and upper floor"
         assert on_floor(s,f,projected_point.x,projected_point.y) == p
     }
 }
+
+test "autofurnish respects the selected room, preserves manual assets and avoids repeated roles" {
+    let s = editor(ortho_core.PlanDoc.empty("Auto",15000,12000))
+    pick_tool(mut s,"rect")
+    for x in [500i64,8000i64] {
+        draw_to(mut s,ortho_core.PtMm.new(x,500))
+        draw_to(mut s,ortho_core.PtMm.new(x+6000,7000))
+    }
+    assert s.data.rooms.len() == 2
+    let p = s.data.rooms[0].centroid
+    assert edit(mut s,.SetRoomMeta { anchor: p, name: "Kamar Tidur Anak", floor_sku: "floor_keramik_40" })
+    pick_tool(mut s,"select")
+    s.selected = hit_test(s,p,50)
+    s.place.style = 3
+    let before = s.history.current.to_json()
+    let history = s.history.undo_len()
+    furnish(mut s,"furnish_room")
+    assert s.history.undo_len() == history+1 && !s.history.current.fixtures.is_empty()
+    assert s.history.current.fixtures[0].asset_id == "bunk_bed"
+    for a in s.history.current.fixtures { assert ortho_geom.point_in_polygon(a.pos,s.data.rooms[0].polygon.view_of()) }
+    assert s.data.lint.placement_conflicts.is_empty()
+    let after = s.history.current.to_json()
+    s.selected = Pick { kind: "room", id: s.data.rooms[0].id }
+    furnish(mut s,"furnish_room")
+    assert s.history.current.to_json() == after
+    history_step(mut s,false)
+    assert s.history.current.to_json() == before
+}
+
+test "whole house autofurnish returns to the original storey and one undo restores both floors" {
+    let s = editor(ortho_core.PlanDoc.empty("Dua lantai",10000,12000))
+    for i in 0..2u64 {
+        if i == 1 { assert edit(mut s,.AddFloor { name: "Atas", copy_structure: false }) }
+        pick_tool(mut s,"rect")
+        draw_to(mut s,ortho_core.PtMm.new(500,500))
+        draw_to(mut s,ortho_core.PtMm.new(7500,7000))
+    }
+    let old = s.history.current.to_json()
+    furnish(mut s,"furnish_all")
+    assert s.history.current.active_floor == 1
+    assert !s.history.current.fixtures.is_empty() && !s.history.current.floors[0].fixtures.is_empty()
+    history_step(mut s,false)
+    assert s.history.current.to_json() == old
+}

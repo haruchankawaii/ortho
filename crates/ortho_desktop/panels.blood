@@ -59,6 +59,7 @@ priv fn heading(s: Editor) -> str {
         "zones" => "Wilayah harga"
         "scales" => "Skala cetak"
         "blocks" => "Blok dan modul"
+        "furnish" => "Isi otomatis"
         "arrange" => "Ratakan dan sebar"
         "wall_types" => "Jenis dinding"
         "layers" => "Lapisan"
@@ -126,6 +127,7 @@ priv fn project_rows(s: Editor) -> Vec<Item> {
         for r in s.data.rooms {
             if r.id == sel.id {
                 rows.push(item("roomname",r.name,"Edit"))
+                rows.push(item("furnish","Isi furnitur","→"))
                 rows.push(item("","Luas","${ortho_rab.format_x100(r.area_mm2/10000)} m²"))
                 rows.push(item("","Keliling","${r.perimeter_mm} mm"))
                 rows.push(item("elevation","Elevasi","${r.elevation_mm} mm"))
@@ -204,6 +206,7 @@ priv fn project_rows(s: Editor) -> Vec<Item> {
     rows.push(item("","Dinding","${d.walls.len()}"))
     rows.push(item("","Bukaan","${d.openings.len()}"))
     rows.push(item("assets","Furnitur","${d.fixtures.len()}"))
+    rows.push(item("furnish","Isi furnitur","→"))
     rows.push(item("style","Material","→"))
     rows.push(item("revisions","Revisi proyek","→"))
     rows.push(item("timeline","Riwayat tindakan","Ctrl+H"))
@@ -244,7 +247,14 @@ priv fn panel_rows(s: Editor) -> Vec<Item> {
             rows.push(item("layout","Buat dari parameter","→"))
             rows.push(item("open","Buka JSON, ZIP, DXF, IFC"))
         }
+        "furnish" => {
+            for i in 0..4u64 { rows.push(item("mood",mood(i),if i == s.place.style { "●" } else { "" },i)) }
+            if s.selected.kind == "room" { rows.push(item("furnish_room","Isi ruang ini","→")) }
+            rows.push(item("furnish_floor","Isi lantai aktif","→"))
+            rows.push(item("furnish_all","Isi semua lantai","→"))
+        }
         "categories" => {
+            rows.push(item("furnish","Isi otomatis","→"))
             rows.push(item("wall_snap","Rapat dinding",yes(s.place.auto_wall)))
             rows.push(item("rot_step","Langkah rotasi","${s.place.steps}°"))
             for i in 0..7u64 { rows.push(item("category",category_name(i),if s.place.category == i { "●" } else { "" },i)) }

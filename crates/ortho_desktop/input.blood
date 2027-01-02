@@ -91,7 +91,9 @@ priv fn activate(mut s: Editor, a: Item) needs { std.sys.Fs, ui.desktop.Host } {
             if selected.kind == "wall" { s.selected = move selected }
         }
         "arc" | "select" | "vent" | "fillet" | "trim" | "cabinet" | "solid" => pick_tool(mut s,key)
-        "categories" => choose(mut s,key)
+        "categories" | "furnish" => choose(mut s,key)
+        "mood" => s.place.style = i
+        "furnish_room" | "furnish_all" | "furnish_floor" => furnish(mut s,key)
         "category" => { s.place.category = i; choose(mut s,"assets") }
         "wall_snap" => s.place.auto_wall = !s.place.auto_wall
         "rot_step" => s.place.steps = match s.place.steps { 90 => 45, 45 => 15, _ => 90 }
